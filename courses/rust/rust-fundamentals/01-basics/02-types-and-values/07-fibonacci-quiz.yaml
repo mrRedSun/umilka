@@ -1,0 +1,66 @@
+id: fibonacci-overflow
+kind: quiz
+title: When does fib panic?
+questions:
+  - id: first-overflow
+    type: single-choice
+    prompt: |
+      `fib` returns a `u32`, whose largest value is 4,294,967,295. What is the smallest `n`
+      for which computing `fib(n)` overflows?
+    options:
+      - id: a
+        text: "32"
+        feedback: "`fib(32)` is 2,178,309, far below the limit. The sequence grows fast, but not that fast."
+      - id: b
+        text: "47"
+        feedback: "`fib(47)` is 2,971,215,073. That still fits in a `u32`."
+      - id: c
+        text: "48"
+      - id: d
+        text: It never overflows; `u32` wraps around
+        feedback: Only release builds wrap. Programs here are built like debug builds, where overflow panics.
+    answer: c
+    explanation: |
+      `fib(47)` is 2,971,215,073, which fits. `fib(48)` is 4,807,526,976, which does not.
+      Programs here are built like a debug build, so the addition in `fib(48)` panics with
+      "attempt to add with overflow". A release build would wrap around and return a wrong
+      number without complaint. (The recursive version takes billions of calls to get there;
+      an iterative version reaches the panic instantly.)
+  - id: literal-too-large
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      fn main() {
+          let x: u8 = 256;
+          println!("{x}");
+      }
+    answer: false
+    explanation: |
+      `256` does not fit in a `u8` (0 to 255). The compiler rejects an out-of-range literal
+      outright, through the deny-by-default `overflowing_literals` lint. Overflow you can see
+      at compile time is a compile error; overflow at run time is a panic.
+  - id: inferred-type
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      fn takes_u8(x: u8) {
+          println!("{}", x + 1);
+      }
+
+      fn main() {
+          let x = 254;
+          takes_u8(x);
+      }
+    options:
+      - id: a
+        text: "255"
+      - id: b
+        text: "0"
+        feedback: That would be wrapping arithmetic. Here `254 + 1` is 255, which fits.
+      - id: c
+        text: It panics
+        feedback: "`254 + 1` is 255, the largest `u8`, so nothing overflows."
+    answer: a
+    explanation: |
+      `x` is inferred to be a `u8` from its use as the argument to `takes_u8`, and 255 is the
+      largest `u8`. Change 254 to 255 and the addition would panic.
