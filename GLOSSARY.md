@@ -1,0 +1,184 @@
+# Learning platform
+
+A self-hosted platform where invited learners work through courses on programming
+technologies, writing and running code in the browser.
+
+## Content
+
+**Technology**:
+Something the platform teaches, such as Rust. It decides how learner code is checked and run, and how its code blocks are written.
+_Avoid_: language, track, stack
+
+**Course**:
+An ordered set of modules teaching one technology, with a version, a summary and attribution.
+_Avoid_: class, curriculum
+
+**Module**:
+One topic area of a course, such as Ownership, made of ordered lessons.
+_Avoid_: chapter, unit, section, day
+
+**Lesson**:
+One sitting of 10 to 30 minutes with stated objectives, made of ordered steps.
+_Avoid_: page, slide, segment
+
+**Step**:
+The unit a learner completes. Every step has exactly one step kind.
+_Avoid_: item, task, card
+
+**Step kind**:
+The type of a step: explainer, exercise or quiz. A step kind defines what the learner sees, what they can do, and when the step is complete.
+_Avoid_: step type, widget
+
+**Explainer**:
+A step of prose with code blocks, callouts and diagrams, complete when the learner continues past it.
+_Avoid_: slide, article, reading
+
+**Exercise**:
+A step where the learner changes starter files until every check passes.
+_Avoid_: challenge, assignment, problem, kata
+
+**Quiz**:
+A step of questions graded on the server, complete when every question has been answered correctly.
+_Avoid_: test, assessment
+
+**Question**:
+One item of a quiz: single choice, multiple choice, does it compile, or predict the output. Each has an explanation shown after a correct answer.
+_Avoid_: quiz item
+
+**Code block**:
+A program shown inside a step. It can be runnable, editable, or expected to fail to compile or to panic.
+_Avoid_: snippet, playground, example
+
+**Starter**:
+The files an exercise gives the learner to begin with.
+_Avoid_: template, skeleton, scaffold
+
+**Solution**:
+The author's files that pass every check of an exercise.
+_Avoid_: answer, reference implementation
+
+**Hint**:
+One of an exercise's progressive nudges, revealed one at a time.
+_Avoid_: tip, clue
+
+**Check**:
+One automated test of a learner's submission. A visible check shows its code and failures; a hidden check shows only whether it passed.
+_Avoid_: test case, assertion, grader
+
+**Attribution**:
+The record of which upstream material a course or lesson adapts, under which licence, and what changed.
+_Avoid_: credits, source
+
+**Course lock**:
+The committed record of every step id ever published in a course, with its kind, fingerprint and whether it is retired.
+_Avoid_: manifest, index
+
+**Fingerprint**:
+A digest of only the content that decides whether a step is complete. Changing a fingerprint can make completed steps Outdated; changing anything else cannot.
+_Avoid_: revision, content hash, version
+
+**Retired step**:
+A step removed from a course. Its id stays in the course lock and can never be reused.
+_Avoid_: deleted step, archived step
+
+**Catalog**:
+Every course the server offers, read from the course bundles at startup.
+_Avoid_: content database, library
+
+**Course bundle**:
+The build output for one course: everything the server needs, already validated.
+_Avoid_: export, dump
+
+## Learning
+
+**Learner**:
+A person working through courses. Every account is a learner; some are also admins.
+_Avoid_: student, user (in product text)
+
+**Run**:
+Executing code and showing its output, without grading.
+_Avoid_: execute, play
+
+**Check run**:
+Grading a submission against every current check of an exercise.
+_Avoid_: test run, submit, grade
+
+**Submission**:
+The learner's files at the moment they start a check run.
+_Avoid_: attempt, entry
+
+**Draft**:
+The learner's saved, unsubmitted files for one exercise.
+_Avoid_: workspace, autosave
+
+**Evidence**:
+Something a learner did that a step kind takes into account: continuing, a check run's results, an answer, a revealed hint or solution.
+_Avoid_: event, action, interaction
+
+**Progress**:
+What a learner has done in one step, kept per learner, course and step id.
+_Avoid_: completion record, history
+
+**Step status**:
+What a learner sees for a step: Not started, In progress, Completed, or Outdated. Always derived from progress and the current content.
+_Avoid_: state
+
+**Outdated**:
+The status of a step a learner completed before its fingerprint changed. It still counts as done.
+_Avoid_: stale, expired, invalidated
+
+**Reveal**:
+The learner choosing to see an exercise's solution. Recorded; it does not complete the step.
+_Avoid_: give up, show answer
+
+**Assisted completion**:
+Completing an exercise after revealing its solution.
+_Avoid_: cheated, partial completion
+
+**Check ticket**:
+The server's record that it prepared a check run for one learner, one exercise and one fingerprint. Check results must cite one.
+_Avoid_: token, receipt
+
+**Self-attested**:
+Reported by the learner's own browser and not verified by the server. Exercise completion is self-attested; quiz completion is not.
+_Avoid_: trusted, verified
+
+## Execution
+
+**Sandbox**:
+The isolated environment where the server compiles learner code. It never runs the programs it builds.
+_Avoid_: jail (except for the per-job mechanism), container, runner
+
+**Compile job**:
+One request to the sandbox to build one set of files.
+_Avoid_: build, task
+
+**Artifact**:
+A compiled program, identified by a digest of exactly what was compiled.
+_Avoid_: binary, module, output
+
+**Runtime**:
+How one technology executes learner code for the learner: today, compiled by the sandbox and run in the learner's browser.
+_Avoid_: engine, executor (for the whole), backend
+
+## Accounts
+
+**Admin**:
+A learner who can invite people, create password reset links and disable accounts.
+_Avoid_: moderator, owner, superuser
+
+**Invite**:
+A one-time link an admin creates that lets one person create an account.
+_Avoid_: signup link, registration
+
+**Session**:
+A signed-in browser, remembered with how the learner signed in: password or single sign-on.
+_Avoid_: login, token
+
+**SSO session**:
+A session started by signing in through the identity provider. Admin actions can require one.
+_Avoid_: OIDC login, federated session
+
+**Linked identity**:
+An identity-provider account explicitly attached to a learner's account. Never matched by email address.
+_Avoid_: connected account, social login
