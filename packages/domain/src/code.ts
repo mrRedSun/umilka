@@ -1,0 +1,133 @@
+/**
+ * Source code, code blocks, checks and execution outcomes. Technology-neutral: Rust specifics
+ * live in @workspace/tech-rust and only produce or consume these types.
+ */
+import { Schema } from "effect"
+import { CheckId, TechnologyId } from "./ids.ts"
+
+/** Relative POSIX path, no "..", no leading "/", no hidden files. Validated again in the sandbox. */
+export const FilePath = Schema.String.pipe(
+  Schema.check(
+    Schema.isPattern(/^(?:[a-z_][a-z0-9_]*\/){0,3}[a-z_][a-z0-9_]*\.[a-z]{1,4}$/),
+    Schema.isMaxLength(96),
+  ),
+  Schema.brand("FilePath"),
+)
+export type FilePath = typeof FilePath.Type
+
+/** Global hard caps. A Technology's SourcePolicy may only narrow them. */
+export const sourceHardLimits = { maxFiles: 32, maxTotalBytes: 256 * 1024 } as const
+
+/** A learner workspace or authored file set. The record shape makes duplicate paths unrepresentable. */
+export const SourceFiles = Schema.Record(FilePath, Schema.String).pipe(
+  Schema.check(
+    Schema.makeFilter((files: Record<string, string>) =>
+      Object.keys(files).length <= sourceHardLimits.maxFiles &&
+      Object.values(files).reduce((n, s) => n + s.length, 0) <= sourceHardLimits.maxTotalBytes
+        ? undefined
+        : "source exceeds hard limits",
+    ),
+  ),
+)
+export type SourceFiles = typeof SourceFiles.Type
+
+/** What running an authored snippet is expected to do. Drives the Explainer UI and `content verify`. */
+export const Expectation = Schema.TaggedUnion({
+  Runs: {},
+  /** `compile_fail` or `compile_fail=E0382`: the compile must fail, with that error code if given. */
+  CompileFails: { code: Schema.NullOr(Schema.String) },
+  /** `should_panic`: the program must panic (under panic=abort the instance traps). */
+  Panics: {},
+})
+export type Expectation = typeof Expectation.Type
+
+/** One file of a code block. `hidden` lists 1-based inclusive line ranges folded in the editor. */
+export const CodeFile = Schema.Struct({
+  path: FilePath,
+  source: Schema.String,
+  hidden: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])),
+})
+export type CodeFile = typeof CodeFile.Type
+
+/**
+ * A runnable or static program inside a Doc (Explainer body, instructions, quiz prompt).
+ * Consecutive fences with the same `group` become one block with several files (Modules lesson).
+ */
+export const CodeBlock = Schema.TaggedStruct("Code", {
+  technology: TechnologyId,
+  files: Schema.NonEmptyArray(CodeFile),
+  editable: Schema.Boolean,
+  runnable: Schema.Boolean,
+  expect: Expectation,
+  showWarnings: Schema.Boolean,
+})
+export type CodeBlock = typeof CodeBlock.Type
+
+export const Diagnostic = Schema.Struct({
+  severity: Schema.Literals(["error", "warning", "note"]),
+  message: Schema.String,
+  code: Schema.optionalKey(Schema.String),
+  file: Schema.optionalKey(FilePath),
+  line: Schema.optionalKey(Schema.Int),
+  column: Schema.optionalKey(Schema.Int),
+  /** The compiler's own rendering, shown verbatim in a <pre>. Never interpreted as HTML. */
+  rendered: Schema.String,
+})
+export type Diagnostic = typeof Diagnostic.Type
+
+/** A captured stream, capped in the executor. `truncated` is set when the cap was hit. */
+export const Captured = Schema.Struct({ text: Schema.String, truncated: Schema.Boolean })
+export type Captured = typeof Captured.Type
+
+/** Outcome of executing one fresh instance of a program. Never an error channel. */
+export const ExecOutcome = Schema.TaggedUnion({
+  Exited: { code: Schema.Int, stdout: Captured, stderr: Captured, ms: Schema.Number },
+  /** Wasm trap or abort. Under wasm32-wasip1 (panic=abort) a Rust panic lands here. */
+  Trapped: { stdout: Captured, stderr: Captured, ms: Schema.Number },
+  /** Wall-clock limit hit; the executor terminated the worker. */
+  TimedOut: { stdout: Captured, stderr: Captured, limitMs: Schema.Number },
+})
+export type ExecOutcome = typeof ExecOutcome.Type
+
+/** Result of a Run. A compile failure is an outcome the learner sees, not a system failure. */
+export const RunOutcome = Schema.TaggedUnion({
+  CompileFailed: { diagnostics: Schema.Array(Diagnostic) },
+  Ran: { warnings: Schema.Array(Diagnostic), exec: ExecOutcome },
+})
+export type RunOutcome = typeof RunOutcome.Type
+
+/** What a Check asserts about its instance. */
+export const CheckExpectation = Schema.TaggedUnion({
+  /** The check code runs to completion. */
+  Passes: {},
+  /** The check code panics (graded by the instance trapping, not by `#[should_panic]`). */
+  Panics: {},
+  /** The learner's program, run normally, prints exactly this to stdout. */
+  PrintsStdout: { expected: Schema.String },
+})
+export type CheckExpectation = typeof CheckExpectation.Type
+
+/** One authored Check, parsed from a check file by the Technology's harness. */
+export const CheckSpec = Schema.Struct({
+  id: CheckId,
+  title: Schema.NonEmptyString,
+  visibility: Schema.Literals(["visible", "hidden"]),
+  expect: CheckExpectation,
+  /** Per-instance wall clock. Default 2 s, max 10 s. */
+  wallMs: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 100, maximum: 10_000 }))),
+  /** Check code. Null for PrintsStdout checks, which only run the learner's program. */
+  source: Schema.NullOr(Schema.String),
+})
+export type CheckSpec = typeof CheckSpec.Type
+
+/** Grade of one Check, derived from its ExecOutcome and its expectation by the Technology. */
+export const CheckGrade = Schema.Literals(["passed", "failed", "timed-out", "not-run"])
+export type CheckGrade = typeof CheckGrade.Type
+
+export const CheckResult = Schema.Struct({
+  checkId: CheckId,
+  grade: CheckGrade,
+  /** Visible checks only: the failure output. Hidden checks report the grade alone. */
+  detail: Schema.optionalKey(Schema.String),
+})
+export type CheckResult = typeof CheckResult.Type

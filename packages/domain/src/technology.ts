@@ -1,0 +1,108 @@
+/**
+ * Technology extension point (isomorphic facet).
+ *
+ * A Technology is a plain value exported by a package such as @workspace/tech-rust. The core
+ * never imports a technology package; composition roots list them:
+ *   apps/web/src/technologies.ts          server, SSR and the content CLI     [rust]
+ *   apps/web/src/technologies.client.ts   browser runtime and editor mode     { rust: () => import(...) }
+ *
+ * Everything here is pure data or pure functions. It runs in the content CLI, on the server
+ * (planning build units) and in the browser (grading one instance). No I/O.
+ */
+import type { Result } from "effect"
+import type { CheckExpectation, CheckGrade, CheckSpec, CodeBlock, ExecOutcome, FilePath, SourceFiles } from "./code.ts"
+import type { CompileProfileId, TechnologyId } from "./ids.ts"
+
+export interface SourcePolicy {
+  /** File that must exist. Rust: "main.rs". */
+  readonly entry: FilePath
+  /** Narrower than FilePath. Rust: snake_case `.rs` paths, at most three levels deep. */
+  readonly allowedPath: RegExp
+  readonly maxFiles: number
+  readonly maxTotalBytes: number
+}
+
+/** Parses fenced code (` ```rust,editable,compile_fail=E0382 `) into a CodeBlock. */
+export interface FenceDialect {
+  /** Info-string languages this technology claims. Unclaimed languages render as plain text. */
+  readonly languages: ReadonlyArray<string>
+  readonly parse: (info: string, body: string) => Result.Result<CodeBlock, string>
+}
+
+/**
+ * One unit to compile (server-compiled technologies) or to hand to the browser runtime
+ * (in-browser technologies). Hashing a canonical BuildUnit gives the compile cache key.
+ */
+export interface BuildUnit {
+  readonly profile: CompileProfileId | null
+  /** "program": a normal executable. "tests": a test harness executable, one test per instance. */
+  readonly output: "program" | "tests"
+  readonly entry: FilePath
+  readonly files: SourceFiles
+}
+
+/** One planned Check: which unit runs it, with which argv, graded against which expectation. */
+export interface PlannedInstance {
+  readonly check: CheckSpec
+  /** Index into CheckPlan.units. */
+  readonly unit: number
+  readonly argv: ReadonlyArray<string>
+}
+
+/**
+ * Everything one Check needs: up to a few build units (Rust: the test build, plus the
+ * program build when a PrintsStdout check exists) and one fresh instance per check.
+ * One instance per check is what keeps a panicking check (panic=abort) from failing the others.
+ */
+export interface CheckPlan {
+  readonly units: readonly [BuildUnit, ...Array<BuildUnit>]
+  readonly instances: ReadonlyArray<PlannedInstance>
+}
+
+/** Learner-written tests (Testing lesson): list them, then run each in its own instance. */
+export interface TestDiscovery {
+  readonly listArgv: ReadonlyArray<string>
+  readonly parseList: (stdout: string) => ReadonlyArray<string>
+  readonly argvFor: (testName: string) => ReadonlyArray<string>
+}
+
+export interface CheckHarness {
+  /**
+   * Bumped when harness semantics change. Part of every exercise's fingerprint, so a harness
+   * change marks completions Outdated instead of silently re-grading them.
+   */
+  readonly version: string
+  /** Check file -> CheckSpec. Content CLI only. */
+  readonly parseCheck: (fileName: string, text: string) => Result.Result<CheckSpec, string>
+  /** Learner files -> the unit a Run compiles. Server side. */
+  readonly planRun: (files: SourceFiles, mode: "program" | "tests") => Result.Result<BuildUnit, string>
+  /** Learner files + the step's checks (from content, never the client) -> CheckPlan. Server side. */
+  readonly planCheck: (files: SourceFiles, checks: ReadonlyArray<CheckSpec>) => Result.Result<CheckPlan, string>
+  /** argv for running a "program" unit. */
+  readonly programArgv: ReadonlyArray<string>
+  /** Present when the technology supports learner-written tests. */
+  readonly tests: TestDiscovery | undefined
+  /**
+   * Grades one instance. Technology-owned because "passed" needs harness knowledge (Rust: exit 0
+   * AND libtest reported exactly one test, so a filter mismatch cannot pass). The same function
+   * runs in the browser and in the content CLI.
+   */
+  readonly grade: (expect: CheckExpectation, outcome: ExecOutcome) => CheckGrade
+}
+
+export interface Technology {
+  readonly id: TechnologyId
+  readonly displayName: string
+  readonly source: SourcePolicy
+  readonly fence: FenceDialect
+  readonly harness: CheckHarness
+  /**
+   * Present when programs need a server-side compile (Rust). Absent for a technology whose
+   * browser runtime compiles or interprets by itself (Pyodide): the server then refuses compile
+   * requests for it and prepareCheck returns sources instead of artifacts.
+   */
+  readonly compile: { readonly profile: CompileProfileId } | undefined
+}
+
+/** Identity helper so technology packages get inference against one declared shape. */
+export const defineTechnology = <const T extends Technology>(t: T): T => t

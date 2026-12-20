@@ -1,0 +1,61 @@
+/**
+ * Doc: the rendered form of authored Markdown. The content CLI parses Markdown + directives
+ * into this tree at build time; the browser never parses Markdown and never receives raw HTML
+ * (no dangerouslySetInnerHTML anywhere, which keeps the CSP strict and XSS out of content).
+ */
+import { Schema } from "effect"
+import { CodeBlock } from "./code.ts"
+
+export type Inline =
+  | { readonly _tag: "Text"; readonly text: string }
+  | { readonly _tag: "InlineCode"; readonly text: string }
+  | { readonly _tag: "Emphasis"; readonly children: ReadonlyArray<Inline> }
+  | { readonly _tag: "Strong"; readonly children: ReadonlyArray<Inline> }
+  /** External links get rel="noopener noreferrer"; only https: and relative hrefs survive the CLI. */
+  | { readonly _tag: "Link"; readonly href: string; readonly children: ReadonlyArray<Inline> }
+
+export const Inline: Schema.Codec<Inline, unknown> = Schema.Union([
+  Schema.TaggedStruct("Text", { text: Schema.String }),
+  Schema.TaggedStruct("InlineCode", { text: Schema.String }),
+  Schema.TaggedStruct("Emphasis", { children: Schema.Array(Schema.suspend(() => Inline)) }),
+  Schema.TaggedStruct("Strong", { children: Schema.Array(Schema.suspend(() => Inline)) }),
+  Schema.TaggedStruct("Link", {
+    href: Schema.String.pipe(Schema.check(Schema.isPattern(/^(?:https:\/\/|\/|#)/))),
+    children: Schema.Array(Schema.suspend(() => Inline)),
+  }),
+])
+
+export type Block =
+  | { readonly _tag: "Heading"; readonly level: 2 | 3 | 4; readonly children: ReadonlyArray<Inline> }
+  | { readonly _tag: "Paragraph"; readonly children: ReadonlyArray<Inline> }
+  | { readonly _tag: "List"; readonly ordered: boolean; readonly items: ReadonlyArray<ReadonlyArray<Block>> }
+  | { readonly _tag: "Table"; readonly head: ReadonlyArray<ReadonlyArray<Inline>>; readonly rows: ReadonlyArray<ReadonlyArray<ReadonlyArray<Inline>>> }
+  | CodeBlock
+  /** `:::note` / `:::warning` / `:::tip` container directive. */
+  | { readonly _tag: "Callout"; readonly tone: "note" | "tip" | "warning"; readonly children: ReadonlyArray<Block> }
+  /** `::diagram{src=... alt=...}`: build-time sanitized SVG served as a static asset via <img>. */
+  | { readonly _tag: "Diagram"; readonly asset: string; readonly alt: string; readonly width: number; readonly height: number }
+  /** `:::details{summary=...}`: collapsed "more to explore" content (mdbook speaker notes, adapted). */
+  | { readonly _tag: "Details"; readonly summary: string; readonly children: ReadonlyArray<Block> }
+
+const Inlines = Schema.Array(Inline)
+const Blocks = Schema.Array(Schema.suspend((): Schema.Codec<Block, unknown> => Block))
+
+export const Block: Schema.Codec<Block, unknown> = Schema.Union([
+  Schema.TaggedStruct("Heading", { level: Schema.Literals([2, 3, 4]), children: Inlines }),
+  Schema.TaggedStruct("Paragraph", { children: Inlines }),
+  Schema.TaggedStruct("List", { ordered: Schema.Boolean, items: Schema.Array(Blocks) }),
+  Schema.TaggedStruct("Table", { head: Schema.Array(Inlines), rows: Schema.Array(Schema.Array(Inlines)) }),
+  CodeBlock,
+  Schema.TaggedStruct("Callout", { tone: Schema.Literals(["note", "tip", "warning"]), children: Blocks }),
+  Schema.TaggedStruct("Diagram", {
+    asset: Schema.String.pipe(Schema.check(Schema.isPattern(/^[0-9a-f]{16}\.svg$/))),
+    alt: Schema.NonEmptyString,
+    width: Schema.Int,
+    height: Schema.Int,
+  }),
+  Schema.TaggedStruct("Details", { summary: Schema.String, children: Blocks }),
+])
+
+export const Doc = Schema.Array(Block)
+export type Doc = typeof Doc.Type

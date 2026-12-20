@@ -1,0 +1,202 @@
+/**
+ * Ports the application layer needs. Implemented in @workspace/infra (SQLite, HTTP, FS) and by
+ * in-memory test layers. Ports are grouped by aggregate, not by table, so each is deep enough
+ * to own its transactions: callers never coordinate two port calls for one invariant.
+ */
+import type { Effect, Option, Redacted } from "effect"
+import { Context, Schema } from "effect"
+import type {
+  ArtifactId,
+  BuildUnit,
+  Catalog,
+  CheckTicket,
+  CheckTicketId,
+  CourseId,
+  Diagnostic,
+  Digest,
+  ProgressRecord,
+  Role,
+  SessionMethod,
+  SourceFiles,
+  StepId,
+  Technology,
+  TechnologyId,
+  UserId,
+} from "@workspace/domain"
+
+// ---------------------------------------------------------------------------------------------
+// Content
+
+/** Decoded from the catalog bundles and indexed at boot; startup fails if any bundle is invalid. */
+export class Courses extends Context.Service<Courses, { readonly catalog: Catalog }>()("app/Courses") {}
+
+/** Registered technologies (composition root passes the list). */
+export class Technologies extends Context.Service<Technologies, {
+  readonly get: (id: TechnologyId) => Option.Option<Technology>
+}>()("app/Technologies") {}
+
+// ---------------------------------------------------------------------------------------------
+// Accounts (users, identities, sessions, one-time links). One port: auth invariants span tables
+// (e.g. "password change ends other sessions" is one transaction inside the adapter).
+
+export interface UserRow {
+  readonly id: UserId
+  readonly username: string
+  readonly displayName: string
+  readonly passwordHash: string | null
+  readonly totp: { readonly secret: Redacted.Redacted<Uint8Array>; readonly enabled: boolean; readonly lastStep: number } | null
+  readonly role: Role
+  readonly disabled: boolean
+}
+
+export interface SessionRow {
+  readonly tokenHash: Digest
+  readonly userId: UserId
+  readonly method: SessionMethod
+  readonly expiresAt: number
+}
+
+export type LinkPurpose = "invite" | "reset" | "setup"
+
+export interface LinkRow {
+  readonly tokenHash: Digest
+  readonly purpose: LinkPurpose
+  readonly userId: UserId | null
+  readonly role: Role | null
+  readonly expiresAt: number
+  readonly usedAt: number | null
+}
+
+export class AccountStore extends Context.Service<AccountStore, {
+  readonly userById: (id: UserId) => Effect.Effect<Option.Option<UserRow>>
+  readonly userByUsername: (username: string) => Effect.Effect<Option.Option<UserRow>>
+  readonly userByIdentity: (provider: string, subject: string) => Effect.Effect<Option.Option<UserRow>>
+  readonly createUser: (u: Omit<UserRow, "id">) => Effect.Effect<UserRow, UsernameTaken>
+  readonly linkIdentity: (userId: UserId, provider: string, subject: string) => Effect.Effect<void, IdentityTaken>
+  readonly unlinkIdentity: (userId: UserId, provider: string, subject: string) => Effect.Effect<void>
+  /** Sets the hash and deletes every session of the user except `keep` (null = all). Atomic. */
+  readonly setPassword: (userId: UserId, hash: string, keep: Digest | null) => Effect.Effect<void>
+  /** Compare-and-set on lastStep so a TOTP code is accepted at most once. */
+  readonly acceptTotpStep: (userId: UserId, step: number) => Effect.Effect<boolean>
+  readonly setTotp: (userId: UserId, totp: UserRow["totp"]) => Effect.Effect<void>
+  readonly setDisabled: (userId: UserId, disabled: boolean) => Effect.Effect<void>
+  readonly createSession: (s: SessionRow) => Effect.Effect<void>
+  readonly sessionByHash: (hash: Digest) => Effect.Effect<Option.Option<SessionRow>>
+  readonly deleteSession: (hash: Digest) => Effect.Effect<void>
+  readonly createLink: (l: LinkRow) => Effect.Effect<void>
+  /** Marks used and returns it iff unused and unexpired. Atomic (single UPDATE ... RETURNING). */
+  readonly consumeLink: (hash: Digest, purpose: LinkPurpose, now: number) => Effect.Effect<Option.Option<LinkRow>>
+  readonly countAdmins: Effect.Effect<number>
+}>()("app/AccountStore") {}
+
+export class UsernameTaken extends Schema.TaggedError<UsernameTaken>()("UsernameTaken", {}) {}
+export class IdentityTaken extends Schema.TaggedError<IdentityTaken>()("IdentityTaken", {}) {}
+
+// ---------------------------------------------------------------------------------------------
+// Learning (progress records, drafts, check tickets, check attempts)
+
+export interface ProgressKey {
+  readonly userId: UserId
+  readonly courseId: CourseId
+  readonly stepId: StepId
+}
+
+export class LearningStore extends Context.Service<LearningStore, {
+  readonly records: (userId: UserId, courseId: CourseId, steps?: ReadonlyArray<StepId>) => Effect.Effect<ReadonlyMap<StepId, ProgressRecord>>
+  /**
+   * Read-modify-write in ONE `BEGIN IMMEDIATE` transaction. `f` is the pure domain transition.
+   * Two tabs serialize here; kind laws make the result order-independent.
+   */
+  readonly modify: <A, E, R>(
+    key: ProgressKey,
+    f: (current: ProgressRecord | undefined) => Effect.Effect<readonly [next: ProgressRecord, result: A], E, R>,
+  ) => Effect.Effect<A, E, R>
+  readonly drafts: (userId: UserId, courseId: CourseId, steps: ReadonlyArray<StepId>) => Effect.Effect<ReadonlyMap<StepId, SourceFiles>>
+  readonly saveDraft: (key: ProgressKey, files: SourceFiles) => Effect.Effect<void>
+  readonly issueTicket: (userId: UserId, ticket: CheckTicket) => Effect.Effect<void>
+  readonly ticket: (userId: UserId, id: CheckTicketId) => Effect.Effect<Option.Option<CheckTicket>>
+  /** Bounded history (last 20 per user+step), for the learner's "previous attempts" and debugging. */
+  readonly recordAttempt: (key: ProgressKey, ticket: CheckTicketId, passed: number, total: number) => Effect.Effect<void>
+}>()("app/LearningStore") {}
+
+// ---------------------------------------------------------------------------------------------
+// Execution
+
+export type CompilerOutput =
+  | { readonly _tag: "Compiled"; readonly wasm: Uint8Array; readonly warnings: ReadonlyArray<Diagnostic> }
+  | { readonly _tag: "CompileFailed"; readonly diagnostics: ReadonlyArray<Diagnostic> }
+  /** The sandbox killed the job: time, memory, output size, or process count. Deterministic: cacheable. */
+  | { readonly _tag: "LimitExceeded"; readonly limit: "cpu" | "wall" | "memory" | "output" | "pids" }
+
+/** The sandbox. Prod adapter: HTTPS to the compile VM. Dev adapter: same protocol to a local container. */
+export class Compiler extends Context.Service<Compiler, {
+  readonly compile: (unit: BuildUnit) => Effect.Effect<CompilerOutput, CompilerUnavailable>
+}>()("app/Compiler") {}
+
+export class CompilerUnavailable extends Schema.TaggedError<CompilerUnavailable>()("CompilerUnavailable", {
+  detail: Schema.String,
+}) {}
+
+/** CompilerOutput with the wasm bytes replaced by their content address. */
+export type CachedOutput =
+  | { readonly _tag: "Compiled"; readonly artifactId: ArtifactId; readonly warnings: ReadonlyArray<Diagnostic> }
+  | Exclude<CompilerOutput, { readonly _tag: "Compiled" }>
+
+/**
+ * Content-addressed compile outputs keyed by cache key (wasm bytes AND deterministic failures).
+ * Disk-backed, byte-bounded LRU (evicts on put; no background sweeper).
+ */
+export class ArtifactStore extends Context.Service<ArtifactStore, {
+  readonly lookup: (key: Digest) => Effect.Effect<Option.Option<CachedOutput>>
+  readonly put: (key: Digest, output: CompilerOutput) => Effect.Effect<CachedOutput>
+  readonly read: (id: ArtifactId) => Effect.Effect<Option.Option<Uint8Array>>
+}>()("app/ArtifactStore") {}
+
+/**
+ * compile_jobs: one row per compile request, hit or miss. The audit trail for the sandbox, and
+ * the ownership record behind artifact downloads. Holds no source text.
+ */
+export class CompileLog extends Context.Service<CompileLog, {
+  readonly record: (job: {
+    readonly userId: UserId
+    readonly cacheKey: Digest
+    readonly artifactId: ArtifactId | null
+    readonly purpose: "run" | "check"
+    readonly courseId: CourseId | null
+    readonly stepId: StepId | null
+    readonly outcome: "compiled" | "compile-failed" | "limit-exceeded" | "refused"
+    readonly cached: boolean
+    readonly ms: number
+  }) => Effect.Effect<void>
+  readonly owns: (userId: UserId, artifactId: ArtifactId) => Effect.Effect<boolean>
+}>()("app/CompileLog") {}
+
+// ---------------------------------------------------------------------------------------------
+// Cross-cutting
+
+export type AuditAction =
+  | "sign-in" | "sign-in-failed" | "sign-out" | "password-changed" | "password-reset"
+  | "totp-enabled" | "totp-disabled" | "identity-linked" | "identity-unlinked"
+  | "invite-created" | "invite-accepted" | "reset-created" | "user-disabled" | "setup-completed"
+
+export class AuditLog extends Context.Service<AuditLog, {
+  /** `detail` must never contain tokens, passwords, codes, or query strings (type: no free-form strings). */
+  readonly record: (e: {
+    readonly action: AuditAction
+    readonly actor: UserId | null
+    readonly subject: UserId | null
+    readonly network: string // client IP truncated to /24 or /64
+    readonly detail: Readonly<Record<string, string | number | boolean>>
+  }) => Effect.Effect<void>
+}>()("app/AuditLog") {}
+
+/** Bounded in-memory limiter tables (LRU-capped), single app instance. */
+export class RateLimits extends Context.Service<RateLimits, {
+  /** Fails when the key is over budget; returns how long to wait. */
+  readonly take: (bucket: "signin-network" | "signin-account" | "totp-account" | "compile-user", key: string) => Effect.Effect<void, RateLimited>
+  /** Per-account exponential backoff: 5 free failures, then 1s doubling to 15 min. Unknown names too. */
+  readonly failure: (bucket: "signin-account" | "totp-account", key: string) => Effect.Effect<void>
+  readonly success: (bucket: "signin-account" | "totp-account", key: string) => Effect.Effect<void>
+}>()("app/RateLimits") {}
+
+export class RateLimited extends Schema.TaggedError<RateLimited>()("RateLimited", { retryAfterMs: Schema.Number }) {}
