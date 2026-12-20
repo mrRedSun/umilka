@@ -1,0 +1,20 @@
+{
+  "name": "workspace-root",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24.19.0 <25"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "routes": "pnpm --filter @workspace/web routes"
+  },
+  "devDependencies": {
+    "@effect/vitest": "4.2.1",
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

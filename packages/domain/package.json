@@ -1,0 +1,13 @@
+{
+  "name": "@workspace/domain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@workspace/brand": "workspace:*",
+    "effect": "4.2.1"
+  }
+}

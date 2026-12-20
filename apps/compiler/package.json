@@ -1,0 +1,12 @@
+{
+  "name": "@workspace/compiler",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@effect/platform-node": "4.2.1",
+    "@workspace/compiler-protocol": "workspace:*",
+    "@workspace/domain": "workspace:*",
+    "effect": "4.2.1"
+  }
+}
