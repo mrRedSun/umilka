@@ -37,6 +37,17 @@ export const exceptions: ReadonlyArray<Exception> = [
     licence: "CC-BY-4.0",
     reason: "Browser support data read at build time by the Start toolchain. Not in what we ship.",
   },
+  {
+    packages: /^@ibm\/plex-(?:sans|mono)$/,
+    licence: "OFL-1.1",
+    reason:
+      "Fonts, not code. The official files are served unmodified, as the reserved name Plex requires, with the licence at /licenses/OFL-1.1.txt and a credit on /credits. The OFL covers the fonts, not the text set in them.",
+  },
+  {
+    packages: /^(?:@axe-core\/playwright|axe-core)$/,
+    licence: "MPL-2.0",
+    reason: "Accessibility checks in the end-to-end tests, unmodified. Not in what we ship.",
+  },
 ]
 
 export interface Dependency {

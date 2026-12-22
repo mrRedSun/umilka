@@ -29,6 +29,8 @@ const Variables = Config.all({
   catalogDir: Config.NonEmptyString("CATALOG_DIR").pipe(Config.withDefault("/app/catalog")),
   /** The unmodified licence texts of this repository's LICENSES/. */
   licensesDir: Config.NonEmptyString("LICENSES_DIR").pipe(Config.withDefault("/app/LICENSES")),
+  /** What the browser downloads: the client half of the web build. */
+  clientDir: Config.NonEmptyString("CLIENT_DIR").pipe(Config.withDefault("/app/client")),
   /**
    * "accounts": sessions, sign-in, invites (phase 6 on). "dev-learner": every request is one
    * fixed development learner (phases 4 and 5). Refused with APP_ENV=production. The default is

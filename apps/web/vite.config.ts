@@ -1,6 +1,6 @@
 /**
  * Web app build. TanStack Start owns SSR, routing and server-function splitting; Tailwind v4
- * through its Vite plugin. The production server is the Start Node output, run by the image.
+ * through its Vite plugin. server/main.ts serves the output.
  */
 import tailwindcss from "@tailwindcss/vite"
 import { tanstackStart } from "@tanstack/react-start/plugin/vite"
@@ -8,9 +8,8 @@ import viteReact from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
 export default defineConfig({
-  server: { port: 3000, strictPort: true },
-  // Writes .vite/license.md listing every bundled dependency and its licence text; the image
-  // serves it from /credits. The minifier keeps legal comments (/*! ... */, @license).
-  build: { license: true },
+  // Every bundled dependency with its licence text, for the credits page. The minifier keeps
+  // legal comments (/*! ... */, @license).
+  build: { license: { fileName: "licences.json" } },
   plugins: [tailwindcss(), tanstackStart(), viteReact()],
 })

@@ -15,7 +15,8 @@ export { LearnerDirectorySql } from "./learner-directory.ts"
 export { LearningStoreSql } from "./learning-store.ts"
 export { RateLimitsMemory } from "./rate-limits.ts"
 export { Settings, SettingsLive } from "./settings.ts"
-export { sqlLayer } from "./sql.ts"
+export { type BundledPackage, SiteFiles, SiteFilesFromDisk, SiteFilesInvalid } from "./site-files.ts"
+export { databaseAnswers, sqlLayer } from "./sql.ts"
 
 /** Secure randomness for ids and tickets. */
 export const SecureRandomLive = NodeCrypto.layerSecureRandom

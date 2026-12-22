@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "start": "node server/main.ts",
     "build": "vite build",
     "routes": "tsr generate"
   },
@@ -12,9 +12,12 @@
     "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/language": "6.13.1",
+    "@codemirror/lint": "6.9.8",
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
+    "@ibm/plex-mono": "2.5.0",
+    "@ibm/plex-sans": "2.0.0",
     "@replit/codemirror-vim": "6.4.0",
     "@tanstack/react-router": "1.171.0",
     "@tanstack/react-start": "1.170.1",
@@ -24,9 +27,13 @@
     "@workspace/infra": "workspace:*",
     "@workspace/runner": "workspace:*",
     "@workspace/tech-rust": "workspace:*",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
     "effect": "4.2.1",
+    "lucide-react": "1.94.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",

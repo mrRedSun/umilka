@@ -1,0 +1,150 @@
+import { Auth, Forbidden, Unauthenticated } from "@workspace/app"
+import { Deferred, Effect, Layer, ManagedRuntime, Option, Redacted, Schema } from "effect"
+import { describe, expect, it, vi } from "vitest"
+import { decodeInput, handle, handlePublic } from "../src/server/bridge.ts"
+import { call } from "../src/server/call.ts"
+import { contract } from "../src/server/contracts.ts"
+
+class Failed extends Schema.TaggedError<Failed>()("Failed", { why: Schema.String }) {}
+
+const fields = {
+  name: "Test",
+  input: Schema.Struct({ n: Schema.FiniteFromString }),
+  success: Schema.Struct({ at: Schema.DateFromString }),
+  errors: Schema.Union([Failed, Forbidden]),
+}
+const Learn = contract({ ...fields, capability: "learn" })
+const Public = contract({ ...fields, capability: "public" })
+
+/** Never a real grant: the bridge only passes on what Auth answers. */
+const auths: Array<string> = []
+const authLayer = (answer: "forbidden" | "nobody") =>
+  Layer.succeed(Auth, {
+    authorize: (session, capability) => {
+      auths.push(`${capability} ${Option.match(session, { onNone: () => "none", onSome: Redacted.value })}`)
+      return answer === "nobody" ? Effect.fail(new Unauthenticated()) : Effect.fail(new Forbidden({ need: capability }))
+    },
+    whoami: () => Effect.succeed(Option.none()),
+  })
+const nobody = ManagedRuntime.make(authLayer("nobody"))
+const forbidden = ManagedRuntime.make(authLayer("forbidden"))
+
+const request = (session: string | null = null) => ({
+  session: Option.map(Option.fromNullishOr(session), Redacted.make),
+  signal: new AbortController().signal,
+})
+const thrown = async (run: () => unknown): Promise<Response> => {
+  try {
+    await run()
+  } catch (cause) {
+    if (cause instanceof Response) return cause
+    throw cause
+  }
+  throw new Error("nothing was thrown")
+}
+
+describe("decodeInput", () => {
+  it("decodes with the contract", () => {
+    expect(decodeInput(Learn)({ n: "4" })).toEqual({ n: 4 })
+  })
+
+  it.each([undefined, null, "x", {}, { n: "x" }, { n: "4", extra: 1 }])(
+    "answers 400 to %j and repeats nothing",
+    async (raw) => {
+      const response = await thrown(() => decodeInput(Learn)(raw))
+      expect(response.status).toBe(400)
+      expect(await response.text()).toBe("Bad request")
+    },
+  )
+})
+
+describe("handle", () => {
+  it("asks Auth for the contract's capability, with the session, before anything runs", async () => {
+    auths.length = 0
+    const run = vi.fn(() => Effect.die("must not run"))
+    expect(await handle(nobody, Learn, run, { n: 1 }, request("cookie"))).toEqual({
+      ok: false,
+      error: { _tag: "Unauthenticated" },
+    })
+    expect(await handle(forbidden, Learn, run, { n: 1 }, request())).toEqual({
+      ok: false,
+      error: { _tag: "Forbidden", need: "learn" },
+    })
+    expect(auths).toEqual(["learn cookie", "learn none"])
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it("lets a visitor through a public contract as nobody", async () => {
+    const run = vi.fn(() => Effect.succeed({ at: new Date(0) }))
+    for (const runtime of [nobody, forbidden]) {
+      expect(await handlePublic(runtime, Public, run, { n: 1 }, request())).toEqual({
+        ok: true,
+        value: { at: "1970-01-01T00:00:00.000Z" },
+      })
+    }
+    expect(run).toHaveBeenLastCalledWith({ n: 1 }, null)
+  })
+
+  it("sends typed failures encoded", async () => {
+    const run = () => Effect.fail(new Failed({ why: "because" }))
+    expect(await handlePublic(nobody, Public, run, { n: 1 }, request())).toEqual({
+      ok: false,
+      error: { _tag: "Failed", why: "because" },
+    })
+  })
+
+  it.each([
+    ["a defect", () => Effect.die(new Error("SECRET path /data/app.sqlite"))],
+    ["a value its schema refuses", () => Effect.succeed({ at: "SECRET" as never })],
+  ])("turns %s into a bare 500", async (_name, run) => {
+    const response = await thrown(() => handlePublic(nobody, Public, run, { n: 1 }, request()))
+    expect(response.status).toBe(500)
+    expect(await response.text()).toBe("Something went wrong")
+  })
+
+  it("interrupts the work when the browser goes away", async () => {
+    const gone = new AbortController()
+    const started = Deferred.makeUnsafe<void>()
+    let interrupted = false
+    const run = () =>
+      Effect.andThen(Deferred.succeed(started, undefined), Effect.never).pipe(
+        Effect.onInterrupt(() =>
+          Effect.sync(() => {
+            interrupted = true
+          }),
+        ),
+      )
+    const pending = thrown(() =>
+      handlePublic(nobody, Public, run, { n: 1 }, { session: Option.none(), signal: gone.signal }),
+    )
+    await Effect.runPromise(Deferred.await(started))
+    gone.abort()
+    expect((await pending).status).toBe(500)
+    expect(interrupted).toBe(true)
+  })
+})
+
+describe("call", () => {
+  it("encodes the input and decodes both outcomes", async () => {
+    const seen: Array<unknown> = []
+    const ok = await call(
+      async ({ data }) => {
+        seen.push(data)
+        return { ok: true, value: { at: "1970-01-01T00:00:00.000Z" } }
+      },
+      Learn,
+      { n: 4 },
+    )
+    expect(seen).toEqual([{ n: "4" }])
+    expect(ok).toEqual({ ok: true, value: { at: new Date(0) } })
+    const failed = await call(async () => ({ ok: false, error: { _tag: "Failed", why: "no" } }), Learn, { n: 1 })
+    expect(!failed.ok && failed.error).toBeInstanceOf(Failed)
+  })
+
+  it("has one name for a call that got no answer", async () => {
+    const lost = await call(() => Promise.reject(new TypeError("Failed to fetch")), Learn, { n: 1 })
+    expect(lost).toEqual({ ok: false, error: { _tag: "CallFailed", status: null } })
+    const broken = await call(() => Promise.reject(new Response("", { status: 500 })), Learn, { n: 1 })
+    expect(broken).toEqual({ ok: false, error: { _tag: "CallFailed", status: 500 } })
+  })
+})

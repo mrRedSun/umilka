@@ -29,3 +29,9 @@ export const decodeRows = <A, I>(schema: Schema.Codec<A, I>) => {
   const decode = Schema.decodeUnknownEffect(Schema.Array(schema))
   return (rows: unknown): Effect.Effect<ReadonlyArray<A>> => Effect.orDie(decode(rows))
 }
+
+/** For the health check: the connection is open and the schema is there. */
+export const databaseAnswers = SqlClient.SqlClient.use((sql) => sql`SELECT count(*) FROM users`).pipe(
+  Effect.asVoid,
+  Effect.orDie,
+)

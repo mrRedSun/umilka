@@ -4,31 +4,64 @@
  */
 import { createServerFn } from "@tanstack/react-start"
 import { Execution, Learning } from "@workspace/app"
-import { CompileRun, GetLesson, PrepareCheck, RecordEvidence, SaveDraft, SaveEditorSettings } from "./contracts.ts"
-import { decodeInput, serve } from "./rpc.server.ts"
+import { Effect } from "effect"
+import {
+  CompileRun,
+  GetCourse,
+  GetCourses,
+  GetCredits,
+  GetLesson,
+  PrepareCheck,
+  RecordEvidence,
+  SaveDraft,
+  SaveEditorSettings,
+} from "./contracts.ts"
+import { decodeInput, serve, servePublic } from "./rpc.server.ts"
+import { SiteFiles } from "./runtime.ts"
+
+export const getCourses = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetCourses))
+  .handler(serve(GetCourses, (_input, auth) => Learning.use((l) => l.courses(auth))))
+
+export const getCourse = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetCourse))
+  .handler(servePublic(GetCourse, ({ courseId }, auth) => Learning.use((l) => l.course(auth, courseId))))
+
+export const getCredits = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetCredits))
+  .handler(
+    servePublic(GetCredits, () =>
+      Effect.all({
+        sources: Learning.use((l) => l.credits),
+        packages: SiteFiles.use(({ packages }) => Effect.succeed(packages)),
+      }),
+    ),
+  )
 
 export const getLesson = createServerFn({ method: "POST" })
   .validator(decodeInput(GetLesson))
-  .handler(
-    serve(GetLesson, ({ courseId, lessonId }, { auth }) => Learning.use((l) => l.lesson(auth, courseId, lessonId))),
-  )
+  .handler(serve(GetLesson, ({ courseId, lessonId }, auth) => Learning.use((l) => l.lesson(auth, courseId, lessonId))))
 
 export const recordEvidence = createServerFn({ method: "POST" })
   .validator(decodeInput(RecordEvidence))
-  .handler(serve(RecordEvidence, (input, { auth }) => Learning.use((l) => l.record(auth, input))))
+  .handler(serve(RecordEvidence, (input, auth) => Learning.use((l) => l.record(auth, input))))
 
 export const saveDraft = createServerFn({ method: "POST" })
   .validator(decodeInput(SaveDraft))
-  .handler(serve(SaveDraft, (input, { auth }) => Learning.use((l) => l.saveDraft(auth, input))))
+  .handler(serve(SaveDraft, (input, auth) => Learning.use((l) => l.saveDraft(auth, input))))
 
 export const compileRun = createServerFn({ method: "POST" })
   .validator(decodeInput(CompileRun))
-  .handler(serve(CompileRun, (input, { auth }) => Execution.use((x) => x.compileRun(auth, input))))
+  .handler(serve(CompileRun, (input, auth) => Execution.use((x) => x.compileRun(auth, input))))
 
 export const prepareCheck = createServerFn({ method: "POST" })
   .validator(decodeInput(PrepareCheck))
-  .handler(serve(PrepareCheck, (input, { auth }) => Execution.use((x) => x.prepareCheck(auth, input))))
+  .handler(serve(PrepareCheck, (input, auth) => Execution.use((x) => x.prepareCheck(auth, input))))
 
 export const saveEditorSettings = createServerFn({ method: "POST" })
   .validator(decodeInput(SaveEditorSettings))
-  .handler(serve(SaveEditorSettings, (settings, { auth }) => Learning.use((l) => l.saveEditorSettings(auth, settings))))
+  .handler(
+    serve(SaveEditorSettings, (settings, auth) =>
+      Learning.use((l) => Effect.as(l.saveEditorSettings(auth, settings), null)),
+    ),
+  )

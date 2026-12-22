@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as LicensesNameRouteImport } from './routes/licenses.$name'
 import { Route as ApiArtifactsArtifactIdRouteImport } from './routes/api/artifacts.$artifactId'
+import { Route as ApiDiagramsAssetRouteImport } from './routes/api/diagrams.$asset'
 import { Route as LearnCourseIdLessonIdRouteImport } from './routes/learn/$courseId/$lessonId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -35,6 +36,11 @@ const ApiArtifactsArtifactIdRoute = ApiArtifactsArtifactIdRouteImport.update({
   path: '/api/artifacts/$artifactId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiDiagramsAssetRoute = ApiDiagramsAssetRouteImport.update({
+  id: '/api/diagrams/$asset',
+  path: '/api/diagrams/$asset',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LearnCourseIdLessonIdRoute = LearnCourseIdLessonIdRouteImport.update({
   id: '/learn/$courseId/$lessonId',
   path: '/learn/$courseId/$lessonId',
@@ -46,6 +52,7 @@ export interface FileRoutesByFullPath {
   '/credits': typeof CreditsRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
+  '/api/diagrams/$asset': typeof ApiDiagramsAssetRoute
   '/learn/$courseId/$lessonId': typeof LearnCourseIdLessonIdRoute
 }
 export interface FileRoutesByTo {
@@ -53,6 +60,7 @@ export interface FileRoutesByTo {
   '/credits': typeof CreditsRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
+  '/api/diagrams/$asset': typeof ApiDiagramsAssetRoute
   '/learn/$courseId/$lessonId': typeof LearnCourseIdLessonIdRoute
 }
 export interface FileRoutesById {
@@ -61,6 +69,7 @@ export interface FileRoutesById {
   '/credits': typeof CreditsRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
+  '/api/diagrams/$asset': typeof ApiDiagramsAssetRoute
   '/learn/$courseId/$lessonId': typeof LearnCourseIdLessonIdRoute
 }
 export interface FileRouteTypes {
@@ -70,6 +79,7 @@ export interface FileRouteTypes {
     | '/credits'
     | '/licenses/$name'
     | '/api/artifacts/$artifactId'
+    | '/api/diagrams/$asset'
     | '/learn/$courseId/$lessonId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -77,6 +87,7 @@ export interface FileRouteTypes {
     | '/credits'
     | '/licenses/$name'
     | '/api/artifacts/$artifactId'
+    | '/api/diagrams/$asset'
     | '/learn/$courseId/$lessonId'
   id:
     | '__root__'
@@ -84,6 +95,7 @@ export interface FileRouteTypes {
     | '/credits'
     | '/licenses/$name'
     | '/api/artifacts/$artifactId'
+    | '/api/diagrams/$asset'
     | '/learn/$courseId/$lessonId'
   fileRoutesById: FileRoutesById
 }
@@ -92,6 +104,7 @@ export interface RootRouteChildren {
   CreditsRoute: typeof CreditsRoute
   LicensesNameRoute: typeof LicensesNameRoute
   ApiArtifactsArtifactIdRoute: typeof ApiArtifactsArtifactIdRoute
+  ApiDiagramsAssetRoute: typeof ApiDiagramsAssetRoute
   LearnCourseIdLessonIdRoute: typeof LearnCourseIdLessonIdRoute
 }
 
@@ -125,6 +138,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiArtifactsArtifactIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/diagrams/$asset': {
+      id: '/api/diagrams/$asset'
+      path: '/api/diagrams/$asset'
+      fullPath: '/api/diagrams/$asset'
+      preLoaderRoute: typeof ApiDiagramsAssetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/learn/$courseId/$lessonId': {
       id: '/learn/$courseId/$lessonId'
       path: '/learn/$courseId/$lessonId'
@@ -140,6 +160,7 @@ const rootRouteChildren: RootRouteChildren = {
   CreditsRoute: CreditsRoute,
   LicensesNameRoute: LicensesNameRoute,
   ApiArtifactsArtifactIdRoute: ApiArtifactsArtifactIdRoute,
+  ApiDiagramsAssetRoute: ApiDiagramsAssetRoute,
   LearnCourseIdLessonIdRoute: LearnCourseIdLessonIdRoute,
 }
 export const routeTree = rootRouteImport
