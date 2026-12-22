@@ -430,7 +430,7 @@ Each step kind defines a fingerprint: a digest of only the content that decides 
 | --- | --- | --- |
 | Explainer | nothing (constant) | everything |
 | Exercise | check ids, check code, expectations (with panic messages and expected output), time limits, the harness version, and the contents of `readonly` starter files (checks may call into them) | instructions, hints, notes, titles, visibility, editable starter files, the solution |
-| Quiz | per question: type, option ids, answer, the code's text | prompts, explanations, option text and feedback, option order |
+| Quiz | per question: type, option ids, answer, the code's text | prompts, explanations, option text and feedback, the order of options and questions |
 
 | Content change | Effect on learners |
 | --- | --- |

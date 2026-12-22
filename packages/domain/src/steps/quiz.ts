@@ -234,7 +234,9 @@ export const Quiz = defineStepKind({
     }
     return state.startedAt === null ? { _tag: "NotStarted" } : { _tag: "InProgress" }
   },
-  fingerprint: (step) => contentDigest(step.questions.map((question) => [question.id, questionFingerprint(question)])),
+  // Keyed by question id: reordering questions cannot make a completion Outdated.
+  fingerprint: (step) =>
+    contentDigest(Object.fromEntries(step.questions.map((question) => [question.id, questionFingerprint(question)]))),
   codeBlocks: (step) =>
     step.questions.flatMap((question) => [
       ...[

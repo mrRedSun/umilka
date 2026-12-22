@@ -305,7 +305,7 @@ describe("fingerprints", () => {
     // change here marks every completed step of that kind Outdated: never update it casually.
     expect(fingerprint(explainer)).toBe("b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3")
     expect(fingerprint(exercise)).toBe("f00388c6efadad13f82559c3b7ab2f5fbdc2917d6cf132291852022bc4d401a9")
-    expect(fingerprint(quiz)).toBe("e64621af8d1cac6e42b5cdfe55f2d0981968e7321dfc21c4469e41e23b16d397")
+    expect(fingerprint(quiz)).toBe("74b230f202fa4eee71e722cdd2a62ab37e3e2efc16bab8a1e03e7f4325680e41")
   })
 
   const mainRs = FilePath.make("main.rs")
@@ -353,8 +353,9 @@ describe("fingerprints", () => {
   const [a, b] = suffix.options
   if (b === undefined) throw new Error("fixture changed")
 
-  it("a quiz's ignores prompts, explanations, option text, feedback and option order", () => {
+  it("a quiz's ignores prompts, explanations, option text, feedback and the order of options and questions", () => {
     const edits: ReadonlyArray<typeof quiz> = [
+      { ...quiz, questions: [prints, letter, suffix, widths] },
       { ...quiz, title: "Renamed", questions: [{ ...suffix, prompt: [], explanation: [] }, widths, letter, prints] },
       { ...quiz, questions: [{ ...suffix, options: [b, { ...a, text: [], feedback: null }] }, widths, letter, prints] },
       { ...quiz, questions: [suffix, { ...widths, answer: [a.id, b.id] }, letter, prints] },
