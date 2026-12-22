@@ -268,8 +268,8 @@ describe("views", () => {
       hintCount: 2,
       checks: [
         { id: "small_values", title: "Small values", visibility: "visible", source: "fn run() { visible() }" },
-        { id: "larger_values", title: "Larger values", visibility: "hidden", source: null },
-        { id: "main_output", title: "main prints", visibility: "hidden", source: null },
+        { id: "larger_values", title: null, visibility: "hidden", source: null },
+        { id: "main_output", title: null, visibility: "hidden", source: null },
       ],
     })
     const view = behaviorOf(quiz).view()

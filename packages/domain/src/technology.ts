@@ -15,12 +15,13 @@ import {
   type CheckGrade,
   type CheckSpec,
   type CodeBlock,
+  type Diagnostic,
   type ExecOutcome,
   type FilePath,
   type SourceFiles,
   sourceBytes,
 } from "./code.ts"
-import type { CompileProfileId, TechnologyId } from "./ids.ts"
+import type { CheckId, CompileProfileId, TechnologyId } from "./ids.ts"
 
 export interface SourcePolicy {
   /** File that must exist. Rust: "main.rs". */
@@ -109,6 +110,10 @@ export interface OutcomeExplanation {
   readonly message: string | null
   /** stderr without lines the learner cannot act on. */
   readonly stderr: string
+  /** The line of source where the program stopped, when it says. */
+  readonly at: { readonly file: FilePath; readonly line: number } | null
+  /** The two values a failed comparison printed. `label` is the author's note on what was compared. */
+  readonly comparison: { readonly label: string | null; readonly expected: string; readonly actual: string } | null
 }
 
 export interface CheckHarness {
@@ -138,6 +143,15 @@ export interface CheckHarness {
    * text and the language runtime's messages. Used for Run output and for a check's `detail`.
    */
   readonly explain: (outcome: ExecOutcome) => OutcomeExplanation
+  /**
+   * Compiler output with everything a hidden check would give away replaced by plain words:
+   * compilers quote the code they complain about. `starter` is what the learner was given, so a
+   * name in it is no secret. Server side: what this drops never reaches the browser.
+   */
+  readonly withoutHiddenChecks: (
+    diagnostics: ReadonlyArray<Diagnostic>,
+    context: { readonly hidden: ReadonlyArray<CheckId>; readonly starter: SourceFiles },
+  ) => ReadonlyArray<Diagnostic>
 }
 
 export interface Technology {

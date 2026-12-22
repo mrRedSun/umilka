@@ -174,13 +174,30 @@ describe("explain", () => {
 
   it("lets a panic speak for itself, without the hint nobody can follow", () => {
     const panic = "\nthread 'main' (1) panicked at main.rs:7:16:\nnot yet implemented\n"
-    expect(harness.explain(trapped(panic + hint))).toEqual({ message: null, stderr: panic })
+    expect(harness.explain(trapped(panic + hint))).toEqual({
+      message: null,
+      stderr: panic,
+      at: { file: "main.rs", line: 7 },
+      comparison: null,
+    })
+  })
+
+  it("reads both values of a failed comparison, and the author's label", () => {
+    const failed = (label: string) =>
+      `\nthread 'main' (1) panicked at checks/base.rs:4:5:\nassertion \`left == right\` failed${label}\n  left: "a: b"\n right: 1\n`
+    expect(harness.explain(trapped(failed(": fib(0)")))).toMatchObject({
+      at: { file: "checks/base.rs", line: 4 },
+      comparison: { label: "fib(0)", actual: '"a: b"', expected: "1" },
+    })
+    expect(harness.explain(trapped(failed(""))).comparison?.label).toBeNull()
+    // A program that only prints such words has not failed a comparison.
+    expect(harness.explain(exited("", 0, failed(""))).comparison).toBeNull()
   })
 
   it("says why it was stopped", () => {
     expect(harness.explain(timedOut).message).toBe("Stopped after 1.5 s. The last lines it printed may be missing.")
     expect(harness.explain(limited).message).toBe("Stopped: it printed more than 64 KiB.")
-    expect(harness.explain(exited("", 1, "Error: x\n"))).toEqual({ message: null, stderr: "Error: x\n" })
+    expect(harness.explain(exited("", 1, "Error: x\n"))).toMatchObject({ message: null, stderr: "Error: x\n" })
   })
 })
 

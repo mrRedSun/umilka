@@ -150,21 +150,45 @@ const trapMessage = (error: string, stderr: string): string | null => {
   return `The program stopped abruptly (${error}).`
 }
 
+const isFilePath = Schema.is(FilePath)
+
+/** Where the program panicked, when the place is in a source file the learner can know. */
+const panicPlace = (stderr: string): OutcomeExplanation["at"] => {
+  const [, file = "", line] = /panicked at (\S+?):(\d+):\d+:/.exec(stderr) ?? []
+  return isFilePath(file) ? { file, line: Number(line) } : null
+}
+
+/**
+ * The values of a failed `assert_eq!`. Authors write the learner's value first (COURSE-FORMAT.md,
+ * "Check files"), so left is what the code gave and right is what the check wanted.
+ */
+const comparisonIn = (stderr: string): OutcomeExplanation["comparison"] => {
+  const found = /assertion `left == right` failed(?:: (.*))?\n +left: (.*)\n +right: (.*)/.exec(stderr)
+  const [, label, actual, expected] = found ?? []
+  return actual === undefined || expected === undefined ? null : { label: label ?? null, expected, actual }
+}
+
 /** Rust prints nothing of its own for a stack overflow here, and the engine's words help nobody. */
 export const explain = (outcome: ExecOutcome): OutcomeExplanation => {
   const stderr = outcome.stderr.replace(backtraceHint, "")
+  const trapped = outcome._tag === "Trapped"
+  const seen = {
+    stderr,
+    at: trapped ? panicPlace(stderr) : null,
+    comparison: trapped ? comparisonIn(stderr) : null,
+  }
   switch (outcome._tag) {
     case "Exited":
-      return { message: null, stderr }
+      return { message: null, ...seen }
     case "Trapped":
-      return { message: trapMessage(outcome.error, outcome.stderr), stderr }
+      return { message: trapMessage(outcome.error, outcome.stderr), ...seen }
     case "TimedOut":
       return {
         message: `Stopped after ${outcome.limitMs / 1000} s. The last lines it printed may be missing.`,
-        stderr,
+        ...seen,
       }
     case "OutputLimit":
-      return { message: `Stopped: it printed more than ${outcome.limitBytes / 1024} KiB.`, stderr }
+      return { message: `Stopped: it printed more than ${outcome.limitBytes / 1024} KiB.`, ...seen }
   }
 }
 

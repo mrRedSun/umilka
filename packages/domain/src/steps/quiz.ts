@@ -277,6 +277,12 @@ export const Quiz = defineStepKind({
         feedback: { _tag: "Correct" as const, questionId: question.id, explanation: question.explanation },
       }
     }),
+  recall: (step, state) =>
+    step.questions.flatMap((question) =>
+      state.correct[question.id]?.fingerprint === questionFingerprint(question)
+        ? [{ _tag: "Correct" as const, questionId: question.id, explanation: question.explanation }]
+        : [],
+    ),
   status: (step, state) => {
     const answeredAt = step.questions.flatMap((question) => {
       const entry = state.correct[question.id]

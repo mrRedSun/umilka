@@ -2,28 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Courses } from "@workspace/app"
-import { CourseId, FilePath, type Technology, TechnologyId } from "@workspace/domain"
+import { CourseId } from "@workspace/domain"
 import { Effect, Result } from "effect"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { CatalogFromBundles } from "../src/index.ts"
-
-const technology: Technology = {
-  id: TechnologyId.make("rust"),
-  displayName: "Rust",
-  source: { entry: FilePath.make("main.rs"), allowedPath: /./, maxFiles: 1, maxTotalBytes: 1 },
-  fence: { languages: [], parse: () => Result.fail("unused") },
-  harness: {
-    version: "1",
-    parseCheck: () => Result.fail({ message: "unused", line: null }),
-    planRun: () => Result.fail("unused"),
-    planCheck: () => Result.fail("unused"),
-    programArgv: [],
-    tests: undefined,
-    grade: () => "failed",
-    explain: () => ({ message: null, stderr: "" }),
-  },
-  compile: undefined,
-}
+import { technology } from "./support.ts"
 
 const step = (id: string, body: ReadonlyArray<unknown> = []) => ({ _tag: "explainer", id, title: id, body })
 const bundle = (id: string, steps: ReadonlyArray<unknown> = [step("one")], change: object = {}) => ({

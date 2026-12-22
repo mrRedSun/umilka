@@ -53,8 +53,11 @@ export type RunReport =
     }
   | { readonly _tag: "TestsCompileFailed"; readonly diagnostics: ReadonlyArray<Diagnostic> }
 
-/** `detail` says why a visible check failed. A hidden check carries its grade alone. */
-export type CheckedResult = CheckResult & { readonly exec?: ExecOutcome }
+/**
+ * `detail` says why a visible check failed, and `expected` is the text an output check wanted.
+ * A hidden check carries its grade alone.
+ */
+export type CheckedResult = CheckResult & { readonly exec?: ExecOutcome; readonly expected?: string }
 
 export type CheckReport =
   | { readonly _tag: "CompileFailed"; readonly diagnostics: ReadonlyArray<Diagnostic> }

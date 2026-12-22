@@ -10,6 +10,7 @@ import { defineTechnology, type FilePath, type TechnologyId } from "@workspace/d
 import { parseCheck } from "./check-file.ts"
 import { parseFence } from "./fence.ts"
 import { explain, grade, planCheck, planRun, profile, programArgv, tests } from "./harness.ts"
+import { withoutHiddenChecks } from "./hidden.ts"
 
 export const rust = defineTechnology({
   id: "rust" as TechnologyId,
@@ -29,6 +30,7 @@ export const rust = defineTechnology({
     planCheck,
     grade,
     explain,
+    withoutHiddenChecks,
     programArgv,
     tests,
   },
