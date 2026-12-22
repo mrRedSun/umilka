@@ -9,7 +9,7 @@
  *   -> indexCourse (cross-file invariants) -> lock rules -> CourseBundle (encoded with Course).
  */
 import type { Effect } from "effect"
-import type { ContentProblem, Course, CourseBundle, CourseLock, Technology } from "@workspace/domain"
+import type { ContentProblem, Course, CourseBundle, CourseLock, Lesson, Technology } from "@workspace/domain"
 
 /**
  * Kind-agnostic normalization of one step on disk into the object its kind schema decodes:
@@ -33,6 +33,17 @@ export interface CompileOptions {
 
 /** Every course under `root`, compiled, indexed and checked against its lock. */
 export declare const compileCourses: (options: CompileOptions) => Effect.Effect<ReadonlyArray<CourseBundle>, ReadonlyArray<ContentProblem>>
+
+/**
+ * Practice density (docs/COURSE-FORMAT.md, "Practice"). A practice step is an exercise or a quiz.
+ *   error    three or more explainers in a row anywhere in a lesson
+ *   error    fewer than two exercises in a lesson
+ *   warning  two explainers in a row (allowed, but one is the norm)
+ *   warning  a lesson that ends with an explainer
+ *   warning  `minutes` outside 10 to 30 (the schema allows 5 to 45)
+ * Pure, so the rule table is unit-tested directly.
+ */
+export declare const practiceRules: (lesson: Lesson, path: string) => ReadonlyArray<ContentProblem>
 
 /**
  * Lock rules (`check-lock` and `build`):

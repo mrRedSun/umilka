@@ -139,7 +139,7 @@ export const Quiz = defineStepKind({
         if (q.type === "does-it-compile") {
           const outcome = yield* ContentRunner.use((r) => r.runBlock(q.code))
           if ((outcome._tag === "CompileFailed") === q.answer) {
-            return yield* new ContentProblem({ path: `${step.id}#${q.id}`, message: "answer disagrees with the compiler" })
+            return yield* new ContentProblem({ path: `${step.id}#${q.id}`, message: "answer disagrees with the compiler", severity: "error" })
           }
         }
         // TODO: predict-output: run, compare stdout to the answer option's text;

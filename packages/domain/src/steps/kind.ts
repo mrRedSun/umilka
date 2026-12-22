@@ -97,6 +97,8 @@ export class ContentProblem extends Schema.TaggedError<ContentProblem>()("Conten
   /** courses/... path relative to the repo, for CLI output. */
   path: Schema.String,
   message: Schema.String,
+  /** Errors fail validate and build. Warnings print; CI fails on them only with --deny-warnings. */
+  severity: Schema.Literals(["error", "warning"]),
 }) {}
 
 // ---------------------------------------------------------------------------------------------

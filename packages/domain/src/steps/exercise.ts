@@ -209,7 +209,7 @@ export const Exercise = defineStepKind({
       //       identical in starter and solution; the entry file exists in both.
       const solution = yield* ContentRunner.use((r) => r.check(step.solution, step.checks.items))
       if (solution === "compile-failed" || solution.some((r) => r.grade !== "passed")) {
-        return yield* new ContentProblem({ path: step.id, message: "solution does not pass all checks" })
+        return yield* new ContentProblem({ path: step.id, message: "solution does not pass all checks", severity: "error" })
       }
       return yield* Effect.die("not implemented")
     }),

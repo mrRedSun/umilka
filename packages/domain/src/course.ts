@@ -30,10 +30,16 @@ export const Attribution = Schema.Struct({
 })
 export type Attribution = typeof Attribution.Type
 
-/** Per-lesson attribution: which upstream pages this lesson adapts and how. */
+/**
+ * Per-lesson attribution: which upstream page each adapted step comes from, and how it changed.
+ * A step listed in no entry is original to this course and is labelled as such; nothing
+ * original is ever attributed upstream.
+ */
 export const AdaptedFrom = Schema.Struct({
   /** Path in the upstream repository, e.g. "src/types-and-values/arithmetic.md". */
   path: Schema.NonEmptyString,
+  /** The steps of this lesson adapted from that page. */
+  steps: Schema.NonEmptyArray(StepId),
   changes: Schema.String,
 })
 export type AdaptedFrom = typeof AdaptedFrom.Type
