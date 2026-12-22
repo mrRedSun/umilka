@@ -385,7 +385,7 @@ buffer shown, with the cursor on the character in brackets, in normal mode.
 | 1 | `fn [m]ain() {}` | `dw` | `fn [(]) {}` |
 | 2 | `[l]et x = 1;` | `Y$p` | `let x = 1;let x = 1;`, cursor on the last `;` |
 | 3 | `foo([b]ar, baz)` | `ci(x<Esc>` | `foo([x])`, normal mode |
-| 4 | `[o]ne two` | `cwONE<Esc>w.` | `ONE [O]NE` |
+| 4 | `[o]ne two` | `cwONE<Esc>w.` | `ONE ONE`, cursor on the last `E` |
 | 5 | lines `1` to `5`, cursor on `1` | `3dd` | lines `4`, `5` |
 | 6 | lines `a`, `b`, `c`, cursor on `a` | `qaA!<Esc>jq2@a` | `a!`, `b!`, `c!` |
 | 7 | lines `[a]b`, `cd`, `ef` | `<C-v>jjIx<Esc>` | `xab`, `xcd`, `xef` |
@@ -403,6 +403,7 @@ buffer shown, with the cursor on the character in brackets, in normal mode.
 | 19 | insert mode | turn Vim off | buffer, cursor and undo kept; `dw` now types `dw` |
 | 20 | Vim off, page loaded | none | no request for the Vim chunk |
 | 21 | insert mode | try to close the tab | a `beforeunload` handler is registered |
+| 22 | `let value` in insert mode, cursor at the end | `Ctrl-Backspace` | `let `; still insert mode |
 
 ## Web app security
 
