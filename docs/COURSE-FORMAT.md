@@ -506,7 +506,8 @@ Every command takes `--courses <dir>` (default `courses`), and `validate` and `b
 `--deny-warnings`. `build` needs `--out <dir>`, which must be empty, and writes
 `<course-id>.json` per course plus `assets/` for the diagrams. Problems print as
 `path:line: error|warning: what is wrong and how to fix it`, sorted by path and line. The exit
-code is 1 for problems and 2 for a bad command line. `verify` arrives in phase 3 and fails
-until then.
+code is 1 for problems and 2 for a bad command line.
 
-`verify` runs only author-written code. Learner code never runs on a server.
+`verify` needs the compile sandbox: start it and set `COMPILER_URL` and `COMPILER_TOKEN` (README.md,
+"Compile sandbox"). It fails, instead of reporting content, when the sandbox does not answer. It
+runs only author-written code. Learner code never runs on a server.

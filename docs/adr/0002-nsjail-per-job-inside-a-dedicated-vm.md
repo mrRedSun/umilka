@@ -12,5 +12,5 @@ Production compile workers run in a dedicated Proxmox VM with its own kernel, no
 
 - The compiler container may need `CAP_SYS_ADMIN` to create jails if rootless cgroup delegation does not work on the chosen VM image. The VM stays the outer boundary either way; the CI escape suite decides, and the result is recorded here.
 - The dev host (an LXC container with Docker) cannot nest these namespaces reliably. Dev uses a Docker-only jail behind the same protocol; it reports itself as `dev`, and the app refuses it in production.
-- The dev jail protects resources, not secrets: compiled code can read the compile service's environment and other jobs' source (measured; docs/DESIGN.md lists the leaks). It is for the developer's own code only and holds a throwaway token.
+- The dev jail protects resources, not secrets: compiled code can read the jail container's files and other jobs' source, but not the service or its token, which live in another container (measured; docs/DESIGN.md lists the leaks). It is for the developer's own code only and holds a throwaway token.
 - nsjail itself is still untested. The production jail must pass the probes the dev jail failed, and the list in docs/PLAN.md phase 8, before any release.

@@ -13,8 +13,9 @@ are stored on the server; credit the upstream course and comply with every licen
 
 Vocabulary: [`GLOSSARY.md`](../GLOSSARY.md). Decisions: [`docs/adr/`](adr/). Author spec:
 [`COURSE-FORMAT.md`](COURSE-FORMAT.md). Build order: [`PLAN.md`](PLAN.md). The typed sketch
-in `packages/` and `apps/` is the contract this document describes; `packages/domain` is
-implemented, the other bodies are not.
+in `packages/` and `apps/` is the contract this document describes; `packages/domain`,
+`packages/content`, `packages/runner`, `packages/tech-rust` and `apps/compiler` are implemented;
+`packages/app`, `packages/infra` and `apps/web` are not.
 
 ## Usage first
 
@@ -163,8 +164,8 @@ A technology is a plain value (`packages/domain/src/technology.ts`):
 | `source` (SourcePolicy) | server, content CLI | entry `main.rs`, snake_case `.rs` paths, 12 files, 64 KiB |
 | `fence` | content CLI | mdbook flags, `#` hidden lines, `group=`/`file=` for multi-file blocks |
 | `harness.parseCheck` | content CLI | `//!` header plus `fn run()`; `.out` files for output checks |
-| `harness.planRun`, `planCheck` | server | build units; the check build appends one `mod` line to `main.rs` and adds one file per check at the author's path, `checks/<id>.rs`, so a failing assertion names the author's file and line |
-| `harness.grade` | browser, content CLI | exit 0 and "running 1 test"; a trap is a panic |
+| `harness.planRun`, `planCheck` | server | build units; the check build appends one `mod` line to `main.rs` and adds one file per check at the author's path, `checks/<id>.rs`, with one line appended and none changed, so a failing assertion names the author's file and line. An exercise with only output checks needs no test build |
+| `harness.grade` | browser, content CLI | exit 0 and libtest's summary "1 passed; 0 failed; 0 ignored", so a mistyped filter and an early `exit(0)` both fail; a trap with "panicked at" is a panic |
 | `harness.explain` | browser, content CLI | words for stack overflow, out of memory, timeouts and too much output; drops the `RUST_BACKTRACE` hint |
 | `harness.tests` | browser | listing and running learner-written tests (Testing lesson) |
 | `harness.version` | fingerprints | bumping it makes exercise completions Outdated |
@@ -199,18 +200,20 @@ The Rust implementation is `serverCompiledWasi`: `ServerGateway.compileRun` or `
 (server functions), then `loadArtifact` (`GET /api/artifacts/<id>`), then a `WasiExecutor`.
 The browser executor is one dedicated module Worker running `@bjorn3/browser_wasi_shim`:
 argv, empty environment, pre-supplied stdin, no preopened directories, clocks and randomness
-from the browser. The wall clock is enforced from the page by `worker.terminate()`; the next
-exec starts a new worker. Memory is capped at link time. The Node executor runs the same
+from the browser. The wall clock is enforced from the page by `worker.terminate()` and starts
+when the program does, not when its worker loads; the next exec starts a new worker. Memory is capped at link time. The Node executor runs the same
 worker code under worker_threads for `content verify`, so authors' solutions are graded by the
 code learners run.
 
-**Output is streamed.** Whatever the worker still holds is lost when it is terminated, so each
-stream posts its first write at once and then at most every 50 ms. Posting every write would
-block the page (95 to 242 ms for a flood of one-byte writes). The program holds the worker's
-thread, so nothing can be posted between writes: a line printed within 50 ms of the last post
-and followed by a silent endless loop is lost, and the timeout message says the last lines may
-be missing. When a stream reaches 64 KiB the instance stops with the outcome `OutputLimit`; it
-does not run on to the wall clock.
+**Output is streamed.** Whatever the worker still holds is lost when it is terminated, and the
+program holds the worker's thread, so output can be posted only inside a write. Posting every
+write would block the page (95 to 242 ms for a flood of one-byte writes). So each stream has a
+budget of 32 posts: a write posts at once while there is budget, and one post comes back every
+50 ms. A program that prints two lines and then loops silently shows both, also after a long
+quiet calculation; a flood settles at 20 posts a second and blocks the page for less than 80 ms.
+Only a line printed in the middle of a flood and followed by a silent loop can be lost, and the
+timeout message says the last lines may be missing. When a stream reaches 64 KiB the instance
+stops with the outcome `OutputLimit`; it does not run on to the wall clock.
 
 **Stopped programs keep a core busy for about 2 s.** That is how Chromium ends a terminated
 worker that is looping. At most two such workers may be winding down (terminated less than
@@ -254,7 +257,7 @@ runtime.check -> prepareCheck({courseId, stepId, files})
   bridge: decode -> Auth.authorize(cookie, "compile")
   Execution.prepareCheck:
     locate the step in the catalog (checks come from content, never from the client)
-    -> harness.planCheck: unit 0 = test build; unit 1 = program build if an output check exists
+    -> harness.planCheck: one test build if a check has code; one program build if an output check exists
     -> each unit through the same admission and cache as Run
     -> CheckTicket{random id, user, step, fingerprint}
   <- Ready{ticket, plan: [{id, title, visibility, expect, wallMs, unit, argv}], payload: Wasm{artifacts}}
@@ -335,16 +338,20 @@ above can hold:
 | `SIGKILL` from the cgroup's OOM killer; a full job tmpfs | `memory` |
 | a refused thread or process, counted by the cgroup | `pids` |
 
+The linker is a child of rustc, so when a limit hits the linker, rustc exits 1 with an error
+that names the signal and points at no source. `interpret.ts` reads the limit from that error; a
+program cannot fake it, because `compile_error!` has a place in the source.
+
 Killing at the diagnostics cap matters: the proof measured a source with 2^15 type errors
 that wrote 179 MB of diagnostics and held its slot for the full 10 s of CPU time. A rustc
 crash or I/O error is not a compile failure and not a limit; the app treats the sandbox as
 unavailable for that job, so it never caches the outcome.
 
 Toolchain profile `rust-wasip1-v1` (the compiler image pins the exact stable toolchain;
-`apps/compiler/src/main.ts` has the full command):
+`apps/compiler/src/profiles.ts` has the full command):
 
 ```
-<toolchain>/bin/rustc --edition 2024 --target wasm32-wasip1 --crate-type bin --crate-name main
+/opt/rust/bin/rustc --edition 2024 --target wasm32-wasip1 --crate-type bin --crate-name main
   -C opt-level=1 -C codegen-units=1 -C debuginfo=0 -C strip=symbols -C panic=abort
   -C overflow-checks=on -C debug-assertions=on
   -C link-arg=--max-memory=67108864 -C link-arg=-zstack-size=1048576
@@ -362,32 +369,48 @@ build of the Fibonacci exercise, before transport and jail startup.
 ### Dev sandbox and the gap to production
 
 The dev host is an LXC container with Docker and no Rust toolchain. `deploy/dev/compose.yaml`
-(phase 3) runs the same compiler image with `JAIL=dev`: rustc runs directly in a container
-with no network, a read-only root, all capabilities dropped, `no-new-privileges`, pids and
-memory limits, and a tmpfs `/job`, behind the same HTTP protocol. The app code path is
-identical.
+runs two containers from the one compiler image, behind the same HTTP protocol, so the app code
+path is identical:
 
-**The dev jail is for the developer's own code only.** It limits resources and keeps nothing
-confidential. The proof measured these leaks:
+| | `compiler` (the service) | `jail` (the dev jail) |
+| --- | --- | --- |
+| User | 10001 | 65534 |
+| Holds | the bearer token | no secret; it refuses to start when it sees `COMPILER_TOKEN` |
+| Runs | checks, queue, HTTP; never rustc | rustc, one process group per job under rlimits |
+| Network | a bridge without NAT, published on 127.0.0.1 only | none |
+| Limits | 384 MiB, 64 pids | 768 MiB, 96 pids and 4 CPUs, shared by all jobs; tmpfs `/job` of 64 MiB |
 
-- `include_bytes!("/proc/1/environ")` puts the compile service's environment, `COMPILER_TOKEN`
-  included, into the compiled program.
-- `#[path = "..."] mod m;` and `const _: () = panic!("{}", include_str!("..."))` quote the
-  contents of files in the compiler's diagnostics.
-- Absolute and `../` paths read any world-readable file in the container.
-- One job found another running job through `/proc` and read its source.
+Both have a read-only root, no capabilities, `no-new-privileges` and Docker's default seccomp
+profile, and an image without a shell or package manager. They share only a tmpfs volume with
+the jail's Unix socket (mode 0660, in a directory only the jail's user and group may enter).
 
-So the dev compile service holds a throwaway token generated for that container, used nowhere
-else, and no one but the developer submits code to it. Every resource bomb failed closed, but
-jobs share one memory and one pids limit, so a bomb can also fail a job next to it.
+**The service token is out of reach of compiled code.** In the proof one container held both,
+and `include_bytes!("/proc/1/environ")` returned the token. A second user in the same container
+would also block that read, but switching users needs a capability or a setuid helper, and the
+two would still share `/proc`, the network and every world-readable file. Separate containers
+need neither, and match production, where the service stays outside each nsjail. The escape
+suite proves it: no route reads the token, and a scan of every file and process the compile
+user can open does not find it.
 
-Also missing in dev: the seccomp allowlist, a kernel of its own (the LXC host kernel is
-shared), and the VM boundary. The compiler reports `jail: "dev"` from `/v1/health` and the app
-refuses to start in production against it.
+**The dev jail is still for the developer's own code only.** These leaks remain, all inside the
+jail's container. The suite asserts each one, so a change is noticed:
+
+- Absolute and `../` paths read any world-readable file, such as `/etc/passwd` and the service's
+  own bundled code. `#[path = "..."] mod m;` and `const _: () = panic!("{}", include_str!("..."))`
+  quote such files in diagnostics.
+- `/proc/1/environ` is readable. It holds paths and `APP_ENV`, nothing secret.
+- One job can find another running job through `/proc` and read its source.
+
+Every resource bomb failed closed, but jobs share one memory and one pids limit, so a bomb can
+also fail a job next to it. Also missing in dev: the design's seccomp allowlist, a kernel of its
+own (the LXC host kernel is shared), and the VM boundary. `/v1/health` reports `jail: "dev"`, the
+service refuses to start with it as `APP_ENV=production` (the default), and the app refuses to
+start in production against it. There is no nsjail implementation yet, and `JAIL=nsjail` says so
+instead of starting.
 
 **The production jail must pass the same probes before any release**, with every file read
-above failing as "not found". CI runs the escape suite against the real nsjail configuration
-on a GitHub runner, and the items in PLAN.md phase 8 are tested on the VM itself. nsjail has
+above failing as "not found". In phase 8 CI runs the escape suite against the real nsjail
+configuration on a GitHub runner, and the items in PLAN.md phase 8 are tested on the VM itself. nsjail has
 not been tested yet: it cannot run in the dev container.
 
 ## Editor and Vim mode
@@ -655,14 +678,15 @@ with its name. Production refuses insecure combinations instead of warning.
 | Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, OIDC against a fake issuer (no email linking), backoff | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
 | Editor | the Vim key-sequence table above, lazy loading, the unload guard, the crash buffer restoring a draft | vitest browser mode |
-| Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on committed fixture `.wasm` files built by a CI Rust job | vitest browser mode |
-| Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed | privileged CI job |
+| Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
+| Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler | `pnpm check:sandbox`, a CI job with Docker; nsjail needs a privileged one (phase 8) |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. From phase 6 the same flow starts with invite and sign-up | Playwright against the dev compose stack |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
 licence check and the web build, all through `pnpm check`. Image builds and an image
-vulnerability scan join when there are images (phases 3 and 8).
+vulnerability scan join when CI publishes images (phase 8). The sandbox and browser suites are
+CI jobs of their own, because they need Docker and Chromium.
 
 ## Deployment
 
@@ -673,8 +697,8 @@ vulnerability scan join when there are images (phases 3 and 8).
 - Nothing is deployed before phases 6 and 7 (accounts and single sign-on) are complete.
 - Compile VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
-  commit; no cargo, no docs, no host standard library, no shell. The proof's image kept those
-  and was 1.43 GB). Proxmox firewall: inbound from the app host
+  commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
+  about 625 MB unpacked, of which rustc and LLVM are 325 MB and the target's libraries 106 MB). Proxmox firewall: inbound from the app host
   only, outbound denied. TLS with a private CA the app pins; bearer token from a compose
   secret.
 - Images are built, scanned and pushed to private GHCR only by GitHub Actions, after every
@@ -787,9 +811,6 @@ starter passes; licence compliance became checked data in the format and the CLI
 
 ## Open questions and risks
 
-- Is 50 ms the right gap between output posts? A program that prints two lines and then loops
-  forever shows only the first. Posting the first few dozen writes at once, then throttling,
-  would fix that and still protect the page. Decide when the runner is built (phase 3).
 - Can nsjail run without `CAP_SYS_ADMIN` in the compiler container on the chosen VM image? The
   CI escape suite decides; ADR 0002 records the result.
 - Is argon2id available through Node's crypto on the pinned Node 24 for `effect`'s KDF API, or
@@ -803,5 +824,5 @@ starter passes; licence compliance became checked data in the format and the CLI
 
 ## Next implementation step
 
-Phase 2 of [PLAN.md](PLAN.md): the content compiler and CLI. `packages/domain` is done; its
-`authoring` decoders are the first bodies to fill in.
+Phase 4 of [PLAN.md](PLAN.md): the lesson page with the development learner. The compile
+service, the runner, the Rust harness and `content verify` are ready for it.

@@ -4,10 +4,9 @@ A self-hosted, invite-only platform for learning programming technologies in the
 Learners read explainers, run and edit code, solve exercises that check their code, and
 answer quizzes. The first course is Rust fundamentals, adapted from Comprehensive Rust.
 
-Status: phases 1 and 2 of the [plan](docs/PLAN.md) are done. `packages/domain` and
-`packages/content` are implemented and tested, as are the Rust fence and check-file parsers in
-`packages/tech-rust`. The rest is still a typed sketch with unimplemented bodies. There is no
-app to run yet.
+Status: phases 1 to 3 of the [plan](docs/PLAN.md) are done: the domain, the content compiler, and
+the compile service with the browser and Node runners. `packages/app`, `packages/infra` and
+`apps/web` are still a typed sketch with unimplemented bodies. There is no app to run yet.
 
 ## Documents
 
@@ -37,12 +36,40 @@ pnpm check     # everything CI runs: format, lint, types, tests, licences, advis
 pnpm format    # fix formatting and import order
 pnpm test      # tests only, the layer test included
 pnpm routes    # regenerate the route tree after adding routes
-pnpm content   # the course CLI: validate, lock, check-lock, notice, upstream, build, new
+pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, upstream, build, new
+
+pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
+pnpm check:browser   # browser executor; first: pnpm exec playwright install chromium
+pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
+pnpm timings         # Run and Check, from the page to the graded result
 ```
 
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
 needs the network, so CI runs it as its own job.
+
+### Compile sandbox
+
+The compile service and its development jail run in Docker. The jail limits resources but keeps
+nothing confidential from the code it compiles, so give it only your own code.
+
+```sh
+export COMPILER_TOKEN=$(openssl rand -hex 32)   # throwaway, used nowhere else
+export COMPILER_URL=http://127.0.0.1:8787
+docker compose -f deploy/dev/compose.yaml up --build --detach --wait
+pnpm content verify                             # compile and run all author code
+docker compose -f deploy/dev/compose.yaml logs
+docker compose -f deploy/dev/compose.yaml down --volumes
+```
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `COMPILER_TOKEN` | required, 32 characters or more | the bearer token of the service |
+| `COMPILER_PORT` | 8787 | port on 127.0.0.1 |
+| `COMPILER_SLOTS`, `COMPILER_QUEUE` | 2, 16 | compiles at once, and how many may wait |
+
+The jail keeps no state, so there is nothing to back up. To go back, check out the earlier
+commit and run `up --build` again.
 
 `pnpm check` needs the network for the advisory check. `tools/layers.ts` holds the allowed
 dependencies between packages, and `tools/licences.ts` the allowed licences with each accepted

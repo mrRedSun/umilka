@@ -22,14 +22,14 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
    `exerciseFingerprint`, `behaviorOf`, `applyEvidence`, `stepStatus`, tallies. Tests: kind laws
    as properties, the status table, fingerprint golden values, registry exhaustiveness.
    Shippable: a tested domain library. Left for later phases, typed and failing if called: the
-   kinds' `authoring` decoders (phase 2) and `verify` (phase 3).
+   kinds' `authoring` decoders (phase 2) and `verify` (phase 3), both done since.
 2. **Content compiler and CLI (done; the CI workflow has not run yet).** `packages/content` (Markdown and directives to Doc, the step
    normalizer, the Rust fence and check parsers, practice rules, licence rules, lock rules,
    NOTICE generation) and the `validate`, `lock`, `check-lock`, `notice`, `upstream` and
    `build` commands. Generate the first `course.lock.json` and NOTICE for the sample lessons.
    Tests: fixture courses for every error and warning. Shippable: CI validates `courses/`,
    including attribution against the pinned upstream commit.
-3. **Compiler service and runner.** `apps/compiler` with the dev jail and the
+3. **Compiler service and runner (done; its CI jobs have not run yet).** `apps/compiler` with the dev jail and the
    `rust-wasip1-v1` profile as the proof left it, its multi-stage image, the dev compose file;
    `packages/runner` with the Node executor; `content verify`. Tests: runner fixtures, the escape
    suite against the dev jail, `verify` on the sample lessons. Shippable: CI proves every
