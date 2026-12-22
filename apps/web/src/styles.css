@@ -1,0 +1,202 @@
+@import "tailwindcss";
+@import "./fonts.css";
+
+/*
+ * shadcn/ui's token names over one neutral scale and one accent. `light-dark()` picks by
+ * color-scheme, which follows the system until the learner chooses.
+ */
+:root {
+  color-scheme: light dark;
+
+  --background: light-dark(#ffffff, #15181b);
+  --surface: light-dark(#f5f7f7, #1c2024);
+  --foreground: light-dark(#1a2024, #e4e8ea);
+  --muted-foreground: light-dark(#566068, #a1abb2);
+  --border: light-dark(#dce1e3, #2e353a);
+  --border-strong: light-dark(#838d94, #6d7880);
+
+  --primary: light-dark(#0b6b57, #5ecbb0);
+  --primary-hover: light-dark(#085343, #82dac4);
+  --primary-foreground: light-dark(#ffffff, #0d1f1b);
+  --primary-quiet: light-dark(#e7f3f0, #1a2f2b);
+
+  --destructive: light-dark(#b3261e, #ff9a90);
+  --destructive-quiet: light-dark(#fcefee, #33201f);
+  --ring: var(--primary);
+
+  --code: light-dark(#f8f9f9, #1a1e21);
+  --code-active: light-dark(#eef1f2, #22272b);
+  --code-selection: light-dark(#cfe6e0, #2c4a44);
+  --syntax-comment: light-dark(#5d6870, #98a3aa);
+  --syntax-keyword: light-dark(#0b6b57, #5ecbb0);
+  --syntax-literal: light-dark(#8a4b08, #e3b877);
+  --syntax-type: light-dark(#2f5d9b, #93bdf0);
+
+  --header: 3.5rem;
+  --bar: 4.5rem;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-background: var(--background);
+  --color-surface: var(--surface);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-quiet: var(--primary-quiet);
+  --color-destructive: var(--destructive);
+  --color-destructive-quiet: var(--destructive-quiet);
+  --color-ring: var(--ring);
+  --color-code: var(--code);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background: var(--background);
+    color: var(--foreground);
+  }
+  body {
+    min-height: 100dvh;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  summary,
+  label:has(input) {
+    cursor: pointer;
+  }
+}
+
+/*
+ * Whatever gets focus in a lesson scrolls clear of the bar above and the bar below. On the elements,
+ * not as scroll-padding on the page: that would also move the page when focus enters the bars.
+ */
+.lesson-content :is(a, button, input, summary, [tabindex]) {
+  scroll-margin-block: calc(var(--header) + 1rem) calc(var(--bar) + 1rem);
+}
+
+/* Prose from the Doc tree: one measure, one rhythm. */
+.prose {
+  max-width: 42rem;
+  font-size: 1.0625rem;
+  line-height: 1.7;
+}
+.prose > * + * {
+  margin-top: 1.125rem;
+}
+.prose :is(h2, h3, h4) {
+  margin-top: 2rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.prose h2 {
+  font-size: 1.25rem;
+}
+.prose :is(h3, h4) {
+  font-size: 1.0625rem;
+}
+.prose :is(ul, ol) {
+  padding-left: 1.375rem;
+}
+.prose ul {
+  list-style: disc;
+}
+.prose ol {
+  list-style: decimal;
+}
+.prose li::marker {
+  color: var(--muted-foreground);
+}
+.prose li + li {
+  margin-top: 0.375rem;
+}
+.prose a,
+.link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+.prose a:hover,
+.link:hover {
+  text-decoration-thickness: 2px;
+}
+.prose code:not(.not-prose *) {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.prose :not(pre, .not-prose *) > code {
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+  background: var(--code-active);
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.prose :is(th, td) {
+  padding: 0.5rem 1rem 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.prose th {
+  font-weight: 600;
+}
+
+/* The one moment of celebration: a check mark that draws itself. */
+@keyframes draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+}
+.draw-check path {
+  stroke-dasharray: 24;
+  animation: draw 420ms cubic-bezier(0.65, 0, 0.35, 1) 60ms backwards;
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.settle {
+  animation: settle 240ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settle,
+  .draw-check path {
+    animation: none;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}

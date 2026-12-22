@@ -10,6 +10,10 @@ import { defineConfig } from "vite"
 export default defineConfig({
   // Every bundled dependency with its licence text, for the credits page. The minifier keeps
   // legal comments (/*! ... */, @license).
-  build: { license: { fileName: "licences.json" } },
+  build: {
+    license: { fileName: "licences.json" },
+    // Inlined files would be data: URLs, which the content security policy refuses.
+    assetsInlineLimit: 0,
+  },
   plugins: [tailwindcss(), tanstackStart(), viteReact()],
 })
