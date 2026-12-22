@@ -2,7 +2,7 @@
  * Rust code fences (docs/COURSE-FORMAT.md, "Code fences"). The flags are mdbook's, so blocks
  * from Comprehensive Rust port unchanged.
  */
-import { type CodeBlock, type Expectation, type Fence, FilePath, type TechnologyId } from "@workspace/domain"
+import { type CodeBlock, type Expectation, type Fence, FilePath, TechnologyId } from "@workspace/domain"
 import { Result, Schema } from "effect"
 
 interface Flags {
@@ -113,7 +113,7 @@ export const parseFence = (info: string, body: string): Result.Result<Fence, str
 
   const block: CodeBlock = {
     _tag: "Code",
-    technology: "rust" as TechnologyId,
+    technology: TechnologyId.make("rust"),
     files: [{ path: file, source, hidden }],
     editable: flags.editable,
     runnable: flags.runnable,

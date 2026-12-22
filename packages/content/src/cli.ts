@@ -363,7 +363,9 @@ export const runCli = (
   if (name === undefined || command === undefined) {
     return refuse(name === undefined ? "give a command" : `unknown command "${name}"`)
   }
-  const stray = Object.keys(values).find((flag) => flag !== "courses" && !command.flags.includes(flag as Flag))
+  const stray = Object.keys(values).find(
+    (flag) => flag !== "courses" && !command.flags.some((allowed) => allowed === flag),
+  )
   if (stray !== undefined) return refuse(`${name} does not take --${stray}`)
   if (rest.length !== command.arguments) return refuse(`${name} takes ${plural(command.arguments, "argument")}`)
 

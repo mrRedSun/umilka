@@ -1,5 +1,5 @@
 /** YAML with line numbers, so a problem with a key can point at it. */
-import { isMap, isScalar, isSeq, LineCounter, type Node, parseDocument, Scalar } from "yaml"
+import { isMap, isNode, isScalar, isSeq, LineCounter, parseDocument, Scalar } from "yaml"
 import { error, type Report } from "./problem.ts"
 
 export interface YamlFile {
@@ -38,7 +38,7 @@ export const parseYaml = (text: string, path: string, report: Report, firstLine 
   }
 
   const startOf = (node: unknown): number | undefined => {
-    const start = (node as Node | null | undefined)?.range?.[0]
+    const start = isNode(node) ? node.range?.[0] : undefined
     return start === undefined ? undefined : lineOfOffset(start)
   }
 

@@ -63,7 +63,7 @@ const lockedEntries = (lock: CourseLock | null): ReadonlyArray<readonly [string,
 
 /** What differs, and the differences that no version makes acceptable. */
 const compare = (course: Course, lock: CourseLock | null, retire: ReadonlySet<string>) => {
-  const current = lockEntries(course)
+  const current = new Map<string, Omit<Entry, "status">>(lockEntries(course))
   const locked = new Map(lockedEntries(lock))
   const problems: Array<LockProblem> = []
   const added: Array<string> = []
@@ -86,12 +86,12 @@ const compare = (course: Course, lock: CourseLock | null, retire: ReadonlySet<st
     } else if (before.fingerprint !== entry.fingerprint) changed.push(id)
   }
   for (const [id, before] of locked) {
-    if (before.status === "retired" || current.has(id as StepId)) continue
+    if (before.status === "retired" || current.has(id)) continue
     if (retire.has(id)) retired.push(id)
     else missing.push(id)
   }
   for (const id of retire) {
-    if (current.has(id as StepId)) report(id, `"${id}" is still in the course: remove the step before retiring it`)
+    if (current.has(id)) report(id, `"${id}" is still in the course: remove the step before retiring it`)
     else if (locked.get(id)?.status !== "active") report(null, `"${id}" is not an active step in the lock`, "lock")
   }
   return { changes: { added, changed, retired }, missing, problems }
@@ -175,7 +175,7 @@ export const nextLock = (
   }
   const sorted = Object.fromEntries([...steps].sort(([a], [b]) => (a < b ? -1 : 1)))
   return Result.succeed({
-    lock: { course: course.id, version: course.version, steps: sorted as CourseLock["steps"] },
+    lock: Schema.decodeUnknownSync(CourseLock)({ course: course.id, version: course.version, steps: sorted }),
     changes,
   })
 }

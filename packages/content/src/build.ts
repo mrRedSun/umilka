@@ -13,7 +13,8 @@ export interface Bundled {
 /** The bytes of one bundle, checked to decode with the schema the server uses. */
 export const serializeBundle = ({ course, digest }: Bundled): string => {
   const encoded = Schema.encodeSync(CourseBundle)({ format: 1, course, digest })
-  const text = `${canonicalJson(encoded as Schema.Json)}\n`
+  const json: Schema.Json = JSON.parse(JSON.stringify(encoded))
+  const text = `${canonicalJson(json)}\n`
   Schema.decodeUnknownSync(CourseBundle, { onExcessProperty: "error" })(JSON.parse(text))
   return text
 }
@@ -23,7 +24,7 @@ export const isOccupied = (out: string): boolean => {
   try {
     return readdirSync(out).length > 0
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === "ENOENT") return false
+    if (cause instanceof Error && "code" in cause && cause.code === "ENOENT") return false
     throw cause
   }
 }
