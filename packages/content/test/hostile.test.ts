@@ -20,7 +20,7 @@ const refused: ReadonlyArray<readonly [string, string, string]> = [
   ["a prefixed script", svg('<h:script xmlns:h="http://www.w3.org/1999/xhtml"/>'), "<h:script> is not allowed"],
   ["a load handler", svg('<rect onload="alert(1)"/>'), "event handlers are not allowed: remove onload"],
   ["an upper-case handler", svg('<rect ONCLICK="alert(1)"/>'), "event handlers are not allowed: remove ONCLICK"],
-  ["a handler on the root", open.replace(">", ' onload="x()">') + "</svg>", "event handlers are not allowed"],
+  ["a handler on the root", `${open.replace(">", ' onload="x()">')}</svg>`, "event handlers are not allowed"],
   ["an animation that sets href", svg('<set attributeName="href" to="javascript:alert(1)"/>'), "<set> is not allowed"],
   // Embedded documents
   ["foreignObject", svg("<foreignObject><body/></foreignObject>"), "<foreignObject> is not allowed"],
