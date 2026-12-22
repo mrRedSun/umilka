@@ -70,6 +70,13 @@ export default Effect.gen(function* () {
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, course_id, step_id)
     ) STRICT, WITHOUT ROWID`
+  // Settings that follow the learner across devices. One row per learner; absent = defaults.
+  yield* sql`
+    CREATE TABLE learner_settings (
+      user_id    TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      vim_mode   INTEGER NOT NULL DEFAULT 0 CHECK (vim_mode IN (0, 1)),
+      updated_at INTEGER NOT NULL
+    ) STRICT`
   yield* sql`
     CREATE TABLE check_tickets (
       id            TEXT PRIMARY KEY,
