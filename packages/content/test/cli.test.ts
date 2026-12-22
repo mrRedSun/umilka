@@ -120,7 +120,7 @@ describe("content CLI", () => {
       const first = yield* ready(withDiagram)
       // The same files created in the opposite order, in another directory.
       const second = temporaryDirectory()
-      for (const path of tree(first).reverse()) write(second, { [path]: read(first, path) })
+      for (const path of [...tree(first)].reverse()) write(second, { [path]: read(first, path) })
       const [a, b] = [temporaryDirectory(), temporaryDirectory()]
       expect(yield* cli(first, ["build", "--out", a])).toMatchObject({ code: 0 })
       expect(yield* cli(second, ["build", "--out", b])).toMatchObject({ code: 0 })
