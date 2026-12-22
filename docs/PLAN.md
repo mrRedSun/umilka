@@ -1,122 +1,175 @@
 # Implementation plan
 
-Each phase ends with a merged pull request whose checks pass and whose result can be shown.
+Each phase ends with merged pull requests whose checks pass and whose result can be shown.
 The typed sketch in `packages/` and `apps/` is the contract; a phase that needs to change a
-signature says so in its pull request instead of working around it.
+signature says so in its pull request instead of working around it. Nothing is deployed
+anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
 
 ## Phases
 
-1. **Foundations and the domain.** CI (format, lint, `tsc`, tests, dependency audit, the
-   layer test, pinned action SHAs, timeouts, concurrency groups) and the dependency update
-   workflow. Implement `packages/domain`: ids, Doc, `contentDigest` (pure SHA-256 over
-   canonical JSON), the three step kinds, `behaviorOf`, `applyEvidence`, `stepStatus`,
-   tallies. Tests: kind laws as properties, the status table, fingerprint golden values,
-   registry exhaustiveness. Shippable: a tested domain library.
-2. **Content compiler and CLI.** `packages/content` (Markdown and directives to Doc with
-   mdast, the step normalizer, the Rust fence and check parsers in `tech-rust`, lock rules,
-   NOTICE generation) and the `validate`, `lock`, `check-lock`, `notice` and `build`
-   commands. Generate the first `course.lock.json` and NOTICE for the sample lesson. Tests:
-   fixture courses for every error path. Shippable: CI validates `courses/`.
+0. **Proof of compile and run (in progress, separate work).** Compile a Rust program to
+   `wasm32-wasip1` in a container with the planned profile and run it in a browser worker with
+   the WASI shim: stdout, exit code, a panic, a timeout, one libtest check per instance. Its
+   findings feed phase 3 and may change the profile or the harness; differences from
+   docs/DESIGN.md are recorded there before phase 3 starts.
+1. **Foundations and the domain.** CI: format, lint, `tsc`, tests, the layer test, a
+   dependency audit, and a dependency licence check (an allowlist of permissive licences;
+   anything unknown or copyleft fails and needs a person's decision), all actions pinned to
+   SHAs, with timeouts and concurrency groups, plus the dependency update workflow. Implement
+   `packages/domain`: ids, Doc, `contentDigest`, the three step kinds with
+   `exerciseFingerprint`, `behaviorOf`, `applyEvidence`, `stepStatus`, tallies. Tests: kind laws
+   as properties, the status table, fingerprint golden values, registry exhaustiveness.
+   Shippable: a tested domain library.
+2. **Content compiler and CLI.** `packages/content` (Markdown and directives to Doc, the step
+   normalizer, the Rust fence and check parsers, practice rules, licence rules, lock rules,
+   NOTICE generation) and the `validate`, `lock`, `check-lock`, `notice`, `upstream` and
+   `build` commands. Generate the first `course.lock.json` and NOTICE for the sample lessons.
+   Tests: fixture courses for every error and warning. Shippable: CI validates `courses/`,
+   including attribution against the pinned upstream commit.
 3. **Compiler service and runner.** `apps/compiler` with the dev jail and the
-   `rust-wasip1-v1` profile, its multi-stage image, the dev compose file; `packages/runner`
-   with the Node executor; `content verify`. Prove the open runner questions (libtest
-   `--exact` on wasip1, stack overflow traps, memory cap). Tests: runner fixtures, the escape
-   suite against the dev jail, `verify` on the sample lesson. Shippable: CI proves every
-   solution passes and every starter fails.
-4. **Persistence and accounts.** Migrations, the SQLite adapters, `Auth` with setup links,
-   invites, password and TOTP sign-in, sessions, rate limits, the bridge with capabilities,
-   CSRF and security headers, sign-in and account pages. Tests: the auth matrix, TOTP
-   replay, link races, backoff, session ending. Shippable: an invite-only app where people
-   can sign in.
-5. **Learning flow.** `Learning` and `Execution` services, the catalog loader, the lesson page
-   with the three renderers, CodeMirror, the browser executor and worker, artifacts with
-   ownership, drafts, course overview and resume. Tests: application services with a fake
-   compiler, Playwright end to end on the sample lesson. Shippable: the Types and Values
-   lesson works end to end in dev.
-6. **OIDC and admin.** OIDC sign-in, linking and invite acceptance against a fake issuer in
+   `rust-wasip1-v1` profile as the proof left it, its multi-stage image, the dev compose file;
+   `packages/runner` with the Node executor; `content verify`. Tests: runner fixtures, the escape
+   suite against the dev jail, `verify` on the sample lessons. Shippable: CI proves every
+   solution passes, every starter fails, and every quiz answer agrees with rustc.
+4. **The lesson page, with the development learner.** Migrations for the learning tables,
+   `DevLearnerAuthLive` behind `AUTH_MODE=dev-learner`, the catalog loader, `Learning` and
+   `Execution`, the bridge with CSRF and security headers, the lesson page with the three
+   renderers, the CodeMirror editor in standard mode, the browser executor and worker,
+   artifacts with ownership, drafts with the crash buffer, the course overview and resume, the
+   attribution footer, the course page, the credits page and the licence routes. Tests:
+   services with a fake compiler; Playwright end to end on the sample lessons. Shippable: the
+   two sample lessons work end to end in dev.
+5. **Vim mode.** The lazy Vim chunk, the toggle and its stored setting, the mode line,
+   Neovim-style defaults, `:w`, clipboard on yank, the unload guard, focus escape. Tests: the
+   key-sequence table in real Chromium (docs/DESIGN.md). Shippable: Vim mode on every editor.
+6. **Accounts.** `AuthLive` replaces `DevLearnerAuthLive` (one Layer; no service changes),
+   `AccountsLive`: setup link, invites, password and TOTP sign-in, sessions, reset links, rate
+   limits, account pages. Tests: the auth matrix, TOTP replay, link races, backoff, session
+   ending, and a boot test that production refuses `AUTH_MODE=dev-learner`. Shippable: an
+   invite-only app in dev.
+7. **OIDC and admin.** OIDC sign-in, linking and invite acceptance against a fake issuer in
    tests and Authelia in dev; admin pages for invites, reset links and disabling users; the
-   admin-requires-SSO rule. Shippable: production auth model complete.
-7. **Production deployment.** The nsjail jail and its seccomp policy, the escape suite on a
-   privileged CI runner, the compile VM runbook (Proxmox VM, firewall, private CA, compose),
-   app compose with backups, health checks, upgrade and rollback docs, images published to
-   private GHCR by CI with version and SHA tags. Shippable: a deployable release.
-8. **The Rust course.** Lessons 1 to 22 below, a module per pull request, each passing
-   `content verify`. Shippable: per module.
-
-Phases 1 to 3 can overlap once the domain types settle; 4 and 5 depend on 1; 7 depends on 3.
+   admin-requires-SSO rule. Shippable: the production auth model, complete.
+8. **Production deployment.** The nsjail jail and its seccomp policy, the escape suite on a
+   privileged CI runner, the compile VM runbook (Proxmox VM, firewall, private CA, compose), app
+   compose with backups, health checks, upgrade and rollback docs, images published to private
+   GHCR by CI with version and SHA tags. Third-party notices for each image (Node, rustc and
+   LLVM, the Rust standard library compiled into learners' programs, nsjail) generated in the
+   image build and shown on the credits page. Shippable: the first deployable release.
+9. **The Rust course.** Lessons below, one module per pull request, each passing `verify`,
+   `upstream` and the practice rules with `--deny-warnings`. Can start once phase 4 works and
+   run alongside phases 5 to 8.
 
 ## Rust fundamentals: lesson map
 
 Adapted from Comprehensive Rust Days 1 to 4 at commit
-`1d2c86af6591a2bc57aaabae8c193b686519344d`. 8 modules, 22 lessons, about 9 hours. Out of
-scope: the Unsafe Rust chapter (Day 4 afternoon, including the FFI Wrapper exercise, whose
-libc directory APIs do not exist on `wasm32-wasip1`), Macros, Android, Chromium, Bare Metal,
-Concurrency, and the Idiomatic and Unsafe deep dives. Using std macros (`println!`, `vec!`,
-`assert_eq!`, `todo!`) is in scope.
+`1d2c86af6591a2bc57aaabae8c193b686519344d`. 8 modules, 45 lessons, about 17.5 hours
+(1,054 minutes). Out of scope: the Unsafe Rust chapter (Day 4 afternoon, including the FFI
+Wrapper exercise, whose libc directory APIs do not exist on `wasm32-wasip1`), Macros,
+Android, Chromium, Bare Metal, Concurrency, and the Idiomatic and Unsafe deep dives. Using std
+macros (`println!`, `vec!`, `assert_eq!`, `todo!`) is in scope.
 
-Steps: E explainer, X exercise, Q quiz.
+Steps: E explainer, X small exercise (original unless noted), G the guide's exercise, Q quiz.
+Minutes use the planning estimates in docs/COURSE-FORMAT.md ("Small exercises") with each
+guide exercise at its upstream estimate. Totals: 93 explainers, 92 small exercises, 22 guide
+exercise steps (three exercises split into two parts), 26 quizzes; practice is about three
+quarters of learner time.
+
+Before a lesson is written, check the licence header of every upstream page it uses
+(COURSE-FORMAT.md, "Before adapting a page").
 
 ### Module 1: Basics (Day 1 morning)
 
-| # | Lesson | Upstream (`src/`) | Steps | Adaptation |
-| --- | --- | --- | --- | --- |
-| 1 | Hello, Rust | `welcome-day-1`, `hello-world/{what-is-rust,benefits,playground}` | E E E Q | The playground page becomes an original "How code runs here": compiled on a server, run in your browser, and the limits. |
-| 2 | Types and values (sample, done) | `types-and-values/*` | E E E E E X Q | See the sample lesson. The panic question became a quiz: recursive `fib(48)` would only time out. |
-| 3 | Control flow | `control-flow-basics/{blocks-and-scopes,if,match,loops,loops/for,loops/loop,break-continue,break-continue/labels}` | E E E E E Q | The infinite `loop` example shows the 5 s limit on purpose, in a callout. |
-| 4 | Functions and the Collatz sequence | `control-flow-basics/{functions,macros,exercise,solution}` | E E X | "Macros" here is using `println!`, `dbg!` and `todo!`. `dbg!` writes to stderr, shown in its own output tab. |
+| # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Hello, Rust | original, `hello-world/{what-is-rust,benefits}` | E X E X Q | 16 | Opens with "How code runs here" (original): compiled on a server, run in your browser, and the limits. X: change the greeting; fix a missing `!` on `println`. |
+| 2 | Types and values (sample) | `types-and-values/{hello-world,variables,values}` | E X E X E Q | 18 | Built, see `courses/`. |
+| 3 | Arithmetic, inference and Fibonacci (sample) | `types-and-values/{arithmetic,inference,exercise,solution}` | E X E X G Q | 30 | Built. G: Fibonacci. The panic question is a quiz: recursive `fib(48)` would only time out. |
+| 4 | Blocks, if and match | `control-flow-basics/{blocks-and-scopes,if,match}` | E X E X E X Q | 22 | X: predict and fix shadowing in a block; complete `abs` using `if` as an expression; complete `describe(n)` with `match`. |
+| 5 | Loops | `control-flow-basics/{loops,loops/for,loops/loop,break-continue,break-continue/labels}` | E X E X E X Q | 22 | X: sum `1..=n` with `for`; `loop` returning a value with `break`; labelled `break` to find a pair. The infinite `loop` example shows the 5 s limit on purpose. |
+| 6 | Functions and the Collatz sequence | `control-flow-basics/{functions,macros,exercise,solution}` | E X E X G | 28 | X: write `square` from scratch; replace a `todo!()` and inspect with `dbg!` (stderr tab). G: Collatz. |
 
 ### Module 2: Compound types and references (Day 1 afternoon)
 
-| # | Lesson | Upstream | Steps | Adaptation |
-| --- | --- | --- | --- | --- |
-| 5 | Tuples and arrays | `tuples-and-arrays/*` | E E E E X | Nested arrays (transpose); a hidden check on a non-square input. |
-| 6 | References | `references/*` | E E E E E X Q | The dangling-reference slide is a `compile_fail` block. Geometry checks compare `f64` with a tolerance. |
-| 7 | User-defined types | `user-defined-types/*` | E E E E X | Enum size examples get wasm32 numbers. Elevator events checks compare `Debug` output. |
+| # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
+| --- | --- | --- | --- | --- | --- |
+| 7 | Arrays and tuples | `tuples-and-arrays/{arrays,tuples}` | E X E X Q | 16 | X: fix an out-of-bounds index (panic message check); return two values in a tuple. |
+| 8 | Iteration, destructuring and transposing | `tuples-and-arrays/{iteration,destructuring,exercise,solution}` | E X E X G | 28 | X: sum an array with `for`; destructure a tuple in `let`. G: nested arrays (transpose), with a hidden non-symmetric input. |
+| 9 | Shared and exclusive references | `references/{shared,exclusive}` | E X E X Q | 16 | X: fix a borrow error; write `increment(&mut i32)`. |
+| 10 | Slices and strings | `references/{slices,strings}` | E X E X Q | 16 | X: slice the middle of an array; write `first_word(&str) -> &str`. |
+| 11 | Reference validity and geometry | `references/{dangling,exercise,solution}` | E X G Q | 30 | X: fix a dangling reference. G: geometry; checks compare `f64` with a tolerance. |
+| 12 | Structs and enums | `user-defined-types/{named-structs,tuple-structs,enums}` | E X E X E X | 20 | X: add a field and print it; a newtype `Meters`; match on an enum. |
+| 13 | Aliases, const, static and elevator events | `user-defined-types/{aliases,const,static,exercise,solution}` | E X E X G | 28 | X: replace a magic number with a `const`; fix a `static` misuse. G: elevator events; checks compare `Debug` output. |
 
 ### Module 3: Patterns, traits and generics (Day 2 morning)
 
-| # | Lesson | Upstream | Steps | Adaptation |
-| --- | --- | --- | --- | --- |
-| 8 | Pattern matching | `pattern-matching/*` | E E E E E X | Expression evaluation; upstream `#[test]`s become checks; division by zero must return `Err`. |
-| 9 | Methods and traits | `methods-and-traits/*` | E E E E X Q | Logger trait checks capture output through a `Vec<String>` logger. |
-| 10 | Generics | `generics/*` | E E E E E X | Generic `min`; a does-it-compile question on a missing `PartialOrd` bound. `dyn Trait` sizes use wasm32 numbers. |
+| # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
+| --- | --- | --- | --- | --- | --- |
+| 14 | Matching and destructuring | `pattern-matching/{infallible,match,destructuring-structs,destructuring-enums}` | E X E X E X Q | 22 | X: a match guard; destructure a struct parameter; destructure an enum with data. |
+| 15 | Let control flow and expression evaluation | `pattern-matching/{let-control-flow,let-control-flow/if-let,let-control-flow/while-let,let-control-flow/let-else,exercise,solution}` | E X E X G | 28 | X: rewrite a `match` as `if let`; use `let else`. G: expression evaluation; upstream `#[test]`s become checks; division by zero returns `Err`. |
+| 16 | Methods and traits | `methods-and-traits/{methods,traits,traits/implementing,traits/supertraits,traits/associated-types}` | E X E X E X Q | 22 | X: add a method; implement a trait; use an associated type. |
+| 17 | Deriving and the logger trait | `methods-and-traits/{deriving,exercise,solution}` | E X G Q | 24 | X: derive `Debug` and `PartialEq` so a check compiles. G: logger trait, captured through a `Vec<String>` logger. |
+| 18 | Generic functions and data | `generics/{generic-functions,trait-bounds,generic-data,generic-traits}` | E X E X E X | 20 | X: make a function generic; add the missing bound; a generic `Pair<T>`. |
+| 19 | impl Trait, dyn Trait and generic min | `generics/{impl-trait,dyn-trait,exercise,solution}` | E X E X G Q | 26 | X: return `impl Iterator`; a `Vec<Box<dyn Shape>>`. G: generic `min`. `dyn` sizes use wasm32 numbers. |
 
 ### Module 4: Closures and the standard library (Day 2 afternoon)
 
-| # | Lesson | Upstream | Steps | Adaptation |
-| --- | --- | --- | --- | --- |
-| 11 | Closures | `closures/*` | E E E X | Log filter. |
-| 12 | Standard library types | `std-types/*` | E E E E E E X | The documentation slide links to doc.rust-lang.org. Counter checks sort keys before comparing: `HashMap` order is random. |
-| 13 | Standard library traits | `std-traits/*` | E E E E E E X | `Read` and `Write` use `&[u8]` and `Vec<u8>`; a callout says there is no interactive stdin. ROT13 reads from a byte slice. |
+| # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
+| --- | --- | --- | --- | --- | --- |
+| 20 | Closures | `closures/{syntax,capturing,traits,exercise,solution}` | E X E X G Q | 26 | X: a closure for `sort_by_key`; fix a capture error. G: log filter. |
+| 21 | Option, Result and String | `std-types/{std,docs,option,result,string}` | E X E X E X | 20 | X: return `Option` instead of a sentinel; match on a `Result`; build a `String`. The docs slide links to doc.rust-lang.org. |
+| 22 | Vec, HashMap and the counter | `std-types/{vec,hashmap,exercise,solution}` | E X G Q | 30 | One explainer covers `Vec` and `HashMap`. X: count words (checks sort keys: iteration order is random). G: counter. |
+| 23 | Comparisons and operators | `std-traits/{comparisons,operators}` | E X E X Q | 16 | X: implement `PartialEq`; implement `Add` for a point. |
+| 24 | From, Into, casting, Default and ROT13 part 1 | `std-traits/{from-and-into,casting,default,exercise}` | E X E X E G | 26 | X: `From<u8>`; fix a lossy cast (`usize` is 32 bits here). G part 1: rotate one byte (`rot13(u8) -> u8`). |
+| 25 | Read, Write and ROT13 part 2 | `std-traits/{read-and-write,exercise,solution}` | E X G | 26 | `Read` and `Write` on `&[u8]` and `Vec<u8>`; no stdin. X: write bytes into a `Vec<u8>`. G part 2: the `RotDecoder` reader. |
 
 ### Module 5: Memory management (Day 3 morning)
 
-| # | Lesson | Upstream | Steps | Adaptation |
-| --- | --- | --- | --- | --- |
-| 14 | Ownership and moves | `memory-management/{review,approaches,ownership,move,clone,copy-types}` | E E E E E Q | Stack and heap diagrams redrawn as SVG with wasm32 sizes (`String` is 12 bytes). |
-| 15 | Drop and the builder pattern | `memory-management/{drop,exercise,solution}` | E X | Drop order checked with an output check. |
-| 16 | Smart pointers | `smart-pointers/*` | E E E X | Binary search tree; `Rc` only. A hidden check inserts 1,000 values to catch accidental quadratic work. |
+| # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
+| --- | --- | --- | --- | --- | --- |
+| 26 | Program memory and ownership | `memory-management/{review,approaches,ownership}` | E Q E X E X | 18 | Stack and heap SVGs redrawn with wasm32 sizes, credited to the upstream diagrams. X: fix a use after move; return ownership from a function. |
+| 27 | Move, Clone and Copy | `memory-management/{move,clone,copy-types}` | E X E X Q | 16 | X: clone to keep a value; derive `Copy` so a check compiles. |
+| 28 | Drop and the builder type | `memory-management/{drop,exercise,solution}` | E X G Q | 30 | X: predict a drop order (output check). G: builder type. |
+| 29 | Box, Rc, trait objects and BST part 1 | `smart-pointers/{box,rc,trait-objects,exercise}` | E X E X E G | 26 | X: a recursive `enum List` with `Box`; share with `Rc`. G part 1: binary search tree `insert` and `len`. |
+| 30 | Binary search tree part 2 | `smart-pointers/{exercise,solution}` | X G Q | 27 | X: a warm-up `contains` on a sorted `Vec`. G part 2: `has`, duplicates; a hidden check inserts 1,000 values. |
 
 ### Module 6: Borrowing and lifetimes (Day 3 afternoon)
 
-| # | Lesson | Upstream | Steps | Adaptation |
-| --- | --- | --- | --- | --- |
-| 17 | Borrowing | `borrowing/*` | E E E E E X Q | Borrow errors are `compile_fail` blocks the learner fixes in place. The `RefCell` double borrow is `should_panic`. Wizard's inventory. |
-| 18 | Lifetimes | `lifetimes/*` | E E E E E E X | Protobuf parsing, the longest exercise: the wire-format reader is a `readonly` module, with four hints. |
+| # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
+| --- | --- | --- | --- | --- | --- |
+| 31 | Borrowing and the borrow checker | `borrowing/{shared,borrowck,examples}` | E X E X E X | 20 | Each X fixes one borrow error from the slides. |
+| 32 | Interior mutability and the wizard's inventory | `borrowing/{interior-mutability,interior-mutability/cell,interior-mutability/refcell,exercise,solution}` | E X G Q | 30 | One explainer covers `Cell` and `RefCell`. X: fix a `RefCell` double borrow (panic message check). G: wizard's inventory. |
+| 33 | Borrowing and functions | `lifetimes/{simple-borrows,returning-borrows,multiple-borrows,borrow-both,borrow-one}` | E X E X E X Q | 22 | X: annotate `longest`; fix a returned borrow; choose which argument the result borrows. |
+| 34 | Elision, struct lifetimes and protobuf part 1 | `lifetimes/{lifetime-elision,struct-lifetimes,exercise}` | E X E X G | 23 | X: remove annotations elision covers; a struct holding `&str`. G part 1: decode varints and tags. |
+| 35 | Protobuf parsing part 2 | `lifetimes/{exercise,solution}` | E X G | 26 | X: split a byte slice by a length prefix. G part 2: fields into messages; the wire reader from part 1 is a `readonly` module. |
 
 ### Module 7: Iterators, modules and testing (Day 4 morning)
 
-| # | Lesson | Upstream | Steps | Adaptation |
-| --- | --- | --- | --- | --- |
-| 19 | Iterators | `iterators/*` | E E E E E E X | Iterator method chaining. |
-| 20 | Modules | `modules/*` | E E E E E X | The one multi-file lesson: `group=` code blocks and a multi-file starter. Cargo layouts become static text with a note on plain `rustc`. |
-| 21 | Testing | `testing/*` | E E E X | `mode: tests`: Run lists the learner's `#[test]`s and runs each in its own instance; checks grade the Luhn function on their own. Integration tests, doc tests and Clippy need Cargo: prose only. `#[should_panic]` is explained, with a callout that panics abort here. |
+| # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
+| --- | --- | --- | --- | --- | --- |
+| 36 | The Iterator trait | `iterators/{for,motivation,iterator,helpers}` | E X E X E X | 20 | X: implement `Iterator` for a counter; replace a loop with `map` and `filter`; `take` and `skip`. |
+| 37 | collect and IntoIterator | `iterators/{enumerate,collect,intoiterator,intoiterator-refs}` | E X E X Q | 16 | X: `collect` into a `HashMap`; iterate by reference. |
+| 38 | Iterator method chaining | `iterators/{exercise,solution}` | X G | 34 | X: chain two adapters. G: method chaining. Over 30 minutes; see below. |
+| 39 | Modules and visibility | `modules/{modules,filesystem,visibility}` | E X E X E X | 20 | Multi-file `group=` blocks. X: move a function into a module; fix a private-item error; split into `garden.rs`. Cargo layouts are static text. |
+| 40 | Encapsulation, paths and the GUI library | `modules/{encapsulation,paths,exercise,solution}` | E X E X G | 28 | X: `use` and `super`; a private field with a constructor. G: GUI library, multi-file starter. |
+| 41 | Unit tests and lints | `testing/{unit-tests,other,lints}` | E X E X Q | 16 | `mode: tests`. X: write two `#[test]`s; fix a warning shown with `warnunused`. Integration tests, doc tests and Clippy need Cargo: prose only. |
+| 42 | The Luhn algorithm | `testing/{exercise,solution}` | X G | 34 | `mode: tests`. X: one test for a known card number. G: Luhn; checks grade the function on their own. Over 30 minutes; see below. |
 
 ### Module 8: Error handling (Day 4 afternoon)
 
-| # | Lesson | Upstream | Steps | Adaptation |
-| --- | --- | --- | --- | --- |
-| 22 | Error handling | `error-handling/{panics,result,try,try-conversions,compatibility,error,thiserror,anyhow,exercise,solution}` | E E E E E E X Q | The `catch_unwind` example becomes an explanation of unwinding versus abort. `thiserror` becomes the hand-written `Display` and `Error` impls it generates; `anyhow` becomes `Box<dyn Error + Send + Sync>` with `?`; both name and link the crates. The exercise keeps the expression parser; hidden checks feed malformed input and expect `Err`, never a panic. |
+| # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
+| --- | --- | --- | --- | --- | --- |
+| 43 | Panics, Result and the try operator | `error-handling/{panics,result,try}` | E X E X E X Q | 22 | X: replace a panic with `Result`; handle an `Err` in `main`; use `?`. The `catch_unwind` slide becomes an explanation of abort. |
+| 44 | Error conversions and error types | `error-handling/{try-conversions,compatibility,error,thiserror,anyhow}` | E X E X E X | 20 | X: `From` for `?`; a hand-written error enum with `Display` and `Error` (what `thiserror` generates); `Box<dyn Error + Send + Sync>` (what `anyhow` wraps). Both crates are named and linked, not used. |
+| 45 | Rewriting with Result | `error-handling/{exercise,solution}` | E X G Q | 30 | X: turn one `unwrap` into `?`. G: rewriting with `Result`; hidden checks feed malformed input and expect `Err`, never a panic. |
+
+### Known exceptions
+
+- Lessons 38 and 42 run about 34 minutes: each is a single 30-minute guide exercise that
+  has no natural split. Their `minutes` warning is accepted in review; if learners stall
+  there, split the exercise into a guided first half.
+- ROT13, the binary search tree and protobuf parsing are each split into two exercise steps
+  across two lessons; part 2's starter is part 1's solution, provided.
 
 Every Day 1 to 4 exercise except FFI Wrapper is included. Welcome and schedule pages are
 dropped; lesson objectives replace them.
