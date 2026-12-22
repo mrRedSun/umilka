@@ -4,7 +4,7 @@ A self-hosted, invite-only platform for learning programming technologies in the
 Learners read explainers, run and edit code, solve exercises that check their code, and
 answer quizzes. The first course is Rust fundamentals, adapted from Comprehensive Rust.
 
-Status: design phase. The repository holds the design, the course format, one sample lesson
+Status: design phase. The repository holds the design, the course format, two sample lessons
 and a typed sketch of every package with unimplemented bodies. Nothing runs yet.
 
 ## Documents
@@ -40,5 +40,11 @@ Images are built and published only by CI. See docs/DESIGN.md, "Deployment".
 
 ## Content licences
 
-Course content adapted from Comprehensive Rust is CC BY 4.0 (prose) and Apache 2.0 (code);
-see [NOTICE](NOTICE). The platform's own licence is not chosen yet.
+The Rust course is an independent adaptation of
+[Comprehensive Rust](https://github.com/google/comprehensive-rust) by Google LLC and the
+Comprehensive Rust contributors, and is not affiliated with or endorsed by Google. Following
+the upstream README, adapted code is under the Apache License 2.0
+([LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt)) and adapted text and images under
+CC BY 4.0 ([LICENSES/CC-BY-4.0.txt](LICENSES/CC-BY-4.0.txt)). Details and changes are in
+[NOTICE](NOTICE) and in each lesson's attribution. The platform's own licence is not chosen
+yet; it will exclude content under `courses/` that has its own licence.

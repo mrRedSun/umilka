@@ -306,7 +306,7 @@ unchanged.
 | ` ```rust,editable,group=garden,file=garden.rs ` | consecutive fences with one `group` form one program with several files (Modules lesson); the group needs a `main.rs` | as for the combined program |
 
 A line starting with `# ` (or a lone `#`) inside a Rust block is hidden: compiled, folded in
-the editor. Licence headers and provenance lines are hidden lines. Fences in other
+the editor. Licence headers and change notices are hidden lines. Fences in other
 languages render as plain preformatted text.
 
 ## Platform facts for Rust content
@@ -346,11 +346,11 @@ Every code file and code block in an adapted step carries one of:
 
 | Code | What it carries |
 | --- | --- |
-| from an upstream `.rs` file (exercise starters and solutions) | the complete upstream header, all fourteen lines from `// Copyright` through `// limitations under the License.`, then a provenance line |
-| from an upstream Markdown code block | the block's two hidden header lines (`# // Copyright ...`, `# // SPDX-License-Identifier: Apache-2.0`), then a hidden provenance line |
+| from an upstream `.rs` file (exercise starters and solutions) | the complete upstream header, all fourteen lines from `// Copyright` through `// limitations under the License.`, then a change notice |
+| from an upstream Markdown code block | the block's two hidden header lines (`# // Copyright ...`, `# // SPDX-License-Identifier: Apache-2.0`), then a hidden change notice |
 | written here | the line `// Original to this course.` (hidden `# ` in fences and quiz code; after the `//!` header in check files) |
 
-A provenance line is either `// Modified from Comprehensive Rust (<upstream path>): <what
+A change notice is either `// Modified from Comprehensive Rust (<upstream path>): <what
 changed>` or `// Unmodified from Comprehensive Rust (<upstream path>).` (Apache-2.0 section
 4(b) requires the first for every changed file.) Check code derived from upstream tests is
 adapted code too. The editor may fold headers; nothing may drop them. Original steps carry
@@ -380,7 +380,7 @@ or not; nothing requires a trip to the repository.
 | --- | --- | --- |
 | a lesson with neither `adaptedFrom` nor `original: true` | `validate` | error |
 | an `adaptedFrom` entry without copyright or licence, or naming a step not in the lesson | `validate` | error |
-| adapted code without a complete upstream header and provenance line, or without the original marker | `validate` | error |
+| adapted code without a complete upstream header and change notice, or without the original marker | `validate` | error |
 | an original step carrying an upstream header | `validate` | error |
 | NOTICE out of date | `notice --check` | error |
 | an `adaptedFrom` path missing upstream, a copyright or licence that disagrees with the page, an "Unmodified" block that differs from upstream | `upstream` (fetches the pinned commit) | error |

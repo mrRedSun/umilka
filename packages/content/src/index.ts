@@ -50,7 +50,7 @@ export declare const practiceRules: (lesson: Lesson, path: string) => ReadonlyAr
  *   - a lesson in a course with attribution has neither a non-empty adaptedFrom nor original: true
  *   - an adaptedFrom entry names a step that is not in the lesson, or lacks copyright or licence
  *   - in an adapted step, a code file or code block (starter, solution, check code, explainer
- *     and quiz code) carries neither the upstream header plus a provenance line
+ *     and quiz code) carries neither the upstream header plus a change notice
  *     ("Modified from Comprehensive Rust (<path>): <what changed>" or "Unmodified from ...")
  *     nor the line "Original to this course."
  *   - upstream headers must be complete: the full Apache block for code from upstream .rs files,

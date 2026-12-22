@@ -8,22 +8,45 @@ attribution in each course.yaml and lesson.yaml.
 courses/rust/rust-fundamentals
 ------------------------------
 
-Adapted from Comprehensive Rust
-  https://github.com/google/comprehensive-rust
+This course is an independent adaptation of Comprehensive Rust. It is not
+affiliated with or endorsed by Google.
+
+Source: Comprehensive Rust, https://github.com/google/comprehensive-rust
   at commit 1d2c86af6591a2bc57aaabae8c193b686519344d
-Copyright Google LLC and the Comprehensive Rust contributors.
+Creator: Google LLC and the Comprehensive Rust contributors.
+Copyright notices: as stated on each upstream page, for example
+  "Copyright 2023 Google LLC"; each lesson.yaml records the notice of every page
+  it adapts, and adapted code keeps its upstream header.
 
-Prose is licensed under the Creative Commons Attribution 4.0 International
-License (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
-Code samples are licensed under the Apache License, Version 2.0:
-https://www.apache.org/licenses/LICENSE-2.0
+Licences, as stated in the upstream README and the per-file SPDX headers:
+  - Source code and code examples embedded in the documentation: Apache License,
+    Version 2.0. Full text: LICENSES/Apache-2.0.txt
+  - Markdown, documentation and images: Creative Commons Attribution 4.0
+    International. Full text: LICENSES/CC-BY-4.0.txt
+  Both are provided "as is", without warranties; see sections 7 and 8 of the
+  Apache License and section 5 of CC BY 4.0.
+  Note: upstream src/credits.md says all of the work is Apache-2.0. We follow the
+  README and the per-file headers, which are more specific.
 
-Changes: selected the Day 1 to Day 4 fundamentals and reordered them into
-modules and lessons. Slides became explainer steps, instructor notes became
-details blocks or were dropped, exercises gained automated checks and hints,
-and some questions became quizzes. Content that needs Cargo, crates, threads
-or the file system was rewritten for std-only programs running in the
-browser. Each adapted lesson lists its upstream pages and changes in its
-lesson.yaml (adaptedFrom).
+Changes: selected the Day 1 to Day 4 fundamentals and reordered them into modules
+and lessons. Slides became explainer steps, instructor notes became details
+blocks or were dropped, exercises gained automated checks and hints, and some
+questions became quizzes. Content that needs Cargo, crates, threads or the file
+system was rewritten for std-only programs running in the browser. Each adapted
+lesson lists its upstream pages and changes in lesson.yaml (adaptedFrom); every
+adapted code file or block carries a change notice. Small exercises, quizzes and
+diagrams not listed there are original to this course.
 
-Adapted code keeps its original copyright and SPDX-License-Identifier header.
+Adapted lessons so far:
+  01-basics/02-types-and-values         src/types-and-values/{hello-world,variables,values}.md
+  01-basics/03-arithmetic-and-fibonacci src/types-and-values/{arithmetic,inference,exercise,solution}.md
+                                        src/types-and-values/exercise.rs
+
+Software
+--------
+
+Open-source software distributed with the application (npm packages in the
+browser bundle, the Rust standard library compiled into learners' programs, and
+the contents of the published images) is listed on the app's /credits page,
+generated at build time. The repository's own licence is not chosen yet; when it
+is, it will exclude content under courses/ that carries its own licence.

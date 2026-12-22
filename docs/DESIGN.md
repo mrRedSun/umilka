@@ -484,7 +484,7 @@ set; this is how the platform meets it.
 - **Licence texts.** Unmodified copies of both upstream licence files are in `LICENSES/`,
   copied into the image and served at `/licenses/Apache-2.0.txt` and `/licenses/CC-BY-4.0.txt`.
 - **Code headers and change notices.** Adapted code keeps its complete upstream header and
-  carries a provenance line; original code says so. `content validate` fails otherwise;
+  carries a change notice; original code says so. `content validate` fails otherwise;
   `content upstream` checks "Unmodified" claims byte for byte against the pinned commit.
 - **Attribution where learners read.** The course page and every adapted lesson's footer show
   the creator, each page's copyright notice, the licence linked to its text, a link to the
@@ -556,7 +556,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | --- | --- | --- |
 | Domain | kind laws (apply idempotent and order-independent), the status table, Outdated, fingerprint stability (prose edits leave it unchanged; golden digests), registry exhaustiveness, `Principal.canAdmin` matrix | vitest and `@effect/vitest`, Schema-derived arbitraries |
 | Technology | fence parsing on every info string upstream uses; check planning golden output; grading table | unit |
-| Content | compiler error paths on fixture courses; practice rules (each error and warning); licence rules (missing or partial header, missing provenance line, unmarked original code, lesson neither adapted nor original); lock rules; on the real courses `validate`, `check-lock`, `notice --check`, `upstream`, `verify` | CI with the compiler image |
+| Content | compiler error paths on fixture courses; practice rules (each error and warning); licence rules (missing or partial header, missing change notice, unmarked original code, lesson neither adapted nor original); lock rules; on the real courses `validate`, `check-lock`, `notice --check`, `upstream`, `verify` | CI with the compiler image |
 | Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, OIDC against a fake issuer (no email linking), backoff | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
 | Editor | the Vim key-sequence table above, lazy loading, the unload guard, the crash buffer restoring a draft | vitest browser mode |
