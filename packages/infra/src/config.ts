@@ -1,22 +1,37 @@
 /**
  * Every runtime setting, validated at boot. A missing required value fails startup with the
- * key name. Insecure combinations are refused, never warned about (checked in AppConfigLive):
+ * key name. Insecure combinations are refused, never warned about (`refusals`):
  *   APP_ENV=production refuses AUTH_MODE=dev-learner, and requires PUBLIC_ORIGIN https,
  *   COMPILER_URL https with COMPILER_CA_FILE,
  *   ADMIN_REQUIRE_SSO=true and OIDC configured, and refuses a compiler whose health check
  *   reports the dev jail.
  * Env names carry no product name, so renaming the product never touches deployments.
  */
-import { Config, Schema } from "effect"
+import { existsSync } from "node:fs"
+import { Config, Data, Effect, Option, Redacted, Schema } from "effect"
 
-export const AppConfig = Config.all({
+const between = (name: string, minimum: number, maximum: number, fallback: number) =>
+  Config.schema(
+    Schema.NumberFromString.pipe(Schema.check(Schema.isInt(), Schema.isBetween({ minimum, maximum }))),
+    name,
+  ).pipe(Config.withDefault(fallback))
+
+const mebibyte = 1024 * 1024
+
+const Variables = Config.all({
   env: Config.Literals(["production", "development"], "APP_ENV").pipe(Config.withDefault("production" as const)),
+  /** The address the server listens on. Localhost unless told otherwise; the image sets 0.0.0.0. */
+  host: Config.NonEmptyString("HOST").pipe(Config.withDefault("127.0.0.1")),
+  port: Config.Port("PORT").pipe(Config.withDefault(3000)),
+  /** The address in the browser. Requests for any other host are refused. */
   publicOrigin: Config.URL("PUBLIC_ORIGIN"),
-  dataDir: Config.String("DATA_DIR").pipe(Config.withDefault("/data")),
-  catalogDir: Config.String("CATALOG_DIR").pipe(Config.withDefault("/app/catalog")),
+  dataDir: Config.NonEmptyString("DATA_DIR").pipe(Config.withDefault("/data")),
+  catalogDir: Config.NonEmptyString("CATALOG_DIR").pipe(Config.withDefault("/app/catalog")),
+  /** The unmodified licence texts of this repository's LICENSES/. */
+  licensesDir: Config.NonEmptyString("LICENSES_DIR").pipe(Config.withDefault("/app/LICENSES")),
   /**
    * "accounts": sessions, sign-in, invites (phase 6 on). "dev-learner": every request is one
-   * fixed development learner (phases 3 to 5). Refused with APP_ENV=production. The default is
+   * fixed development learner (phases 4 and 5). Refused with APP_ENV=production. The default is
    * accounts, so forgetting the variable can never open the app.
    */
   authMode: Config.Literals(["accounts", "dev-learner"], "AUTH_MODE").pipe(Config.withDefault("accounts" as const)),
@@ -36,11 +51,49 @@ export const AppConfig = Config.all({
     url: Config.URL("COMPILER_URL"),
     token: Config.Redacted("COMPILER_TOKEN"),
     caFile: Config.String("COMPILER_CA_FILE").pipe(Config.option),
-    concurrency: Config.Int("COMPILE_CONCURRENCY").pipe(Config.withDefault(2)),
-    queue: Config.Int("COMPILE_QUEUE").pipe(Config.withDefault(16)),
-    timeoutMs: Config.Int("COMPILE_TIMEOUT_MS").pipe(Config.withDefault(20_000)),
+    concurrency: between("COMPILE_CONCURRENCY", 1, 64, 2),
+    queue: between("COMPILE_QUEUE", 0, 1024, 16),
+    timeoutMs: between("COMPILE_TIMEOUT_MS", 1_000, 120_000, 20_000),
   }),
-  artifactCacheBytes: Config.Int("ARTIFACT_CACHE_BYTES").pipe(Config.withDefault(1024 * 1024 * 1024)),
+  /** At least 64 MiB: one program can take 16 MiB, and a check needs two at the same time. */
+  artifactCacheBytes: between("ARTIFACT_CACHE_BYTES", 64 * mebibyte, 1024 * 1024 * mebibyte, 1024 * mebibyte),
 })
 
-export type AppConfigShape = Config.Success<typeof AppConfig>
+export type AppConfigShape = Config.Success<typeof Variables>
+
+export class ConfigRefused extends Data.TaggedError("ConfigRefused")<{ readonly message: string }> {}
+
+/** The rules between variables, each broken one in words. */
+const refusals = (config: AppConfigShape): ReadonlyArray<string> => {
+  const problems: Array<string> = []
+  const { env, publicOrigin, compiler } = config
+  if (publicOrigin.href !== `${publicOrigin.origin}/`) {
+    problems.push("PUBLIC_ORIGIN is a scheme and a host, such as https://learn.example.org, with no path")
+  }
+  if (Buffer.from(Redacted.value(config.secretKey), "base64").length !== 32) {
+    problems.push("SECRET_KEY must be 32 bytes in base64: openssl rand -base64 32")
+  }
+  if (Redacted.value(compiler.token).length < 32) problems.push("COMPILER_TOKEN must be at least 32 characters")
+  if (Option.isSome(compiler.caFile) && !existsSync(compiler.caFile.value)) {
+    problems.push("COMPILER_CA_FILE names a file that does not exist")
+  }
+  if (config.authMode === "accounts") {
+    problems.push("AUTH_MODE=accounts (the default): accounts are not built yet (docs/PLAN.md, phase 6)")
+  }
+  if (env === "development") return problems
+
+  if (config.authMode === "dev-learner") problems.push("AUTH_MODE=dev-learner is refused with APP_ENV=production")
+  if (publicOrigin.protocol !== "https:") problems.push("PUBLIC_ORIGIN must be https in production")
+  if (compiler.url.protocol !== "https:") problems.push("COMPILER_URL must be https in production")
+  if (Option.isNone(compiler.caFile)) problems.push("COMPILER_CA_FILE is required in production")
+  if (!config.adminRequireSso) problems.push("ADMIN_REQUIRE_SSO must be true in production")
+  if (Option.isNone(config.oidc)) problems.push("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required")
+  return problems
+}
+
+/** Fails with every broken rule at once, before any other part of the app is built. */
+export const appConfig = Effect.gen(function* () {
+  const config = yield* Variables
+  const problems = refusals(config)
+  return problems.length === 0 ? config : yield* new ConfigRefused({ message: problems.join("; ") })
+})

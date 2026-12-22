@@ -13,7 +13,7 @@
  * Accounts service is not provided at all.
  */
 import { Effect, Layer, Schema } from "effect"
-import type { AccountStore } from "./ports.ts"
+import type { LearnerDirectory } from "./ports.ts"
 import { Auth } from "./services.ts"
 
 export class DevLearnerRefused extends Schema.TaggedError<DevLearnerRefused>()("DevLearnerRefused", {
@@ -22,7 +22,7 @@ export class DevLearnerRefused extends Schema.TaggedError<DevLearnerRefused>()("
 
 export const DevLearnerAuthLive = (
   _appEnv: "production" | "development",
-): Layer.Layer<Auth, DevLearnerRefused, AccountStore> =>
+): Layer.Layer<Auth, DevLearnerRefused, LearnerDirectory> =>
   // TODO: appEnv === "production" -> Layer fails with DevLearnerRefused (boot stops).
   //       Otherwise: ensure the dev-learner user row, then
   //       authorize(_, c) = c is "learn" | "compile" ? Authorized.grant(devPrincipal, c, now)

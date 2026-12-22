@@ -10,7 +10,6 @@
 
 import {
   type Auth,
-  AuthLive,
   DevLearnerAuthLive,
   type Execution,
   ExecutionLive,
@@ -18,47 +17,50 @@ import {
   LearningLive,
 } from "@workspace/app"
 import {
-  AccountStoreSql,
-  AppConfigLive,
   ArtifactStoreFs,
-  AuditLogSql,
   CatalogFromBundles,
+  CompileLogSql,
   CompilerRemote,
-  CryptoLive,
+  LearnerDirectorySql,
   LearningStoreSql,
   RateLimitsMemory,
+  SecureRandomLive,
   Settings,
-  SqlLive,
+  SettingsLive,
+  sqlLayer,
   TechnologiesStatic,
 } from "@workspace/infra"
 import { Effect, Layer, ManagedRuntime } from "effect"
 import { technologies } from "../technologies.ts"
 
-const Ports = Layer.mergeAll(
-  AccountStoreSql,
-  LearningStoreSql,
-  AuditLogSql,
-  ArtifactStoreFs,
-  CompilerRemote,
-  RateLimitsMemory,
-  CatalogFromBundles(technologies),
-  TechnologiesStatic(technologies),
-).pipe(Layer.provide(SqlLive), Layer.provide(CryptoLive), Layer.provide(AppConfigLive))
-
-/**
- * The one switch between phases: AUTH_MODE picks the Auth Layer. Nothing else in the graph
- * depends on which one it is. Accounts (sign-in, invites, admin) joins the graph in phase 6.
- */
-const AuthByMode = Layer.unwrap(
-  Effect.gen(function* () {
-    const settings = yield* Settings
-    return settings.authMode === "dev-learner" ? DevLearnerAuthLive(settings.env) : AuthLive
-  }),
+/** Every port, built from the validated settings. */
+const Ports = Layer.unwrap(
+  Settings.use((settings) =>
+    Effect.succeed(
+      Layer.mergeAll(
+        LearnerDirectorySql,
+        LearningStoreSql,
+        CompileLogSql,
+        ArtifactStoreFs({ directory: `${settings.dataDir}/artifacts`, maxBytes: settings.artifactCacheBytes }),
+        CompilerRemote({
+          ...settings.compiler,
+          production: settings.env === "production",
+          profiles: technologies.map(({ compile }) => compile.profile),
+        }),
+        RateLimitsMemory,
+        CatalogFromBundles(settings.catalogDir, technologies),
+        TechnologiesStatic(technologies),
+      ).pipe(Layer.provide(sqlLayer(`${settings.dataDir}/app.sqlite`)), Layer.provide(SecureRandomLive)),
+    ),
+  ),
 )
+
+/** Phase 6 adds the accounts Layer here, picked by AUTH_MODE. Nothing else in the graph changes. */
+const AuthByMode = Layer.unwrap(Settings.use((settings) => Effect.succeed(DevLearnerAuthLive(settings.env))))
 
 export const AppLive = Layer.mergeAll(LearningLive, ExecutionLive, AuthByMode).pipe(
   Layer.provide(Ports),
-  Layer.provide(AppConfigLive),
+  Layer.provide(SettingsLive),
 )
 
 export type AppServices = Learning | Execution | Auth

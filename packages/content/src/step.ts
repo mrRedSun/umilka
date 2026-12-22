@@ -9,6 +9,7 @@ import {
   MarkdownCompiler,
   type Step,
   StepAuthoring,
+  sourcePolicyProblems,
   stepKinds,
   type Technology,
 } from "@workspace/domain"
@@ -18,7 +19,6 @@ import { compileMarkdown, type MarkdownContext } from "./markdown.ts"
 import type { RawStep } from "./normalize.ts"
 import { error, type Location, type Report } from "./problem.ts"
 import type { CodeUnit } from "./rules/licence.ts"
-import { sourcePolicyProblems } from "./source-policy.ts"
 
 export interface CompiledStep {
   /** Null when the step has errors. */
