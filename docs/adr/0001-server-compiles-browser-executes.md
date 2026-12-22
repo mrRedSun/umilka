@@ -4,6 +4,6 @@ Learner Rust is compiled to `wasm32-wasip1` by a sandboxed compile service and e
 
 ## Consequences
 
-- Check results come from the learner's browser, so exercise completion is self-attested. Check tickets bind results to a real compile for that learner, exercise and fingerprint, which stops cheap forgery but not a learner editing their own browser. v1 therefore has no grades, certificates, leaderboards or cohort rankings; progress is a personal bookmark. Quizzes are graded on the server and are the one verified signal.
+- Check results come from the learner's browser, so exercise completion is self-attested. Check tickets bind results to a real compile for that learner, exercise and fingerprint, which stops cheap forgery but not a learner editing their own browser. The owner has ruled out grades, certificates, leaderboards and cohort rankings; progress is a personal bookmark. Quizzes are graded on the server and are the one verified signal.
 - Hidden checks are hidden from view, not secret: their code is inside the artifact the browser receives.
 - A future "verified" mode would need server-side execution, which this decision rules out. Revisit this ADR before building one.

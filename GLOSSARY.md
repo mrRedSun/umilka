@@ -25,6 +25,10 @@ _Avoid_: page, slide, segment
 The unit a learner completes. Every step has exactly one step kind.
 _Avoid_: item, task, card
 
+**Practice step**:
+A step the learner has to do: an exercise or a quiz. Most of every lesson is practice steps.
+_Avoid_: activity, interactive step
+
 **Step kind**:
 The type of a step: explainer, exercise or quiz. A step kind defines what the learner sees, what they can do, and when the step is complete.
 _Avoid_: step type, widget
@@ -69,6 +73,18 @@ _Avoid_: test case, assertion, grader
 The record of which upstream material a course or lesson adapts, under which licence, and what changed.
 _Avoid_: credits, source
 
+**Adapted step**:
+A step based on a specific upstream page, credited to it in its lesson's attribution.
+_Avoid_: imported step, borrowed step
+
+**Original step**:
+A step written for this course and credited to no upstream source.
+_Avoid_: custom step, new step
+
+**Change notice**:
+The line on adapted code that says it came from upstream, and whether and how it was modified.
+_Avoid_: provenance comment, modification header
+
 **Course lock**:
 The committed record of every step id ever published in a course, with its kind, fingerprint and whether it is retired.
 _Avoid_: manifest, index
@@ -106,6 +122,10 @@ _Avoid_: test run, submit, grade
 **Submission**:
 The learner's files at the moment they start a check run.
 _Avoid_: attempt, entry
+
+**Vim mode**:
+A learner's setting that makes every code editor use Vim keys. Off until the learner turns it on.
+_Avoid_: vi mode, keybindings
 
 **Draft**:
 The learner's saved, unsubmitted files for one exercise.
@@ -162,6 +182,10 @@ How one technology executes learner code for the learner: today, compiled by the
 _Avoid_: engine, executor (for the whole), backend
 
 ## Accounts
+
+**Development learner**:
+The single stand-in learner every request acts as before accounts exist. Never available in production.
+_Avoid_: test user, guest, demo account
 
 **Admin**:
 A learner who can invite people, create password reset links and disable accounts.

@@ -8,3 +8,4 @@ We chose this over a database with an authoring UI because courses are code-heav
 
 - Publishing content means a release. That is intended.
 - Progress cannot join against content in SQL; it is keyed by course id and step id and derived in code (ADR 0005).
+- Licence compliance lives in the content too: each lesson's attribution data, the upstream headers and change notices on adapted code, and the original marker on new code. The content CLI fails the build when any of it is missing, and checks attribution against the pinned upstream commit.

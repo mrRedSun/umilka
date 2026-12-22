@@ -8,3 +8,4 @@ The model is borrowed from redrop, which has run it in production, instead of de
 
 - No API tokens in v1: nothing here needs machine access. Adding them later means a new principal kind, not a change to sessions.
 - Account recovery needs an admin. For an invite-only platform that is acceptable.
+- The lesson page is built before accounts. Until then a development-only learner stands in: a separate implementation of the `Auth` service that configuration refuses in production. Because services take `Authorized<C>` and account operations live in their own `Accounts` service, adding accounts replaces that one Layer and changes no service. Nothing is deployed before accounts and single sign-on are complete.
