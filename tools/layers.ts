@@ -44,6 +44,8 @@ export const layers: Readonly<Record<string, Layer>> = {
       "@workspace/domain": "anywhere",
       "@workspace/compiler-protocol": "anywhere",
       "@workspace/runner": "anywhere",
+      // Fixture courses are Rust courses. The compiler itself knows no technology.
+      "@workspace/tech-rust": ["test/support.ts"],
     },
   },
   "@workspace/infra": {
@@ -65,6 +67,8 @@ export const layers: Readonly<Record<string, Layer>> = {
       "@workspace/infra": ["src/server/runtime.ts"],
       "@workspace/runner": "anywhere",
       "@workspace/tech-rust": ["src/technologies.ts", "src/technologies.client.ts"],
+      // The content CLI is run from here, because it needs the technology registry.
+      "@workspace/content": ["scripts/content.ts"],
     },
   },
 }

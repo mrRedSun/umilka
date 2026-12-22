@@ -17,3 +17,6 @@ attribution:
     or were dropped, exercises gained automated checks and hints, and some
     questions became quizzes. Content that needs Cargo, crates, threads or the
     file system was rewritten for std-only programs running in the browser.
+  note: >-
+    Upstream src/credits.md says all of the work is Apache-2.0. We follow the upstream
+    README and the per-file SPDX headers, which are more specific.

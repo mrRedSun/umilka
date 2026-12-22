@@ -25,7 +25,7 @@ import {
 } from "./load.ts"
 import { compileMarkdown, type MarkdownContext } from "./markdown.ts"
 import { error, formatProblem, type Location, type Report, sortProblems, warning } from "./problem.ts"
-import { licenceRules } from "./rules/licence.ts"
+import { type LessonAttribution, licenceRules } from "./rules/licence.ts"
 import { practiceRules } from "./rules/practice.ts"
 import { type CompiledStep, compileStep } from "./step.ts"
 
@@ -45,6 +45,8 @@ export interface CompiledCourse {
   readonly digest: Digest
   /** Where each step is, for problems found about the compiled course. */
   readonly stepPaths: ReadonlyMap<string, string>
+  /** Each lesson's attribution and code, for the checks against upstream. */
+  readonly lessons: ReadonlyArray<LessonAttribution>
 }
 
 export interface Compilation {
@@ -151,6 +153,7 @@ const compileCourse = (source: CourseSource, report: Report): Effect.Effect<Comp
       for (const { message, line } of compiled.problems) fail(error({ path, line }, message))
     }
 
+    const attributions: Array<LessonAttribution> = []
     const compileLesson = (lesson: LessonSource) =>
       Effect.gen(function* () {
         const diagram = diagramResolver(lesson.diagrams, source.assets, assets, seen)
@@ -180,6 +183,7 @@ const compileCourse = (source: CourseSource, report: Report): Effect.Effect<Comp
             entryLine: (index: number) => yaml?.lineAt(["adaptedFrom", index]) ?? 1,
             steps: compiled.map(({ raw, code }) => ({ id: textField(raw?.fields.id) ?? "", code })),
           }
+          attributions.push(attribution)
           for (const problem of licenceRules(attribution, meta.attribution?.source.title ?? null)) fail(problem)
         }
 
@@ -221,7 +225,7 @@ const compileCourse = (source: CourseSource, report: Report): Effect.Effect<Comp
         course = null
       }
     }
-    return { source, course, assets, digest, stepPaths }
+    return { source, course, assets, digest, stepPaths, lessons: attributions }
   })
 
 export const compileCourses = ({ root, technologies }: CompileOptions): Effect.Effect<Compilation> =>
