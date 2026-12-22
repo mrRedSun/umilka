@@ -94,8 +94,9 @@ const attributeProblem = (element: string, name: string, value: string, isRoot: 
   return null
 }
 
+/** A literal carriage return would be read back as a line feed, so it stays a reference. */
 const escapeText = (text: string): string =>
-  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+  text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll("\r", "&#13;")
 const escapeAttribute = (value: string): string =>
   escapeText(value).replaceAll('"', "&quot;").replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")
 
