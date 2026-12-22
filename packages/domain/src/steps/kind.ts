@@ -13,7 +13,7 @@
  * (state is a JSON column), no new endpoint (evidence has one generic endpoint), no compiler change
  * (raw step normalization is kind-agnostic, see docs/COURSE-FORMAT.md).
  */
-import { Context, Effect, Option, Schema, SchemaGetter, SchemaIssue } from "effect"
+import { Context, type Effect, type Option, Schema, SchemaGetter, type SchemaIssue } from "effect"
 import type { CheckResult, CheckSpec, CodeBlock, RunOutcome, SourceFiles } from "../code.ts"
 import { Doc } from "../doc.ts"
 import type { CheckTicketId, CourseId, Digest, StepId } from "../ids.ts"
@@ -61,29 +61,35 @@ export interface CheckTicket {
 }
 
 /** Ticket lookup, scoped by the app to the requesting principal (other users' tickets read as none). */
-export class CheckTickets extends Context.Service<CheckTickets, {
-  readonly lookup: (id: CheckTicketId) => Effect.Effect<Option.Option<CheckTicket>>
-}>()("app/CheckTickets") {}
+export class CheckTickets extends Context.Service<
+  CheckTickets,
+  {
+    readonly lookup: (id: CheckTicketId) => Effect.Effect<Option.Option<CheckTicket>>
+  }
+>()("app/CheckTickets") {}
 
 /** Markdown + directives -> Doc. Implemented by @workspace/content (mdast + Technology fences). Build time only. */
-export class MarkdownCompiler extends Context.Service<MarkdownCompiler, {
-  readonly compile: (markdown: string) => Effect.Effect<Doc, SchemaIssue.Issue>
-}>()("app/MarkdownCompiler") {}
+export class MarkdownCompiler extends Context.Service<
+  MarkdownCompiler,
+  {
+    readonly compile: (markdown: string) => Effect.Effect<Doc, SchemaIssue.Issue>
+  }
+>()("app/MarkdownCompiler") {}
 
 /** The Technology of the course currently being compiled. Provided per course by the content CLI. */
-export class CourseTechnology extends Context.Service<CourseTechnology, Technology>()(
-  "app/CourseTechnology",
-) {}
+export class CourseTechnology extends Context.Service<CourseTechnology, Technology>()("app/CourseTechnology") {}
 
 /** Executes author code at content-build time (never learner code). Implemented by the CLI. */
-export class ContentRunner extends Context.Service<ContentRunner, {
-  readonly runBlock: (block: CodeBlock) => Effect.Effect<RunOutcome, ContentProblem>
-  readonly check: (
-    files: SourceFiles,
-    checks: ReadonlyArray<CheckSpec>,
-  ) => Effect.Effect<ReadonlyArray<CheckResult> | "compile-failed", ContentProblem>
-}>()("app/ContentRunner") {}
-
+export class ContentRunner extends Context.Service<
+  ContentRunner,
+  {
+    readonly runBlock: (block: CodeBlock) => Effect.Effect<RunOutcome, ContentProblem>
+    readonly check: (
+      files: SourceFiles,
+      checks: ReadonlyArray<CheckSpec>,
+    ) => Effect.Effect<ReadonlyArray<CheckResult> | "compile-failed", ContentProblem>
+  }
+>()("app/ContentRunner") {}
 
 // ---------------------------------------------------------------------------------------------
 // Errors
@@ -192,4 +198,3 @@ export const defineStepKind = <
 >(
   kind: StepKind<Tag, Authored, View, Evidence, State, Feedback>,
 ): StepKind<Tag, Authored, View, Evidence, State, Feedback> => kind
-

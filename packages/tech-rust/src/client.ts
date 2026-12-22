@@ -3,9 +3,10 @@
  * (lazy chunk). Nothing runs at import time: the executor and its worker are created when the
  * page first asks for a runtime.
  */
-import { Effect } from "effect"
+
 import { serverCompiledWasi, type TechnologyClient } from "@workspace/runner"
 import { makeBrowserExecutor } from "@workspace/runner/browser"
+import { Effect } from "effect"
 import { rust } from "./index.ts"
 
 export const rustClient: TechnologyClient = {

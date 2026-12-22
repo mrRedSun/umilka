@@ -7,10 +7,7 @@ import { CheckId, TechnologyId } from "./ids.ts"
 
 /** Relative POSIX path, no "..", no leading "/", no hidden files. Validated again in the sandbox. */
 export const FilePath = Schema.String.pipe(
-  Schema.check(
-    Schema.isPattern(/^(?:[a-z_][a-z0-9_]*\/){0,3}[a-z_][a-z0-9_]*\.[a-z]{1,4}$/),
-    Schema.isMaxLength(96),
-  ),
+  Schema.check(Schema.isPattern(/^(?:[a-z_][a-z0-9_]*\/){0,3}[a-z_][a-z0-9_]*\.[a-z]{1,4}$/), Schema.isMaxLength(96)),
   Schema.brand("FilePath"),
 )
 export type FilePath = typeof FilePath.Type

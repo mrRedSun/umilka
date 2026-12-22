@@ -3,8 +3,9 @@
  * packs and runtimes are code-split. `registries.test.ts` asserts this map and technologies.ts
  * list exactly the same ids (ids are branded strings, so tsc alone cannot check it).
  */
-import type { TechnologyClient } from "@workspace/runner"
+
 import type { TechnologyId } from "@workspace/domain"
+import type { TechnologyClient } from "@workspace/runner"
 
 const technologyClients: Readonly<Record<string, () => Promise<TechnologyClient>>> = {
   rust: () => import("@workspace/tech-rust/client").then((m) => m.rustClient),

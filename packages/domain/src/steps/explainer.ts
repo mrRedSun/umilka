@@ -26,9 +26,7 @@ export const Explainer = defineStepKind({
   apply: (_step, state, _evidence, now) =>
     Effect.succeed({ state: { continuedAt: state.continuedAt ?? now }, feedback: {} }),
   status: (_step, state) =>
-    state.continuedAt === null
-      ? { _tag: "NotStarted" }
-      : { _tag: "Completed", at: state.continuedAt, assisted: false },
+    state.continuedAt === null ? { _tag: "NotStarted" } : { _tag: "Completed", at: state.continuedAt, assisted: false },
   fingerprint: () => contentDigest("explainer/1"),
   // Code blocks in `body` are verified generically by the CLI (their expectation must hold).
   verify: () => Effect.void,

@@ -179,18 +179,23 @@ export const Exercise = defineStepKind({
         case "ChecksRun": {
           const ticket = yield* CheckTickets.use((t) => t.lookup(evidence.ticket))
           if (Option.isNone(ticket) || ticket.value.stepId !== step.id) {
-            return yield* new EvidenceRejected({ reason: "no-ticket", detail: "no check prepared for this step by this user" })
+            return yield* new EvidenceRejected({
+              reason: "no-ticket",
+              detail: "no check prepared for this step by this user",
+            })
           }
           const fingerprint = exerciseFingerprint(step)
           if (ticket.value.fingerprint !== fingerprint) {
-            return yield* new EvidenceRejected({ reason: "stale-content", detail: "checks changed since this check was prepared" })
+            return yield* new EvidenceRejected({
+              reason: "stale-content",
+              detail: "checks changed since this check was prepared",
+            })
           }
           // TODO: the result check ids must equal step.checks ids exactly, else "unknown-part".
           const allPassed = evidence.results.every((r) => r.grade === "passed")
           const keep = state.passed !== null && state.passed.fingerprint === fingerprint
-          const passed = !allPassed || keep
-            ? state.passed
-            : { fingerprint, at: now, assisted: state.revealedAt !== null }
+          const passed =
+            !allPassed || keep ? state.passed : { fingerprint, at: now, assisted: state.revealedAt !== null }
           return { state: { ...state, passed }, feedback: { _tag: "Graded" as const, allPassed } }
         }
       }
@@ -209,7 +214,11 @@ export const Exercise = defineStepKind({
       //       identical in starter and solution; the entry file exists in both.
       const solution = yield* ContentRunner.use((r) => r.check(step.solution, step.checks.items))
       if (solution === "compile-failed" || solution.some((r) => r.grade !== "passed")) {
-        return yield* new ContentProblem({ path: step.id, message: "solution does not pass all checks", severity: "error" })
+        return yield* new ContentProblem({
+          path: step.id,
+          message: "solution does not pass all checks",
+          severity: "error",
+        })
       }
       return yield* Effect.die("not implemented")
     }),

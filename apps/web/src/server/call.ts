@@ -3,8 +3,9 @@
  * `call` encodes the input with the contract, calls the server function, and decodes the
  * envelope with the same schemas. The server side is rpc.server.ts.
  */
+
+import { type Capability, Unauthenticated } from "@workspace/app"
 import { Schema } from "effect"
-import { Unauthenticated, type Capability } from "@workspace/app"
 import type { Contract } from "./contracts.ts"
 
 export type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }

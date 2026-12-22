@@ -29,12 +29,22 @@ export type Block =
   | { readonly _tag: "Heading"; readonly level: 2 | 3 | 4; readonly children: ReadonlyArray<Inline> }
   | { readonly _tag: "Paragraph"; readonly children: ReadonlyArray<Inline> }
   | { readonly _tag: "List"; readonly ordered: boolean; readonly items: ReadonlyArray<ReadonlyArray<Block>> }
-  | { readonly _tag: "Table"; readonly head: ReadonlyArray<ReadonlyArray<Inline>>; readonly rows: ReadonlyArray<ReadonlyArray<ReadonlyArray<Inline>>> }
+  | {
+      readonly _tag: "Table"
+      readonly head: ReadonlyArray<ReadonlyArray<Inline>>
+      readonly rows: ReadonlyArray<ReadonlyArray<ReadonlyArray<Inline>>>
+    }
   | CodeBlock
   /** `:::note` / `:::warning` / `:::tip` container directive. */
   | { readonly _tag: "Callout"; readonly tone: "note" | "tip" | "warning"; readonly children: ReadonlyArray<Block> }
   /** `::diagram{src=... alt=...}`: build-time sanitized SVG served as a static asset via <img>. */
-  | { readonly _tag: "Diagram"; readonly asset: string; readonly alt: string; readonly width: number; readonly height: number }
+  | {
+      readonly _tag: "Diagram"
+      readonly asset: string
+      readonly alt: string
+      readonly width: number
+      readonly height: number
+    }
   /** `:::details{summary=...}`: collapsed "more to explore" content (mdbook speaker notes, adapted). */
   | { readonly _tag: "Details"; readonly summary: string; readonly children: ReadonlyArray<Block> }
 

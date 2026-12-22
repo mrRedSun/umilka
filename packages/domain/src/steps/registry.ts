@@ -3,11 +3,20 @@
  * A new kind (Video, see docs/DESIGN.md) is one line here; tsc then demands its renderer in
  * apps/web/src/steps/index.ts.
  */
-import { Effect, Schema } from "effect"
+import { type Effect, Schema } from "effect"
 import type { Digest } from "../ids.ts"
 import { Exercise } from "./exercise.ts"
 import { Explainer } from "./explainer.ts"
-import type { AnyStepKind, CheckTickets, CourseTechnology, EvidenceRejected, KindStatus, MarkdownCompiler, StepKind, Wire } from "./kind.ts"
+import type {
+  AnyStepKind,
+  CheckTickets,
+  CourseTechnology,
+  EvidenceRejected,
+  KindStatus,
+  MarkdownCompiler,
+  StepKind,
+  Wire,
+} from "./kind.ts"
 import { Quiz } from "./quiz.ts"
 
 export const stepKinds = {

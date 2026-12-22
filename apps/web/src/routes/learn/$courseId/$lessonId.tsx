@@ -4,11 +4,11 @@
  * technology runtime hydrate on the client (CodeMirror and the technology client are lazy).
  */
 import { createFileRoute, notFound, redirect } from "@tanstack/react-router"
-import { Schema } from "effect"
 import { CourseId, LessonId, StepId } from "@workspace/domain"
+import { Schema } from "effect"
+import { call } from "../../../server/call.ts"
 import { GetLesson } from "../../../server/contracts.ts"
 import { getLesson } from "../../../server/functions.ts"
-import { call } from "../../../server/call.ts"
 import { StepHost } from "../../../steps/index.ts"
 
 const Params = Schema.Struct({ courseId: CourseId, lessonId: LessonId })

@@ -13,7 +13,7 @@
  *   later, e.g. a Pyodide runtime in tech-python/client: no server compile; prepareCheck
  *     returns Sources instead of artifacts.
  */
-import type { Effect } from "effect"
+
 import type { Extension } from "@codemirror/state"
 import type {
   ArtifactId,
@@ -33,6 +33,7 @@ import type {
   Technology,
   TechnologyId,
 } from "@workspace/domain"
+import type { Effect } from "effect"
 
 export interface RunRequest {
   readonly files: SourceFiles
@@ -44,7 +45,11 @@ export interface RunRequest {
 /** "tests" mode runs each learner-written test in its own instance. */
 export type RunReport =
   | { readonly _tag: "Program"; readonly outcome: RunOutcome }
-  | { readonly _tag: "Tests"; readonly warnings: ReadonlyArray<Diagnostic>; readonly tests: ReadonlyArray<{ readonly name: string; readonly exec: ExecOutcome }> }
+  | {
+      readonly _tag: "Tests"
+      readonly warnings: ReadonlyArray<Diagnostic>
+      readonly tests: ReadonlyArray<{ readonly name: string; readonly exec: ExecOutcome }>
+    }
   | { readonly _tag: "TestsCompileFailed"; readonly diagnostics: ReadonlyArray<Diagnostic> }
 
 export type CheckReport =

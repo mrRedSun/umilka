@@ -13,8 +13,8 @@
  * Accounts service is not provided at all.
  */
 import { Effect, Layer, Schema } from "effect"
+import type { AccountStore } from "./ports.ts"
 import { Auth } from "./services.ts"
-import { AccountStore } from "./ports.ts"
 
 export class DevLearnerRefused extends Schema.TaggedError<DevLearnerRefused>()("DevLearnerRefused", {
   reason: Schema.Literal("production"),

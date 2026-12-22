@@ -6,11 +6,11 @@
  * indexes them into a Catalog. Every read path uses the CourseIndex; nothing else looks
  * content up ad hoc.
  */
-import { Result, Schema } from "effect"
+import { type Result, Schema } from "effect"
 import { Doc } from "./doc.ts"
 import { CourseId, Digest, LessonId, ModuleId, StepId, TechnologyId } from "./ids.ts"
 import type { ContentProblem } from "./steps/kind.ts"
-import { StepSchema, type Step, type StepKindTag } from "./steps/registry.ts"
+import { type Step, type StepKindTag, StepSchema } from "./steps/registry.ts"
 
 export const License = Schema.Literals(["CC-BY-4.0", "Apache-2.0", "MIT", "original"])
 

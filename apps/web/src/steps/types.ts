@@ -1,5 +1,5 @@
+import type { CourseId, EvidenceOf, FeedbackOf, SourceFiles, StepKindTag, StepStatus, ViewOf } from "@workspace/domain"
 import type { ExecutionRuntime } from "@workspace/runner"
-import type { EvidenceOf, FeedbackOf, StepKindTag, StepStatus, ViewOf, SourceFiles, CourseId } from "@workspace/domain"
 import type { ReactNode } from "react"
 
 /**

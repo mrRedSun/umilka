@@ -3,7 +3,19 @@
  * (or client info for sign-in) explicitly; there is no ambient "current user".
  * Inputs are already decoded domain types; outputs are wire-safe domain types.
  */
-import { Context, Effect, Option, Redacted, Schema } from "effect"
+
+import type {
+  ArtifactId,
+  CompileRunRequest,
+  CompileRunResult,
+  EvidenceRejected,
+  ExecutionRefused,
+  MalformedEvidence,
+  PrepareCheckRequest,
+  PrepareCheckResult,
+  Role,
+  UserId,
+} from "@workspace/domain"
 import {
   CourseId,
   Doc,
@@ -16,18 +28,7 @@ import {
   Tally,
   TechnologyId,
 } from "@workspace/domain"
-import type {
-  ArtifactId,
-  CompileRunRequest,
-  CompileRunResult,
-  ExecutionRefused,
-  EvidenceRejected,
-  MalformedEvidence,
-  PrepareCheckRequest,
-  PrepareCheckResult,
-  Role,
-  UserId,
-} from "@workspace/domain"
+import { Context, type Effect, type Option, type Redacted, Schema } from "effect"
 import type { Authorized, Capability } from "./authorized.ts"
 import type { RateLimited } from "./ports.ts"
 
@@ -58,7 +59,12 @@ const LessonRef = Schema.Struct({ lessonId: LessonId, title: Schema.String })
 
 export const LessonPage = Schema.Struct({
   course: Schema.Struct({ id: CourseId, title: Schema.String, technology: TechnologyId, version: Schema.String }),
-  lesson: Schema.Struct({ id: LessonId, title: Schema.String, minutes: Schema.Int, objectives: Schema.Array(Schema.String) }),
+  lesson: Schema.Struct({
+    id: LessonId,
+    title: Schema.String,
+    minutes: Schema.Int,
+    objectives: Schema.Array(Schema.String),
+  }),
   steps: Schema.Array(StepSlot),
   /** Sent with the page so SSR renders the right editor chrome and the client loads Vim only when on. */
   editor: EditorSettings,
@@ -110,30 +116,37 @@ export type CourseOverview = typeof CourseOverview.Type
 export const RecordResult = Schema.Struct({ status: StepStatus, feedback: Schema.Unknown })
 export type RecordResult = typeof RecordResult.Type
 
-export class Learning extends Context.Service<Learning, {
-  readonly courses: (a: Authorized<"learn">) => Effect.Effect<ReadonlyArray<CourseOverview>>
-  readonly course: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<CourseOverview, NotFound>
-  readonly lesson: (a: Authorized<"learn">, courseId: CourseId, lessonId: LessonId) => Effect.Effect<LessonPage, NotFound>
-  /**
-   * The single, kind-agnostic progress endpoint. `evidence` is decoded by the step's kind.
-   * Idempotent: replaying the same evidence yields the same state and status.
-   */
-  readonly record: (
-    a: Authorized<"learn">,
-    input: { readonly courseId: CourseId; readonly stepId: StepId; readonly evidence: unknown },
-  ) => Effect.Effect<RecordResult, NotFound | EvidenceRejected | MalformedEvidence>
-  readonly editorSettings: (a: Authorized<"learn">) => Effect.Effect<EditorSettings>
-  /** The Vim toggle. Last write wins; one row per learner. */
-  readonly saveEditorSettings: (a: Authorized<"learn">, settings: EditorSettings) => Effect.Effect<void>
-  /**
-   * Debounced autosave from the editor (and immediate on Vim `:w`). Validated against the
-   * course Technology's SourcePolicy.
-   */
-  readonly saveDraft: (
-    a: Authorized<"learn">,
-    input: { readonly courseId: CourseId; readonly stepId: StepId; readonly files: SourceFiles },
-  ) => Effect.Effect<void, NotFound | ExecutionRefused>
-}>()("app/Learning") {}
+export class Learning extends Context.Service<
+  Learning,
+  {
+    readonly courses: (a: Authorized<"learn">) => Effect.Effect<ReadonlyArray<CourseOverview>>
+    readonly course: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<CourseOverview, NotFound>
+    readonly lesson: (
+      a: Authorized<"learn">,
+      courseId: CourseId,
+      lessonId: LessonId,
+    ) => Effect.Effect<LessonPage, NotFound>
+    /**
+     * The single, kind-agnostic progress endpoint. `evidence` is decoded by the step's kind.
+     * Idempotent: replaying the same evidence yields the same state and status.
+     */
+    readonly record: (
+      a: Authorized<"learn">,
+      input: { readonly courseId: CourseId; readonly stepId: StepId; readonly evidence: unknown },
+    ) => Effect.Effect<RecordResult, NotFound | EvidenceRejected | MalformedEvidence>
+    readonly editorSettings: (a: Authorized<"learn">) => Effect.Effect<EditorSettings>
+    /** The Vim toggle. Last write wins; one row per learner. */
+    readonly saveEditorSettings: (a: Authorized<"learn">, settings: EditorSettings) => Effect.Effect<void>
+    /**
+     * Debounced autosave from the editor (and immediate on Vim `:w`). Validated against the
+     * course Technology's SourcePolicy.
+     */
+    readonly saveDraft: (
+      a: Authorized<"learn">,
+      input: { readonly courseId: CourseId; readonly stepId: StepId; readonly files: SourceFiles },
+    ) => Effect.Effect<void, NotFound | ExecutionRefused>
+  }
+>()("app/Learning") {}
 
 // ---------------------------------------------------------------------------------------------
 // Execution
@@ -145,13 +158,22 @@ export class Learning extends Context.Service<Learning, {
  * -> Compiler.compile with a 20 s budget -> ArtifactStore.put -> compile_log audit row.
  * Concurrent identical requests share one compile (in-flight map keyed by cache key).
  */
-export class Execution extends Context.Service<Execution, {
-  readonly compileRun: (a: Authorized<"compile">, req: CompileRunRequest) => Effect.Effect<CompileRunResult, ExecutionRefused>
-  /** Loads the step's checks from Courses (never from the client), assembles, compiles, issues a ticket. */
-  readonly prepareCheck: (a: Authorized<"compile">, req: PrepareCheckRequest) => Effect.Effect<PrepareCheckResult, ExecutionRefused | NotFound>
-  /** Only artifacts this user's own compile requests produced (compile_jobs), else None. */
-  readonly artifact: (a: Authorized<"compile">, id: ArtifactId) => Effect.Effect<Option.Option<Uint8Array>>
-}>()("app/Execution") {}
+export class Execution extends Context.Service<
+  Execution,
+  {
+    readonly compileRun: (
+      a: Authorized<"compile">,
+      req: CompileRunRequest,
+    ) => Effect.Effect<CompileRunResult, ExecutionRefused>
+    /** Loads the step's checks from Courses (never from the client), assembles, compiles, issues a ticket. */
+    readonly prepareCheck: (
+      a: Authorized<"compile">,
+      req: PrepareCheckRequest,
+    ) => Effect.Effect<PrepareCheckResult, ExecutionRefused | NotFound>
+    /** Only artifacts this user's own compile requests produced (compile_jobs), else None. */
+    readonly artifact: (a: Authorized<"compile">, id: ArtifactId) => Effect.Effect<Option.Option<Uint8Array>>
+  }
+>()("app/Execution") {}
 
 // ---------------------------------------------------------------------------------------------
 // Auth (redrop model, adapted)
@@ -178,55 +200,89 @@ export type OidcIntent =
  * accounts arrive: phase 4 runs DevLearnerAuthLive, phase 6 swaps in AuthLive. No other
  * service changes, because every service already takes Authorized<C>.
  */
-export class Auth extends Context.Service<Auth, {
-  /**
-   * The recheck. Evaluated per call AFTER the body is decoded. With accounts: the session
-   * token must exist and be unexpired, the account active, and the role must admit C
-   * (admin: canAdmin(requireSso)). Read-only and short: it never holds a write transaction.
-   * `session` is None when the request carries no session cookie.
-   */
-  readonly authorize: <C extends Capability>(
-    session: Option.Option<Redacted.Redacted<string>>,
-    capability: C,
-  ) => Effect.Effect<Authorized<C>, Unauthenticated | Forbidden>
-  /** For SSR headers on public pages: who is signed in, if anyone. Grants nothing. */
-  readonly whoami: (session: Option.Option<Redacted.Redacted<string>>) => Effect.Effect<Option.Option<{ readonly username: string; readonly displayName: string }>>
-}>()("app/Auth") {}
+export class Auth extends Context.Service<
+  Auth,
+  {
+    /**
+     * The recheck. Evaluated per call AFTER the body is decoded. With accounts: the session
+     * token must exist and be unexpired, the account active, and the role must admit C
+     * (admin: canAdmin(requireSso)). Read-only and short: it never holds a write transaction.
+     * `session` is None when the request carries no session cookie.
+     */
+    readonly authorize: <C extends Capability>(
+      session: Option.Option<Redacted.Redacted<string>>,
+      capability: C,
+    ) => Effect.Effect<Authorized<C>, Unauthenticated | Forbidden>
+    /** For SSR headers on public pages: who is signed in, if anyone. Grants nothing. */
+    readonly whoami: (
+      session: Option.Option<Redacted.Redacted<string>>,
+    ) => Effect.Effect<Option.Option<{ readonly username: string; readonly displayName: string }>>
+  }
+>()("app/Auth") {}
 
 /** Sign-in, onboarding, account settings and administration. Absent in dev-learner mode. */
-export class Accounts extends Context.Service<Accounts, {
-  readonly signInPassword: (
-    input: { readonly username: string; readonly password: Redacted.Redacted<string>; readonly totp: string | null },
-    client: ClientInfo,
-  ) => Effect.Effect<{ readonly _tag: "SignedIn"; readonly session: IssuedSession } | { readonly _tag: "TotpRequired" }, SignInFailed | RateLimited>
-  readonly beginOidc: (intent: OidcIntent, account: Authorized<"account"> | null) => Effect.Effect<{ readonly redirect: URL; readonly state: Redacted.Redacted<string> }, Forbidden>
-  /** Never links by email. Unknown (issuer, sub) without an invite -> SignInFailed. */
-  readonly completeOidc: (
-    callback: { readonly code: string; readonly state: string },
-    stateCookie: Redacted.Redacted<string>,
-    account: Authorized<"account"> | null,
-    client: ClientInfo,
-  ) => Effect.Effect<{ readonly _tag: "SignedIn"; readonly session: IssuedSession } | { readonly _tag: "Linked" }, SignInFailed | LinkInvalid | Forbidden>
-  readonly acceptInvitePassword: (
-    input: { readonly token: Redacted.Redacted<string>; readonly username: string; readonly displayName: string; readonly password: Redacted.Redacted<string> },
-    client: ClientInfo,
-  ) => Effect.Effect<IssuedSession, LinkInvalid>
-  /** Reset ends ALL sessions, then signs in fresh. */
-  readonly resetPassword: (input: { readonly token: Redacted.Redacted<string>; readonly password: Redacted.Redacted<string> }, client: ClientInfo) => Effect.Effect<IssuedSession, LinkInvalid>
-  /** Change ends all OTHER sessions. */
-  readonly changePassword: (a: Authorized<"account">, current: Redacted.Redacted<string>, next: Redacted.Redacted<string>, currentSession: Redacted.Redacted<string>) => Effect.Effect<void, SignInFailed>
-  readonly beginTotp: (a: Authorized<"account">) => Effect.Effect<{ readonly otpauthUri: Redacted.Redacted<string> }>
-  readonly confirmTotp: (a: Authorized<"account">, code: string) => Effect.Effect<void, SignInFailed | RateLimited>
-  readonly disableTotp: (a: Authorized<"account">, code: string) => Effect.Effect<void, SignInFailed | RateLimited>
-  readonly unlinkIdentity: (a: Authorized<"account">, provider: string, subject: string) => Effect.Effect<void, Forbidden>
-  readonly signOut: (token: Redacted.Redacted<string>) => Effect.Effect<void>
-  /**
-   * Admin. Return one-time URLs (token in the URL fragment, so it never reaches server logs,
-   * proxies or Referer); no email involved.
-   */
-  readonly createInvite: (a: Authorized<"admin">, role: Role) => Effect.Effect<URL>
-  readonly createReset: (a: Authorized<"admin">, userId: UserId) => Effect.Effect<URL, NotFound>
-  readonly setDisabled: (a: Authorized<"admin">, userId: UserId, disabled: boolean) => Effect.Effect<void, NotFound>
-  /** On first start with zero admins: create a `setup` link and log its URL once. */
-  readonly bootstrap: Effect.Effect<void>
-}>()("app/Accounts") {}
+export class Accounts extends Context.Service<
+  Accounts,
+  {
+    readonly signInPassword: (
+      input: { readonly username: string; readonly password: Redacted.Redacted<string>; readonly totp: string | null },
+      client: ClientInfo,
+    ) => Effect.Effect<
+      { readonly _tag: "SignedIn"; readonly session: IssuedSession } | { readonly _tag: "TotpRequired" },
+      SignInFailed | RateLimited
+    >
+    readonly beginOidc: (
+      intent: OidcIntent,
+      account: Authorized<"account"> | null,
+    ) => Effect.Effect<{ readonly redirect: URL; readonly state: Redacted.Redacted<string> }, Forbidden>
+    /** Never links by email. Unknown (issuer, sub) without an invite -> SignInFailed. */
+    readonly completeOidc: (
+      callback: { readonly code: string; readonly state: string },
+      stateCookie: Redacted.Redacted<string>,
+      account: Authorized<"account"> | null,
+      client: ClientInfo,
+    ) => Effect.Effect<
+      { readonly _tag: "SignedIn"; readonly session: IssuedSession } | { readonly _tag: "Linked" },
+      SignInFailed | LinkInvalid | Forbidden
+    >
+    readonly acceptInvitePassword: (
+      input: {
+        readonly token: Redacted.Redacted<string>
+        readonly username: string
+        readonly displayName: string
+        readonly password: Redacted.Redacted<string>
+      },
+      client: ClientInfo,
+    ) => Effect.Effect<IssuedSession, LinkInvalid>
+    /** Reset ends ALL sessions, then signs in fresh. */
+    readonly resetPassword: (
+      input: { readonly token: Redacted.Redacted<string>; readonly password: Redacted.Redacted<string> },
+      client: ClientInfo,
+    ) => Effect.Effect<IssuedSession, LinkInvalid>
+    /** Change ends all OTHER sessions. */
+    readonly changePassword: (
+      a: Authorized<"account">,
+      current: Redacted.Redacted<string>,
+      next: Redacted.Redacted<string>,
+      currentSession: Redacted.Redacted<string>,
+    ) => Effect.Effect<void, SignInFailed>
+    readonly beginTotp: (a: Authorized<"account">) => Effect.Effect<{ readonly otpauthUri: Redacted.Redacted<string> }>
+    readonly confirmTotp: (a: Authorized<"account">, code: string) => Effect.Effect<void, SignInFailed | RateLimited>
+    readonly disableTotp: (a: Authorized<"account">, code: string) => Effect.Effect<void, SignInFailed | RateLimited>
+    readonly unlinkIdentity: (
+      a: Authorized<"account">,
+      provider: string,
+      subject: string,
+    ) => Effect.Effect<void, Forbidden>
+    readonly signOut: (token: Redacted.Redacted<string>) => Effect.Effect<void>
+    /**
+     * Admin. Return one-time URLs (token in the URL fragment, so it never reaches server logs,
+     * proxies or Referer); no email involved.
+     */
+    readonly createInvite: (a: Authorized<"admin">, role: Role) => Effect.Effect<URL>
+    readonly createReset: (a: Authorized<"admin">, userId: UserId) => Effect.Effect<URL, NotFound>
+    readonly setDisabled: (a: Authorized<"admin">, userId: UserId, disabled: boolean) => Effect.Effect<void, NotFound>
+    /** On first start with zero admins: create a `setup` link and log its URL once. */
+    readonly bootstrap: Effect.Effect<void>
+  }
+>()("app/Accounts") {}

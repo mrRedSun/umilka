@@ -21,7 +21,7 @@
  * firstCompletedAt is the only stored derived-looking field: it is a historical fact
  * ("was completed at T") that cannot be recomputed after content changes. Set once, never cleared.
  */
-import { Schema, type Effect } from "effect"
+import { type Effect, Schema } from "effect"
 import type { CourseIndex, Lesson } from "./course.ts"
 import type { StepId } from "./ids.ts"
 import type { CheckTickets, EvidenceRejected, StepStatus } from "./steps/kind.ts"

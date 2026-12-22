@@ -5,9 +5,8 @@
  * Toolchain flags are NOT here. They live with the sandbox (apps/compiler profiles), keyed by
  * `compile.profile`. This package decides WHAT is compiled; the sandbox decides HOW.
  */
-import type { Result } from "effect"
+
 import {
-  defineTechnology,
   type BuildUnit,
   type CheckExpectation,
   type CheckGrade,
@@ -15,15 +14,14 @@ import {
   type CheckSpec,
   type CodeBlock,
   type CompileProfileId,
+  defineTechnology,
   type ExecOutcome,
   type FilePath,
   type OutcomeExplanation,
   type SourceFiles,
   type TechnologyId,
 } from "@workspace/domain"
-
-/** Reserved for generated files: learner and author source may not use these names. */
-const RESERVED = { prefix: "__harness", checksDir: "checks/" } as const
+import type { Result } from "effect"
 
 /**
  * mdbook-compatible info strings, so Comprehensive Rust blocks port verbatim:
@@ -51,7 +49,7 @@ const parseCheck = (_fileName: string, _text: string): Result.Result<CheckSpec, 
   throw new Error("not implemented")
 }
 
-/** Run: Program -> rustc bin; Tests -> rustc --test. Rejects RESERVED paths. */
+/** Run: Program -> rustc bin; Tests -> rustc --test. Learner files are already within `source.allowedPath`. */
 const planRun = (_files: SourceFiles, _mode: "program" | "tests"): Result.Result<BuildUnit, string> => {
   throw new Error("not implemented")
 }
@@ -111,6 +109,7 @@ export const rust = defineTechnology({
   displayName: "Rust",
   source: {
     entry: "main.rs" as FilePath,
+    // `__harness*` and `checks/` are reserved for the files planCheck adds.
     allowedPath: /^(?!__harness|checks\/)[a-z_][a-z0-9_]*(?:\/[a-z_][a-z0-9_]*){0,2}\.rs$/,
     maxFiles: 12,
     maxTotalBytes: 64 * 1024,
@@ -127,7 +126,10 @@ export const rust = defineTechnology({
     tests: {
       listArgv: ["main.wasm", "--list", "--format", "terse"],
       parseList: (stdout: string) =>
-        stdout.split("\n").filter((l) => l.endsWith(": test")).map((l) => l.slice(0, -": test".length)),
+        stdout
+          .split("\n")
+          .filter((l) => l.endsWith(": test"))
+          .map((l) => l.slice(0, -": test".length)),
       argvFor: (name: string) => ["main.wasm", "--exact", name, "--nocapture", "--test-threads", "1"],
     },
   },

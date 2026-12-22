@@ -7,8 +7,16 @@
  * migrations fail, a catalog bundle does not decode or index, or the compiler's health check
  * reports no profile for a registered technology that needs one.
  */
-import { Effect, Layer, ManagedRuntime } from "effect"
-import { AuthLive, DevLearnerAuthLive, ExecutionLive, LearningLive, type Auth, type Execution, type Learning } from "@workspace/app"
+
+import {
+  type Auth,
+  AuthLive,
+  DevLearnerAuthLive,
+  type Execution,
+  ExecutionLive,
+  type Learning,
+  LearningLive,
+} from "@workspace/app"
 import {
   AccountStoreSql,
   AppConfigLive,
@@ -23,6 +31,7 @@ import {
   SqlLive,
   TechnologiesStatic,
 } from "@workspace/infra"
+import { Effect, Layer, ManagedRuntime } from "effect"
 import { technologies } from "../technologies.ts"
 
 const Ports = Layer.mergeAll(
@@ -60,7 +69,8 @@ declare global {
 }
 
 export const runtime: ManagedRuntime.ManagedRuntime<AppServices, unknown> =
-  globalThis.__appRuntime ??= ManagedRuntime.make(AppLive)
+  globalThis.__appRuntime ?? ManagedRuntime.make(AppLive)
+globalThis.__appRuntime = runtime
 
 // Graceful shutdown: the Node server stops accepting, then dispose runs finalizers (SQLite
 // closes, in-flight compiles are interrupted). Bounded by the compose stop_grace_period.

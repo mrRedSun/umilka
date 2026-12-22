@@ -2,8 +2,9 @@
  * Learning service implementation. Shown in detail because `record` is the step-kind extension
  * point seen from the server: nothing here knows any kind.
  */
-import { Clock, Effect, Layer } from "effect"
+
 import { applyEvidence, CheckTickets, type CourseId, type StepId } from "@workspace/domain"
+import { Clock, Effect, Layer } from "effect"
 import type { Authorized } from "./authorized.ts"
 import { Courses, LearningStore } from "./ports.ts"
 import { Learning, NotFound } from "./services.ts"

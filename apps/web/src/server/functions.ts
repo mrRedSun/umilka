@@ -9,7 +9,9 @@ import { decodeInput, serve } from "./rpc.server.ts"
 
 export const getLesson = createServerFn({ method: "POST" })
   .validator(decodeInput(GetLesson))
-  .handler(serve(GetLesson, ({ courseId, lessonId }, { auth }) => Learning.use((l) => l.lesson(auth, courseId, lessonId))))
+  .handler(
+    serve(GetLesson, ({ courseId, lessonId }, { auth }) => Learning.use((l) => l.lesson(auth, courseId, lessonId))),
+  )
 
 export const recordEvidence = createServerFn({ method: "POST" })
   .validator(decodeInput(RecordEvidence))

@@ -3,14 +3,7 @@ import { CodeBlock } from "../code.ts"
 import { contentDigest } from "../digest.ts"
 import { Doc } from "../doc.ts"
 import { Digest, OptionId, QuestionId, StepId } from "../ids.ts"
-import {
-  ContentProblem,
-  ContentRunner,
-  CourseTechnology,
-  defineStepKind,
-  EvidenceRejected,
-  Markdown,
-} from "./kind.ts"
+import { ContentProblem, ContentRunner, CourseTechnology, defineStepKind, EvidenceRejected, Markdown } from "./kind.ts"
 
 /**
  * Quiz: one or more questions, graded ON THE SERVER. Answer keys, explanations and option
@@ -26,8 +19,8 @@ import {
 /** Rust source string in YAML -> CodeBlock through the course Technology's fence dialect (static). */
 const QuizCode = Schema.String.pipe(
   Schema.decodeTo(CodeBlock, {
-    decode: SchemaGetter.transformEffect((_source: string) =>
-      CourseTechnology.use((_technology) => Effect.die("not implemented")), // fence.parse(lang, source), runnable=false
+    decode: SchemaGetter.transformEffect(
+      (_source: string) => CourseTechnology.use((_technology) => Effect.die("not implemented")), // fence.parse(lang, source), runnable=false
     ),
     encode: SchemaGetter.forbidden(() => "content is compiled one way: disk to bundle"),
   }),
@@ -46,12 +39,28 @@ const fields = <M extends Schema.Top, C extends Schema.Top>(md: M, code: C) => {
     title: Schema.NonEmptyString,
     questions: Schema.NonEmptyArray(
       Schema.Union([
-        Schema.Struct({ type: Schema.Literal("single-choice"), ...common, options: Schema.NonEmptyArray(option), answer: OptionId }),
-        Schema.Struct({ type: Schema.Literal("multiple-choice"), ...common, options: Schema.NonEmptyArray(option), answer: Schema.NonEmptyArray(OptionId) }),
+        Schema.Struct({
+          type: Schema.Literal("single-choice"),
+          ...common,
+          options: Schema.NonEmptyArray(option),
+          answer: OptionId,
+        }),
+        Schema.Struct({
+          type: Schema.Literal("multiple-choice"),
+          ...common,
+          options: Schema.NonEmptyArray(option),
+          answer: Schema.NonEmptyArray(OptionId),
+        }),
         /** "Does this compile?" Options are yes and no. `content verify` compiles `code` and checks `answer`. */
         Schema.Struct({ type: Schema.Literal("does-it-compile"), ...common, code, answer: Schema.Boolean }),
         /** "Predict the output". `content verify` runs `code`: the answer option text must equal stdout. */
-        Schema.Struct({ type: Schema.Literal("predict-output"), ...common, code, options: Schema.NonEmptyArray(option), answer: OptionId }),
+        Schema.Struct({
+          type: Schema.Literal("predict-output"),
+          ...common,
+          code,
+          options: Schema.NonEmptyArray(option),
+          answer: OptionId,
+        }),
       ]),
     ),
   }
@@ -94,7 +103,11 @@ export const Quiz = defineStepKind({
   tag: "quiz",
   authoring: Schema.TaggedStruct("quiz", fields(Markdown, QuizCode)),
   step: QuizStep,
-  view: Schema.TaggedStruct("quiz", { id: StepId, title: Schema.NonEmptyString, questions: Schema.Array(QuestionView) }),
+  view: Schema.TaggedStruct("quiz", {
+    id: StepId,
+    title: Schema.NonEmptyString,
+    questions: Schema.Array(QuestionView),
+  }),
   toView: (_step: QuizStep) => {
     // TODO: drop answer, explanation and option feedback; synthesize yes/no for does-it-compile.
     throw new Error("not implemented")
@@ -139,7 +152,11 @@ export const Quiz = defineStepKind({
         if (q.type === "does-it-compile") {
           const outcome = yield* ContentRunner.use((r) => r.runBlock(q.code))
           if ((outcome._tag === "CompileFailed") === q.answer) {
-            return yield* new ContentProblem({ path: `${step.id}#${q.id}`, message: "answer disagrees with the compiler", severity: "error" })
+            return yield* new ContentProblem({
+              path: `${step.id}#${q.id}`,
+              message: "answer disagrees with the compiler",
+              severity: "error",
+            })
           }
         }
         // TODO: predict-output: run, compare stdout to the answer option's text;

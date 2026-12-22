@@ -6,10 +6,11 @@
  *   wait -> mkdtemp on tmpfs -> write files -> Jail.run(profile argv) -> read out.wasm (size cap)
  *   -> parse rustc JSON diagnostics -> reply -> rm -rf job dir (finalizer, also on interrupt).
  */
-import { Context, Effect, Layer, Schema } from "effect"
-import { HttpApiBuilder } from "effect/http-api"
+
 import { CompilerApi } from "@workspace/compiler-protocol"
 import type { CompileProfileId } from "@workspace/domain"
+import { Context, Effect, Layer, Schema } from "effect"
+import { HttpApiBuilder } from "effect/http-api"
 
 export interface JailLimits {
   readonly cpuSeconds: number // RLIMIT_CPU 10
@@ -57,9 +58,12 @@ export type JailExit =
  *     COMPILER_TOKEN included, and other jobs' source. Only the developer's own code and a
  *     throwaway token belong here. docs/DESIGN.md lists the measured leaks.
  */
-export class Jail extends Context.Service<Jail, {
-  readonly run: (job: JailRun) => Effect.Effect<JailExit>
-}>()("compiler/Jail") {}
+export class Jail extends Context.Service<
+  Jail,
+  {
+    readonly run: (job: JailRun) => Effect.Effect<JailExit>
+  }
+>()("compiler/Jail") {}
 
 /**
  * Toolchain profiles: the ONLY place rustc flags live. Learner source cannot add flags.
@@ -93,9 +97,7 @@ export const profiles: ReadonlyMap<CompileProfileId, (input: ProfileInput) => Re
 export class InvalidJob extends Schema.TaggedError<InvalidJob>()("InvalidJob", { detail: Schema.String }) {}
 
 export const JobsLive = HttpApiBuilder.group(CompilerApi, "jobs", (handlers) =>
-  handlers
-    .handle("compile", () => Effect.die("not implemented"))
-    .handle("health", () => Effect.die("not implemented")),
+  handlers.handle("compile", () => Effect.die("not implemented")).handle("health", () => Effect.die("not implemented")),
 )
 
 export const NsjailJail: Layer.Layer<Jail> = Layer.succeed(Jail, Jail.of({ run: () => Effect.die("not implemented") }))

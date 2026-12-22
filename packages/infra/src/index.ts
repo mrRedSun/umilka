@@ -2,11 +2,11 @@
  * Infrastructure adapters for @workspace/app ports, plus the validated runtime configuration.
  * Only apps/web/src/server/runtime.ts imports this package.
  */
-import { Context, Effect, Layer } from "effect"
-import { SqliteClient } from "@effect/sql-sqlite-node"
+
 // Deep import on purpose: the package index re-exports NodeRedis, which needs the optional
 // redis peer we do not install (pnpm-workspace.yaml packageExtensions).
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto"
+import { SqliteClient } from "@effect/sql-sqlite-node"
 import {
   AccountStore,
   ArtifactStore,
@@ -19,6 +19,7 @@ import {
   Technologies,
 } from "@workspace/app"
 import type { Technology } from "@workspace/domain"
+import { Context, Effect, Layer } from "effect"
 import { AppConfig, type AppConfigShape } from "./config.ts"
 
 export { AppConfig, type AppConfigShape } from "./config.ts"
@@ -49,7 +50,15 @@ export const RateLimitsMemory: Layer.Layer<RateLimits> = Layer.effect(RateLimits
 export const CatalogFromBundles = (_technologies: ReadonlyArray<Technology>): Layer.Layer<Courses> =>
   Layer.effect(Courses, Effect.die("not implemented"))
 export const TechnologiesStatic = (technologies: ReadonlyArray<Technology>): Layer.Layer<Technologies> =>
-  Layer.succeed(Technologies, Technologies.of({ get: (_id) => { void technologies; throw new Error("not implemented") } }))
+  Layer.succeed(
+    Technologies,
+    Technologies.of({
+      get: (_id) => {
+        void technologies
+        throw new Error("not implemented")
+      },
+    }),
+  )
 
 /** Node crypto (randomness, hashing, KDFs) for the adapters. */
 export const CryptoLive = NodeCrypto.layer

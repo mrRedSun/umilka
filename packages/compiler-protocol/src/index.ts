@@ -2,9 +2,10 @@
  * App <-> compile sandbox contract. The ONE place HttpApi is used: a machine-to-machine API
  * with a typed client (infra/CompilerRemote) and server (apps/compiler). Both sides decode.
  */
+
+import { CompileProfileId, Diagnostic, FilePath, SourceFiles } from "@workspace/domain"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSecurity } from "effect/http-api"
-import { CompileProfileId, Diagnostic, FilePath, SourceFiles } from "@workspace/domain"
 
 export const CompileJob = Schema.Struct({
   profile: CompileProfileId,
@@ -31,7 +32,13 @@ export class SandboxAuth extends HttpApiMiddleware.Service<SandboxAuth>()("Sandb
 export const CompilerApi = HttpApi.make("compiler")
   .add(
     HttpApiGroup.make("jobs")
-      .add(HttpApiEndpoint.post("compile", "/v1/compile", { payload: CompileJob, success: CompileReply, error: SandboxBusy }))
+      .add(
+        HttpApiEndpoint.post("compile", "/v1/compile", {
+          payload: CompileJob,
+          success: CompileReply,
+          error: SandboxBusy,
+        }),
+      )
       .add(
         HttpApiEndpoint.get("health", "/v1/health", {
           success: Schema.Struct({

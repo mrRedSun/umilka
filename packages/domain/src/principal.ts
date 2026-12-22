@@ -23,10 +23,18 @@ export class Principal {
     this.#method = fields.method
   }
 
-  get userId(): UserId { return this.#userId }
-  get username(): string { return this.#username }
-  get displayName(): string { return this.#displayName }
-  get method(): SessionMethod { return this.#method }
+  get userId(): UserId {
+    return this.#userId
+  }
+  get username(): string {
+    return this.#username
+  }
+  get displayName(): string {
+    return this.#displayName
+  }
+  get method(): SessionMethod {
+    return this.#method
+  }
 
   /** redrop's CanAdmin: admin role AND (not requireSso OR session came from a real SSO sign-in). */
   canAdmin(requireSso: boolean): boolean {

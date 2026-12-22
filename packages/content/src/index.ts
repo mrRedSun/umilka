@@ -8,8 +8,9 @@
  *   -> Schema.decodeUnknownEffect(StepAuthoring) with MarkdownCompiler + CourseTechnology
  *   -> indexCourse (cross-file invariants) -> lock rules -> CourseBundle (encoded with Course).
  */
-import type { Effect } from "effect"
+
 import type { ContentProblem, Course, CourseBundle, CourseLock, Lesson, Technology } from "@workspace/domain"
+import type { Effect } from "effect"
 
 /**
  * Kind-agnostic normalization of one step on disk into the object its kind schema decodes:
@@ -32,7 +33,9 @@ export interface CompileOptions {
 }
 
 /** Every course under `root`, compiled, indexed and checked against its lock. */
-export declare const compileCourses: (options: CompileOptions) => Effect.Effect<ReadonlyArray<CourseBundle>, ReadonlyArray<ContentProblem>>
+export declare const compileCourses: (
+  options: CompileOptions,
+) => Effect.Effect<ReadonlyArray<CourseBundle>, ReadonlyArray<ContentProblem>>
 
 /**
  * Practice density (docs/COURSE-FORMAT.md, "Practice"). A practice step is an exercise or a quiz.

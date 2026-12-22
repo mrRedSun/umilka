@@ -35,6 +35,9 @@ export const startInstance = createStart(() => ({
   requestMiddleware: [csrf, customHeader, securityHeaders],
   serverFns: {
     fetch: (input, init) =>
-      fetch(input, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), [brand.csrfHeader]: "1" } }),
+      fetch(input, {
+        ...init,
+        headers: { ...Object.fromEntries(new Headers(init?.headers)), [brand.csrfHeader]: "1" },
+      }),
   },
 }))

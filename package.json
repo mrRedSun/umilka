@@ -7,11 +7,14 @@
     "node": ">=24.19.0 <25"
   },
   "scripts": {
+    "format": "biome check --write .",
+    "lint": "biome ci .",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run",
     "routes": "pnpm --filter @workspace/web routes"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@effect/vitest": "4.2.1",
     "@types/node": "24.19.5",
     "typescript": "7.1.2",

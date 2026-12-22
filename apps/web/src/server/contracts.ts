@@ -4,8 +4,8 @@
  * Five learner contracts serve every step kind, present and future; one more holds the
  * learner's editor settings.
  */
-import { Schema } from "effect"
-import { Forbidden, LessonPage, NotFound, RecordResult, type Capability } from "@workspace/app"
+
+import { type Capability, Forbidden, LessonPage, NotFound, RecordResult } from "@workspace/app"
 import {
   CompileRunRequest,
   CompileRunResult,
@@ -20,6 +20,7 @@ import {
   SourceFiles,
   StepId,
 } from "@workspace/domain"
+import { Schema } from "effect"
 
 export interface Contract<C extends Capability, I, II, A, AE, E, EE> {
   readonly capability: C

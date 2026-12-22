@@ -5,4 +5,3 @@
 import { rust } from "@workspace/tech-rust"
 
 export const technologies = [rust] as const
-

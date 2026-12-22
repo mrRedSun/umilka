@@ -28,11 +28,19 @@ export class Authorized<C extends Capability> {
     this.#at = at
   }
 
-  get principal(): Principal { return this.#principal }
-  get userId(): UserId { return this.#principal.userId }
-  get capability(): C { return this.#capability }
+  get principal(): Principal {
+    return this.#principal
+  }
+  get userId(): UserId {
+    return this.#principal.userId
+  }
+  get capability(): C {
+    return this.#capability
+  }
   /** When the session was rechecked (epoch ms). */
-  get at(): number { return this.#at }
+  get at(): number {
+    return this.#at
+  }
 
   /** @internal Auth only. */
   static grant<C extends Capability>(principal: Principal, capability: C, at: number): Authorized<C> {

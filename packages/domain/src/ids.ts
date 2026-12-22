@@ -45,10 +45,7 @@ export const QuestionId = slug.pipe(Schema.brand("QuestionId"))
 export type QuestionId = typeof QuestionId.Type
 
 /** Unique within its question. */
-export const OptionId = Schema.String.pipe(
-  Schema.check(Schema.isPattern(/^[a-z0-9]{1,16}$/)),
-  Schema.brand("OptionId"),
-)
+export const OptionId = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z0-9]{1,16}$/)), Schema.brand("OptionId"))
 export type OptionId = typeof OptionId.Type
 
 /** Lowercase hex SHA-256. Content digests, compile cache keys, artifact ids. */
