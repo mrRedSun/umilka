@@ -58,7 +58,9 @@ const Ports = Layer.unwrap(
 /** Phase 6 adds the accounts Layer here, picked by AUTH_MODE. Nothing else in the graph changes. */
 const AuthByMode = Layer.unwrap(Settings.use((settings) => Effect.succeed(DevLearnerAuthLive(settings.env))))
 
-export const AppLive = Layer.mergeAll(LearningLive, ExecutionLive, AuthByMode).pipe(
+const ExecutionBySettings = Layer.unwrap(Settings.use(({ compiler }) => Effect.succeed(ExecutionLive(compiler))))
+
+export const AppLive = Layer.mergeAll(LearningLive, ExecutionBySettings, AuthByMode).pipe(
   Layer.provide(Ports),
   Layer.provide(SettingsLive),
 )

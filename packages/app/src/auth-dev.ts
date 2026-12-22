@@ -1,8 +1,8 @@
 /**
- * The development learner: an Auth implementation for phases 3 to 5, before accounts exist.
+ * The development learner: an Auth implementation for phases 4 and 5, before accounts exist.
  *
  * Every call is authorized as one fixed learner (`dev-learner`, role user, never admin), with
- * or without a cookie. On first use it creates that learner's row through AccountStore, so
+ * or without a cookie. At start it creates that learner's row through LearnerDirectory, so
  * progress, drafts and settings use the same tables and foreign keys as real accounts.
  *
  * It refuses to exist in production twice over:
@@ -12,20 +12,33 @@
  * It never grants "admin" or "account": account pages do not exist in this mode, and the
  * Accounts service is not provided at all.
  */
-import { Effect, Layer, Schema } from "effect"
-import type { LearnerDirectory } from "./ports.ts"
-import { Auth } from "./services.ts"
+import { Principal } from "@workspace/domain"
+import { Clock, Effect, Layer, Option, Schema } from "effect"
+import { Authorized } from "./authorized.ts"
+import { LearnerDirectory } from "./ports.ts"
+import { Auth, Forbidden } from "./services.ts"
 
 export class DevLearnerRefused extends Schema.TaggedError<DevLearnerRefused>()("DevLearnerRefused", {
   reason: Schema.Literal("production"),
 }) {}
 
+const learner = { username: "dev-learner", displayName: "Development learner" } as const
+
 export const DevLearnerAuthLive = (
-  _appEnv: "production" | "development",
+  appEnv: "production" | "development",
 ): Layer.Layer<Auth, DevLearnerRefused, LearnerDirectory> =>
-  // TODO: appEnv === "production" -> Layer fails with DevLearnerRefused (boot stops).
-  //       Otherwise: ensure the dev-learner user row, then
-  //       authorize(_, c) = c is "learn" | "compile" ? Authorized.grant(devPrincipal, c, now)
-  //                                                 : Forbidden{ need: c }
-  //       whoami(_)       = Some({ username: "dev-learner", displayName: "Development learner" })
-  Layer.effect(Auth, Effect.die("not implemented"))
+  Layer.effect(
+    Auth,
+    Effect.gen(function* () {
+      if (appEnv === "production") return yield* new DevLearnerRefused({ reason: "production" })
+      const userId = yield* LearnerDirectory.use((directory) => directory.ensure(learner))
+      const principal = new Principal({ ...learner, userId, role: "user", method: "password" })
+      return Auth.of({
+        authorize: (_session, capability) =>
+          capability === "learn" || capability === "compile"
+            ? Effect.map(Clock.currentTimeMillis, (now) => Authorized.grant(principal, capability, now))
+            : Effect.fail(new Forbidden({ need: capability })),
+        whoami: () => Effect.succeed(Option.some(learner)),
+      })
+    }),
+  )

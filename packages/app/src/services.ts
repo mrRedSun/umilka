@@ -47,15 +47,65 @@ export class LinkInvalid extends Schema.TaggedError<LinkInvalid>()("LinkInvalid"
 // ---------------------------------------------------------------------------------------------
 // Learning
 
+/** `savedAt` is the server's clock, compared with what the browser's crash buffer was based on. */
+export const Draft = Schema.Struct({ files: SourceFiles, savedAt: Schema.Int })
+export type Draft = typeof Draft.Type
+
 export const StepSlot = Schema.Struct({
   view: StepViewSchema,
   status: StepStatus,
-  /** The learner's saved workspace for exercises, else null. */
-  draft: Schema.NullOr(SourceFiles),
+  /**
+   * Feedback the learner has already been given, encoded by the step's kind: hints they revealed,
+   * questions they answered. Nothing else about hints, solutions or answers is in the page.
+   */
+  recall: Schema.Array(Schema.Unknown),
+  /** The learner's saved files for an exercise, else null. */
+  draft: Schema.NullOr(Draft),
 })
 export type StepSlot = typeof StepSlot.Type
 
 const LessonRef = Schema.Struct({ lessonId: LessonId, title: Schema.String })
+
+const LicenceRef = Schema.Struct({
+  name: Schema.String,
+  /** Where this site serves the full text. */
+  url: Schema.String,
+})
+
+/** What both licences ask for about the work a course adapts (CC BY 4.0 3(a), Apache-2.0 4). */
+export const SourceCredit = Schema.Struct({
+  title: Schema.String,
+  url: Schema.String,
+  commit: Schema.String,
+  creator: Schema.String,
+  prose: LicenceRef,
+  code: LicenceRef,
+  changes: Schema.String,
+})
+export type SourceCredit = typeof SourceCredit.Type
+
+/**
+ * The lesson footer: for each adapted upstream page its copyright notice, licence, link at the
+ * pinned commit and what changed; plus which steps are original. The footer always adds the
+ * no-endorsement statement and the pointer to the licences' disclaimers.
+ */
+export const LessonAttribution = Schema.Struct({
+  source: SourceCredit,
+  pages: Schema.Array(
+    Schema.Struct({
+      path: Schema.String,
+      url: Schema.String,
+      copyright: Schema.String,
+      licence: LicenceRef,
+      /** Titles of the steps adapted from this page. */
+      steps: Schema.Array(Schema.String),
+      changes: Schema.String,
+    }),
+  ),
+  /** Titles of the steps adapted from nothing. */
+  originalSteps: Schema.Array(Schema.String),
+})
+export type LessonAttribution = typeof LessonAttribution.Type
 
 export const LessonPage = Schema.Struct({
   course: Schema.Struct({ id: CourseId, title: Schema.String, technology: TechnologyId, version: Schema.String }),
@@ -70,43 +120,53 @@ export const LessonPage = Schema.Struct({
   editor: EditorSettings,
   prev: Schema.NullOr(LessonRef),
   next: Schema.NullOr(LessonRef),
-  /**
-   * The lesson footer (CC BY 4.0 3(a)): for each adapted upstream page, the creator, its
-   * copyright notice, the licence with a link to its full text, a link to the page at the
-   * pinned commit, and what changed; plus which steps are original. The footer always adds
-   * the no-endorsement statement and the pointer to the licences' disclaimers. Null for a
-   * fully original lesson.
-   */
-  attribution: Schema.NullOr(
-    Schema.Struct({
-      sourceTitle: Schema.String,
-      creator: Schema.String,
-      pages: Schema.Array(
-        Schema.Struct({
-          url: Schema.String,
-          copyright: Schema.String,
-          license: Schema.String,
-          licenseUrl: Schema.String,
-          steps: Schema.Array(StepId),
-          changes: Schema.String,
-        }),
-      ),
-      originalSteps: Schema.Array(StepId),
-    }),
-  ),
+  /** Null for a lesson written entirely here. */
+  attribution: Schema.NullOr(LessonAttribution),
 })
 export type LessonPage = typeof LessonPage.Type
+
+/** Where to go on: the first step in course order that is not done. */
+const Resume = Schema.Struct({
+  lessonId: LessonId,
+  lessonTitle: Schema.String,
+  stepId: StepId,
+  stepTitle: Schema.String,
+})
+
+export const CourseSummary = Schema.Struct({
+  id: CourseId,
+  title: Schema.String,
+  tally: Tally,
+  /** Null when every step is done. */
+  resume: Schema.NullOr(Resume),
+})
+export type CourseSummary = typeof CourseSummary.Type
 
 export const CourseOverview = Schema.Struct({
   id: CourseId,
   title: Schema.String,
+  version: Schema.String,
+  technology: Schema.String,
   summary: Doc,
-  tally: Tally,
-  resume: Schema.NullOr(Schema.Struct({ lessonId: LessonId, stepId: StepId })),
+  attribution: Schema.NullOr(SourceCredit),
+  /** Null for a visitor who is not signed in: the page is public, progress is not. */
+  progress: Schema.NullOr(Schema.Struct({ tally: Tally, resume: Schema.NullOr(Resume) })),
   modules: Schema.Array(
     Schema.Struct({
+      id: Schema.String,
       title: Schema.String,
-      lessons: Schema.Array(Schema.Struct({ id: LessonId, title: Schema.String, minutes: Schema.Int, tally: Tally })),
+      summary: Schema.String,
+      lessons: Schema.Array(
+        Schema.Struct({
+          id: LessonId,
+          title: Schema.String,
+          minutes: Schema.Int,
+          steps: Schema.Int,
+          exercises: Schema.Int,
+          /** Null when `progress` is. */
+          done: Schema.NullOr(Schema.Int),
+        }),
+      ),
     }),
   ),
 })
@@ -119,8 +179,13 @@ export type RecordResult = typeof RecordResult.Type
 export class Learning extends Context.Service<
   Learning,
   {
-    readonly courses: (a: Authorized<"learn">) => Effect.Effect<ReadonlyArray<CourseOverview>>
-    readonly course: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<CourseOverview, NotFound>
+    readonly courses: (a: Authorized<"learn">) => Effect.Effect<ReadonlyArray<CourseSummary>>
+    /** Public. With a learner, their progress too. */
+    readonly course: (a: Authorized<"learn"> | null, id: CourseId) => Effect.Effect<CourseOverview, NotFound>
+    /** Public: the works the courses adapt, for the credits page. */
+    readonly credits: Effect.Effect<ReadonlyArray<SourceCredit>>
+    /** A sanitized SVG by the name a `Diagram` block carries. */
+    readonly diagram: (a: Authorized<"learn">, asset: string) => Effect.Effect<Option.Option<string>>
     readonly lesson: (
       a: Authorized<"learn">,
       courseId: CourseId,
@@ -138,26 +203,20 @@ export class Learning extends Context.Service<
     /** The Vim toggle. Last write wins; one row per learner. */
     readonly saveEditorSettings: (a: Authorized<"learn">, settings: EditorSettings) => Effect.Effect<void>
     /**
-     * Debounced autosave from the editor (and immediate on Vim `:w`). Validated against the
-     * course Technology's SourcePolicy.
+     * Debounced autosave from the editor (and immediate on Vim `:w`). Exercises only. Validated
+     * against the course Technology's SourcePolicy; readonly files are not stored.
      */
     readonly saveDraft: (
       a: Authorized<"learn">,
       input: { readonly courseId: CourseId; readonly stepId: StepId; readonly files: SourceFiles },
-    ) => Effect.Effect<void, NotFound | ExecutionRefused>
+    ) => Effect.Effect<Draft, NotFound | ExecutionRefused>
   }
 >()("app/Learning") {}
 
 // ---------------------------------------------------------------------------------------------
 // Execution
 
-/**
- * Compile admission, in order: technology has a compile profile -> SourcePolicy -> per-user
- * token bucket (burst 6, 1 per 5 s) -> per-user single flight -> cache lookup (hit: no queue)
- * -> bounded wait for one of N sandbox slots (Semaphore; waiting beyond QUEUE -> "busy")
- * -> Compiler.compile with a 20 s budget -> ArtifactStore.put -> compile_log audit row.
- * Concurrent identical requests share one compile (in-flight map keyed by cache key).
- */
+/** Compile admission and check preparation. The order of admission is in execution.ts. */
 export class Execution extends Context.Service<
   Execution,
   {
@@ -197,7 +256,7 @@ export type OidcIntent =
 
 /**
  * Who is calling. The one service every transport needs, and the one Layer that changes when
- * accounts arrive: phase 4 runs DevLearnerAuthLive, phase 6 swaps in AuthLive. No other
+ * accounts arrive: phase 4 runs DevLearnerAuthLive, phase 6 adds AuthLive. No other
  * service changes, because every service already takes Authorized<C>.
  */
 export class Auth extends Context.Service<

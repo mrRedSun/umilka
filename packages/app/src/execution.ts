@@ -18,9 +18,235 @@
  *      ownership, so GET /api/artifacts/<id> serves only artifacts the user's requests produced.
  * prepareCheck additionally loads the step's checks from the Catalog (never from the client),
  * asks harness.planCheck, compiles every unit, and issues a CheckTicket bound to the user, the
- * step and the exercise fingerprint.
+ * step and the exercise fingerprint. Compiler output passes through harness.withoutHiddenChecks
+ * before it leaves this service, so a hidden check that does not compile stays hidden.
  */
-import { Effect, Layer } from "effect"
+import {
+  type BuildUnit,
+  behaviorOf,
+  type CourseId,
+  contentDigest,
+  type Diagnostic,
+  type Digest,
+  ExecutionRefused,
+  exerciseWorkspace,
+  type FilePath,
+  type PrepareCheckResult,
+  plannedChecks,
+  type StepId,
+  type Technology,
+  type TechnologyId,
+} from "@workspace/domain"
+import { Clock, Effect, Layer, Option, type Result } from "effect"
+import { makeBoundedQueue, makeSingleFlight } from "./admission.ts"
+import type { Authorized } from "./authorized.ts"
+import { admitSource, locateExercise } from "./locate.ts"
+import {
+  ArtifactStore,
+  type CachedOutput,
+  CompileLog,
+  Compiler,
+  Courses,
+  isCacheable,
+  LearningStore,
+  RateLimits,
+  type SandboxLimit,
+  Technologies,
+  type TokenBucket,
+} from "./ports.ts"
 import { Execution } from "./services.ts"
 
-export const ExecutionLive: Layer.Layer<Execution> = Layer.effect(Execution, Effect.die("not implemented"))
+/** Six quick tries, then one every five seconds. Cache hits are free. */
+export const compileBudget: TokenBucket = { burst: 6, refillMs: 5_000 }
+
+type Payload = Extract<PrepareCheckResult, { readonly _tag: "Ready" }>["payload"]
+
+export interface ExecutionOptions {
+  readonly concurrency: number
+  readonly queue: number
+  readonly timeoutMs: number
+}
+
+/** What one admitted unit came to. Wider than the cache: every limit is an answer. */
+type UnitOutput = CachedOutput | { readonly _tag: "LimitExceeded"; readonly limit: SandboxLimit }
+
+/** Why the unit is compiled, for the log. */
+interface Purpose {
+  readonly purpose: "run" | "check"
+  readonly courseId: CourseId | null
+  readonly stepId: StepId | null
+}
+
+const refused = (reason: ExecutionRefused["reason"], detail: string, retryAfterMs: number | null = null) =>
+  new ExecutionRefused({ reason, detail, retryAfterMs })
+
+const busy = () => refused("busy", "Many programs are being compiled right now. Try again in a moment.", 2_000)
+
+/** A limit has no diagnostics of its own, and the learner needs a next move. */
+const limitDiagnostic = (limit: SandboxLimit): Diagnostic => ({
+  severity: "error",
+  message:
+    limit === "output"
+      ? "This program makes the compiler produce too much output. Make it smaller."
+      : "This program took too long or too much memory to compile. Try again, or simplify it.",
+  rendered: "",
+})
+
+const outcomes = { Compiled: "compiled", CompileFailed: "compile-failed", LimitExceeded: "limit-exceeded" } as const
+
+export const ExecutionLive = (
+  options: ExecutionOptions,
+): Layer.Layer<
+  Execution,
+  never,
+  ArtifactStore | CompileLog | Compiler | Courses | LearningStore | RateLimits | Technologies
+> =>
+  Layer.effect(
+    Execution,
+    Effect.gen(function* () {
+      const { catalog } = yield* Courses
+      const technologies = yield* Technologies
+      const artifacts = yield* ArtifactStore
+      const compiler = yield* Compiler
+      const limits = yield* RateLimits
+      const log = yield* CompileLog
+      const store = yield* LearningStore
+      const shared = yield* makeSingleFlight<Digest, UnitOutput, ExecutionRefused>()
+      const inSlot = yield* makeBoundedQueue({ concurrency: options.concurrency, queue: options.queue, full: busy })
+
+      /** One compile in the sandbox, its answer kept when it will always be the same. */
+      const compile = (key: Digest, unit: BuildUnit): Effect.Effect<UnitOutput, ExecutionRefused> =>
+        inSlot(compiler.compile(unit).pipe(Effect.timeout(options.timeoutMs))).pipe(
+          Effect.catchTags({
+            CompilerBusy: () => Effect.fail(busy()),
+            CompilerUnavailable: ({ detail }) =>
+              Effect.andThen(
+                Effect.logError("the compile sandbox failed", { detail }),
+                Effect.fail(refused("sandbox-unavailable", "The compiler does not answer. Your code is saved.")),
+              ),
+            TimeoutError: () =>
+              Effect.andThen(
+                Effect.logError("the compile sandbox did not answer in time"),
+                Effect.fail(refused("sandbox-unavailable", "The compiler took too long to answer. Try again.")),
+              ),
+          }),
+          Effect.flatMap(
+            (output): Effect.Effect<UnitOutput> =>
+              isCacheable(output) ? artifacts.put(key, output) : Effect.succeed(output),
+          ),
+        )
+
+      /** Admission, as at the top of this file. */
+      const admit = (a: Authorized<"compile">, unit: BuildUnit, purpose: Purpose) =>
+        Effect.gen(function* () {
+          const startedAt = yield* Clock.currentTimeMillis
+          const { profile, output, entry, files } = unit
+          const key = contentDigest({ profile, output, entry, files })
+          const record = (result: UnitOutput | null, cached: boolean) =>
+            Effect.gen(function* () {
+              yield* log.record({
+                ...purpose,
+                userId: a.userId,
+                cacheKey: key,
+                artifactId: result?._tag === "Compiled" ? result.artifactId : null,
+                outcome: result === null ? "refused" : outcomes[result._tag],
+                cached,
+                ms: (yield* Clock.currentTimeMillis) - startedAt,
+              })
+            })
+
+          const hit = yield* artifacts.lookup(key)
+          if (Option.isSome(hit)) {
+            yield* record(hit.value, true)
+            return hit.value
+          }
+          return yield* limits.take("compile-user", a.userId, compileBudget).pipe(
+            Effect.mapError(({ retryAfterMs }) =>
+              refused("rate-limited", "You are compiling very quickly. Wait a few seconds.", retryAfterMs),
+            ),
+            Effect.andThen(shared(key, compile(key, unit))),
+            Effect.tap((result) => record(result, false)),
+            Effect.tapError(() => record(null, false)),
+          )
+        })
+
+      const technologyOf = (id: TechnologyId): Effect.Effect<Technology, ExecutionRefused> =>
+        Effect.mapError(Effect.fromOption(technologies.get(id)), () => refused("unsupported", `${id} cannot run here`))
+
+      const planned = <A>(plan: Result.Result<A, string>): Effect.Effect<A, ExecutionRefused> =>
+        Effect.mapError(Effect.fromResult(plan), (problem) => refused("source-policy", problem))
+
+      const diagnosticsOf = (output: Exclude<UnitOutput, { readonly _tag: "Compiled" }>): ReadonlyArray<Diagnostic> =>
+        output._tag === "CompileFailed" ? output.diagnostics : [limitDiagnostic(output.limit)]
+
+      return Execution.of({
+        compileRun: (a, { technology: id, mode, files }) =>
+          Effect.gen(function* () {
+            const technology = yield* technologyOf(id)
+            if (technology.compile === undefined) {
+              return yield* refused("unsupported", `${technology.displayName} programs are not compiled here`)
+            }
+            yield* admitSource(technology, files)
+            const unit = yield* planned(technology.harness.planRun(files, mode))
+            const output = yield* admit(a, unit, { purpose: "run", courseId: null, stepId: null })
+            return output._tag === "Compiled"
+              ? { _tag: "Compiled" as const, artifactId: output.artifactId, warnings: output.warnings }
+              : { _tag: "CompileFailed" as const, diagnostics: diagnosticsOf(output) }
+          }),
+
+        prepareCheck: (a, { courseId, stepId, files }) =>
+          Effect.gen(function* () {
+            const { course, step } = yield* locateExercise(catalog, courseId, stepId)
+            const technology = yield* technologyOf(course.technology)
+            const { harness } = technology
+            const workspace = exerciseWorkspace(step, files)
+            yield* admitSource(technology, workspace)
+            const checks = step.checks.items
+            const plan = yield* planned(harness.planCheck(workspace, checks))
+            const [first, ...rest] = plannedChecks(plan)
+            if (first === undefined) return yield* refused("unsupported", "This exercise has no checks")
+
+            const hidden = checks.filter(({ visibility }) => visibility === "hidden").map(({ id }) => id)
+            const shown = (diagnostics: ReadonlyArray<Diagnostic>) =>
+              harness.withoutHiddenChecks(diagnostics, { hidden, starter: step.starter })
+
+            const ready = (payload: Payload) =>
+              Effect.map(
+                store.issueTicket(a.userId, { courseId, stepId, fingerprint: behaviorOf(step).fingerprint() }),
+                ({ id }) => ({ _tag: "Ready" as const, ticket: id, plan: [first, ...rest] as const, payload }),
+              )
+            if (technology.compile === undefined) {
+              const [head, ...tail] = plan.units.map(({ entry, files }) => ({ entry, files }))
+              if (head === undefined) return yield* refused("unsupported", "This exercise has nothing to run")
+              return yield* ready({ _tag: "Sources", units: [head, ...tail] })
+            }
+
+            const outputs = yield* Effect.forEach(
+              plan.units,
+              (unit) => admit(a, unit, { purpose: "check", courseId, stepId }),
+              { concurrency: "unbounded" },
+            )
+            const built = outputs.flatMap((output) => (output._tag === "Compiled" ? [output] : []))
+            const failed = outputs.find((output) => output._tag !== "Compiled")
+            if (failed !== undefined) {
+              return { _tag: "CompileFailed" as const, diagnostics: shown(diagnosticsOf(failed)) }
+            }
+            const [head, ...tail] = built.map(({ artifactId }) => artifactId)
+            if (head === undefined) return yield* refused("unsupported", "This exercise has nothing to run")
+            // Two builds of the same files warn twice, and a check's own warnings are the author's.
+            const own = (file: FilePath | undefined) => file !== undefined && workspace[file] !== undefined
+            const warnings = new Map(
+              shown(built.flatMap((output) => output.warnings))
+                .filter(({ file }) => own(file))
+                .map((warning) => [warning.rendered, warning]),
+            )
+            return yield* ready({ _tag: "Wasm", artifacts: [head, ...tail], warnings: [...warnings.values()] })
+          }),
+
+        artifact: (a, id) =>
+          Effect.gen(function* () {
+            return (yield* log.owns(a.userId, id)) ? yield* artifacts.read(id) : Option.none()
+          }),
+      })
+    }),
+  )
