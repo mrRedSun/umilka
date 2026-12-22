@@ -383,6 +383,11 @@ One editor (`apps/web/src/editor/editor.ts`) serves exercise editors and editabl
 CodeMirror 6 with the technology's language mode, bracket matching, history, search, and
 completion of keywords and words in the buffer (no language server in v1).
 
+Two settings are easy to lose in a hand-built extension list, and the proof showed both are
+needed. `EditorState.allowMultipleSelections.of(true)`: without it, visual block insert
+(`<C-v>jjI`) changes only one line. `EditorView.cspNonce.of(nonce)` with the page's nonce:
+without it Chromium blocks CodeMirror's `<style>` element under our `style-src`.
+
 ### Vim mode
 
 Vim mode is `@replit/codemirror-vim` 6.4.0, the maintained Vim layer for CodeMirror 6, whose
@@ -403,12 +408,12 @@ Neovim-style behaviour, checked against the library source:
 | Wanted | In 6.4.0 | How |
 | --- | --- | --- |
 | Mode shown in a status line | yes | `vim({ status: true })`: `--INSERT--`, `--VISUAL BLOCK--`, pending keys, the `:` prompt |
-| Relative line numbers | ours | a `lineNumbers` formatter: absolute on the cursor line, relative elsewhere (Neovim `number` plus `relativenumber`); Vim mode only |
+| Relative line numbers | ours | the library has none. A small gutter: absolute on the cursor line, relative elsewhere (Neovim `number` plus `relativenumber`), redrawn when the cursor changes line; Vim mode only |
 | Incremental, highlighted search | yes | `/` and `?` move and highlight as you type; matches stay highlighted until `:nohlsearch`. Search is smartcase, unlike Neovim's case-sensitive default |
-| `Y` yanks to end of line | mapping | `Vim.map("Y", "y$", "normal")`, as Neovim does; `<C-l>` clears highlighting, also as Neovim does |
-| System clipboard | partly | yanks and deletes are also written to the system clipboard (a custom unnamed register calling `navigator.clipboard.writeText`); `"+p` reads it (the browser may ask permission); browser paste works in insert mode |
+| `Y` yanks to end of line | mapping | the library's `Y` is Vim's `yy`; `Vim.map("Y", "y$", "normal")` makes it Neovim's `y$`; `<C-l>` clears highlighting, also as Neovim does |
+| System clipboard | partly | yanks and deletes are also written to the system clipboard (a custom unnamed register calling `navigator.clipboard.writeText`); `"+p` reads it (the browser may ask permission); browser paste works in insert mode. `"*` is not wired in the library and stays unsupported: use `"+` |
 | Undo within the session | yes | CodeMirror history behind `u` and `<C-r>`; one editor state per file and step stays in memory, so moving between steps keeps it; a reload loses it (Neovim's `undofile` is off by default too) |
-| Visual, visual line, visual block | yes | `v`, `V`, `<C-v>`, `gv`, `o`, block `I` and `A` |
+| Visual, visual line, visual block | yes | `v`, `V`, `<C-v>`, `gv`, `o`, block `I` and `A` (these two need `allowMultipleSelections`) |
 | Text objects | yes | `iw aw iW aW is as ip ap`, quotes, brackets, `it at` |
 | Macros | yes | `q{reg}`, `@{reg}`, `@@` |
 | Registers | yes | named and appending (`"a`, `"A`), unnamed, `-`, `.`, `:`, `/`, `+`, `_`; `:registers` |
@@ -420,7 +425,8 @@ Neovim-style behaviour, checked against the library source:
 Also present: `gc` comment toggle, `gq`, `g~ gu gU`, `<C-a>`/`<C-x>`, `* # %`, `zz zt zb`,
 `J gJ`. Not in 6.4.0: folding (`zc zo za`), `:set ignorecase`/`smartcase` as options, window
 and buffer commands (`<C-w>…`, `:e`, `:b`), spell checking, insert-mode completion keys
-(`<C-n>`, `<C-p>`), `&` and `g&`. We add none of these in v1; folding is the one learners may
+(`<C-n>`, `<C-p>`), `&` and `g&`. The cursor's column after a block insert or a `:s` also differs from Neovim's; the
+text is the same. We add none of these in v1; folding is the one learners may
 miss, and it would be our code, not the library's.
 
 ### Keys that meet
@@ -478,6 +484,7 @@ buffer shown, with the cursor on the character in brackets, in normal mode.
 | 20 | Vim off, page loaded | none | no request for the Vim chunk |
 | 21 | insert mode | try to close the tab | a `beforeunload` handler is registered |
 | 22 | `let value` in insert mode, cursor at the end | `Ctrl-Backspace` | `let `; still insert mode |
+| 23 | any, Vim on and off | open the page | no CSP violation is reported |
 
 ## Web app security
 
@@ -651,8 +658,9 @@ licence check, image builds and an image vulnerability scan.
   bundles, `LICENSES/`, NOTICE and the generated third-party notices are baked into the image.
 - Nothing is deployed before phases 6 and 7 (accounts and single sign-on) are complete.
 - Compile VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
-  (multi-stage image with the pinned Rust toolchain, the `wasm32-wasip1` target and nsjail
-  from a pinned commit; nothing else at runtime). Proxmox firewall: inbound from the app host
+  (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
+  commit; no cargo, no docs, no host standard library, no shell. The proof's image kept those
+  and was 1.43 GB). Proxmox firewall: inbound from the app host
   only, outbound denied. TLS with a private CA the app pins; bearer token from a compose
   secret.
 - Images are built, scanned and pushed to private GHCR only by GitHub Actions, after every
@@ -697,6 +705,24 @@ the browser executor is created when a page first needs it, not at import time.
 Rejected: B's islands shell (see ADR 0003); B's reactor checks (ADR 0006); B's `renamedTo`
 in the lock, since ids are authored and permanent and retiring covers removal; A's
 `examples/video` code, since video stays in the docs until it is built.
+
+### What the proof found
+
+Phase 0 compiled and ran real programs on 2026-12-22 (rustc 1.100.1, Chromium 161, the dev
+container). The changes are folded into the sections above; the evidence in short:
+
+| Question | Result |
+| --- | --- |
+| The compile profile | works once an invalid `--json` value is dropped and `rustc` is called by absolute path; overflow panics, `catch_unwind` catches nothing, `#![feature]` is refused |
+| Test builds on stable | `--test` works with `panic=abort`; `--exact` and `--test-threads 1` behave as assumed |
+| Speed | rustc 81 ms for a Run and 117 ms for a test build; under 10 ms in the browser; about 200 to 250 ms from edit to result expected in production |
+| Size | 21 KB gzipped for a Run, 138 KB for a test build |
+| The Fibonacci sample lesson | every claim in it matched the compiler; its slowest check took 7 ms of its 2 s |
+| Limits in the browser | all enforced; stopped workers keep a core busy for about 2 s; deep recursion traps cleanly in two different ways |
+| Content security policy | no violations; the page cannot compile wasm, and the worker cannot fetch or `eval` |
+| Dev jail | resource limits hold; confidentiality does not |
+| Vim | 30 of 31 cases match Neovim; `Y` needed a mapping |
+| nsjail, other browsers, a real VM | not tested |
 
 ### Revision of 2026-12-22
 
@@ -749,9 +775,9 @@ starter passes; licence compliance became checked data in the format and the CLI
 
 ## Open questions and risks
 
-- What does the compile-and-run proof (PLAN.md phase 0) change? Its findings on the profile,
-  libtest `--exact` on `wasm32-wasip1`, stack overflow traps and the memory cap are folded into
-  this document before phase 3.
+- Is 50 ms the right gap between output posts? A program that prints two lines and then loops
+  forever shows only the first. Posting the first few dozen writes at once, then throttling,
+  would fix that and still protect the page. Decide when the runner is built (phase 3).
 - Can nsjail run without `CAP_SYS_ADMIN` in the compiler container on the chosen VM image? The
   CI escape suite decides; ADR 0002 records the result.
 - Is argon2id available through Node's crypto on the pinned Node 24 for `effect`'s KDF API, or
@@ -759,16 +785,12 @@ starter passes; licence compliance became checked data in the format and the CLI
 - Folding is the Vim gap learners are most likely to miss. Add `zc`/`zo` on top of
   CodeMirror's folding later, or leave it out?
 - The two 34-minute lessons (PLAN.md, "Known exceptions"): keep, or split their exercises?
-- Recursive exercises cannot reach some inputs within the time limits (the Fibonacci overflow
-  needs `fib(48)`). Such questions go into quizzes; are 2 s per check and 20 s per compile the
-  right budgets?
 - What is the effect of TanStack Start's release cadence on maintenance? The bridge confines it;
   the dependency update workflow (phase 1) makes it visible.
 - The product name may change. It lives in `packages/brand`, the repository and image names.
 
 ## Next implementation step
 
-Phase 0 of [PLAN.md](PLAN.md), the compile-and-run proof, is under way. Next is phase 1:
-implement `packages/domain` for real (ids, Doc, digests, the three kinds with
+Phase 0 of [PLAN.md](PLAN.md), the compile-and-run proof, is done. Next is phase 1: implement `packages/domain` for real (ids, Doc, digests, the three kinds with
 `exerciseFingerprint`, `behaviorOf`, `applyEvidence`, `stepStatus`) with the kind-law
 property tests, plus CI with the dependency licence check.

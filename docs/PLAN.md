@@ -7,11 +7,12 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
 
 ## Phases
 
-0. **Proof of compile and run (in progress, separate work).** Compile a Rust program to
-   `wasm32-wasip1` in a container with the planned profile and run it in a browser worker with
-   the WASI shim: stdout, exit code, a panic, a timeout, one libtest check per instance. Its
-   findings feed phase 3 and may change the profile or the harness; differences from
-   docs/DESIGN.md are recorded there before phase 3 starts.
+0. **Proof of compile and run (done).** The design holds, with changes. Compiling and running
+   feels interactive, one fresh instance per check works, and the content security policy
+   holds. It changed the `rustc` command, output streaming, the bound on stopped workers, how
+   checks report locations, and what we say about the dev jail. Results:
+   [what the proof found](DESIGN.md#what-the-proof-found). nsjail could not be tested there; see
+   phase 8.
 1. **Foundations and the domain.** CI: format, lint, `tsc`, tests, the layer test, a
    dependency audit, and a dependency licence check (an allowlist of permissive licences;
    anything unknown or copyleft fails and needs a person's decision), all actions pinned to
@@ -55,10 +56,45 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
    compose with backups, health checks, upgrade and rollback docs, images published to private
    GHCR by CI with version and SHA tags. Third-party notices for each image (Node, rustc and
    LLVM, the Rust standard library compiled into learners' programs, nsjail) generated in the
-   image build and shown on the credits page. Shippable: the first deployable release.
+   image build and shown on the credits page. Every item in "To test on a real VM" below has a
+   recorded result. Shippable: the first deployable release.
 9. **The Rust course.** Lessons below, one module per pull request, each passing `verify`,
    `upstream` and the practice rules with `--deny-warnings`. Can start once phase 4 works and
    run alongside phases 5 to 8.
+
+### To test on a real VM (phase 8)
+
+The proof could not run nsjail in the dev container, so none of this is known yet. No release
+until every item passes.
+
+1. nsjail starts a job without `CAP_SYS_ADMIN` on the chosen VM image, with rootless cgroup v2
+   delegation. Record the answer in ADR 0002.
+2. Every file-read probe the dev jail failed (`/etc/passwd`, `/proc/1/environ`,
+   `/proc/self/environ`, `../` paths, `#[path]` targets, reads through a const panic) fails with
+   "not found", from an empty tmpfs root with `/proc` disabled.
+3. With two jobs running, neither sees the other's PID, `/proc` entries or `/job` directory.
+4. The jail's environment is empty except for `TMPDIR`: every other `option_env!` is `None`,
+   and the bearer token never reaches it.
+5. Each limit is enforced and reported as `LimitExceeded` with the right kind: memory 768 MiB,
+   CPU 10 s, wall 15 s, file size 16 MiB, tmpfs 64 MiB, diagnostics 256 KiB.
+6. `pids.max` 32 per job is enough for rustc and LLVM on every lesson program and test build,
+   with no spurious thread failures.
+7. The seccomp allowlist lets rustc and rust-lld finish every lesson build, and a disallowed
+   syscall kills the job. This needs a helper binary: learner source cannot make syscalls at
+   compile time.
+8. No network inside the jail, loopback included, and the VM's egress is denied, DNS
+   included, checked from the VM and from inside a jail.
+9. Only `/dev/null` and `/dev/urandom` exist: `include_bytes!("/dev/zero")` fails with "not
+   found" instead of eating memory.
+10. The job directory is gone after a success, a failure, a limit kill and a service SIGTERM,
+    and the tmpfs is empty between jobs.
+11. nsjail's startup cost per job, on top of the measured rustc times.
+12. The Proxmox firewall: inbound only from the app host on the compiler port, outbound denied.
+13. `/v1/health` reports the jail kind, and the app refuses `dev` in production.
+
+Also unmeasured: Firefox, Safari and mobile browsers (worker termination, worker CSP, trap
+texts, stack depth, clipboard), a first compile after the VM boots, and many learners compiling
+at once. Phase 4 covers the browsers it claims to support; phase 8 covers the rest.
 
 ## Rust fundamentals: lesson map
 

@@ -8,7 +8,10 @@
  *   3. completion     autocompletion; its keys act only while the popup is open
  *   4. defaults       history, default keymap, search, bracket matching, the technology's language
  *   5. lineNumbers    hybrid: absolute on the cursor line, relative elsewhere (Vim mode only;
- *                     standard mode shows absolute numbers)
+ *                     standard mode shows absolute numbers). Ours: the Vim library has none.
+ *   6. required       EditorState.allowMultipleSelections.of(true), or Vim's visual block insert
+ *                     edits one line only; EditorView.cspNonce.of(options.cspNonce), or the CSP
+ *                     blocks CodeMirror's <style> element
  * Escape then Tab moves focus out of the editor (CodeMirror's tab-focus escape); in Vim mode
  * the first Escape leaves insert mode and the second arms the escape.
  */
@@ -29,6 +32,8 @@ export interface EditorOptions {
   readonly readonly: ReadonlyArray<FilePath>
   readonly language: Extension
   readonly settings: EditorSettings
+  /** The page's CSP nonce, from the router's `ssr.nonce`. */
+  readonly cspNonce: string
   readonly hooks: EditorHooks
   /**
    * Browser-storage key for the crash buffer (course, step, file). Every change is written there

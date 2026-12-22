@@ -6,7 +6,8 @@
  *   Y -> y$                  Neovim's default instead of Vim's yy
  *   <C-l>                    clears search highlighting (:nohlsearch), as in Neovim
  *   :w / :write              saves the draft now (hooks.saveNow), then shows "written"
- *   yanks and deletes        also copied to the system clipboard (unnamedplus-like, write side)
+ *   yanks and deletes        also copied to the system clipboard (unnamedplus-like, write side);
+ *                            "+p reads it; "* is not wired in the library and is left alone
  *   :q, :wq, :x              harmless: save, then leave insert mode; never close anything
  * Everything else is @replit/codemirror-vim 6.4.0 as shipped; docs/DESIGN.md lists what it
  * covers and what it does not.
