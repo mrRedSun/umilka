@@ -14,15 +14,16 @@
 // limitations under the License.
 // Modified from Comprehensive Rust (src/types-and-values/exercise.md and the parts of
 // src/types-and-values/exercise.rs it includes): written out as one plain file with the mdbook
-// include directives expanded and the hidden header lines replaced by this header.
+// include directives expanded, the hidden header lines replaced by this header, and `return`
+// removed before each `todo!`, which otherwise gives an `unreachable_code` warning on every Run.
 
 fn fib(n: u32) -> u32 {
     if n < 2 {
         // The base case.
-        return todo!("Implement this");
+        todo!("Implement this")
     } else {
         // The recursive case.
-        return todo!("Implement this");
+        todo!("Implement this")
     }
 }
 

@@ -150,8 +150,9 @@ A technology is a plain value (`packages/domain/src/technology.ts`):
 | `source` (SourcePolicy) | server, content CLI | entry `main.rs`, snake_case `.rs` paths, 12 files, 64 KiB |
 | `fence` | content CLI | mdbook flags, `#` hidden lines, `group=`/`file=` for multi-file blocks |
 | `harness.parseCheck` | content CLI | `//!` header plus `fn run()`; `.out` files for output checks |
-| `harness.planRun`, `planCheck` | server | build units; the check build appends one `mod` line to `main.rs` and generates the check module |
+| `harness.planRun`, `planCheck` | server | build units; the check build appends one `mod` line to `main.rs` and adds one file per check at the author's path, `checks/<id>.rs`, so a failing assertion names the author's file and line |
 | `harness.grade` | browser, content CLI | exit 0 and "running 1 test"; a trap is a panic |
+| `harness.explain` | browser, content CLI | words for stack overflow, out of memory, timeouts and too much output; drops the `RUST_BACKTRACE` hint |
 | `harness.tests` | browser | listing and running learner-written tests (Testing lesson) |
 | `harness.version` | fingerprints | bumping it makes exercise completions Outdated |
 | `compile` | server | `{ profile: "rust-wasip1-v1" }`; absent for a technology that runs entirely in the browser |
@@ -178,16 +179,38 @@ interface ExecutionRuntime {
 
 Renderers see only this. Compile failures, traps and timeouts are values in the reports; only
 refusals (rate limited, busy, source policy, unsupported, sandbox unavailable) are errors.
-Interrupting the Effect terminates the worker.
+Interrupting the Effect terminates the worker, which ends the result but not, at once, the CPU
+use (below).
 
 The Rust implementation is `serverCompiledWasi`: `ServerGateway.compileRun` or `prepareCheck`
 (server functions), then `loadArtifact` (`GET /api/artifacts/<id>`), then a `WasiExecutor`.
 The browser executor is one dedicated module Worker running `@bjorn3/browser_wasi_shim`:
-argv, empty environment, pre-supplied stdin, no preopened directories, stdout and stderr
-capped at 64 KiB each, clocks and randomness from the browser. The wall clock is enforced
-from the page by `worker.terminate()`; the next exec starts a new worker. Memory is capped at
-link time. The Node executor runs the same worker code under worker_threads for
-`content verify`, so authors' solutions are graded by the code learners run.
+argv, empty environment, pre-supplied stdin, no preopened directories, clocks and randomness
+from the browser. The wall clock is enforced from the page by `worker.terminate()`; the next
+exec starts a new worker. Memory is capped at link time. The Node executor runs the same
+worker code under worker_threads for `content verify`, so authors' solutions are graded by the
+code learners run.
+
+**Output is streamed.** Whatever the worker still holds is lost when it is terminated, so each
+stream posts its first write at once and then at most every 50 ms. Posting every write would
+block the page (95 to 242 ms for a flood of one-byte writes). The program holds the worker's
+thread, so nothing can be posted between writes: a line printed within 50 ms of the last post
+and followed by a silent endless loop is lost, and the timeout message says the last lines may
+be missing. When a stream reaches 64 KiB the instance stops with the outcome `OutputLimit`; it
+does not run on to the wall clock.
+
+**Stopped programs keep a core busy for about 2 s.** That is how Chromium ends a terminated
+worker that is looping. At most two such workers may be winding down (terminated less than
+2.1 s ago); a third Run, or the next check of a check run, waits until one is gone. The learner
+sees "Waiting for the browser to finish stopping the last programs" in the output panel, for at
+most 2.1 s, and can press Stop. The wait does not count against the program's own time limit.
+With the default 2 s check limit, a check run in which every check times out waits about 0.1 s
+before some of them.
+
+**Failures in words.** Rust prints nothing useful when a program runs out of stack, and the
+browser's error text means nothing to a learner. `harness.explain` turns both kinds of stack
+exhaustion into "Stack overflow" and a failed allocation into "Out of memory: programs here can
+use 64 MiB".
 
 ## Run and Check
 
@@ -241,6 +264,10 @@ are close to deterministic but flap near the limit, `wall` depends on how busy t
 those go back to the learner ("took too long or too much memory to compile; try again or
 simplify") and are never cached; the per-user token bucket still charges them. An app-side
 timeout is `CompilerUnavailable` and is not cached either.
+
+A compile error inside a check's file (the learner changed a signature, say) names that file. For
+a hidden check the learner sees the check's title and the error message, not the compiler's
+rendering, which quotes the check's code.
 
 A panicking check traps only its own instance. A check that times out is marked timed out,
 its worker is replaced, and the remaining checks continue. A ticket whose fingerprint no
@@ -608,7 +635,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, OIDC against a fake issuer (no email linking), backoff | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
 | Editor | the Vim key-sequence table above, lazy loading, the unload guard, the crash buffer restoring a draft | vitest browser mode |
-| Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output and memory caps; Node executor on committed fixture `.wasm` files built by a CI Rust job | vitest browser mode |
+| Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on committed fixture `.wasm` files built by a CI Rust job | vitest browser mode |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed | privileged CI job |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. From phase 6 the same flow starts with invite and sign-up | Playwright against the dev compose stack |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |

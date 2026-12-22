@@ -243,6 +243,10 @@ fn run() {
   including a leftover `todo!()`. `content verify` rejects a panics check that the starter
   already passes.
 - Each check runs in its own fresh instance. A check that panics fails alone.
+- A failing assertion names your file and line, such as `checks/base_cases.rs:6:5`. The learner
+  sees that for a visible check, so put the message that helps in the `assert_eq!`.
+- `checks/` and names starting with `__harness` are reserved: starter and solution files cannot
+  use them. An exercise has at most 16 checks.
 
 An output check is `checks/<id>.out`: YAML front matter, then the exact text the learner's
 `main` must print to stdout. The text after the closing `---` line is compared byte for
@@ -299,7 +303,7 @@ unchanged.
 | --- | --- | --- |
 | ` ```rust ` | runnable, read-only | compiles and exits 0 |
 | ` ```rust,editable ` | runnable and editable | compiles and exits 0 |
-| ` ```rust,compile_fail ` or `compile_fail=E0382` | expected not to compile; the error is the point | rustc fails, with that code when given |
+| ` ```rust,compile_fail ` or `compile_fail=E0382` | expected not to compile; the error is the point | rustc fails, with that code among its errors when given |
 | ` ```rust,should_panic ` | expected to panic | the program panics |
 | ` ```rust,warnunused ` | compiler warnings are shown (hidden otherwise) | compiles and exits 0 |
 | ` ```rust,ignore ` or `noplayground` | static code, not runnable | nothing |
@@ -320,7 +324,10 @@ Write prose that is true here, not only under `cargo run`.
 | Built like a debug build | Overflow checks and debug assertions are on, so integer overflow panics, as upstream describes for `cargo run`. |
 | std only, plain `rustc` | No Cargo, no crates (`thiserror`, `anyhow`), no build scripts, no procedural macros. Multi-file programs use modules next to `main.rs`. |
 | No interactive stdin, files, network or threads | Programs read nothing from the learner at run time. `Read` and `Write` examples use `&[u8]` and `Vec<u8>`. |
-| Limits per instance | 5 s for a Run, `wall_ms` for a check, 64 MiB of memory, 1 MiB of stack, 64 KiB of output per stream. |
+| Limits per instance | 5 s for a Run, `wall_ms` for a check, 64 MiB of memory, 1 MiB of stack, 64 KiB of output per stream. A program that reaches the output limit is stopped there. |
+| Recursion is shallow | Small functions overflow at about 6,000 to 7,000 calls, because the browser's own stack runs out before the 1 MiB one; 16 KiB of locals per call overflow after 64 calls. Measured in Chromium only. Never ask for deep recursion, and give an iterative path when inputs grow. |
+| Stack overflow and out of memory are reported by the platform | Rust prints no message for a stack overflow here. The learner sees "Stack overflow" or "Out of memory: programs here can use 64 MiB". |
+| Starter warnings are visible | Every Run shows the compiler's warnings for exercise code, so a starter should compile without any, unless the warning is the point. |
 | Deny-by-default lints stay errors | `let x: u8 = 256;` does not compile (`overflowing_literals`). |
 
 ## Attribution and licences

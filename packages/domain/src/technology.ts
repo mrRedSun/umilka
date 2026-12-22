@@ -66,6 +66,14 @@ export interface TestDiscovery {
   readonly argvFor: (testName: string) => ReadonlyArray<string>
 }
 
+/** One outcome in words a learner can act on. */
+export interface OutcomeExplanation {
+  /** Why the program stopped, or null when it exited or its own output already says why. */
+  readonly message: string | null
+  /** stderr without lines the learner cannot act on. */
+  readonly stderr: string
+}
+
 export interface CheckHarness {
   /**
    * Bumped when harness semantics change. Part of every exercise's fingerprint, so a harness
@@ -88,6 +96,11 @@ export interface CheckHarness {
    * runs in the browser and in the content CLI.
    */
   readonly grade: (expect: CheckExpectation, outcome: ExecOutcome) => CheckGrade
+  /**
+   * Explains one outcome to the learner. Technology-owned because it reads the engine's trap
+   * text and the language runtime's messages. Used for Run output and for a check's `detail`.
+   */
+  readonly explain: (outcome: ExecOutcome) => OutcomeExplanation
 }
 
 export interface Technology {

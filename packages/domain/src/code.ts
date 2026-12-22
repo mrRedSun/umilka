@@ -75,17 +75,21 @@ export const Diagnostic = Schema.Struct({
 })
 export type Diagnostic = typeof Diagnostic.Type
 
-/** A captured stream, capped in the executor. `truncated` is set when the cap was hit. */
-export const Captured = Schema.Struct({ text: Schema.String, truncated: Schema.Boolean })
-export type Captured = typeof Captured.Type
+/** What a program printed before it ended, however it ended. */
+const output = { stdout: Schema.String, stderr: Schema.String }
 
 /** Outcome of executing one fresh instance of a program. Never an error channel. */
 export const ExecOutcome = Schema.TaggedUnion({
-  Exited: { code: Schema.Int, stdout: Captured, stderr: Captured, ms: Schema.Number },
-  /** Wasm trap or abort. Under wasm32-wasip1 (panic=abort) a Rust panic lands here. */
-  Trapped: { stdout: Captured, stderr: Captured, ms: Schema.Number },
-  /** Wall-clock limit hit; the executor terminated the worker. */
-  TimedOut: { stdout: Captured, stderr: Captured, limitMs: Schema.Number },
+  Exited: { code: Schema.Int, ...output, ms: Schema.Number },
+  /**
+   * Wasm trap or abort. Under wasm32-wasip1 (panic=abort) a Rust panic lands here. `error` is
+   * the engine's own error text; the Technology turns it into words for the learner.
+   */
+  Trapped: { error: Schema.String, ...output, ms: Schema.Number },
+  /** Wall-clock limit hit; the executor terminated the worker. Holds the output streamed so far. */
+  TimedOut: { ...output, limitMs: Schema.Number },
+  /** One stream reached its byte cap; the executor stopped the instance there. */
+  OutputLimit: { stream: Schema.Literals(["stdout", "stderr"]), ...output, limitBytes: Schema.Int },
 })
 export type ExecOutcome = typeof ExecOutcome.Type
 

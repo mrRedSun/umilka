@@ -57,13 +57,26 @@ export type CheckReport =
       readonly results: ReadonlyArray<CheckResult & { readonly exec?: ExecOutcome }>
     }
 
-/** Live events so the UI can show "compiling", then "check 3 of 7". */
+/** What an executor reports while one exec is under way. */
+export type ExecEvent =
+  /** Program output as it arrives: the first write at once, then at most every 50 ms per stream. */
+  | { readonly _tag: "Output"; readonly stream: "stdout" | "stderr"; readonly text: string }
+  /**
+   * Too many stopped programs are still winding down, so this exec starts in `ms` at the latest.
+   * The learner sees "Waiting for the browser to finish stopping the last programs" where the
+   * output will appear, with Stop still available.
+   */
+  | { readonly _tag: "CoolingDown"; readonly ms: number }
+
+/** Live events so the UI can show "compiling", then "check 3 of 7", then output as it is printed. */
 export type RuntimeEvent =
   | { readonly _tag: "Compiling" }
   | { readonly _tag: "Executing"; readonly index: number; readonly of: number }
+  | ExecEvent
 
 /**
- * Interrupting a returned Effect (Stop, navigation) terminates the executor's worker.
+ * Interrupting a returned Effect (Stop, navigation) terminates the executor's worker. The result
+ * stops at once; the CPU use of a program that was looping ends about 2 s later (./browser).
  * Compile failures and traps are values in the report; only refusals are errors.
  */
 export interface ExecutionRuntime {
@@ -105,7 +118,8 @@ export interface ExecLimits {
 
 /**
  * Executes ONE fresh instance of an artifact with @bjorn3/browser_wasi_shim: argv, empty env,
- * pre-supplied stdin, no preopened directories, stdout and stderr captured up to the cap.
+ * pre-supplied stdin, no preopened directories. stdout and stderr are streamed as they are
+ * written, and an instance that reaches the output cap is stopped (OutputLimit).
  * The wall clock is enforced from outside the worker by terminating it; a terminated worker
  * is replaced on the next exec. Linear memory is capped at link time by the compile profile.
  *
@@ -116,10 +130,18 @@ export interface ExecLimits {
  * so authors' solutions are graded by the code learners' browsers run.
  */
 export interface WasiExecutor {
-  /** Compiles `bytes` once per artifact id and caches the WebAssembly.Module for its lifetime. */
+  /**
+   * Compiles `bytes` once per artifact id. The WebAssembly.Module is cached in the worker, so it
+   * goes when the worker is terminated; compiling it again took about 1 ms in the proof.
+   */
   readonly exec: (
     artifact: { readonly id: ArtifactId; readonly bytes: ArrayBuffer },
-    options: { readonly argv: ReadonlyArray<string>; readonly stdin: string; readonly limits: ExecLimits },
+    options: {
+      readonly argv: ReadonlyArray<string>
+      readonly stdin: string
+      readonly limits: ExecLimits
+      readonly onEvent?: (e: ExecEvent) => void
+    },
   ) => Effect.Effect<ExecOutcome>
 }
 

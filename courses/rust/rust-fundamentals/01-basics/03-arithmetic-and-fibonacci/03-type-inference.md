@@ -50,3 +50,6 @@ fn main() {
     // ERROR: no implementation for `{float} == {integer}`
 }
 ```
+
+The compiler reports two errors here, `E0277` (no such comparison) and `E0308` (mismatched
+types). Both have the same cause: a float and an integer cannot be compared.
