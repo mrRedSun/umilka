@@ -338,6 +338,23 @@ const cases: ReadonlyArray<readonly [string, Files, ReadonlyArray<string>]> = [
     ],
   ],
   [
+    "three explainers in a row",
+    {
+      [step("05-a.md")]: explainer("a\n", "a"),
+      [step("06-b.md")]: explainer("b\n", "b"),
+      [step("07-c.md")]: explainer("c\n", "c"),
+    },
+    [
+      `${lesson}/07-c.md: error: 3 explainers in a row: put an exercise or a quiz between them`,
+      `${lesson}/07-c.md: warning: the lesson ends with an explainer: end it with an exercise or a quiz`,
+    ],
+  ],
+  [
+    "a lesson of 8 minutes",
+    edit(`${lessonDir}/lesson.yaml`, "minutes: 15", "minutes: 8"),
+    [`${lesson}/lesson.yaml:3: warning: a lesson of 8 minutes is outside 10 to 30: split or merge it`],
+  ],
+  [
     "one exercise",
     Object.fromEntries(Object.keys(exercise(step("03-second"), "second")).map((path) => [path, null])),
     [`${lesson}/lesson.yaml: error: a lesson needs at least two exercises and this one has 1: add one`],
