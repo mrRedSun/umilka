@@ -12,10 +12,11 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-// Modified from Comprehensive Rust (src/types-and-values/exercise.md and the parts of
-// src/types-and-values/exercise.rs it includes): written out as one plain file with the mdbook
-// include directives expanded, the hidden header lines replaced by this header, and `return`
-// removed before each `todo!`, which otherwise gives an `unreachable_code` warning on every Run.
+// Modified from Comprehensive Rust (src/types-and-values/exercise.rs): the stub that
+// src/types-and-values/exercise.md builds from this file, written out as one plain file with the
+// mdbook include directives expanded and the hidden header lines replaced by this header, and
+// `return` removed before each `todo!`, which otherwise gives an `unreachable_code` warning on
+// every Run.
 
 fn fib(n: u32) -> u32 {
     if n < 2 {
