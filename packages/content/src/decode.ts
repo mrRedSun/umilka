@@ -16,6 +16,9 @@ const annotation = (issue: SchemaIssue.Issue, key: "message" | "line"): unknown 
 
 /** A better sentence than the pattern itself for the ids of the content model. */
 const idMessage = (path: ReadonlyArray<PropertyKey>): string | null => {
+  if (path.at(-2) === "starter" || path.at(-2) === "solution") {
+    return "not an allowed source path: use snake_case names such as main.rs"
+  }
   if (path.at(-1) !== "id" && path.at(-2) !== "steps" && path.at(-2) !== "answer") return null
   return path.includes("options") || path.at(-2) === "answer"
     ? "not an option id: use 1 to 16 of a-z and 0-9"
@@ -37,8 +40,9 @@ export const failures = (issue: SchemaIssue.Issue): ReadonlyArray<Failure> => {
       case "Encoding":
         return walk(node.issue, path, override)
       case "Filter": {
-        const own = node.filter.annotations?.message
-        const message = typeof own === "string" ? own : (idMessage(path) ?? override)
+        const { message: own, expected } = node.filter.annotations ?? {}
+        const described = typeof expected === "string" ? `expected ${expected}` : null
+        const message = typeof own === "string" ? own : (idMessage(path) ?? override ?? described)
         return walk(node.issue, path, message)
       }
       case "Composite":

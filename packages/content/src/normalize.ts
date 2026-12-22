@@ -84,10 +84,11 @@ const assemble = ({ path, yamlPath, yaml, origins, extra, files }: Parts, report
         return { path: yamlPath, line: origin.offset + (line ?? 1) }
       case "File":
         return located(origin.path, line)
-      case "Directory":
-        return second === undefined
-          ? { path: origin.path }
-          : located(`${origin.path}/${[second, ...others].join("/")}`, line)
+      case "Directory": {
+        const name = [second, ...others].join("/")
+        const isFile = files.some((file) => file.path === `${String(head)}/${name}`)
+        return isFile ? located(`${origin.path}/${name}`, line) : { path: origin.path }
+      }
       default:
         return { path: yamlPath, line: yaml.lineAt(head === "_tag" ? ["kind"] : keys, line) }
     }
@@ -113,7 +114,7 @@ const assemble = ({ path, yamlPath, yaml, origins, extra, files }: Parts, report
     locate,
     originOf: (key) => {
       const tag = key === undefined ? undefined : origins.get(String(key))?._tag
-      return tag === "Directory" ? "directory" : tag === "File" ? "file" : "yaml"
+      return tag === "Directory" ? "directory" : tag === "File" || tag === "Body" ? "file" : "yaml"
     },
   }
 }
@@ -154,13 +155,12 @@ const yamlStep = (file: Directory, report: Report): RawStep | null => {
   )
 }
 
-/** Every file below `directory`, named by its path from there. */
-const readTree = (directory: Directory, prefix: string, report: Report): ReadonlyArray<[string, string]> =>
-  listDirectory(directory, report).flatMap((entry): ReadonlyArray<[string, string]> => {
+/** Every file below `directory`, named by its path from there. A refused file has no text. */
+const readTree = (directory: Directory, prefix: string, report: Report): ReadonlyArray<[string, string | null]> =>
+  listDirectory(directory, report).flatMap((entry): ReadonlyArray<[string, string | null]> => {
     const name = prefix === "" ? entry.name : `${prefix}/${entry.name}`
     if (entry.kind === "directory") return readTree(child(directory, entry.name), name, report)
-    const text = readText(child(directory, entry.name), report)
-    return text === null ? [] : [[name, text]]
+    return [[name, readText(child(directory, entry.name), report)]]
   })
 
 /**
@@ -192,7 +192,11 @@ const directoryStep = (directory: Directory, report: Report): RawStep | null => 
   for (const entry of entries) {
     const at = child(directory, entry.name)
     if (entry.kind === "directory") {
-      const tree = readTree(at, "", report)
+      const tree = readTree(at, "", report).flatMap(([name, text]): ReadonlyArray<[string, string]> => {
+        // Compiling the step without it would report it a second time, as missing.
+        if (text === null) failed = true
+        return text === null ? [] : [[name, text]]
+      })
       add(entry.name, { _tag: "Directory", path: at.path }, Object.fromEntries(tree), at.path)
       for (const [name, text] of tree) files.push({ path: `${entry.name}/${name}`, directory: entry.name, name, text })
     } else if (entry.name === "step.yaml") {

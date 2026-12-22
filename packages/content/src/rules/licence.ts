@@ -78,6 +78,8 @@ export const licenceRules = (lesson: LessonAttribution, title: string | null): R
   }
 
   const ids = new Set(lesson.steps.map((step) => step.id))
+  // A step that could not be read has no id, and may be the one an entry names.
+  const allRead = !ids.has("")
   const paths = new Set<string>()
   for (const [index, entry] of adaptedFrom.entries()) {
     const at = { path, line: lesson.entryLine(index) }
@@ -85,7 +87,7 @@ export const licenceRules = (lesson: LessonAttribution, title: string | null): R
     if (paths.has(entry.path)) report(at, `${entry.path} has two adaptedFrom entries: merge them`)
     paths.add(entry.path)
     for (const step of entry.steps) {
-      if (!ids.has(step)) report(at, `adaptedFrom lists the step "${step}", which is not in this lesson`)
+      if (allRead && !ids.has(step)) report(at, `adaptedFrom lists the step "${step}", which is not in this lesson`)
     }
   }
 
