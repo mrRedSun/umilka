@@ -100,8 +100,11 @@ export type RunOutcome = typeof RunOutcome.Type
 export const CheckExpectation = Schema.TaggedUnion({
   /** The check code runs to completion. */
   Passes: {},
-  /** The check code panics (graded by the instance trapping, not by `#[should_panic]`). */
-  Panics: {},
+  /**
+   * The check code panics (graded by the instance trapping, not by `#[should_panic]`). When
+   * `message` is set, stderr must contain it, so a leftover `todo!()` cannot pass the check.
+   */
+  Panics: { message: Schema.NullOr(Schema.String) },
   /** The learner's program, run normally, prints exactly this to stdout. */
   PrintsStdout: { expected: Schema.String },
 })

@@ -50,7 +50,7 @@ export class Jail extends Context.Service<Jail, {
  * Toolchain profiles: the ONLY place rustc flags live. Learner source cannot add flags.
  *   rust-wasip1-v1 (the image pins the exact stable toolchain this id means):
  *     rustc --edition 2024 --target wasm32-wasip1 --crate-type bin --crate-name main
- *       -C opt-level=1 -C debuginfo=0 -C strip=symbols -C panic=abort -C overflow-checks=on
+ *       -C opt-level=1 -C codegen-units=1 -C debuginfo=0 -C strip=symbols -C panic=abort -C overflow-checks=on
  *       -C link-arg=--max-memory=67108864 -C link-arg=-zstack-size=1048576
  *       -C debug-assertions=on --remap-path-prefix /job/src=
  *       --error-format json --json diagnostic-rendered-ansi=false

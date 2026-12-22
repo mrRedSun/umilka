@@ -10,7 +10,10 @@
  *   -> per-user token bucket on misses (burst 6, 1 per 5 s) (else "rate-limited")
  *   -> in-flight map by key: identical concurrent requests share one compile
  *   -> Semaphore(COMPILE_CONCURRENCY) with at most COMPILE_QUEUE waiters (else "busy")
- *   -> Compiler.compile with COMPILE_TIMEOUT_MS -> ArtifactStore.put
+ *   -> Compiler.compile with COMPILE_TIMEOUT_MS
+ *   -> ArtifactStore.put only when isCacheable(output): compiled, compile failed, or the
+ *      deterministic limits (output, pids). cpu, memory and wall outcomes go back to the
+ *      learner uncached; an app-side timeout is CompilerUnavailable, never cached either.
  *   -> compile_jobs row (user, key, artifact, purpose, step, outcome, cached): audit trail AND
  *      ownership, so GET /api/artifacts/<id> serves only artifacts the user's requests produced.
  * prepareCheck additionally loads the step's checks from the Catalog (never from the client),

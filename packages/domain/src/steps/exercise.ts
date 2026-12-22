@@ -22,14 +22,9 @@ import {
  * One completion rule, and `content verify` proves the solution passes, so nobody is stuck.
  */
 
-/**
- * The check set with its fingerprint:
- *   contentDigest({ harness: technology.harness.version, checks: [{ id, expect, source, wallMs }] by id })
- * Titles and visibility are excluded, so rewording a title or hiding a check never marks
- * completions Outdated.
- */
+/** The checks of one exercise, with the harness version they were parsed for. */
 export const CheckSet = Schema.Struct({
-  fingerprint: Digest,
+  harnessVersion: Schema.String,
   items: Schema.NonEmptyArray(CheckSpec),
 })
 export type CheckSet = typeof CheckSet.Type
@@ -40,7 +35,7 @@ const ChecksFromFiles = Schema.Record(Schema.String, Schema.String).pipe(
     decode: SchemaGetter.transformEffect((_files: Record<string, string>) =>
       CourseTechnology.use((_technology) => {
         // TODO: for each file sorted by name: technology.harness.parseCheck(name, text);
-        //       reject duplicate ids; require at least one visible check; compute the fingerprint.
+        //       reject duplicate ids; require at least one visible check.
         return Effect.die("not implemented")
       }),
     ),
@@ -82,6 +77,20 @@ const fields = <M extends Schema.Top, C extends Schema.Top, H extends Schema.Top
 
 const ExerciseStep = Schema.TaggedStruct("exercise", fields(Doc, CheckSet, Schema.Array(Doc)))
 type ExerciseStep = typeof ExerciseStep.Type
+
+/**
+ * The exercise fingerprint: everything a check result depends on besides the learner's code.
+ *   contentDigest({
+ *     harness: checks.harnessVersion,
+ *     checks:   [{ id, expect, source, wallMs }] sorted by id,
+ *     readonly: { [path]: starter[path] } for every readonly path (checks may call into them),
+ *   })
+ * Titles, visibility, instructions, hints, notes, the editable starter files and the solution
+ * are excluded, so none of them can mark completions Outdated.
+ */
+export const exerciseFingerprint = (_step: ExerciseStep): Digest => {
+  throw new Error("not implemented")
+}
 
 const CheckView = Schema.Struct({
   id: CheckId,
@@ -172,29 +181,31 @@ export const Exercise = defineStepKind({
           if (Option.isNone(ticket) || ticket.value.stepId !== step.id) {
             return yield* new EvidenceRejected({ reason: "no-ticket", detail: "no check prepared for this step by this user" })
           }
-          if (ticket.value.fingerprint !== step.checks.fingerprint) {
+          const fingerprint = exerciseFingerprint(step)
+          if (ticket.value.fingerprint !== fingerprint) {
             return yield* new EvidenceRejected({ reason: "stale-content", detail: "checks changed since this check was prepared" })
           }
           // TODO: the result check ids must equal step.checks ids exactly, else "unknown-part".
           const allPassed = evidence.results.every((r) => r.grade === "passed")
-          const keep = state.passed !== null && state.passed.fingerprint === step.checks.fingerprint
+          const keep = state.passed !== null && state.passed.fingerprint === fingerprint
           const passed = !allPassed || keep
             ? state.passed
-            : { fingerprint: step.checks.fingerprint, at: now, assisted: state.revealedAt !== null }
+            : { fingerprint, at: now, assisted: state.revealedAt !== null }
           return { state: { ...state, passed }, feedback: { _tag: "Graded" as const, allPassed } }
         }
       }
     }),
   status: (step, state) =>
-    state.passed !== null && state.passed.fingerprint === step.checks.fingerprint
+    state.passed !== null && state.passed.fingerprint === exerciseFingerprint(step)
       ? { _tag: "Completed", at: state.passed.at, assisted: state.passed.assisted }
       : state.passed !== null || state.revealedAt !== null || state.hintsRevealed > 0
         ? { _tag: "InProgress" }
         : { _tag: "NotStarted" },
-  fingerprint: (step) => step.checks.fingerprint,
+  fingerprint: exerciseFingerprint,
   verify: (step) =>
     Effect.gen(function* () {
-      // TODO: the starter does NOT pass every check (or fails to compile); readonly files are
+      // TODO: the starter does NOT pass every check (or fails to compile); the starter does not
+      //       pass any Panics check (a leftover todo!() must not satisfy one); readonly files are
       //       identical in starter and solution; the entry file exists in both.
       const solution = yield* ContentRunner.use((r) => r.check(step.solution, step.checks.items))
       if (solution === "compile-failed" || solution.some((r) => r.grade !== "passed")) {

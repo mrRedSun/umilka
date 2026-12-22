@@ -16,7 +16,8 @@ export const CompileJob = Schema.Struct({
 export const CompileReply = Schema.TaggedUnion({
   Compiled: { wasm: Schema.Uint8ArrayFromBase64, warnings: Schema.Array(Diagnostic) },
   CompileFailed: { diagnostics: Schema.Array(Diagnostic) },
-  LimitExceeded: { limit: Schema.Literals(["cpu", "wall", "memory", "output", "pids"]) },
+  /** Which limit stopped the job. The app caches only "output" and "pids" (app ports.ts). */
+  LimitExceeded: { limit: Schema.Literals(["output", "pids", "cpu", "memory", "wall"]) },
 })
 
 /** All jail slots busy and the sandbox's own queue full. The app maps this to "busy". */

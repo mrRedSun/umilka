@@ -42,7 +42,7 @@ const parseFence = (_info: string, _body: string): Result.Result<CodeBlock, stri
 /**
  * Check files (docs/COURSE-FORMAT.md):
  *   checks/<id>.rs   `//! key: value` header (title, visibility, expect: passes | panics,
- *                    wall_ms), then Rust items defining `fn run()`.
+ *                    panic_message, wall_ms), then Rust items defining `fn run()`.
  *   checks/<id>.out  YAML front matter (title, visibility, wall_ms) between `---` lines, then
  *                    the exact stdout the learner's `main` must print (PrintsStdout).
  */
@@ -74,7 +74,7 @@ const planCheck = (_files: SourceFiles, _checks: ReadonlyArray<CheckSpec>): Resu
 
 /**
  * Passes:       Exited{0} AND stdout contains "running 1 test" (guards against filter mismatches).
- * Panics:       Trapped, with "panicked at" on stderr.
+ * Panics:       Trapped, with "panicked at" on stderr, and stderr contains `message` when set.
  * PrintsStdout: Exited{0} AND stdout === expected (no trimming; authors write the newline).
  * TimedOut:     timed-out. Anything else: failed.
  */
