@@ -1,0 +1,31 @@
+/** What the service and the dev jail share: a bounded HTTP server, JSON logs and a clean stop. */
+import { createServer } from "node:http"
+import type { ListenOptions } from "node:net"
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer"
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
+import { ByteSize, Cause, Effect, Exit, Layer, Logger } from "effect"
+import { HttpIncomingMessage } from "effect/http"
+
+/**
+ * The source cap is 256 KiB of UTF-8 (domain sourceHardLimits). JSON can double it with escapes
+ * such as \n and \", so 1 MiB fits every honest job and bounds the rest.
+ */
+export const maxBodyBytes = 1024 * 1024
+
+/** Stopping interrupts jobs at once instead of waiting for them: a compile is cheap to repeat. */
+export const boundedServer = (listen: ListenOptions) =>
+  Layer.mergeAll(
+    NodeHttpServer.layer(
+      () => createServer({ headersTimeout: 5_000, requestTimeout: 10_000, maxHeaderSize: 8 * 1024 }),
+      { ...listen, disablePreemptiveShutdown: true },
+    ),
+    Layer.succeed(HttpIncomingMessage.MaxBodySize, ByteSize.fromInputUnsafe(maxBodyBytes)),
+  )
+
+export const runService = <E>(service: Layer.Layer<never, E>): void =>
+  Layer.launch(service).pipe(Effect.provide(Logger.layer([Logger.consoleJson])), (main) =>
+    NodeRuntime.runMain(main, {
+      // SIGTERM interrupts the service. That is the normal way to stop, not a failure.
+      teardown: (exit, onExit) => onExit(Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause) ? 1 : 0),
+    }),
+  )

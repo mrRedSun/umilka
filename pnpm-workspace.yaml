@@ -9,3 +9,7 @@ packageExtensions:
     peerDependenciesMeta:
       redis:
         optional: true
+
+# esbuild's install script only swaps a JavaScript wrapper for its binary. It works without it.
+allowBuilds:
+  esbuild: false
