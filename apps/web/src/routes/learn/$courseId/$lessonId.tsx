@@ -1,37 +1,49 @@
 /**
  * Lesson page: /learn/<course>/<lesson>?step=<step id>
- * SSR renders the lesson shell and the current step from loader data; the editor and the
- * technology runtime hydrate on the client (CodeMirror and the technology client are lazy).
+ * SSR renders the lesson and the current step from loader data; the editor and the technology's
+ * runtime load after hydration. Without `step`, the page opens the first step that is not done.
  */
-import { createFileRoute, notFound, redirect } from "@tanstack/react-router"
+import { createFileRoute, notFound } from "@tanstack/react-router"
 import { CourseId, LessonId, StepId } from "@workspace/domain"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
+import { useState } from "react"
+import { LessonView } from "../../../lesson/lesson-view.tsx"
+import { useLesson } from "../../../lesson/use-lesson.ts"
+import { pageTitle } from "../../../lib/page-title.ts"
 import { call } from "../../../server/call.ts"
 import { GetLesson } from "../../../server/contracts.ts"
 import { getLesson } from "../../../server/functions.ts"
-import { StepHost } from "../../../steps/index.ts"
+import { isDone } from "../../../steps/types.ts"
 
 const Params = Schema.Struct({ courseId: CourseId, lessonId: LessonId })
+const decodeStep = Schema.decodeUnknownOption(StepId)
 
 export const Route = createFileRoute("/learn/$courseId/$lessonId")({
-  validateSearch: Schema.toStandardSchemaV1(Schema.Struct({ step: Schema.optionalKey(StepId) })),
+  // A step id that makes no sense opens the lesson all the same.
+  validateSearch: ({ step }: Record<string, unknown>): { step?: StepId } =>
+    Option.match(decodeStep(step), { onNone: () => ({}), onSome: (id) => ({ step: id }) }),
   loader: async ({ params }) => {
     const input = Schema.decodeUnknownOption(Params)(params)
-    if (input._tag === "None") throw notFound()
-    const res = await call(getLesson, GetLesson, input.value)
-    if (res.ok) return res.value
-    if (res.error._tag === "Unauthenticated") throw redirect({ to: "/" })
-    throw notFound()
+    if (Option.isNone(input)) throw notFound()
+    const result = await call(getLesson, GetLesson, input.value)
+    if (result.ok) return result.value
+    if (result.error._tag === "NotFound") throw notFound()
+    throw new Error("the lesson could not be loaded")
   },
+  // Loaded once per visit: moving between its steps asks for nothing, coming back asks again.
+  staleTime: Number.POSITIVE_INFINITY,
+  gcTime: 0,
+  head: ({ loaderData }) => ({ meta: [{ title: pageTitle(loaderData?.lesson.title) }] }),
   component: LessonRoute,
 })
 
 function LessonRoute() {
-  const page = Route.useLoaderData()
+  const lesson = useLesson(Route.useLoaderData())
   const { step } = Route.useSearch()
-  const slot = page.steps.find((s) => s.view.id === step) ?? page.steps[0]
-  if (slot === undefined) throw notFound()
-  // Layout: left, the step list with status badges (Completed, Outdated, ...); center, StepHost;
-  // footer, previous and next lesson plus attribution. Badges come from slot.status only.
-  return <StepHost key={slot.view.id} course={page.course} slot={slot} />
+  const { steps } = lesson.page
+  // Decided once, so finishing this step does not move the page on by itself.
+  const [resume] = useState(() => steps.find(({ status }) => !isDone(status))?.view.id)
+  const current = steps.find(({ view }) => view.id === step) ?? steps.find(({ view }) => view.id === resume) ?? steps[0]
+  if (current === undefined) throw notFound()
+  return <LessonView lesson={lesson} current={current} />
 }

@@ -1,21 +1,28 @@
-import type { CourseId, EvidenceOf, FeedbackOf, SourceFiles, StepKindTag, StepStatus, ViewOf } from "@workspace/domain"
-import type { ExecutionRuntime } from "@workspace/runner"
+import type { Draft } from "@workspace/app"
+import type { CourseId, EvidenceOf, FeedbackOf, StepKindTag, StepStatus, ViewOf } from "@workspace/domain"
 import type { ReactNode } from "react"
 
-/**
- * What every renderer gets. `send` is the generic evidence channel (server fn recordEvidence),
- * typed per kind. `runtime` is the course Technology's ExecutionRuntime (lazy; null until loaded,
- * renderers show a disabled Run button meanwhile; SSR always sees null).
- */
+/** What came of sending evidence. `message` is for the learner: what went wrong and what to do. */
+export type Sent<K extends StepKindTag> =
+  | { readonly ok: true; readonly status: StepStatus; readonly feedback: FeedbackOf<K> }
+  | { readonly ok: false; readonly message: string }
+
+/** What every renderer gets. The code runtime comes from context (lesson/technology.tsx). */
 export interface StepRendererProps<K extends StepKindTag> {
   readonly courseId: CourseId
   readonly view: ViewOf<K>
+  /** The step's title and status. Each kind puts it where its layout wants it. */
+  readonly heading: ReactNode
   readonly status: StepStatus
-  readonly draft: SourceFiles | null
-  readonly send: (evidence: EvidenceOf<K>) => Promise<{ readonly status: StepStatus; readonly feedback: FeedbackOf<K> }>
-  readonly runtime: ExecutionRuntime | null
-  /** Advance to the next step (Explainer's Continue sends evidence first, then calls this). */
-  readonly next: () => void
+  /** Feedback the learner was given on earlier visits, oldest first. */
+  readonly recall: ReadonlyArray<FeedbackOf<K>>
+  readonly draft: Draft | null
+  /** The one way to report what the learner did (server function recordEvidence), typed per kind. */
+  readonly send: (evidence: EvidenceOf<K>) => Promise<Sent<K>>
+  /** Where the learner goes from here, and what the button says. */
+  readonly next: { readonly label: string; readonly go: () => void }
 }
 
 export type StepRenderer<K extends StepKindTag> = (props: StepRendererProps<K>) => ReactNode
+
+export const isDone = (status: StepStatus): boolean => status._tag === "Completed" || status._tag === "Outdated"

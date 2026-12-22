@@ -1,19 +1,82 @@
 /**
- * Credits and licences: public, no sign-in. Lists
- *   - Comprehensive Rust: creator, source link at the pinned commit, licences, the
- *     no-endorsement statement, and what this course changed (from the course attribution);
- *   - the full texts of Apache-2.0 and CC-BY-4.0 (/licenses/<name>.txt);
- *   - the open-source software we distribute: npm packages in the browser bundle (generated
- *     from the build's license file), fonts and icons, the Rust standard library compiled into
- *     every program learners download, and the contents of the published images (Node,
- *     rustc, LLVM, nsjail), from the image build's notices file.
+ * Credits and licences: public. The works the courses adapt, the fonts, the Rust standard library
+ * that is part of every compiled program, and the software in the browser bundle.
  */
 import { createFileRoute } from "@tanstack/react-router"
+import { SourceNotice } from "../components/attribution.tsx"
+import { Page } from "../components/shell.tsx"
+import { pageTitle } from "../lib/page-title.ts"
+import { call } from "../server/call.ts"
+import { GetCredits } from "../server/contracts.ts"
+import { getCredits } from "../server/functions.ts"
 
 export const Route = createFileRoute("/credits")({
+  loader: async () => {
+    const result = await call(getCredits, GetCredits, {})
+    if (result.ok) return result.value
+    throw new Error("the credits could not be loaded")
+  },
+  head: () => ({ meta: [{ title: pageTitle("Credits and licences") }] }),
   component: Credits,
 })
 
-function Credits(): never {
-  throw new Error("not implemented")
+function Credits() {
+  const { sources, packages } = Route.useLoaderData()
+  return (
+    <Page>
+      <h1 className="font-semibold text-3xl">Credits and licences</h1>
+      <p className="mt-3 text-lg text-muted-foreground">
+        This site stands on other people's work. Here is whose, and under which terms.
+      </p>
+
+      <h2 className="mt-12 font-semibold text-xl">Course material</h2>
+      {sources.map((source) => (
+        <section key={source.url} aria-label={source.title} className="mt-3">
+          <SourceNotice source={source} />
+        </section>
+      ))}
+      <p className="mt-3">Each lesson lists the pages it adapts, what changed, and which steps are new.</p>
+
+      <h2 className="mt-12 font-semibold text-xl">Fonts</h2>
+      <p className="mt-3">
+        IBM Plex Sans and IBM Plex Mono. Copyright © 2017 IBM Corp. with Reserved Font Name "Plex". The official files,
+        unmodified, under the{" "}
+        <a href="/licenses/OFL-1.1.txt" className="link">
+          SIL Open Font License 1.1
+        </a>
+        .
+      </p>
+
+      <h2 className="mt-12 font-semibold text-xl">In the programs you compile</h2>
+      <p className="mt-3">
+        Every program you run here contains parts of the Rust standard library, copyright the Rust Project contributors.
+        It is available under the{" "}
+        <a href="/licenses/Apache-2.0.txt" className="link">
+          Apache License 2.0
+        </a>{" "}
+        or the MIT licence.
+      </p>
+
+      <h2 className="mt-12 font-semibold text-xl">Software on this page</h2>
+      <p className="mt-3">
+        The open-source packages your browser downloads.{" "}
+        <a href="/licenses/browser-packages.txt" className="link">
+          All their licence texts
+        </a>
+      </p>
+      <ul className="mt-4 gap-x-8 text-sm sm:columns-2">
+        {packages.map(({ name, version, licence }) => (
+          <li
+            key={`${name}@${version}`}
+            className="flex break-inside-avoid justify-between gap-4 border-border border-b py-1.5"
+          >
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {name} <span className="text-muted-foreground">{version}</span>
+            </span>
+            <span className="shrink-0 text-muted-foreground">{licence}</span>
+          </li>
+        ))}
+      </ul>
+    </Page>
+  )
 }

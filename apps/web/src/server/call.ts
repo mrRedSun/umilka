@@ -22,13 +22,16 @@ export interface CallFailed {
 }
 
 export const call = async <C extends ContractCapability, I, II, A, AE, E, EE>(
-  fn: (options: { readonly data: unknown }) => Promise<WireEnvelope>,
+  fn: (options: { readonly data: unknown; readonly signal?: AbortSignal }) => Promise<WireEnvelope>,
   contract: Contract<C, I, II, A, AE, E, EE>,
   input: I,
+  /** Aborting it interrupts the work on the server. */
+  signal?: AbortSignal,
 ): Promise<Envelope<A, E | Unauthenticated | CallFailed>> => {
   let envelope: WireEnvelope
   try {
-    envelope = await fn({ data: Schema.encodeSync(contract.input)(input) })
+    const data = Schema.encodeSync(contract.input)(input)
+    envelope = await fn(signal === undefined ? { data } : { data, signal })
   } catch (cause) {
     return { ok: false, error: { _tag: "CallFailed", status: cause instanceof Response ? cause.status : null } }
   }
