@@ -1,3 +1,11 @@
 packages:
   - packages/*
   - apps/*
+
+# @effect/platform-node declares redis as a required peer, but only NodeRedis uses it and
+# nothing here does. Marking it optional stops pnpm from auto-installing it.
+packageExtensions:
+  "@effect/platform-node@4.2.1":
+    peerDependenciesMeta:
+      redis:
+        optional: true
