@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./compile-client": "./src/compile-client.ts",
+    "./verify": "./src/verify.ts"
   },
   "dependencies": {
     "@effect/platform-node": "4.2.1",

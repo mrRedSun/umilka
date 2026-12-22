@@ -5,12 +5,14 @@ import { codeBlocksIn, Doc } from "../doc.ts"
 import { CheckId, CheckTicketId, Digest, StepId } from "../ids.ts"
 import {
   CheckTickets,
+  ContentRunner,
   CourseTechnology,
   defineStepKind,
   EvidenceRejected,
   earliest,
   Markdown,
   Timestamp,
+  whyNotBuilt,
 } from "./kind.ts"
 
 /**
@@ -251,10 +253,44 @@ export const Exercise = defineStepKind({
   },
   fingerprint: exerciseFingerprint,
   codeBlocks: (step) => [step.instructions, step.notes ?? [], ...step.hints].flatMap(codeBlocksIn),
-  // TODO (phase 3, needs a ContentRunner): the solution passes every check; the starter does not,
-  // and passes no Panics check (a leftover todo!() must not satisfy one).
-  verify: () => Effect.die("not implemented"),
+  /**
+   * The solution passes every check. The starter does not, and passes no panics check: one a
+   * leftover `todo!()` satisfies says nothing about the learner's code. A starter that does not
+   * compile fails its checks, which is what "fix the compile error" exercises want.
+   */
+  verify: (step) =>
+    Effect.gen(function* () {
+      const runner = yield* ContentRunner
+      const checks = step.checks.items
+      const solution = yield* runner.check(step.solution, checks)
+      const starter = yield* runner.check(step.starter, checks)
+      const problems: Array<string> = []
+
+      if (solution._tag === "NotBuilt") {
+        problems.push(`the solution does not compile with the checks: ${whyNotBuilt(solution)}`)
+      } else {
+        for (const { checkId, grade, detail } of solution.results) {
+          if (grade !== "passed") problems.push(`check ${checkId}: the solution gets "${grade}"${indented(detail)}`)
+        }
+      }
+
+      if (starter._tag === "NotBuilt") {
+        if (starter.limit !== null) problems.push(`the starter: ${whyNotBuilt(starter)}`)
+        return problems
+      }
+      const passed = new Set(starter.results.filter(({ grade }) => grade === "passed").map(({ checkId }) => checkId))
+      if (passed.size === checks.length) problems.push("the starter already passes every check")
+      for (const { id, expect } of checks) {
+        if (expect._tag === "Panics" && passed.has(id)) {
+          problems.push(`check ${id}: the starter already panics as expected; give a panic_message it does not print`)
+        }
+      }
+      return problems
+    }),
 })
+
+const indented = (detail: string | undefined): string =>
+  detail === undefined ? "" : `\n${detail.trimEnd().replace(/^/gm, "    ")}`
 
 const sameIds = (
   results: ReadonlyArray<{ readonly checkId: CheckId }>,

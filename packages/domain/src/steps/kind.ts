@@ -14,7 +14,7 @@
  * (raw step normalization is kind-agnostic, see docs/COURSE-FORMAT.md).
  */
 import { Context, Effect, Option, Schema, SchemaGetter, type SchemaIssue } from "effect"
-import type { CheckResult, CheckSpec, CodeBlock, RunOutcome, SourceFiles } from "../code.ts"
+import type { CheckResult, CheckSpec, CodeBlock, Diagnostic, ExecOutcome, SourceFiles } from "../code.ts"
 import { Doc } from "../doc.ts"
 import type { CheckTicketId, CourseId, Digest, StepId } from "../ids.ts"
 import type { Technology } from "../technology.ts"
@@ -90,15 +90,36 @@ export class MarkdownCompiler extends Context.Service<
 /** The Technology of the course currently being compiled. Provided per course by the content CLI. */
 export class CourseTechnology extends Context.Service<CourseTechnology, Technology>()("app/CourseTechnology") {}
 
-/** Executes author code at content-build time (never learner code). Implemented by the CLI. */
+/** Author code that did not build. `limit` names the limit when the compiler was stopped before it could say. */
+export interface NotBuilt {
+  readonly _tag: "NotBuilt"
+  readonly diagnostics: ReadonlyArray<Diagnostic>
+  readonly limit: string | null
+}
+
+/** Why it did not build, in one line. */
+export const whyNotBuilt = ({ diagnostics, limit }: NotBuilt): string => {
+  if (limit !== null) return `the compiler was stopped at its ${limit} limit`
+  const error = diagnostics.find((diagnostic) => diagnostic.severity === "error")
+  return error === undefined ? "no error given" : `${error.code ?? "error"}: ${error.message}`
+}
+
+/** Executes author code at content-build time (never learner code). Implemented by @workspace/content. */
 export class ContentRunner extends Context.Service<
   ContentRunner,
   {
-    readonly runBlock: (block: CodeBlock) => Effect.Effect<RunOutcome, ContentProblem>
+    /** Compiles and runs the block's program, runnable or not. */
+    readonly runBlock: (
+      block: CodeBlock,
+    ) => Effect.Effect<NotBuilt | { readonly _tag: "Ran"; readonly exec: ExecOutcome }, ContentRunFailed>
+    /** One result per check, in order. Hidden checks have a `detail` here too: the reader is the author. */
     readonly check: (
       files: SourceFiles,
       checks: ReadonlyArray<CheckSpec>,
-    ) => Effect.Effect<ReadonlyArray<CheckResult> | "compile-failed", ContentProblem>
+    ) => Effect.Effect<
+      NotBuilt | { readonly _tag: "Checked"; readonly results: ReadonlyArray<CheckResult> },
+      ContentRunFailed
+    >
   }
 >()("app/ContentRunner") {}
 
@@ -116,6 +137,11 @@ export class ContentProblem extends Schema.TaggedError<ContentProblem>()("Conten
   message: Schema.String,
   /** Errors fail validate and build. Warnings print; CI fails on them only with --deny-warnings. */
   severity: Schema.Literals(["error", "warning"]),
+}) {}
+
+/** The compiler or the executor failed, so nothing is known about the content. Ends the whole `verify`. */
+export class ContentRunFailed extends Schema.TaggedError<ContentRunFailed>()("ContentRunFailed", {
+  detail: Schema.String,
 }) {}
 
 // ---------------------------------------------------------------------------------------------
@@ -198,8 +224,11 @@ export interface StepKind<
   readonly fingerprint: (step: Authored) => Digest
   /** Every code block in the step, for the checks that treat all kinds alike. */
   readonly codeBlocks: (step: Authored) => ReadonlyArray<CodeBlock>
-  /** Kind-specific content checks for the CLI. Code blocks in Docs are verified generically. */
-  readonly verify: (step: Authored) => Effect.Effect<void, ContentProblem, ContentRunner>
+  /**
+   * Kind-specific checks for `content verify`: every problem found, each one sentence without a
+   * path. Code blocks are verified generically.
+   */
+  readonly verify: (step: Authored) => Effect.Effect<ReadonlyArray<string>, ContentRunFailed, ContentRunner>
 }
 
 /** What a learner sent does not decode as evidence for this kind of step. A client bug, not a refusal. */
@@ -216,6 +245,7 @@ export interface StepBehavior<View> {
   readonly view: () => View
   readonly fingerprint: () => Digest
   readonly codeBlocks: () => ReadonlyArray<CodeBlock>
+  readonly verify: () => Effect.Effect<ReadonlyArray<string>, ContentRunFailed, ContentRunner>
   /**
    * Stored state that no longer decodes reads as the kind's initial state. `stateCorrupt` says so,
    * because the app must log it. Never throws.
@@ -277,6 +307,7 @@ export const defineStepKind = <
       view: () => kind.toView(step),
       fingerprint: () => kind.fingerprint(step),
       codeBlocks: () => kind.codeBlocks(step),
+      verify: () => kind.verify(step),
       status: (stateJson) => {
         const { state, stateCorrupt } = readState(stateJson)
         return { status: kind.status(step, state), stateCorrupt }

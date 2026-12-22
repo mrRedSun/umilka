@@ -93,3 +93,30 @@ export const codeBlocksIn = (doc: Doc): ReadonlyArray<CodeBlock> =>
         return block satisfies never
     }
   })
+
+const inlineText = (inlines: ReadonlyArray<Inline>): string =>
+  inlines.map((inline) => ("text" in inline ? inline.text : inlineText(inline.children))).join("")
+
+/** The words of a document without its formatting, one block per line. Tables and diagrams have none. */
+export const docText = (doc: Doc): string =>
+  doc
+    .map((block): string => {
+      switch (block._tag) {
+        case "Heading":
+        case "Paragraph":
+          return inlineText(block.children)
+        case "Code":
+          return block.files.map((file) => file.source.replace(/\n$/, "")).join("\n")
+        case "List":
+          return block.items.map(docText).join("\n")
+        case "Callout":
+        case "Details":
+          return docText(block.children)
+        case "Table":
+        case "Diagram":
+          return ""
+        default:
+          return block satisfies never
+      }
+    })
+    .join("\n")

@@ -30,5 +30,5 @@ export const Explainer = defineStepKind({
   fingerprint: () => contentDigest("explainer/1"),
   codeBlocks: (step) => codeBlocksIn(step.body),
   // Code blocks in `body` are verified generically by the CLI (their expectation must hold).
-  verify: () => Effect.void,
+  verify: () => Effect.succeed([]),
 })

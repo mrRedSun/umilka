@@ -1,9 +1,18 @@
 import { Effect, Schema, SchemaGetter } from "effect"
 import { CodeBlock, CodeFile } from "../code.ts"
 import { contentDigest } from "../digest.ts"
-import { codeBlocksIn, Doc } from "../doc.ts"
+import { codeBlocksIn, Doc, docText } from "../doc.ts"
 import { Digest, OptionId, QuestionId, StepId, TechnologyId } from "../ids.ts"
-import { CourseTechnology, defineStepKind, EvidenceRejected, earliest, Markdown, Timestamp } from "./kind.ts"
+import {
+  ContentRunner,
+  CourseTechnology,
+  defineStepKind,
+  EvidenceRejected,
+  earliest,
+  Markdown,
+  Timestamp,
+  whyNotBuilt,
+} from "./kind.ts"
 
 /**
  * Quiz: one or more questions, graded ON THE SERVER. Answer keys, explanations and option
@@ -177,6 +186,32 @@ const toQuestionView = (question: Question): QuestionView => {
   }
 }
 
+/** What the compiler and the program say about a question, against its answer. */
+const verifyQuestion = (question: Question) =>
+  Effect.gen(function* () {
+    const code = codeOf(question)
+    if (code === null) return []
+    const runner = yield* ContentRunner
+    const run = yield* runner.runBlock(code)
+    const problem = (text: string) => [`question ${question.id}: ${text}`]
+
+    if (run._tag === "NotBuilt" && run.limit !== null) return problem(whyNotBuilt(run))
+    if (question.type === "does-it-compile") {
+      if (question.answer && run._tag === "NotBuilt") {
+        return problem(`the answer is yes, but the program does not compile: ${whyNotBuilt(run)}`)
+      }
+      return !question.answer && run._tag === "Ran" ? problem("the answer is no, but the program compiles") : []
+    }
+    if (question.type !== "predict-output") return []
+    if (run._tag === "NotBuilt") return problem(`the program does not compile: ${whyNotBuilt(run)}`)
+    if (run.exec._tag !== "Exited" || run.exec.code !== 0) return problem("the program does not end normally")
+    const printed = run.exec.stdout.replace(/\n$/, "")
+    const answer = docText(question.options.find((option) => option.id === question.answer)?.text ?? [])
+    return printed === answer
+      ? []
+      : problem(`the answer is ${JSON.stringify(answer)}, but the program prints ${JSON.stringify(printed)}`)
+  })
+
 export const Quiz = defineStepKind({
   tag: "quiz",
   authoring: Schema.TaggedStruct("quiz", fields(Markdown, QuizCode)),
@@ -246,7 +281,5 @@ export const Quiz = defineStepKind({
       ].flatMap(codeBlocksIn),
       ...[codeOf(question) ?? []].flat(),
     ]),
-  // TODO (phase 3, needs a ContentRunner): does-it-compile answers agree with the compiler;
-  // the predict-output answer's text equals the program's stdout.
-  verify: () => Effect.die("not implemented"),
+  verify: (step) => Effect.map(Effect.forEach(step.questions, verifyQuestion), (problems) => problems.flat()),
 })

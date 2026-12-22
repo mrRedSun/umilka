@@ -9,6 +9,7 @@
 import { Schema } from "effect"
 import { CheckExpectation, Diagnostic, FilePath, SourceFiles } from "./code.ts"
 import { ArtifactId, CheckId, CheckTicketId, CourseId, StepId, TechnologyId } from "./ids.ts"
+import type { CheckPlan } from "./technology.ts"
 
 export const CompileRunRequest = Schema.Struct({
   technology: TechnologyId,
@@ -41,6 +42,13 @@ export const PlannedCheck = Schema.Struct({
   argv: Schema.Array(Schema.String),
 })
 export type PlannedCheck = typeof PlannedCheck.Type
+
+/** A plan as the browser gets it: what to start and how to grade it, without the checks' code. */
+export const plannedChecks = (plan: CheckPlan): ReadonlyArray<PlannedCheck> =>
+  plan.instances.map(({ check: { id, title, visibility, expect, wallMs }, unit, argv }) => ({
+    ...{ id, title, visibility, expect, wallMs },
+    ...{ unit, argv },
+  }))
 
 export const PrepareCheckResult = Schema.TaggedUnion({
   CompileFailed: { diagnostics: Schema.Array(Diagnostic) },
