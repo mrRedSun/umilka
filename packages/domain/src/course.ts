@@ -24,7 +24,8 @@ export const Attribution = Schema.Struct({
   }),
   prose: License,
   code: License,
-  copyright: Schema.NonEmptyString,
+  /** CC BY 4.0 3(a)(1)(A)(i): the creator as the source names them. */
+  creator: Schema.NonEmptyString,
   /** Free text: what this course changed relative to the source. */
   changes: Schema.NonEmptyString,
 })
@@ -38,9 +39,14 @@ export type Attribution = typeof Attribution.Type
 export const AdaptedFrom = Schema.Struct({
   /** Path in the upstream repository, e.g. "src/types-and-values/arithmetic.md". */
   path: Schema.NonEmptyString,
+  /** The upstream page's own copyright notice, verbatim (CC BY 4.0 3(a)(1)(A)(ii)). */
+  copyright: Schema.NonEmptyString,
+  /** The upstream page's licence: its SPDX header, or the upstream README rule when it has none. */
+  license: License,
   /** The steps of this lesson adapted from that page. */
   steps: Schema.NonEmptyArray(StepId),
-  changes: Schema.String,
+  /** CC BY 4.0 3(a)(1)(B): that we changed it, and how. */
+  changes: Schema.NonEmptyString,
 })
 export type AdaptedFrom = typeof AdaptedFrom.Type
 
@@ -50,6 +56,8 @@ export const Lesson = Schema.Struct({
   minutes: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 5, maximum: 45 }))),
   objectives: Schema.Array(Schema.NonEmptyString),
   adaptedFrom: Schema.Array(AdaptedFrom),
+  /** Every step is original. Exactly one of `original` and a non-empty adaptedFrom holds. */
+  original: Schema.Boolean,
   steps: Schema.NonEmptyArray(StepSchema),
 })
 export type Lesson = typeof Lesson.Type

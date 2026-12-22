@@ -9,5 +9,8 @@ import { defineConfig } from "vite"
 
 export default defineConfig({
   server: { port: 3000, strictPort: true },
+  // Writes .vite/license.md listing every bundled dependency and its licence text; the image
+  // serves it from /credits. The minifier keeps legal comments (/*! ... */, @license).
+  build: { license: true },
   plugins: [tailwindcss(), tanstackStart(), viteReact()],
 })

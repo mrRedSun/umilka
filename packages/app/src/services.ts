@@ -64,8 +64,30 @@ export const LessonPage = Schema.Struct({
   editor: EditorSettings,
   prev: Schema.NullOr(LessonRef),
   next: Schema.NullOr(LessonRef),
-  /** Rendered in the lesson footer: upstream pages and licenses. */
-  attribution: Schema.NullOr(Schema.Struct({ text: Doc, upstream: Schema.Array(Schema.String) })),
+  /**
+   * The lesson footer (CC BY 4.0 3(a)): for each adapted upstream page, the creator, its
+   * copyright notice, the licence with a link to its full text, a link to the page at the
+   * pinned commit, and what changed; plus which steps are original. The footer always adds
+   * the no-endorsement statement and the pointer to the licences' disclaimers. Null for a
+   * fully original lesson.
+   */
+  attribution: Schema.NullOr(
+    Schema.Struct({
+      sourceTitle: Schema.String,
+      creator: Schema.String,
+      pages: Schema.Array(
+        Schema.Struct({
+          url: Schema.String,
+          copyright: Schema.String,
+          license: Schema.String,
+          licenseUrl: Schema.String,
+          steps: Schema.Array(StepId),
+          changes: Schema.String,
+        }),
+      ),
+      originalSteps: Schema.Array(StepId),
+    }),
+  ),
 })
 export type LessonPage = typeof LessonPage.Type
 
