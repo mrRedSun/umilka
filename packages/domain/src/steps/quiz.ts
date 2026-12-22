@@ -1,9 +1,9 @@
 import { Effect, Schema, SchemaGetter } from "effect"
-import { CodeBlock } from "../code.ts"
+import { CodeBlock, CodeFile } from "../code.ts"
 import { contentDigest } from "../digest.ts"
-import { Doc } from "../doc.ts"
-import { Digest, OptionId, QuestionId, StepId } from "../ids.ts"
-import { ContentProblem, ContentRunner, CourseTechnology, defineStepKind, EvidenceRejected, Markdown } from "./kind.ts"
+import { codeBlocksIn, Doc } from "../doc.ts"
+import { Digest, OptionId, QuestionId, StepId, TechnologyId } from "../ids.ts"
+import { CourseTechnology, defineStepKind, EvidenceRejected, earliest, Markdown, Timestamp } from "./kind.ts"
 
 /**
  * Quiz: one or more questions, graded ON THE SERVER. Answer keys, explanations and option
@@ -20,7 +20,7 @@ import { ContentProblem, ContentRunner, CourseTechnology, defineStepKind, Eviden
 const QuizCode = Schema.String.pipe(
   Schema.decodeTo(CodeBlock, {
     decode: SchemaGetter.transformEffect(
-      (_source: string) => CourseTechnology.use((_technology) => Effect.die("not implemented")), // fence.parse(lang, source), runnable=false
+      (_source: string) => CourseTechnology.use((_technology) => Effect.die("not implemented")), // TODO (phase 2): fence.parse(lang, source), runnable=false
     ),
     encode: SchemaGetter.forbidden(() => "content is compiled one way: disk to bundle"),
   }),
@@ -66,7 +66,31 @@ const fields = <M extends Schema.Top, C extends Schema.Top>(md: M, code: C) => {
   }
 }
 
-const QuizStep = Schema.TaggedStruct("quiz", fields(Doc, CodeBlock))
+/** Rules that span fields: ids are unique and every answer is one of the options. */
+const consistentQuestions = Schema.makeFilter(
+  (step: {
+    readonly questions: ReadonlyArray<{
+      readonly id: string
+      readonly options?: ReadonlyArray<{ readonly id: string }>
+      readonly answer: string | boolean | ReadonlyArray<string>
+    }>
+  }) => {
+    if (new Set(step.questions.map((question) => question.id)).size !== step.questions.length) {
+      return "question ids must be unique"
+    }
+    for (const { id, options, answer } of step.questions) {
+      if (options === undefined) continue
+      const ids = new Set(options.map((option) => option.id))
+      if (ids.size !== options.length) return `question ${id}: option ids must be unique`
+      if (![answer].flat().every((selected) => typeof selected === "string" && ids.has(selected))) {
+        return `question ${id}: the answer is not one of the options`
+      }
+    }
+    return undefined
+  },
+)
+
+const QuizStep = Schema.TaggedStruct("quiz", fields(Doc, CodeBlock)).pipe(Schema.check(consistentQuestions))
 type QuizStep = typeof QuizStep.Type
 type Question = QuizStep["questions"][number]
 
@@ -74,10 +98,12 @@ const QuestionView = Schema.Struct({
   id: QuestionId,
   type: Schema.Literals(["single-choice", "multiple-choice", "does-it-compile", "predict-output"]),
   prompt: Doc,
-  code: Schema.NullOr(CodeBlock),
+  /** The program alone. A CodeBlock also says what running it should do, which can be the answer. */
+  code: Schema.NullOr(Schema.Struct({ technology: TechnologyId, files: Schema.NonEmptyArray(CodeFile) })),
   /** For does-it-compile: yes and no, synthesized. */
   options: Schema.Array(Schema.Struct({ id: OptionId, text: Doc })),
 })
+type QuestionView = typeof QuestionView.Type
 
 const QuizFeedback = Schema.Union([
   Schema.TaggedStruct("Correct", { questionId: QuestionId, explanation: Doc }),
@@ -85,18 +111,70 @@ const QuizFeedback = Schema.Union([
 ])
 
 const QuizState = Schema.Struct({
-  correct: Schema.Record(QuestionId, Schema.Struct({ fingerprint: Digest, at: Schema.Number })),
+  /** First accepted answer, right or wrong. */
+  startedAt: Schema.NullOr(Timestamp),
+  correct: Schema.Record(QuestionId, Schema.Struct({ fingerprint: Digest, at: Timestamp })),
 })
+type QuizState = typeof QuizState.Type
 
-/** Per-question fingerprint over the answer key only. Pure; recomputed on read. */
-export const questionFingerprint = (_q: Question): Digest => {
-  throw new Error("not implemented")
+const yes = OptionId.make("yes")
+const no = OptionId.make("no")
+const sentence = (text: string): Doc => [{ _tag: "Paragraph", children: [{ _tag: "Text", text }] }]
+
+interface Option {
+  readonly id: OptionId
+  readonly text: Doc
+  readonly feedback: Doc | null
 }
 
-const isCorrect = (_q: Question, _selected: ReadonlyArray<OptionId>): boolean => {
-  // single-choice, predict-output: selected == [answer]; multiple-choice: set equality;
-  // does-it-compile: [yes] or [no] == answer.
-  throw new Error("not implemented")
+const optionsOf = (question: Question): ReadonlyArray<Option> =>
+  question.type === "does-it-compile"
+    ? [
+        { id: yes, text: sentence("Yes"), feedback: null },
+        { id: no, text: sentence("No"), feedback: null },
+      ]
+    : question.options
+
+/** The options that must be selected, all of them and no others. */
+const answerOf = (question: Question): ReadonlySet<OptionId> => {
+  switch (question.type) {
+    case "single-choice":
+    case "predict-output":
+      return new Set([question.answer])
+    case "multiple-choice":
+      return new Set(question.answer)
+    case "does-it-compile":
+      return new Set([question.answer ? yes : no])
+  }
+}
+
+const codeOf = (question: Question): CodeBlock | null => ("code" in question ? question.code : null)
+
+/**
+ * Per-question fingerprint over what decides whether an answer is right: the type, the option
+ * ids, the answer and the program's text. Option order and answer order do not count.
+ */
+export const questionFingerprint = (question: Question): Digest => {
+  const code = codeOf(question)
+  return contentDigest({
+    type: question.type,
+    options: optionsOf(question)
+      .map((option) => option.id)
+      .sort(),
+    answer: [...answerOf(question)].sort(),
+    code: code === null ? null : code.files.map(({ path, source }) => ({ path, source })),
+  })
+}
+
+const toQuestionView = (question: Question): QuestionView => {
+  const code = codeOf(question)
+  return {
+    id: question.id,
+    type: question.type,
+    prompt: question.prompt,
+    code: code === null ? null : { technology: code.technology, files: code.files },
+    options: optionsOf(question).map(({ id, text }) => ({ id, text })),
+  }
 }
 
 export const Quiz = defineStepKind({
@@ -108,59 +186,65 @@ export const Quiz = defineStepKind({
     title: Schema.NonEmptyString,
     questions: Schema.Array(QuestionView),
   }),
-  toView: (_step: QuizStep) => {
-    // TODO: drop answer, explanation and option feedback; synthesize yes/no for does-it-compile.
-    throw new Error("not implemented")
-  },
+  toView: (step: QuizStep) => ({
+    _tag: "quiz" as const,
+    id: step.id,
+    title: step.title,
+    questions: step.questions.map(toQuestionView),
+  }),
   evidence: Schema.TaggedStruct("Answer", { questionId: QuestionId, selected: Schema.Array(OptionId) }),
   state: QuizState,
-  initial: { correct: {} },
+  initial: { startedAt: null, correct: {} },
   feedback: QuizFeedback,
-  apply: (step, state, evidence, now) =>
+  apply: (step, before, evidence, now) =>
     Effect.gen(function* () {
-      const q = step.questions.find((x) => x.id === evidence.questionId)
-      if (q === undefined) {
-        return yield* new EvidenceRejected({ reason: "unknown-part", detail: evidence.questionId })
+      const question = step.questions.find((candidate) => candidate.id === evidence.questionId)
+      if (question === undefined) {
+        return yield* new EvidenceRejected({ reason: "unknown-part", detail: `question ${evidence.questionId}` })
       }
-      const fingerprint = questionFingerprint(q)
-      if (!isCorrect(q, evidence.selected)) {
-        // TODO: hint = feedback of the first chosen wrong option, when authored.
-        return { state, feedback: { _tag: "Incorrect" as const, questionId: q.id, hint: null } }
+      const options = new Map(optionsOf(question).map((option) => [option.id, option]))
+      const unknown = evidence.selected.find((id) => !options.has(id))
+      if (unknown !== undefined) {
+        return yield* new EvidenceRejected({ reason: "unknown-part", detail: `option ${unknown} of ${question.id}` })
       }
-      const prior = state.correct[q.id]
-      const entry = prior !== undefined && prior.fingerprint === fingerprint ? prior : { fingerprint, at: now }
+
+      const state: QuizState = { ...before, startedAt: earliest(before.startedAt, now) }
+      const answer = answerOf(question)
+      const selected = new Set(evidence.selected)
+      if (selected.size !== answer.size || ![...answer].every((id) => selected.has(id))) {
+        const wrong = evidence.selected.find((id) => !answer.has(id))
+        const hint = wrong === undefined ? null : (options.get(wrong)?.feedback ?? null)
+        return { state, feedback: { _tag: "Incorrect" as const, questionId: question.id, hint } }
+      }
+      const fingerprint = questionFingerprint(question)
+      const prior = state.correct[question.id]
+      const at = earliest(prior?.fingerprint === fingerprint ? prior.at : null, now)
       return {
-        state: { correct: { ...state.correct, [q.id]: entry } },
-        feedback: { _tag: "Correct" as const, questionId: q.id, explanation: q.explanation },
+        state: { ...state, correct: { ...state.correct, [question.id]: { fingerprint, at } } },
+        feedback: { _tag: "Correct" as const, questionId: question.id, explanation: question.explanation },
       }
     }),
   status: (step, state) => {
-    const current = step.questions.map((q) => {
-      const entry = state.correct[q.id]
-      return entry !== undefined && entry.fingerprint === questionFingerprint(q) ? entry : undefined
+    const answeredAt = step.questions.flatMap((question) => {
+      const entry = state.correct[question.id]
+      return entry?.fingerprint === questionFingerprint(question) ? [entry.at] : []
     })
-    const answered = current.filter((c) => c !== undefined)
-    if (answered.length === current.length) {
-      return { _tag: "Completed", at: Math.max(...answered.map((c) => c.at)), assisted: false }
+    if (answeredAt.length === step.questions.length) {
+      return { _tag: "Completed", at: Math.max(...answeredAt), assisted: false }
     }
-    return answered.length > 0 ? { _tag: "InProgress" } : { _tag: "NotStarted" }
+    return state.startedAt === null ? { _tag: "NotStarted" } : { _tag: "InProgress" }
   },
-  fingerprint: (step) => contentDigest(step.questions.map((q) => [q.id, questionFingerprint(q)])),
-  verify: (step) =>
-    Effect.gen(function* () {
-      for (const q of step.questions) {
-        if (q.type === "does-it-compile") {
-          const outcome = yield* ContentRunner.use((r) => r.runBlock(q.code))
-          if ((outcome._tag === "CompileFailed") === q.answer) {
-            return yield* new ContentProblem({
-              path: `${step.id}#${q.id}`,
-              message: "answer disagrees with the compiler",
-              severity: "error",
-            })
-          }
-        }
-        // TODO: predict-output: run, compare stdout to the answer option's text;
-        //       all: option ids unique, answer ids exist.
-      }
-    }),
+  fingerprint: (step) => contentDigest(step.questions.map((question) => [question.id, questionFingerprint(question)])),
+  codeBlocks: (step) =>
+    step.questions.flatMap((question) => [
+      ...[
+        question.prompt,
+        question.explanation,
+        ...optionsOf(question).flatMap(({ text, feedback }) => [text, feedback ?? []]),
+      ].flatMap(codeBlocksIn),
+      ...[codeOf(question) ?? []].flat(),
+    ]),
+  // TODO (phase 3, needs a ContentRunner): does-it-compile answers agree with the compiler;
+  // the predict-output answer's text equals the program's stdout.
+  verify: () => Effect.die("not implemented"),
 })

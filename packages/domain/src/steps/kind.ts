@@ -5,7 +5,7 @@
  * domain side: how it is authored, what the browser may see, what the learner can do
  * (evidence), what is remembered (state), what the learner is told (feedback), and the
  * completion rule (apply + status). The generic layers (bundle loading, server functions, SQLite,
- * progress roll-ups) see only JSON in, JSON out through `StepBehavior` (registry.ts).
+ * progress roll-ups) see only JSON in, JSON out through `StepBehavior`.
  *
  * Adding a kind (Video is the planned one, see docs/DESIGN.md) is: one file here implementing
  * this interface, one registry line, one renderer, one renderer-map line. The renderer map is
@@ -13,7 +13,7 @@
  * (state is a JSON column), no new endpoint (evidence has one generic endpoint), no compiler change
  * (raw step normalization is kind-agnostic, see docs/COURSE-FORMAT.md).
  */
-import { Context, type Effect, type Option, Schema, SchemaGetter, type SchemaIssue } from "effect"
+import { Context, Effect, Option, Schema, SchemaGetter, type SchemaIssue } from "effect"
 import type { CheckResult, CheckSpec, CodeBlock, RunOutcome, SourceFiles } from "../code.ts"
 import { Doc } from "../doc.ts"
 import type { CheckTicketId, CourseId, Digest, StepId } from "../ids.ts"
@@ -22,11 +22,19 @@ import type { Technology } from "../technology.ts"
 // ---------------------------------------------------------------------------------------------
 // Status
 
+/** Milliseconds since the epoch. The domain never reads a clock; callers pass the time in. */
+export const Timestamp = Schema.Int
+export type Timestamp = typeof Timestamp.Type
+
+/** The earlier of two times, where null means "not yet". Keeps folds independent of order. */
+export const earliest = (recorded: Timestamp | null, now: Timestamp): Timestamp =>
+  recorded === null ? now : Math.min(recorded, now)
+
 /** Status a kind's own rule can produce under the CURRENT content. */
 export const KindStatus = Schema.TaggedUnion({
   NotStarted: {},
   InProgress: {},
-  Completed: { at: Schema.Number, assisted: Schema.Boolean },
+  Completed: { at: Timestamp, assisted: Schema.Boolean },
 })
 export type KindStatus = typeof KindStatus.Type
 
@@ -38,8 +46,8 @@ export type KindStatus = typeof KindStatus.Type
 export const StepStatus = Schema.TaggedUnion({
   NotStarted: {},
   InProgress: {},
-  Completed: { at: Schema.Number, assisted: Schema.Boolean },
-  Outdated: { completedAt: Schema.Number },
+  Completed: { at: Timestamp, assisted: Schema.Boolean },
+  Outdated: { completedAt: Timestamp },
 })
 export type StepStatus = typeof StepStatus.Type
 
@@ -60,7 +68,10 @@ export interface CheckTicket {
   readonly issuedAt: number
 }
 
-/** Ticket lookup, scoped by the app to the requesting principal (other users' tickets read as none). */
+/**
+ * Ticket lookup, scoped by the app to the requesting principal and the course being recorded.
+ * Another learner's ticket, or one from a course that happens to share a step id, reads as none.
+ */
 export class CheckTickets extends Context.Service<
   CheckTickets,
   {
@@ -161,10 +172,14 @@ export interface StepKind<
   readonly feedback: Wire<Feedback>
   /**
    * Completion rule, part 1. Folds one piece of evidence into state.
-   * Laws (tested per kind with Schema-derived arbitraries):
-   *   idempotent:  apply(apply(s, e), e).state == apply(s, e).state
-   *   commutative for accepted evidence (two tabs racing produce the same state)
-   * Must reject evidence that refers to content the step no longer has (stale-content).
+   * Laws, over evidence with the time the server saw it (tested per kind with Schema-derived
+   * arbitraries):
+   *   idempotent   applying the same evidence again, now or later, leaves the state unchanged
+   *   commutative  two pieces accepted in both orders leave the same state in both orders, so
+   *                two tabs racing cannot disagree
+   *   monotonic    no evidence turns Completed into anything else
+   * So a state holds sets, maxima and earliest times, never "the last thing that happened".
+   * Must reject evidence that refers to content the step no longer has.
    */
   readonly apply: (
     step: Authored,
@@ -181,13 +196,60 @@ export interface StepKind<
    * change it.
    */
   readonly fingerprint: (step: Authored) => Digest
+  /** Every code block in the step, for the checks that treat all kinds alike. */
+  readonly codeBlocks: (step: Authored) => ReadonlyArray<CodeBlock>
   /** Kind-specific content checks for the CLI. Code blocks in Docs are verified generically. */
   readonly verify: (step: Authored) => Effect.Effect<void, ContentProblem, ContentRunner>
 }
 
-export type AnyStepKind = StepKind<string, any, any, any, any, any>
+/** What a learner sent does not decode as evidence for this kind of step. A client bug, not a refusal. */
+export class MalformedEvidence extends Schema.TaggedError<MalformedEvidence>()("MalformedEvidence", {
+  issue: Schema.String,
+}) {}
 
-/** Identity with inference; the single place a kind's shape is declared. */
+/**
+ * One step with its kind's types erased, for the generic layers. JSON in, JSON out; all
+ * decoding happens inside, so the app never touches a kind's state, evidence or feedback types.
+ * `stateJson` is undefined when nothing is stored yet.
+ */
+export interface StepBehavior<View> {
+  readonly view: () => View
+  readonly fingerprint: () => Digest
+  readonly codeBlocks: () => ReadonlyArray<CodeBlock>
+  /**
+   * Stored state that no longer decodes reads as the kind's initial state. `stateCorrupt` says so,
+   * because the app must log it. Never throws.
+   */
+  readonly status: (stateJson: unknown) => { readonly status: KindStatus; readonly stateCorrupt: boolean }
+  readonly apply: (
+    stateJson: unknown,
+    evidenceJson: unknown,
+    now: Timestamp,
+  ) => Effect.Effect<
+    {
+      readonly stateJson: unknown
+      readonly feedbackJson: unknown
+      readonly status: KindStatus
+      readonly stateCorrupt: boolean
+    },
+    EvidenceRejected | MalformedEvidence,
+    CheckTickets
+  >
+}
+
+/** A step kind as the registry holds it: the declaration, plus the way into the generic layers. */
+export interface BoundStepKind<
+  Tag extends string,
+  Authored extends { readonly _tag: Tag; readonly id: StepId; readonly title: string },
+  View extends { readonly _tag: Tag; readonly id: StepId; readonly title: string },
+  Evidence,
+  State,
+  Feedback,
+> extends StepKind<Tag, Authored, View, Evidence, State, Feedback> {
+  readonly bind: (step: Authored) => StepBehavior<View>
+}
+
+/** The single place a kind's shape is declared, and the single place its types are erased. */
 export const defineStepKind = <
   Tag extends string,
   Authored extends { readonly _tag: Tag; readonly id: StepId; readonly title: string },
@@ -197,4 +259,42 @@ export const defineStepKind = <
   Feedback,
 >(
   kind: StepKind<Tag, Authored, View, Evidence, State, Feedback>,
-): StepKind<Tag, Authored, View, Evidence, State, Feedback> => kind
+): BoundStepKind<Tag, Authored, View, Evidence, State, Feedback> => {
+  const decodeState = Schema.decodeUnknownOption(kind.state)
+  const decodeEvidence = Schema.decodeUnknownEffect(kind.evidence)
+
+  const readState = (stateJson: unknown): { readonly state: State; readonly stateCorrupt: boolean } => {
+    if (stateJson === undefined) return { state: kind.initial, stateCorrupt: false }
+    return Option.match(decodeState(stateJson), {
+      onNone: () => ({ state: kind.initial, stateCorrupt: true }),
+      onSome: (state) => ({ state, stateCorrupt: false }),
+    })
+  }
+
+  return {
+    ...kind,
+    bind: (step) => ({
+      view: () => kind.toView(step),
+      fingerprint: () => kind.fingerprint(step),
+      codeBlocks: () => kind.codeBlocks(step),
+      status: (stateJson) => {
+        const { state, stateCorrupt } = readState(stateJson)
+        return { status: kind.status(step, state), stateCorrupt }
+      },
+      apply: (stateJson, evidenceJson, now) =>
+        Effect.gen(function* () {
+          const evidence = yield* decodeEvidence(evidenceJson).pipe(
+            Effect.mapError((error) => new MalformedEvidence({ issue: error.message })),
+          )
+          const { state, stateCorrupt } = readState(stateJson)
+          const applied = yield* kind.apply(step, state, evidence, now)
+          return {
+            stateJson: Schema.encodeSync(kind.state)(applied.state),
+            feedbackJson: Schema.encodeSync(kind.feedback)(applied.feedback),
+            status: kind.status(step, applied.state),
+            stateCorrupt,
+          }
+        }),
+    }),
+  }
+}

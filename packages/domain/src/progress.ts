@@ -13,50 +13,91 @@
  *   step removed        -> record kept, never read (roll-ups iterate content, not records);
  *                          the lock marks the id retired, so it can never come back.
  *   step moved          -> nothing happens: key is (course, step), not position.
- *   step kind changed   -> record.kind != step._tag: treated as no record (fresh start), kept.
+ *   step kind changed   -> record.kind != step._tag: reads as no record. The lock forbids the
+ *                          change; this only keeps a mistake from failing the page.
  *   checks changed      -> exercise fingerprint differs -> kind says InProgress -> Outdated.
  *   quiz answer changed -> that question's fingerprint differs -> Outdated until re-answered.
  *   prose changed       -> nothing happens.
+ *   state undecodable   -> reads as the kind's initial state, so a completed step shows Outdated;
+ *                          reported as `stateCorrupt` for the app to log.
  *
  * firstCompletedAt is the only stored derived-looking field: it is a historical fact
  * ("was completed at T") that cannot be recomputed after content changes. Set once, never cleared.
  */
-import { type Effect, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import type { CourseIndex, Lesson } from "./course.ts"
-import type { StepId } from "./ids.ts"
-import type { CheckTickets, EvidenceRejected, StepStatus } from "./steps/kind.ts"
-import type { MalformedEvidence, Step, StepKindTag } from "./steps/registry.ts"
+import type { LessonId, StepId } from "./ids.ts"
+import type {
+  CheckTickets,
+  EvidenceRejected,
+  KindStatus,
+  MalformedEvidence,
+  StepStatus,
+  Timestamp,
+} from "./steps/kind.ts"
+import { behaviorOf, type Step } from "./steps/registry.ts"
 
+/** One stored row. `kind` is whatever was stored, which may be a kind this build does not know. */
 export interface ProgressRecord {
-  readonly kind: StepKindTag
+  readonly kind: string
   readonly stateJson: unknown
-  readonly firstCompletedAt: number | null
-  readonly updatedAt: number
+  readonly firstCompletedAt: Timestamp | null
+  readonly updatedAt: Timestamp
 }
 
-export const stepStatus = (_step: Step, _record: ProgressRecord | undefined): StepStatus => {
-  // TODO: record absent or record.kind != step._tag -> behaviorOf(step).status(step, initial)
-  //       then apply the table above.
-  throw new Error("not implemented")
+export interface StepProgress {
+  readonly status: StepStatus
+  readonly stateCorrupt: boolean
 }
+
+const recordFor = (step: Step, record: ProgressRecord | undefined): ProgressRecord | undefined =>
+  record?.kind === step._tag ? record : undefined
+
+/** The table at the top of this file. */
+const shownStatus = (status: KindStatus, firstCompletedAt: Timestamp | null): StepStatus =>
+  status._tag === "Completed" || firstCompletedAt === null
+    ? status
+    : { _tag: "Outdated", completedAt: firstCompletedAt }
+
+/** The status plus whether the stored state was readable. Pages that show a learner's step use this. */
+export const stepProgress = (step: Step, stored: ProgressRecord | undefined): StepProgress => {
+  const record = recordFor(step, stored)
+  const { status, stateCorrupt } = behaviorOf(step).status(record?.stateJson)
+  return { status: shownStatus(status, record?.firstCompletedAt ?? null), stateCorrupt }
+}
+
+export const stepStatus = (step: Step, record: ProgressRecord | undefined): StepStatus =>
+  stepProgress(step, record).status
 
 /**
- * Pure transition (modulo provenance lookup). The app runs it inside one SQLite write
+ * Pure transition (modulo ticket lookup). The app runs it inside one SQLite write
  * transaction (read record -> applyEvidence -> write), so two tabs serialize; kind laws
  * (idempotent, commutative) make the order irrelevant and retries harmless.
  */
 export const applyEvidence = (
-  _step: Step,
-  _record: ProgressRecord | undefined,
-  _evidenceJson: unknown,
-  _now: number,
+  step: Step,
+  stored: ProgressRecord | undefined,
+  evidenceJson: unknown,
+  now: Timestamp,
 ): Effect.Effect<
-  { readonly record: ProgressRecord; readonly status: StepStatus; readonly feedbackJson: unknown },
+  StepProgress & { readonly record: ProgressRecord; readonly feedbackJson: unknown },
   EvidenceRejected | MalformedEvidence,
   CheckTickets
 > => {
-  // TODO: behaviorOf(step).apply; firstCompletedAt = record?.firstCompletedAt ?? (Completed ? now : null)
-  throw new Error("not implemented")
+  const record = recordFor(step, stored)
+  return behaviorOf(step)
+    .apply(record?.stateJson, evidenceJson, now)
+    .pipe(
+      Effect.map(({ stateJson, feedbackJson, status, stateCorrupt }) => {
+        const firstCompletedAt = record?.firstCompletedAt ?? (status._tag === "Completed" ? now : null)
+        return {
+          record: { kind: step._tag, stateJson, firstCompletedAt, updatedAt: now },
+          status: shownStatus(status, firstCompletedAt),
+          stateCorrupt,
+          feedbackJson,
+        }
+      }),
+    )
 }
 
 export const Tally = Schema.Struct({
@@ -66,15 +107,33 @@ export const Tally = Schema.Struct({
 })
 export type Tally = typeof Tally.Type
 
-export const lessonTally = (_lesson: Lesson, _records: ReadonlyMap<StepId, ProgressRecord>): Tally => {
-  throw new Error("not implemented")
+const isDone = (status: StepStatus): boolean => status._tag === "Completed" || status._tag === "Outdated"
+
+/** Counts content, never records, so records of retired or unknown steps cannot change a total. */
+export const lessonTally = (lesson: Lesson, records: ReadonlyMap<StepId, ProgressRecord>): Tally => ({
+  done: lesson.steps.filter((step) => isDone(stepStatus(step, records.get(step.id)))).length,
+  total: lesson.steps.length,
+})
+
+export interface CourseTally {
+  readonly course: Tally
+  readonly lessons: ReadonlyMap<LessonId, Tally>
+  /** The first step in course order that is not done; null when every step is. */
+  readonly resume: StepId | null
 }
 
-/** Course overview: one query (all records of user+course), one pass over the index. */
-export const courseTally = (
-  _index: CourseIndex,
-  _records: ReadonlyMap<StepId, ProgressRecord>,
-): { readonly course: Tally; readonly lessons: ReadonlyMap<string, Tally>; readonly resume: StepId | null } => {
-  // resume = first step in index.order whose status is not done; null when all done.
-  throw new Error("not implemented")
+/** Course overview: one query (all records of user+course), one pass over the content. */
+export const courseTally = (index: CourseIndex, records: ReadonlyMap<StepId, ProgressRecord>): CourseTally => {
+  const lessons = new Map<LessonId, Tally>()
+  let done = 0
+  for (const [id, { lesson }] of index.lessons) {
+    const tally = lessonTally(lesson, records)
+    lessons.set(id, tally)
+    done += tally.done
+  }
+  const resume = index.order.find((id) => {
+    const step = index.steps.get(id)?.step
+    return step !== undefined && !isDone(stepStatus(step, records.get(id)))
+  })
+  return { course: { done, total: index.order.length }, lessons, resume: resume ?? null }
 }

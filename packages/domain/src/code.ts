@@ -45,11 +45,22 @@ export const Expectation = Schema.TaggedUnion({
 })
 export type Expectation = typeof Expectation.Type
 
-/** One file of a code block. `hidden` lists 1-based inclusive line ranges folded in the editor. */
+export const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)))
+
+/** First and last line of a range, 1-based and inclusive. */
+const LineRange = Schema.Tuple([PositiveInt, PositiveInt]).pipe(
+  Schema.check(
+    Schema.makeFilter(([first, last]: readonly [number, number]) =>
+      first <= last ? undefined : "a line range ends before it starts",
+    ),
+  ),
+)
+
+/** One file of a code block. `hidden` lists the line ranges folded in the editor. */
 export const CodeFile = Schema.Struct({
   path: FilePath,
   source: Schema.String,
-  hidden: Schema.Array(Schema.Tuple([Schema.Int, Schema.Int])),
+  hidden: Schema.Array(LineRange),
 })
 export type CodeFile = typeof CodeFile.Type
 

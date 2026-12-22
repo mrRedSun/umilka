@@ -1,8 +1,8 @@
 import { Effect, Schema } from "effect"
 import { contentDigest } from "../digest.ts"
-import { Doc } from "../doc.ts"
+import { codeBlocksIn, Doc } from "../doc.ts"
 import { StepId } from "../ids.ts"
-import { defineStepKind, Markdown } from "./kind.ts"
+import { defineStepKind, earliest, Markdown, Timestamp } from "./kind.ts"
 
 /**
  * Explainer: prose plus directives (runnable and editable code, callouts, diagrams).
@@ -20,14 +20,15 @@ export const Explainer = defineStepKind({
   view: ExplainerStep,
   toView: (step) => step,
   evidence: Schema.TaggedStruct("Continue", {}),
-  state: Schema.Struct({ continuedAt: Schema.NullOr(Schema.Number) }),
+  state: Schema.Struct({ continuedAt: Schema.NullOr(Timestamp) }),
   initial: { continuedAt: null },
   feedback: Schema.Struct({}),
   apply: (_step, state, _evidence, now) =>
-    Effect.succeed({ state: { continuedAt: state.continuedAt ?? now }, feedback: {} }),
+    Effect.succeed({ state: { continuedAt: earliest(state.continuedAt, now) }, feedback: {} }),
   status: (_step, state) =>
     state.continuedAt === null ? { _tag: "NotStarted" } : { _tag: "Completed", at: state.continuedAt, assisted: false },
   fingerprint: () => contentDigest("explainer/1"),
+  codeBlocks: (step) => codeBlocksIn(step.body),
   // Code blocks in `body` are verified generically by the CLI (their expectation must hold).
   verify: () => Effect.void,
 })

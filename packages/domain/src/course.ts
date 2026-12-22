@@ -6,11 +6,17 @@
  * indexes them into a Catalog. Every read path uses the CourseIndex; nothing else looks
  * content up ad hoc.
  */
-import { type Result, Schema } from "effect"
+import { Result, Schema } from "effect"
 import { Doc } from "./doc.ts"
 import { CourseId, Digest, LessonId, ModuleId, StepId, TechnologyId } from "./ids.ts"
-import type { ContentProblem } from "./steps/kind.ts"
-import { type Step, type StepKindTag, StepSchema } from "./steps/registry.ts"
+import { strictRecord } from "./record.ts"
+import { ContentProblem } from "./steps/kind.ts"
+import { behaviorOf, type Step, StepSchema } from "./steps/registry.ts"
+
+/** Content versions: three plain numbers, no pre-release or build suffix. */
+export const SemVer = Schema.String.pipe(
+  Schema.check(Schema.isPattern(/^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/)),
+)
 
 export const License = Schema.Literals(["CC-BY-4.0", "Apache-2.0", "MIT", "original"])
 
@@ -75,7 +81,7 @@ export const Course = Schema.Struct({
   technology: TechnologyId,
   title: Schema.NonEmptyString,
   /** SemVer of the content, shown to learners. Progress logic ignores it. */
-  version: Schema.String,
+  version: SemVer,
   summary: Doc,
   attribution: Schema.NullOr(Attribution),
   modules: Schema.NonEmptyArray(Module),
@@ -89,8 +95,8 @@ export type Course = typeof Course.Type
  */
 export const CourseLock = Schema.Struct({
   course: CourseId,
-  version: Schema.String,
-  steps: Schema.Record(
+  version: SemVer,
+  steps: strictRecord(
     StepId,
     Schema.Struct({
       kind: Schema.String,
@@ -124,22 +130,53 @@ export interface LessonLocation {
   readonly ordinal: number
 }
 
-/** Read model for one course. Built once at boot; immutable; every lookup is O(1). */
+/**
+ * Read model for one course. Built once at boot; immutable; every lookup is O(1). `lessons` and
+ * `order` are in course order.
+ */
 export interface CourseIndex {
   readonly course: Course
   readonly lessons: ReadonlyMap<LessonId, LessonLocation>
   readonly steps: ReadonlyMap<StepId, StepLocation>
   readonly order: ReadonlyArray<StepId>
-  readonly kinds: ReadonlyMap<StepId, StepKindTag>
 }
 
 export type Catalog = ReadonlyMap<CourseId, CourseIndex>
 
 /**
- * Enforces cross-file invariants Schema cannot see per file: unique module, lesson and step ids
- * within the course, and every code block using the course technology. Runs in the content CLI
- * (fails the build) and again at boot (fails startup).
+ * Enforces the invariants a schema cannot see: unique module, lesson and step ids within the
+ * course, and every code block using the course technology. Runs in the content CLI (fails the
+ * build) and again at boot (fails startup). Reports every problem, each under a path of ids.
  */
-export const indexCourse = (_course: Course): Result.Result<CourseIndex, ReadonlyArray<ContentProblem>> => {
-  throw new Error("not implemented")
+export const indexCourse = (course: Course): Result.Result<CourseIndex, ReadonlyArray<ContentProblem>> => {
+  const problems: Array<ContentProblem> = []
+  const report = (path: ReadonlyArray<string>, message: string) =>
+    problems.push(new ContentProblem({ path: [course.id, ...path].join("/"), message, severity: "error" }))
+
+  const modules = new Set<ModuleId>()
+  const lessons = new Map<LessonId, LessonLocation>()
+  const steps = new Map<StepId, StepLocation>()
+
+  for (const module of course.modules) {
+    if (modules.has(module.id)) report([module.id], "this module id is used twice in the course")
+    modules.add(module.id)
+    for (const lesson of module.lessons) {
+      const lessonPath = [module.id, lesson.id]
+      if (lessons.has(lesson.id)) report(lessonPath, "this lesson id is used twice in the course")
+      lessons.set(lesson.id, { module, lesson, ordinal: lessons.size })
+      for (const step of lesson.steps) {
+        const stepPath = [...lessonPath, step.id]
+        if (steps.has(step.id)) report(stepPath, "this step id is used twice in the course")
+        steps.set(step.id, { module, lesson, step, ordinal: steps.size })
+        for (const { technology } of behaviorOf(step).codeBlocks()) {
+          if (technology !== course.technology) {
+            report(stepPath, `a code block uses ${technology}, but the course teaches ${course.technology}`)
+          }
+        }
+      }
+    }
+  }
+  return problems.length > 0
+    ? Result.fail(problems)
+    : Result.succeed({ course, lessons, steps, order: [...steps.keys()] })
 }

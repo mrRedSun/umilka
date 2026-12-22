@@ -4,15 +4,17 @@
  * (no dangerouslySetInnerHTML anywhere, which keeps the CSP strict and XSS out of content).
  */
 import { Schema } from "effect"
-import { CodeBlock } from "./code.ts"
+import { CodeBlock, PositiveInt } from "./code.ts"
 
 export type Inline =
   | { readonly _tag: "Text"; readonly text: string }
   | { readonly _tag: "InlineCode"; readonly text: string }
   | { readonly _tag: "Emphasis"; readonly children: ReadonlyArray<Inline> }
   | { readonly _tag: "Strong"; readonly children: ReadonlyArray<Inline> }
-  /** External links get rel="noopener noreferrer"; only https: and same-site hrefs
-   * decode (`//host` and `/\\host` leave the site, so they do not). */
+  /**
+   * External links get rel="noopener noreferrer"; only https: and same-site hrefs
+   * decode. `//host` and `/\host` leave the site, so they do not.
+   */
   | { readonly _tag: "Link"; readonly href: string; readonly children: ReadonlyArray<Inline> }
 
 export const Inline: Schema.Codec<Inline, unknown> = Schema.Union([
@@ -21,7 +23,7 @@ export const Inline: Schema.Codec<Inline, unknown> = Schema.Union([
   Schema.TaggedStruct("Emphasis", { children: Schema.Array(Schema.suspend(() => Inline)) }),
   Schema.TaggedStruct("Strong", { children: Schema.Array(Schema.suspend(() => Inline)) }),
   Schema.TaggedStruct("Link", {
-    href: Schema.String.pipe(Schema.check(Schema.isPattern(/^(?:https:\/\/|\/(?![/\\])|#)/))),
+    href: Schema.String.pipe(Schema.check(Schema.isPattern(/^(?:https:\/\/|\/$|\/[^/\\]|#)/))),
     children: Schema.Array(Schema.suspend(() => Inline)),
   }),
 ])
@@ -62,8 +64,8 @@ export const Block: Schema.Codec<Block, unknown> = Schema.Union([
   Schema.TaggedStruct("Diagram", {
     asset: Schema.String.pipe(Schema.check(Schema.isPattern(/^[0-9a-f]{16}\.svg$/))),
     alt: Schema.NonEmptyString,
-    width: Schema.Int,
-    height: Schema.Int,
+    width: PositiveInt,
+    height: PositiveInt,
   }),
   Schema.TaggedStruct("Details", { summary: Schema.String, children: Blocks }),
 ])
