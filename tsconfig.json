@@ -4,6 +4,7 @@
     "packages/*/src/**/*",
     "packages/*/test/**/*",
     "apps/*/src/**/*",
+    "apps/*/scripts/**/*",
     "apps/*/test/**/*",
     "apps/*/*.config.ts",
     "tests/**/*",

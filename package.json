@@ -7,7 +7,8 @@
     "node": ">=24.19.0 <25"
   },
   "scripts": {
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:licences && pnpm audit && pnpm build",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:content && pnpm check:licences && pnpm audit && pnpm build",
+    "content": "node apps/web/scripts/content.ts",
     "format": "biome check --write .",
     "lint": "biome ci .",
     "typecheck": "tsc -p tsconfig.json",
@@ -15,6 +16,7 @@
     "check:sandbox": "vitest run --config tests/sandbox/vitest.config.ts",
     "check:browser": "vitest run --config tests/browser/vitest.config.ts",
     "fixtures": "node tests/support/fixtures.ts",
+    "check:content": "pnpm content validate --deny-warnings && pnpm content check-lock && pnpm content notice --check",
     "check:licences": "node tools/licences.ts",
     "build": "pnpm --filter @workspace/web build",
     "routes": "pnpm --filter @workspace/web routes"

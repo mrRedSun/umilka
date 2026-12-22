@@ -42,7 +42,11 @@ describe("layers", () => {
       'import { Settings } from "@workspace/infra"',
       "may not import @workspace/infra; only src/server/runtime.ts may",
     ],
-    ["@workspace/web", 'new URL("@workspace/content", import.meta.url)', "may not import @workspace/content"],
+    [
+      "@workspace/web",
+      'new URL("@workspace/content", import.meta.url)',
+      "may not import @workspace/content; only scripts/content.ts may",
+    ],
   ])("catches in %s: %s", (name, code, message) => {
     expect(violations(withFile(name, "src/bad.ts", code))).toEqual([`${name} src/bad.ts: ${message}`])
   })

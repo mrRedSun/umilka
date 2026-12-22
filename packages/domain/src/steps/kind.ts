@@ -13,7 +13,7 @@
  * (state is a JSON column), no new endpoint (evidence has one generic endpoint), no compiler change
  * (raw step normalization is kind-agnostic, see docs/COURSE-FORMAT.md).
  */
-import { Context, Effect, Option, Schema, SchemaGetter, type SchemaIssue } from "effect"
+import { Context, Effect, Option, Schema, SchemaGetter, SchemaIssue } from "effect"
 import type { CheckResult, CheckSpec, CodeBlock, Diagnostic, ExecOutcome, SourceFiles } from "../code.ts"
 import { Doc } from "../doc.ts"
 import type { CheckTicketId, CourseId, Digest, StepId } from "../ids.ts"
@@ -134,6 +134,9 @@ export class EvidenceRejected extends Schema.TaggedError<EvidenceRejected>()("Ev
 export class ContentProblem extends Schema.TaggedError<ContentProblem>()("ContentProblem", {
   /** courses/... path relative to the repo, for CLI output. */
   path: Schema.String,
+  /** 1-based line in `path`, where the problem has one. */
+  line: Schema.optionalKey(Schema.Int),
+  /** What is wrong and how to fix it. */
   message: Schema.String,
   /** Errors fail validate and build. Warnings print; CI fails on them only with --deny-warnings. */
   severity: Schema.Literals(["error", "warning"]),
@@ -146,6 +149,22 @@ export class ContentRunFailed extends Schema.TaggedError<ContentRunFailed>()("Co
 
 // ---------------------------------------------------------------------------------------------
 // Authoring helpers
+
+/**
+ * One thing an authoring decoder refuses. `line` counts from the start of the string being
+ * decoded; the content CLI turns it into a line of the file that string came from.
+ */
+export const authoringIssue = (message: string, line?: number): SchemaIssue.Issue =>
+  new SchemaIssue.InvalidValue(line === undefined ? { message } : { message, line })
+
+/** Several issues at once, so an author sees every problem in one run. */
+export const authoringIssues = (
+  issues: readonly [SchemaIssue.Issue, ...Array<SchemaIssue.Issue>],
+): SchemaIssue.Issue => (issues.length === 1 ? issues[0] : new SchemaIssue.Composite(Schema.Unknown.ast, issues))
+
+/** The issue of one part of the value being decoded, such as one file of a directory. */
+export const authoringIssueAt = (part: PropertyKey, issue: SchemaIssue.Issue): SchemaIssue.Issue =>
+  new SchemaIssue.Pointer([part], issue)
 
 /** Markdown string on disk -> Doc in the domain. Decode-only: steps are never written back. */
 export const Markdown = Schema.String.pipe(

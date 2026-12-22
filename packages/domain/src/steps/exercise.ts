@@ -1,9 +1,13 @@
-import { Effect, Option, Schema, SchemaGetter } from "effect"
+import { Effect, Option, Result, Schema, SchemaGetter, type SchemaIssue } from "effect"
 import { CheckResult, CheckSpec, FilePath, SourceFiles } from "../code.ts"
 import { contentDigest } from "../digest.ts"
 import { codeBlocksIn, Doc } from "../doc.ts"
 import { CheckId, CheckTicketId, Digest, StepId } from "../ids.ts"
+import type { Technology } from "../technology.ts"
 import {
+  authoringIssue,
+  authoringIssueAt,
+  authoringIssues,
   CheckTickets,
   ContentRunner,
   CourseTechnology,
@@ -11,6 +15,7 @@ import {
   EvidenceRejected,
   earliest,
   Markdown,
+  MarkdownCompiler,
   Timestamp,
   whyNotBuilt,
 } from "./kind.ts"
@@ -34,49 +39,115 @@ export const CheckSet = Schema.Struct({
   harnessVersion: Schema.String,
   items: Schema.NonEmptyArray(CheckSpec).pipe(
     Schema.check(
-      Schema.isMaxLength(exerciseChecksLimit),
+      Schema.isMaxLength(exerciseChecksLimit, {
+        message: `an exercise has at most ${exerciseChecksLimit} checks: remove some or combine them`,
+      }),
       Schema.makeFilter((checks: ReadonlyArray<CheckSpec>) => {
         if (new Set(checks.map((check) => check.id)).size !== checks.length) return "check ids must be unique"
-        return checks.some((check) => check.visibility === "visible") ? undefined : "at least one check must be visible"
+        return checks.some((check) => check.visibility === "visible")
+          ? undefined
+          : "at least one check must be visible: set `visibility: visible` on one"
       }),
     ),
   ),
 })
 export type CheckSet = typeof CheckSet.Type
 
+/**
+ * Every check file of one `checks/` directory, in file name order. All files are read before
+ * failing, so one run reports every broken file.
+ */
+const parseChecks = (technology: Technology, files: Readonly<Record<string, string>>) => {
+  const specs: Array<CheckSpec> = []
+  const issues: Array<SchemaIssue.Issue> = []
+  const fileOf = new Map<CheckId, string>()
+  for (const [name, text] of Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const parsed = technology.harness.parseCheck(name, text)
+    if (Result.isFailure(parsed)) {
+      const { message, line } = parsed.failure
+      issues.push(authoringIssueAt(name, authoringIssue(message, line ?? undefined)))
+      continue
+    }
+    const other = fileOf.get(parsed.success.id)
+    if (other !== undefined) {
+      const message = `${other} already defines the check ${parsed.success.id}: rename one of the two files`
+      issues.push(authoringIssueAt(name, authoringIssue(message)))
+      continue
+    }
+    fileOf.set(parsed.success.id, name)
+    specs.push(parsed.success)
+  }
+  const [first, ...rest] = issues
+  if (first !== undefined) return Effect.fail(authoringIssues([first, ...rest]))
+  const [check, ...checks] = specs
+  if (check === undefined) return Effect.fail(authoringIssue("add at least one check file to checks/"))
+  const items: [CheckSpec, ...Array<CheckSpec>] = [check, ...checks]
+  return Effect.succeed({ harnessVersion: technology.harness.version, items })
+}
+
 /** `checks/` directory (file name -> text) -> CheckSet, through the course Technology's harness. */
 const ChecksFromFiles = Schema.Record(Schema.String, Schema.String).pipe(
   Schema.decodeTo(CheckSet, {
-    decode: SchemaGetter.transformEffect((_files: Record<string, string>) =>
-      // TODO (phase 2): technology.harness.parseCheck(name, text) for each file, sorted by name.
-      CourseTechnology.use((_technology) => Effect.die("not implemented")),
+    decode: SchemaGetter.transformEffect((files: Readonly<Record<string, string>>) =>
+      CourseTechnology.use((technology) => parseChecks(technology, files)),
     ),
     encode: SchemaGetter.forbidden(() => "content is compiled one way: disk to bundle"),
   }),
 )
+
+const hintName = /^([0-9]{2,3})\.md$/
+
+/** Hint files in the order of their numbers. */
+const compileHints = (files: Readonly<Record<string, string>>) =>
+  MarkdownCompiler.use((markdown) =>
+    Effect.gen(function* () {
+      const hints: Array<Doc> = []
+      const issues: Array<SchemaIssue.Issue> = []
+      const fileOf = new Map<number, string>()
+      const numbered = Object.entries(files).sort(([a], [b]) => Number.parseInt(a, 10) - Number.parseInt(b, 10))
+      for (const [name, text] of numbered) {
+        const number = hintName.exec(name)?.[1]
+        if (number === undefined) {
+          issues.push(authoringIssueAt(name, authoringIssue("hint files are named NN.md, such as 01.md: rename it")))
+          continue
+        }
+        const other = fileOf.get(Number(number))
+        if (other !== undefined) {
+          const message = `${other} already has the number ${Number(number)}: give each hint its own number`
+          issues.push(authoringIssueAt(name, authoringIssue(message)))
+          continue
+        }
+        fileOf.set(Number(number), name)
+        const compiled = yield* Effect.result(markdown.compile(text))
+        if (Result.isFailure(compiled)) issues.push(authoringIssueAt(name, compiled.failure))
+        else hints.push(compiled.success)
+      }
+      const [first, ...rest] = issues
+      if (first !== undefined) return yield* Effect.fail(authoringIssues([first, ...rest]))
+      return hints
+    }),
+  )
 
 /** `hints/` directory (01.md, 02.md, ...) -> ordered Docs. */
 const HintsFromFiles = Schema.Record(Schema.String, Schema.String).pipe(
   Schema.decodeTo(Schema.Array(Doc), {
-    decode: SchemaGetter.transformEffect((_files: Record<string, string>) =>
-      // TODO (phase 2): sort by file name, MarkdownCompiler.compile each.
-      Effect.die("not implemented"),
-    ),
+    decode: SchemaGetter.transformEffect((files: Readonly<Record<string, string>>) => compileHints(files)),
     encode: SchemaGetter.forbidden(() => "content is compiled one way: disk to bundle"),
   }),
 )
 
+const Mode = Schema.Literals(["program", "tests"])
+
 /**
  * Fields shared by the authoring schema (Markdown strings and check files, as on disk) and the
- * compiled step schema (Docs and a CheckSet, as in the bundle). The authoring schema applies the
- * documented defaults: mode "program", readonly [], notes null, hints [].
+ * compiled step schema (Docs and a CheckSet, as in the bundle).
  */
 const fields = <M extends Schema.Top, C extends Schema.Top, H extends Schema.Top>(md: M, checks: C, hints: H) => ({
   id: StepId,
   title: Schema.NonEmptyString,
   instructions: md,
   /** "program": the learner writes code that checks grade. "tests": the learner also writes #[test]s. */
-  mode: Schema.Literals(["program", "tests"]),
+  mode: Mode,
   starter: SourceFiles,
   solution: SourceFiles,
   /** notes.md: shown with the solution after a reveal. */
@@ -92,8 +163,13 @@ type Files = Readonly<Record<string, string>>
 /** Rules that span fields. The entry file is the technology's business and is checked by the CLI. */
 const consistentFiles = Schema.makeFilter(
   (step: { readonly starter: Files; readonly solution: Files; readonly readonly: ReadonlyArray<string> }) => {
-    const paths = (files: Files) => Object.keys(files).sort().join("\n")
-    if (paths(step.starter) !== paths(step.solution)) return "starter and solution must have the same files"
+    const missing = [
+      ...Object.keys(step.starter).filter((path) => step.solution[path] === undefined),
+      ...Object.keys(step.solution).filter((path) => step.starter[path] === undefined),
+    ].sort()
+    if (missing.length > 0) {
+      return `starter and solution must have the same files: ${missing.join(", ")} is in only one of them`
+    }
     const changed = step.readonly.find(
       (path) => step.starter[path] === undefined || step.starter[path] !== step.solution[path],
     )
@@ -112,7 +188,7 @@ type ExerciseStep = typeof ExerciseStep.Type
  * The exercise fingerprint: everything a check result depends on besides the learner's code.
  *   contentDigest({
  *     harness: checks.harnessVersion,
- *     checks:   [{ id, expect, source, wallMs }] sorted by id,
+ *     checks:   [{ id, expect, source, wallMs }] sorted by id, source without its header lines,
  *     readonly: { [path]: starter[path] } for every readonly path (checks may call into them),
  *   })
  * Titles, visibility, instructions, hints, notes, the editable starter files and the solution
@@ -122,7 +198,18 @@ export const exerciseFingerprint = (step: ExerciseStep): Digest =>
   contentDigest({
     harness: step.checks.harnessVersion,
     checks: step.checks.items
-      .map(({ id, expect, source, wallMs }) => ({ id, expect, source, wallMs }))
+      .map(({ id, expect, source, wallMs, headerLines }) => ({
+        id,
+        expect,
+        source:
+          source === null
+            ? null
+            : source
+                .split("\n")
+                .slice(headerLines ?? 0)
+                .join("\n"),
+        wallMs,
+      }))
       .sort((a, b) => (a.id < b.id ? -1 : 1)),
     readonly: Object.fromEntries(step.readonly.map((path) => [path, step.starter[path] ?? null])),
   })
@@ -169,9 +256,18 @@ const ExerciseFeedback = Schema.Union([
   Schema.TaggedStruct("Solution", { files: SourceFiles, notes: Schema.NullOr(Doc) }),
 ])
 
+/** Exercise on disk: Markdown and files, with the defaults of docs/COURSE-FORMAT.md. */
+const ExerciseSource = Schema.TaggedStruct("exercise", {
+  ...fields(Markdown, ChecksFromFiles, HintsFromFiles),
+  mode: Mode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("program" as const))),
+  readonly: Schema.Array(FilePath).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+  notes: Schema.NullOr(Markdown).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  hints: HintsFromFiles.pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
+}).pipe(Schema.check(consistentFiles))
+
 export const Exercise = defineStepKind({
   tag: "exercise",
-  authoring: Schema.TaggedStruct("exercise", fields(Markdown, ChecksFromFiles, HintsFromFiles)),
+  authoring: ExerciseSource,
   step: ExerciseStep,
   view: ExerciseView,
   toView: (step: ExerciseStep) => ({

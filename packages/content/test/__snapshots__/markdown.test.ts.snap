@@ -1,0 +1,508 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Markdown to Doc > callouts 1`] = `
+[
+  {
+    "_tag": "Callout",
+    "children": [
+      {
+        "_tag": "Paragraph",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "N",
+          },
+        ],
+      },
+    ],
+    "tone": "note",
+  },
+  {
+    "_tag": "Callout",
+    "children": [
+      {
+        "_tag": "Paragraph",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "T",
+          },
+        ],
+      },
+    ],
+    "tone": "tip",
+  },
+  {
+    "_tag": "Callout",
+    "children": [
+      {
+        "_tag": "Paragraph",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "W",
+          },
+        ],
+      },
+    ],
+    "tone": "warning",
+  },
+]
+`;
+
+exports[`Markdown to Doc > code 1`] = `
+[
+  {
+    "_tag": "Code",
+    "editable": false,
+    "expect": {
+      "_tag": "Runs",
+    },
+    "files": [
+      {
+        "hidden": [],
+        "path": "main.rs",
+        "source": "fn main() {}",
+      },
+    ],
+    "runnable": true,
+    "showWarnings": false,
+    "technology": "rust",
+  },
+  {
+    "_tag": "Code",
+    "editable": true,
+    "expect": {
+      "_tag": "CompileFails",
+      "code": "E0382",
+    },
+    "files": [
+      {
+        "hidden": [
+          [
+            1,
+            2,
+          ],
+          [
+            4,
+            4,
+          ],
+        ],
+        "path": "main.rs",
+        "source": "// hidden
+
+fn main() {
+    let x = 1;
+# visible
+#[cfg(x)]
+}",
+      },
+    ],
+    "runnable": true,
+    "showWarnings": false,
+    "technology": "rust",
+  },
+]
+`;
+
+exports[`Markdown to Doc > details 1`] = `
+[
+  {
+    "_tag": "Details",
+    "children": [
+      {
+        "_tag": "Callout",
+        "children": [
+          {
+            "_tag": "Paragraph",
+            "children": [
+              {
+                "_tag": "Text",
+                "text": "Inside",
+              },
+            ],
+          },
+        ],
+        "tone": "note",
+      },
+    ],
+    "summary": "More",
+  },
+]
+`;
+
+exports[`Markdown to Doc > diagram 1`] = `
+[
+  {
+    "_tag": "Diagram",
+    "alt": "Two boxes",
+    "asset": "0123456789abcdef.svg",
+    "height": 3,
+    "width": 4,
+  },
+]
+`;
+
+exports[`Markdown to Doc > grouped files 1`] = `
+[
+  {
+    "_tag": "Code",
+    "editable": true,
+    "expect": {
+      "_tag": "Runs",
+    },
+    "files": [
+      {
+        "hidden": [],
+        "path": "main.rs",
+        "source": "mod garden;",
+      },
+      {
+        "hidden": [],
+        "path": "garden.rs",
+        "source": "pub fn f() {}",
+      },
+    ],
+    "runnable": true,
+    "showWarnings": false,
+    "technology": "rust",
+  },
+]
+`;
+
+exports[`Markdown to Doc > headings 1`] = `
+[
+  {
+    "_tag": "Heading",
+    "children": [
+      {
+        "_tag": "Text",
+        "text": "Two",
+      },
+    ],
+    "level": 2,
+  },
+  {
+    "_tag": "Heading",
+    "children": [
+      {
+        "_tag": "Text",
+        "text": "Three",
+      },
+    ],
+    "level": 3,
+  },
+  {
+    "_tag": "Heading",
+    "children": [
+      {
+        "_tag": "Text",
+        "text": "Four",
+      },
+    ],
+    "level": 4,
+  },
+]
+`;
+
+exports[`Markdown to Doc > inline text 1`] = `
+[
+  {
+    "_tag": "Paragraph",
+    "children": [
+      {
+        "_tag": "Text",
+        "text": "Plain ",
+      },
+      {
+        "_tag": "Emphasis",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "em ",
+          },
+          {
+            "_tag": "Strong",
+            "children": [
+              {
+                "_tag": "Text",
+                "text": "both",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        "_tag": "Text",
+        "text": " ",
+      },
+      {
+        "_tag": "InlineCode",
+        "text": "code",
+      },
+      {
+        "_tag": "Text",
+        "text": " x:u32 std::fmt 3:2 :smile:
+wrapped",
+      },
+    ],
+  },
+]
+`;
+
+exports[`Markdown to Doc > links 1`] = `
+[
+  {
+    "_tag": "Paragraph",
+    "children": [
+      {
+        "_tag": "Link",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "web",
+          },
+        ],
+        "href": "https://example.com",
+      },
+      {
+        "_tag": "Text",
+        "text": " ",
+      },
+      {
+        "_tag": "Link",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "l",
+          },
+        ],
+        "href": "/lesson/known",
+      },
+      {
+        "_tag": "Text",
+        "text": " ",
+      },
+      {
+        "_tag": "Link",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "s",
+          },
+        ],
+        "href": "/step/known",
+      },
+      {
+        "_tag": "Text",
+        "text": " ",
+      },
+      {
+        "_tag": "Link",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "c",
+          },
+        ],
+        "href": "/credits",
+      },
+      {
+        "_tag": "Text",
+        "text": " ",
+      },
+      {
+        "_tag": "Link",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "r",
+          },
+        ],
+        "href": "https://r.dev",
+      },
+      {
+        "_tag": "Text",
+        "text": " ",
+      },
+      {
+        "_tag": "Link",
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "https://x.dev",
+          },
+        ],
+        "href": "https://x.dev",
+      },
+    ],
+  },
+]
+`;
+
+exports[`Markdown to Doc > lists 1`] = `
+[
+  {
+    "_tag": "List",
+    "items": [
+      [
+        {
+          "_tag": "Paragraph",
+          "children": [
+            {
+              "_tag": "Text",
+              "text": "one",
+            },
+          ],
+        },
+      ],
+      [
+        {
+          "_tag": "Paragraph",
+          "children": [
+            {
+              "_tag": "Text",
+              "text": "two",
+            },
+          ],
+        },
+        {
+          "_tag": "Paragraph",
+          "children": [
+            {
+              "_tag": "Text",
+              "text": "more",
+            },
+          ],
+        },
+      ],
+    ],
+    "ordered": false,
+  },
+  {
+    "_tag": "List",
+    "items": [
+      [
+        {
+          "_tag": "Paragraph",
+          "children": [
+            {
+              "_tag": "Text",
+              "text": "first",
+            },
+          ],
+        },
+      ],
+      [
+        {
+          "_tag": "Paragraph",
+          "children": [
+            {
+              "_tag": "Text",
+              "text": "second",
+            },
+          ],
+        },
+      ],
+    ],
+    "ordered": true,
+  },
+]
+`;
+
+exports[`Markdown to Doc > other flags 1`] = `
+[
+  {
+    "_tag": "Code",
+    "editable": false,
+    "expect": {
+      "_tag": "Panics",
+    },
+    "files": [
+      {
+        "hidden": [],
+        "path": "main.rs",
+        "source": "a",
+      },
+    ],
+    "runnable": true,
+    "showWarnings": true,
+    "technology": "rust",
+  },
+  {
+    "_tag": "Code",
+    "editable": false,
+    "expect": {
+      "_tag": "Runs",
+    },
+    "files": [
+      {
+        "hidden": [],
+        "path": "main.rs",
+        "source": "b",
+      },
+    ],
+    "runnable": false,
+    "showWarnings": false,
+    "technology": "rust",
+  },
+]
+`;
+
+exports[`Markdown to Doc > plain fences 1`] = `
+[
+  {
+    "_tag": "Preformatted",
+    "language": "text",
+    "text": "<b> & co",
+  },
+  {
+    "_tag": "Preformatted",
+    "language": null,
+    "text": "no language",
+  },
+  {
+    "_tag": "Preformatted",
+    "language": null,
+    "text": "indented",
+  },
+]
+`;
+
+exports[`Markdown to Doc > table 1`] = `
+[
+  {
+    "_tag": "Table",
+    "head": [
+      [
+        {
+          "_tag": "Text",
+          "text": "a",
+        },
+      ],
+      [
+        {
+          "_tag": "InlineCode",
+          "text": "b",
+        },
+      ],
+    ],
+    "rows": [
+      [
+        [
+          {
+            "_tag": "Text",
+            "text": "1",
+          },
+        ],
+        [
+          {
+            "_tag": "Text",
+            "text": "x | y",
+          },
+        ],
+      ],
+    ],
+  },
+]
+`;

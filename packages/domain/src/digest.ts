@@ -10,8 +10,11 @@ import { Digest } from "./ids.ts"
 export const contentDigest = (value: Schema.Json): Digest =>
   Digest.make(sha256Hex(new TextEncoder().encode(canonicalJson(value))))
 
-/** Throws on what JSON cannot hold, because dropping it would give two contents one digest. */
-const canonicalJson = (value: Schema.Json): string => {
+/**
+ * JSON with sorted keys and no whitespace, so equal values give equal bytes. Throws on what JSON
+ * cannot hold, because dropping it would give two contents one digest.
+ */
+export const canonicalJson = (value: Schema.Json): string => {
   if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value)
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw new TypeError(`cannot digest the number ${value}`)

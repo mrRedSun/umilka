@@ -1,0 +1,66 @@
+{
+  "course": "rust-fundamentals",
+  "version": "0.1.0",
+  "steps": {
+    "arithmetic": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "fibonacci": {
+      "kind": "exercise",
+      "fingerprint": "0cebbf1a9678d650295cca114839078668ceea9e2ec5cdff92f2fa04811385a7",
+      "status": "active"
+    },
+    "fibonacci-overflow": {
+      "kind": "quiz",
+      "fingerprint": "f3d6c756a5019471dd463bc9c861662ed25de1960e6214bc41221b6c1fd57fe5",
+      "status": "active"
+    },
+    "hello-world": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "make-it-mutable": {
+      "kind": "exercise",
+      "fingerprint": "8803dbb640b6661217f88d1e8558e088aeb2ecbbbd99ba055ffd4f9fc26f105c",
+      "status": "active"
+    },
+    "one-type-per-variable": {
+      "kind": "exercise",
+      "fingerprint": "d3911cd09defe264ba6c2f57340100e6185cab0d7daaebcae3d12a7663422ecc",
+      "status": "active"
+    },
+    "seconds-in-days": {
+      "kind": "exercise",
+      "fingerprint": "78f0e79a6959aa867b088264c98efd02e0b4a763ac7a3e1cd81472d900ad4825",
+      "status": "active"
+    },
+    "two-lines": {
+      "kind": "exercise",
+      "fingerprint": "0f019df79573fcdcff604313942396af3505a8f09f796e48f2d6f10a19ec4167",
+      "status": "active"
+    },
+    "type-inference": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "values": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "values-quiz": {
+      "kind": "quiz",
+      "fingerprint": "6e361815ff0da92130022e91450784ecd1c5a45ed9516e2a1a592672e30efde2",
+      "status": "active"
+    },
+    "variables": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    }
+  }
+}

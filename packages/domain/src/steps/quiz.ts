@@ -1,9 +1,11 @@
-import { Effect, Schema, SchemaGetter } from "effect"
+import { Effect, Result, Schema, SchemaGetter } from "effect"
 import { CodeBlock, CodeFile } from "../code.ts"
 import { contentDigest } from "../digest.ts"
 import { codeBlocksIn, Doc, docText } from "../doc.ts"
 import { Digest, OptionId, QuestionId, StepId, TechnologyId } from "../ids.ts"
+import type { Technology } from "../technology.ts"
 import {
+  authoringIssue,
   ContentRunner,
   CourseTechnology,
   defineStepKind,
@@ -25,22 +27,33 @@ import {
  * and explanation edits (typos) do not reset it, answer-key edits do.
  */
 
-/** Rust source string in YAML -> CodeBlock through the course Technology's fence dialect (static). */
+/** A program in the course language, hidden lines included: the body of a plain code fence. */
+const compileQuizCode = (technology: Technology, source: string) => {
+  const [language] = technology.fence.languages
+  if (language === undefined) return Effect.die(`${technology.id} claims no fence language`)
+  return Result.match(technology.fence.parse(language, source), {
+    onFailure: (message) => Effect.fail(authoringIssue(message)),
+    // The question asks what running it would do, so the learner cannot run it.
+    onSuccess: ({ block }) => Effect.succeed({ ...block, runnable: false, editable: false }),
+  })
+}
+
+/** Source string in YAML -> CodeBlock through the course Technology's fence dialect (static). */
 const QuizCode = Schema.String.pipe(
   Schema.decodeTo(CodeBlock, {
-    decode: SchemaGetter.transformEffect(
-      (_source: string) => CourseTechnology.use((_technology) => Effect.die("not implemented")), // TODO (phase 2): fence.parse(lang, source), runnable=false
+    decode: SchemaGetter.transformEffect((source: string) =>
+      CourseTechnology.use((technology) => compileQuizCode(technology, source)),
     ),
     encode: SchemaGetter.forbidden(() => "content is compiled one way: disk to bundle"),
   }),
 )
 
-const fields = <M extends Schema.Top, C extends Schema.Top>(md: M, code: C) => {
+const fields = <M extends Schema.Top, C extends Schema.Top, F extends Schema.Top>(md: M, code: C, feedback: F) => {
   const option = Schema.Struct({
     id: OptionId,
     text: md,
     /** Shown when this option is chosen and wrong. */
-    feedback: Schema.NullOr(md),
+    feedback,
   })
   const common = { id: QuestionId, prompt: md, explanation: md }
   return {
@@ -99,7 +112,9 @@ const consistentQuestions = Schema.makeFilter(
   },
 )
 
-const QuizStep = Schema.TaggedStruct("quiz", fields(Doc, CodeBlock)).pipe(Schema.check(consistentQuestions))
+const QuizStep = Schema.TaggedStruct("quiz", fields(Doc, CodeBlock, Schema.NullOr(Doc))).pipe(
+  Schema.check(consistentQuestions),
+)
 type QuizStep = typeof QuizStep.Type
 type Question = QuizStep["questions"][number]
 
@@ -214,7 +229,10 @@ const verifyQuestion = (question: Question) =>
 
 export const Quiz = defineStepKind({
   tag: "quiz",
-  authoring: Schema.TaggedStruct("quiz", fields(Markdown, QuizCode)),
+  authoring: Schema.TaggedStruct(
+    "quiz",
+    fields(Markdown, QuizCode, Schema.NullOr(Markdown).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)))),
+  ).pipe(Schema.check(consistentQuestions)),
   step: QuizStep,
   view: Schema.TaggedStruct("quiz", {
     id: StepId,

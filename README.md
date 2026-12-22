@@ -4,9 +4,10 @@ A self-hosted, invite-only platform for learning programming technologies in the
 Learners read explainers, run and edit code, solve exercises that check their code, and
 answer quizzes. The first course is Rust fundamentals, adapted from Comprehensive Rust.
 
-Status: phase 1 of the [plan](docs/PLAN.md) is done. `packages/domain` is implemented and
-tested; every other package is still a typed sketch with unimplemented bodies. There is no app
-to run yet.
+Status: phases 1 and 2 of the [plan](docs/PLAN.md) are done. `packages/domain` and
+`packages/content` are implemented and tested, as are the Rust fence and check-file parsers in
+`packages/tech-rust`. The rest is still a typed sketch with unimplemented bodies. There is no
+app to run yet.
 
 ## Documents
 
@@ -36,7 +37,12 @@ pnpm check     # everything CI runs: format, lint, types, tests, licences, advis
 pnpm format    # fix formatting and import order
 pnpm test      # tests only, the layer test included
 pnpm routes    # regenerate the route tree after adding routes
+pnpm content   # the course CLI: validate, lock, check-lock, notice, upstream, build, new
 ```
+
+After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
+they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
+needs the network, so CI runs it as its own job.
 
 `pnpm check` needs the network for the advisory check. `tools/layers.ts` holds the allowed
 dependencies between packages, and `tools/licences.ts` the allowed licences with each accepted
