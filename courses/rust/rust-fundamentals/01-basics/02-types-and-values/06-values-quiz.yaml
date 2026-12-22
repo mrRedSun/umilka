@@ -20,6 +20,7 @@ questions:
     type: does-it-compile
     prompt: Does this program compile?
     code: |
+      # // Original to this course.
       fn main() {
           let letter: char = "a";
           println!("{letter}");

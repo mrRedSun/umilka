@@ -74,11 +74,11 @@ The record of which upstream material a course or lesson adapts, under which lic
 _Avoid_: credits, source
 
 **Adapted step**:
-A step based on a specific upstream page, credited to it in its lesson's attribution.
+A step that reuses an upstream page's code, suggested change or distinctive example, credited to that page in its lesson's attribution. A step in doubt is adapted.
 _Avoid_: imported step, borrowed step
 
 **Original step**:
-A step written for this course and credited to no upstream source.
+A step written for this course that shares no more with any upstream page than the subject, and so is credited to none.
 _Avoid_: custom step, new step
 
 **Change notice**:

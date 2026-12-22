@@ -15,8 +15,10 @@ adaptedFrom:
   - path: src/types-and-values/inference.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
-    steps: [type-inference]
-    changes: The compile_fail example moved from the instructor notes into the step.
+    steps: [type-inference, one-type-per-variable, fibonacci-overflow]
+    changes: >-
+      The compile_fail example moved from the instructor notes into the step; passing one
+      variable to both functions became an exercise; a `takes_u8` variant became a quiz question.
   - path: src/types-and-values/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
@@ -27,5 +29,4 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [fibonacci, fibonacci-overflow]
     changes: The solution discussion became the notes shown with the solution, and the first quiz question.
-# Original to this course: seconds-in-days, one-type-per-variable, and the second and third
-# questions of fibonacci-overflow.
+# Original to this course: seconds-in-days, and the second question of fibonacci-overflow.

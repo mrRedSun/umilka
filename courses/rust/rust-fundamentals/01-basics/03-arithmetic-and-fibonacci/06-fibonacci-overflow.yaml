@@ -44,7 +44,10 @@ questions:
     type: predict-output
     prompt: What does this program print?
     code: |
-      # // Original to this course.
+      # // Copyright 2023 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/types-and-values/inference.md): one function,
+      # // for `u8`, that adds 1 to its argument.
       fn takes_u8(x: u8) {
           println!("{}", x + 1);
       }

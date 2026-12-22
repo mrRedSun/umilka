@@ -34,8 +34,8 @@ blocks or were dropped, exercises gained automated checks and hints, and some
 questions became quizzes. Content that needs Cargo, crates, threads or the file
 system was rewritten for std-only programs running in the browser. Each adapted
 lesson lists its upstream pages and changes in lesson.yaml (adaptedFrom); every
-adapted code file or block carries a change notice. Small exercises, quizzes and
-diagrams not listed there are original to this course.
+adapted code file or block carries a change notice. Steps not listed there are
+original to this course.
 
 Adapted lessons so far:
   01-basics/02-types-and-values         src/types-and-values/{hello-world,variables,values}.md

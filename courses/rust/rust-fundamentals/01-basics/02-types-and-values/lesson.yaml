@@ -14,11 +14,15 @@ adaptedFrom:
   - path: src/types-and-values/variables.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
-    steps: [variables]
-    changes: Instructor notes shortened; the practice moved into the next exercise.
+    steps: [variables, make-it-mutable]
+    changes: >-
+      Instructor notes shortened; the suggestion to add `mut` became an exercise with its own
+      small program.
   - path: src/types-and-values/values.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
-    steps: [values]
-    changes: Added the pointer width on wasm32.
-# Original to this course: two-lines, make-it-mutable, values-quiz.
+    steps: [values, values-quiz]
+    changes: >-
+      Added the pointer width on wasm32; the literal `123_i64` and the type widths became quiz
+      questions.
+# Original to this course: two-lines, and the second question of values-quiz.

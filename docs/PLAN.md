@@ -105,7 +105,13 @@ Wrapper exercise, whose libc directory APIs do not exist on `wasm32-wasip1`), Ma
 Android, Chromium, Bare Metal, Concurrency, and the Idiomatic and Unsafe deep dives. Using std
 macros (`println!`, `vec!`, `assert_eq!`, `todo!`) is in scope.
 
-Steps: E explainer, X small exercise (original unless noted), G the guide's exercise, Q quiz.
+Steps: E explainer, X small exercise, G the guide's exercise (always adapted), Q quiz. In the
+Practice column, "(A)" marks a small exercise that is adapted: it reuses code or a distinctive
+example from the page named with it, or from the lesson's own page on that topic when none is
+named. The others are original, which binds the author: an exercise without "(A)" uses its own
+program, not the page's. The rule is in COURSE-FORMAT.md, "Adapted or original"; every X below
+was checked against the upstream pages at the pinned commit. When a lesson is written, check
+again: if the finished exercise ends up closer to upstream than planned here, it is adapted.
 Minutes use the planning estimates in docs/COURSE-FORMAT.md ("Small exercises") with each
 guide exercise at its upstream estimate. Totals: 93 explainers, 92 small exercises, 22 guide
 exercise steps (three exercises split into two parts), 26 quizzes; practice is about three
@@ -119,22 +125,22 @@ Before a lesson is written, check the licence header of every upstream page it u
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Hello, Rust | original, `hello-world/{what-is-rust,benefits}` | E X E X Q | 16 | Opens with "How code runs here" (original): compiled on a server, run in your browser, and the limits. X: change the greeting; fix a missing `!` on `println`. |
-| 2 | Types and values (sample) | `types-and-values/{hello-world,variables,values}` | E X E X E Q | 18 | Built, see `courses/`. |
-| 3 | Arithmetic, inference and Fibonacci (sample) | `types-and-values/{arithmetic,inference,exercise,solution}` | E X E X G Q | 30 | Built. G: Fibonacci. The panic question is a quiz: recursive `fib(48)` would only time out. |
-| 4 | Blocks, if and match | `control-flow-basics/{blocks-and-scopes,if,match}` | E X E X E X Q | 22 | X: predict and fix shadowing in a block; complete `abs` using `if` as an expression; complete `describe(n)` with `match`. |
-| 5 | Loops | `control-flow-basics/{loops,loops/for,loops/loop,break-continue,break-continue/labels}` | E X E X E X Q | 22 | X: sum `1..=n` with `for`; `loop` returning a value with `break`; labelled `break` to find a pair. The infinite `loop` example shows the 5 s limit on purpose. |
-| 6 | Functions and the Collatz sequence | `control-flow-basics/{functions,macros,exercise,solution}` | E X E X G | 28 | X: write `square` from scratch; replace a `todo!()` and inspect with `dbg!` (stderr tab). G: Collatz. |
+| 2 | Types and values (sample) | `types-and-values/{hello-world,variables,values}` | E X E X E Q | 18 | Built, see `courses/`. X: print two lines; fix an assignment to an immutable variable (A). |
+| 3 | Arithmetic, inference and Fibonacci (sample) | `types-and-values/{arithmetic,inference,exercise,solution}` | E X E X G Q | 30 | Built. X: widen a type that overflows; give one variable one type (A). G: Fibonacci. The panic question is a quiz: recursive `fib(48)` would only time out. |
+| 4 | Blocks, if and match | `control-flow-basics/{blocks-and-scopes,if,match}` | E X E X E X Q | 22 | X: predict and fix shadowing in a block; complete `abs` using `if` as an expression; turn the number-to-word `match` into a function (A). |
+| 5 | Loops | `control-flow-basics/{loops,loops/for,loops/loop,break-continue,break-continue/labels}` | E X E X E X Q | 22 | X: sum `1..=n` with `for`; `loop` returning a value with `break`; labelled `break` out of a nested search (A). The infinite `loop` example shows the 5 s limit on purpose. |
+| 6 | Functions and the Collatz sequence | `control-flow-basics/{functions,macros,exercise,solution}` | E X E X G | 28 | X: write `square` from scratch; replace the `todo!()` in `fizzbuzz` and inspect with `dbg!` (stderr tab) (A, `macros`). G: Collatz. |
 
 ### Module 2: Compound types and references (Day 1 afternoon)
 
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
-| 7 | Arrays and tuples | `tuples-and-arrays/{arrays,tuples}` | E X E X Q | 16 | X: fix an out-of-bounds index (panic message check); return two values in a tuple. |
+| 7 | Arrays and tuples | `tuples-and-arrays/{arrays,tuples}` | E X E X Q | 16 | X: fix an out-of-bounds index (panic message check) (A); return two values in a tuple. |
 | 8 | Iteration, destructuring and transposing | `tuples-and-arrays/{iteration,destructuring,exercise,solution}` | E X E X G | 28 | X: sum an array with `for`; destructure a tuple in `let`. G: nested arrays (transpose), with a hidden non-symmetric input. |
-| 9 | Shared and exclusive references | `references/{shared,exclusive}` | E X E X Q | 16 | X: fix a borrow error; write `increment(&mut i32)`. |
-| 10 | Slices and strings | `references/{slices,strings}` | E X E X Q | 16 | X: slice the middle of an array; write `first_word(&str) -> &str`. |
-| 11 | Reference validity and geometry | `references/{dangling,exercise,solution}` | E X G Q | 30 | X: fix a dangling reference. G: geometry; checks compare `f64` with a tolerance. |
-| 12 | Structs and enums | `user-defined-types/{named-structs,tuple-structs,enums}` | E X E X E X | 20 | X: add a field and print it; a newtype `Meters`; match on an enum. |
+| 9 | Shared and exclusive references | `references/{shared,exclusive}` | E X E X Q | 16 | X: fix a borrow error (A, `exclusive`); write `increment(&mut i32)`. |
+| 10 | Slices and strings | `references/{slices,strings}` | E X E X Q | 16 | X: slice the middle of an array (A); write `first_word(&str) -> &str` (A, `testing/unit-tests`). |
+| 11 | Reference validity and geometry | `references/{dangling,exercise,solution}` | E X G Q | 30 | X: fix a dangling reference (A). G: geometry; checks compare `f64` with a tolerance. |
+| 12 | Structs and enums | `user-defined-types/{named-structs,tuple-structs,enums}` | E X E X E X | 20 | X: add a field and print it (A); a newtype `Meters` (A, `methods-and-traits/traits/associated-types`); match on an enum. |
 | 13 | Aliases, const, static and elevator events | `user-defined-types/{aliases,const,static,exercise,solution}` | E X E X G | 28 | X: replace a magic number with a `const`; fix a `static` misuse. G: elevator events; checks compare `Debug` output. |
 
 ### Module 3: Patterns, traits and generics (Day 2 morning)
@@ -142,61 +148,61 @@ Before a lesson is written, check the licence header of every upstream page it u
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
 | 14 | Matching and destructuring | `pattern-matching/{infallible,match,destructuring-structs,destructuring-enums}` | E X E X E X Q | 22 | X: a match guard; destructure a struct parameter; destructure an enum with data. |
-| 15 | Let control flow and expression evaluation | `pattern-matching/{let-control-flow,let-control-flow/if-let,let-control-flow/while-let,let-control-flow/let-else,exercise,solution}` | E X E X G | 28 | X: rewrite a `match` as `if let`; use `let else`. G: expression evaluation; upstream `#[test]`s become checks; division by zero returns `Err`. |
+| 15 | Let control flow and expression evaluation | `pattern-matching/{let-control-flow,let-control-flow/if-let,let-control-flow/while-let,let-control-flow/let-else,exercise,solution}` | E X E X G | 28 | X: rewrite a `match` as `if let`; rewrite `hex_or_die_trying` with `let else` (A). G: expression evaluation; upstream `#[test]`s become checks; division by zero returns `Err`. |
 | 16 | Methods and traits | `methods-and-traits/{methods,traits,traits/implementing,traits/supertraits,traits/associated-types}` | E X E X E X Q | 22 | X: add a method; implement a trait; use an associated type. |
 | 17 | Deriving and the logger trait | `methods-and-traits/{deriving,exercise,solution}` | E X G Q | 24 | X: derive `Debug` and `PartialEq` so a check compiles. G: logger trait, captured through a `Vec<String>` logger. |
-| 18 | Generic functions and data | `generics/{generic-functions,trait-bounds,generic-data,generic-traits}` | E X E X E X | 20 | X: make a function generic; add the missing bound; a generic `Pair<T>`. |
+| 18 | Generic functions and data | `generics/{generic-functions,trait-bounds,generic-data,generic-traits}` | E X E X E X | 20 | X: make `pick` generic (A); add the missing bound (A); a generic `Pair<T>`. |
 | 19 | impl Trait, dyn Trait and generic min | `generics/{impl-trait,dyn-trait,exercise,solution}` | E X E X G Q | 26 | X: return `impl Iterator`; a `Vec<Box<dyn Shape>>`. G: generic `min`. `dyn` sizes use wasm32 numbers. |
 
 ### Module 4: Closures and the standard library (Day 2 afternoon)
 
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
-| 20 | Closures | `closures/{syntax,capturing,traits,exercise,solution}` | E X E X G Q | 26 | X: a closure for `sort_by_key`; fix a capture error. G: log filter. |
+| 20 | Closures | `closures/{syntax,capturing,traits,exercise,solution}` | E X E X G Q | 26 | X: a closure for `sort_by_key`; fix a capture error (A). G: log filter. |
 | 21 | Option, Result and String | `std-types/{std,docs,option,result,string}` | E X E X E X | 20 | X: return `Option` instead of a sentinel; match on a `Result`; build a `String`. The docs slide links to doc.rust-lang.org. |
-| 22 | Vec, HashMap and the counter | `std-types/{vec,hashmap,exercise,solution}` | E X G Q | 30 | One explainer covers `Vec` and `HashMap`. X: count words (checks sort keys: iteration order is random). G: counter. |
-| 23 | Comparisons and operators | `std-traits/{comparisons,operators}` | E X E X Q | 16 | X: implement `PartialEq`; implement `Add` for a point. |
+| 22 | Vec, HashMap and the counter | `std-types/{vec,hashmap,exercise,solution}` | E X G Q | 30 | One explainer covers `Vec` and `HashMap`. X: count with `entry` (checks sort keys: iteration order is random) (A). G: counter. |
+| 23 | Comparisons and operators | `std-traits/{comparisons,operators}` | E X E X Q | 16 | X: implement `PartialEq`; implement `Add` for a point (A). |
 | 24 | From, Into, casting, Default and ROT13 part 1 | `std-traits/{from-and-into,casting,default,exercise}` | E X E X E G | 26 | X: `From<u8>`; fix a lossy cast (`usize` is 32 bits here). G part 1: rotate one byte (`rot13(u8) -> u8`). |
-| 25 | Read, Write and ROT13 part 2 | `std-traits/{read-and-write,exercise,solution}` | E X G | 26 | `Read` and `Write` on `&[u8]` and `Vec<u8>`; no stdin. X: write bytes into a `Vec<u8>`. G part 2: the `RotDecoder` reader. |
+| 25 | Read, Write and ROT13 part 2 | `std-traits/{read-and-write,exercise,solution}` | E X G | 26 | `Read` and `Write` on `&[u8]` and `Vec<u8>`; no stdin. X: write lines into a `Vec<u8>` (A). G part 2: the `RotDecoder` reader. |
 
 ### Module 5: Memory management (Day 3 morning)
 
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
-| 26 | Program memory and ownership | `memory-management/{review,approaches,ownership}` | E Q E X E X | 18 | Stack and heap SVGs redrawn with wasm32 sizes, credited to the upstream diagrams. X: fix a use after move; return ownership from a function. |
-| 27 | Move, Clone and Copy | `memory-management/{move,clone,copy-types}` | E X E X Q | 16 | X: clone to keep a value; derive `Copy` so a check compiles. |
-| 28 | Drop and the builder type | `memory-management/{drop,exercise,solution}` | E X G Q | 30 | X: predict a drop order (output check). G: builder type. |
-| 29 | Box, Rc, trait objects and BST part 1 | `smart-pointers/{box,rc,trait-objects,exercise}` | E X E X E G | 26 | X: a recursive `enum List` with `Box`; share with `Rc`. G part 1: binary search tree `insert` and `len`. |
+| 26 | Program memory and ownership | `memory-management/{review,approaches,ownership}` | E Q E X E X | 18 | Stack and heap SVGs redrawn with wasm32 sizes, credited to the upstream diagrams. X: fix a use after move (A, `move`); return ownership from a function. |
+| 27 | Move, Clone and Copy | `memory-management/{move,clone,copy-types}` | E X E X Q | 16 | X: clone to keep a value (A); derive `Copy` so a check compiles (A). |
+| 28 | Drop and the builder type | `memory-management/{drop,exercise,solution}` | E X G Q | 30 | X: predict a drop order (output check) (A). G: builder type. |
+| 29 | Box, Rc, trait objects and BST part 1 | `smart-pointers/{box,rc,trait-objects,exercise}` | E X E X E G | 26 | X: a recursive `enum List` with `Box` (A); share with `Rc`. G part 1: binary search tree `insert` and `len`. |
 | 30 | Binary search tree part 2 | `smart-pointers/{exercise,solution}` | X G Q | 27 | X: a warm-up `contains` on a sorted `Vec`. G part 2: `has`, duplicates; a hidden check inserts 1,000 values. |
 
 ### Module 6: Borrowing and lifetimes (Day 3 afternoon)
 
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
-| 31 | Borrowing and the borrow checker | `borrowing/{shared,borrowck,examples}` | E X E X E X | 20 | Each X fixes one borrow error from the slides. |
-| 32 | Interior mutability and the wizard's inventory | `borrowing/{interior-mutability,interior-mutability/cell,interior-mutability/refcell,exercise,solution}` | E X G Q | 30 | One explainer covers `Cell` and `RefCell`. X: fix a `RefCell` double borrow (panic message check). G: wizard's inventory. |
-| 33 | Borrowing and functions | `lifetimes/{simple-borrows,returning-borrows,multiple-borrows,borrow-both,borrow-one}` | E X E X E X Q | 22 | X: annotate `longest`; fix a returned borrow; choose which argument the result borrows. |
-| 34 | Elision, struct lifetimes and protobuf part 1 | `lifetimes/{lifetime-elision,struct-lifetimes,exercise}` | E X E X G | 23 | X: remove annotations elision covers; a struct holding `&str`. G part 1: decode varints and tags. |
-| 35 | Protobuf parsing part 2 | `lifetimes/{exercise,solution}` | E X G | 26 | X: split a byte slice by a length prefix. G part 2: fields into messages; the wire reader from part 1 is a `readonly` module. |
+| 31 | Borrowing and the borrow checker | `borrowing/{shared,borrowck,examples}` | E X E X E X | 20 | Each X fixes one borrow error from the slides: a reference that outlives its value (A, `borrowck`); a shared and an exclusive borrow that overlap (A, `borrowck`); a `Vec` changed while borrowed (A, `examples`). |
+| 32 | Interior mutability and the wizard's inventory | `borrowing/{interior-mutability,interior-mutability/cell,interior-mutability/refcell,exercise,solution}` | E X G Q | 30 | One explainer covers `Cell` and `RefCell`. X: fix a `RefCell` double borrow (panic message check) (A). G: wizard's inventory. |
+| 33 | Borrowing and functions | `lifetimes/{simple-borrows,returning-borrows,multiple-borrows,borrow-both,borrow-one}` | E X E X E X Q | 22 | X: add the lifetimes `multiple` is missing (A, `multiple-borrows`); fix a returned borrow (A); choose which argument the result borrows (A, `borrow-one`). |
+| 34 | Elision, struct lifetimes and protobuf part 1 | `lifetimes/{lifetime-elision,struct-lifetimes,exercise}` | E X E X G | 23 | X: remove annotations elision covers; a struct holding `&str` (A). G part 1: decode varints and tags. |
+| 35 | Protobuf parsing part 2 | `lifetimes/{exercise,solution}` | E X G | 26 | X: split a byte slice by a length prefix (A, `exercise`). G part 2: fields into messages; the wire reader from part 1 is a `readonly` module. |
 
 ### Module 7: Iterators, modules and testing (Day 4 morning)
 
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
-| 36 | The Iterator trait | `iterators/{for,motivation,iterator,helpers}` | E X E X E X | 20 | X: implement `Iterator` for a counter; replace a loop with `map` and `filter`; `take` and `skip`. |
-| 37 | collect and IntoIterator | `iterators/{enumerate,collect,intoiterator,intoiterator-refs}` | E X E X Q | 16 | X: `collect` into a `HashMap`; iterate by reference. |
+| 36 | The Iterator trait | `iterators/{for,motivation,iterator,helpers}` | E X E X E X | 20 | X: implement `Iterator` for a countdown; replace a loop with `map` and `filter` (A, `helpers`); `take` and `skip`. |
+| 37 | collect and IntoIterator | `iterators/{enumerate,collect,intoiterator,intoiterator-refs}` | E X E X Q | 16 | X: `collect` into a `HashMap`; iterate by reference (A, `intoiterator`). |
 | 38 | Iterator method chaining | `iterators/{exercise,solution}` | X G | 34 | X: chain two adapters. G: method chaining. Over 30 minutes; see below. |
-| 39 | Modules and visibility | `modules/{modules,filesystem,visibility}` | E X E X E X | 20 | Multi-file `group=` blocks. X: move a function into a module; fix a private-item error; split into `garden.rs`. Cargo layouts are static text. |
-| 40 | Encapsulation, paths and the GUI library | `modules/{encapsulation,paths,exercise,solution}` | E X E X G | 28 | X: `use` and `super`; a private field with a constructor. G: GUI library, multi-file starter. |
-| 41 | Unit tests and lints | `testing/{unit-tests,other,lints}` | E X E X Q | 16 | `mode: tests`. X: write two `#[test]`s; fix a warning shown with `warnunused`. Integration tests, doc tests and Clippy need Cargo: prose only. |
-| 42 | The Luhn algorithm | `testing/{exercise,solution}` | X G | 34 | `mode: tests`. X: one test for a known card number. G: Luhn; checks grade the function on their own. Over 30 minutes; see below. |
+| 39 | Modules and visibility | `modules/{modules,filesystem,visibility}` | E X E X E X | 20 | Multi-file `group=` blocks. X: move a function into a module; fix a private-item error (A); split into `garden.rs` (A). Cargo layouts are static text. |
+| 40 | Encapsulation, paths and the GUI library | `modules/{encapsulation,paths,exercise,solution}` | E X E X G | 28 | X: `use` and `super`; a private field with a constructor (A). G: GUI library, multi-file starter. |
+| 41 | Unit tests and lints | `testing/{unit-tests,other,lints}` | E X E X Q | 16 | `mode: tests`. X: write two `#[test]`s for a function of our own; fix a warning shown with `warnunused`. Integration tests, doc tests and Clippy need Cargo: prose only. |
+| 42 | The Luhn algorithm | `testing/{exercise,solution}` | X G | 34 | `mode: tests`. X: one test for a known card number (A, `exercise`). G: Luhn; checks grade the function on their own. Over 30 minutes; see below. |
 
 ### Module 8: Error handling (Day 4 afternoon)
 
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
 | 43 | Panics, Result and the try operator | `error-handling/{panics,result,try}` | E X E X E X Q | 22 | X: replace a panic with `Result`; handle an `Err` in `main`; use `?`. The `catch_unwind` slide becomes an explanation of abort. |
-| 44 | Error conversions and error types | `error-handling/{try-conversions,compatibility,error,thiserror,anyhow}` | E X E X E X | 20 | X: `From` for `?`; a hand-written error enum with `Display` and `Error` (what `thiserror` generates); `Box<dyn Error + Send + Sync>` (what `anyhow` wraps). Both crates are named and linked, not used. |
+| 44 | Error conversions and error types | `error-handling/{try-conversions,compatibility,error,thiserror,anyhow}` | E X E X E X | 20 | X: `From` for `?` (A); a hand-written error enum with `Display` and `Error` (what `thiserror` generates) (A, `compatibility`); `Box<dyn Error + Send + Sync>` (what `anyhow` wraps). Both crates are named and linked, not used. |
 | 45 | Rewriting with Result | `error-handling/{exercise,solution}` | E X G Q | 30 | X: turn one `unwrap` into `?`. G: rewriting with `Result`; hidden checks feed malformed input and expect `Err`, never a panic. |
 
 ### Known exceptions

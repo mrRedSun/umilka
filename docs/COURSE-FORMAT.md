@@ -58,8 +58,8 @@ shapes below are patterns, not separate step kinds.
 | Write it from scratch | `fn main() {}` and a short spec | writes all of it | output and test checks |
 
 The guide's own exercise, when a lesson adapts one, is the larger exercise at the end of the
-lesson (10 to 25 minutes), with hints and a quiz after it where a question fits. Small
-exercises are original to this course unless they adapt a specific upstream example.
+lesson (10 to 25 minutes), with hints and a quiz after it where a question fits. A small
+exercise can be original or adapted; see "Adapted or original" below.
 
 Time estimates for planning: explainer 2 to 3 minutes, small exercise 4, quiz 3, the guide's
 exercise at its upstream `minutes`. A guide exercise over 20 minutes is split into two parts
@@ -347,6 +347,30 @@ elsewhere (a figure, a long quotation, another project's example), that material
 licence: check it, credit it, or leave it out. Do not redraw someone else's figure without
 crediting it.
 
+### Adapted or original
+
+Every step is one or the other, and learners see which. Compare the finished step, its code,
+its checks and its text, with the upstream pages on the same topic, including their instructor
+notes. The step is **adapted** when any of these holds:
+
+- It contains upstream code, changed or not: a function, a type, a program, or a program with
+  the same structure under other names.
+- It asks the learner to make a change that the page's text or notes suggest. "Uncomment
+  `x = 20` and add `mut`" is still the page's exercise when the variable is called `count`.
+- It reuses a distinctive example: a name, a scenario or a set of values that a reader of the
+  page would recognise, such as `takes_u32` and `takes_i8`, `first_word` or `Highlight`.
+
+It is **original** when it shares only the language feature or an idiom any Rust text would
+use, such as a `main` that prints a line or a loop that adds up numbers.
+
+**When in doubt, it is adapted.** Crediting too much costs two comment lines. Then list the
+step in the `adaptedFrom` entry of the page it draws on, even when that page belongs to
+another lesson's topic, and give its code the header and change notice below.
+
+The same question applies to other sources. `longest`, a word counter and a `Counter` iterator
+are examples from The Rust Programming Language, for instance. This format can credit only the
+course's own upstream source, so write a different example instead of borrowing one.
+
 ### Code (Apache-2.0)
 
 Every code file and code block in an adapted step carries one of:
@@ -354,7 +378,7 @@ Every code file and code block in an adapted step carries one of:
 | Code | What it carries |
 | --- | --- |
 | from an upstream `.rs` file (exercise starters and solutions) | the complete upstream header, all fourteen lines from `// Copyright` through `// limitations under the License.`, then a change notice |
-| from an upstream Markdown code block | the block's two hidden header lines (`# // Copyright ...`, `# // SPDX-License-Identifier: Apache-2.0`), then a hidden change notice |
+| from an upstream Markdown code block | the block's two header lines (`// Copyright ...`, `// SPDX-License-Identifier: Apache-2.0`), then a change notice; hidden (`# `) in fences and quiz code, plain in exercise files |
 | written here | the line `// Original to this course.` (hidden `# ` in fences and quiz code; after the `//!` header in check files) |
 
 A change notice is either `// Modified from Comprehensive Rust (<upstream path>): <what
