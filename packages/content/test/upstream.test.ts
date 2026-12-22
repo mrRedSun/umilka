@@ -92,6 +92,19 @@ describe("upstream", () => {
     }),
   )
 
+  it.effect("compares the header of a source file credited directly", () =>
+    Effect.gen(function* () {
+      const source = "src/types-and-values/exercise.rs"
+      const changes = {
+        ...explainer("No code.\n"),
+        ...{ [`${lessonDir}/lesson.yaml`]: lessonYaml.replace(page, source).replace("CC-BY-4.0", "Apache-2.0") },
+      }
+      const result = yield* cli(repository(changes), ["upstream"], pages)
+      expect(result.stderr).toContain(`${source} says "Copyright 2023 Google LLC": copy that into copyright`)
+      expect(result.stderr).toContain("1 error, 0 warnings")
+    }),
+  )
+
   it.effect("applies the README rule to a page without a header", () =>
     Effect.gen(function* () {
       const headerless = { ...pages, [`${base}/${page}`]: "# Hello\n" }

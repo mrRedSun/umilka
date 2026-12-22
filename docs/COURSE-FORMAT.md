@@ -102,7 +102,8 @@ Rules at every level:
 - Identity comes only from the `id` field. Renaming a directory, renumbering, or moving a
   step to another lesson keeps its identity, so learners keep their progress.
 - Unknown files and unknown YAML keys are errors, so a typo never disappears silently.
-  Symlinks, binary files outside `assets/`, and files over 64 KiB are errors.
+  Symlinks, binary files, and files over 64 KiB are errors. Text files are UTF-8 with LF line
+  endings and no byte order mark, because expected output is compared byte for byte.
 - Raw HTML anywhere in Markdown is an error.
 
 ## Ids
@@ -137,6 +138,7 @@ attribution:              # required when any lesson has adaptedFrom
   code: Apache-2.0
   creator: Google LLC and the Comprehensive Rust contributors
   changes: Selected and reordered Days 1 to 4, split into lessons, steps and quizzes; ...
+  note: Upstream src/credits.md says all of the work is Apache-2.0; ...   # optional, for NOTICE
 ```
 
 `prose` and `code` take `CC-BY-4.0`, `Apache-2.0`, `MIT` or `original`.
@@ -225,15 +227,26 @@ define `fn run()`.
 
 ```rust
 //! title: fib(0) is 0 and fib(1) is 1
-//! visibility: visible        (visible | hidden, default visible)
-//! expect: passes             (passes | panics, default passes)
-//! panic_message: overflow    (with expect: panics; stderr must contain this text)
-//! wall_ms: 2000              (100 to 10000, default 2000)
+//! visibility: visible
+//! expect: passes
+//! wall_ms: 2000
 // Original to this course.
 fn run() {
     assert_eq!(fib(0), 0, "fib(0)");
 }
 ```
+
+| Key | Values | Default |
+| --- | --- | --- |
+| `title` | text | required |
+| `visibility` | `visible` or `hidden` | `visible` |
+| `expect` | `passes` or `panics` | `passes` |
+| `panic_message` | with `expect: panics`: text that stderr must contain | any panic |
+| `wall_ms` | 100 to 10000 | 2000 |
+
+A header value is the rest of its line, so nothing may follow it on that line. The header is
+the unbroken run of `//!` lines at the top of the file, and editing it does not change the
+exercise fingerprint except through `expect`, `panic_message` and `wall_ms`.
 
 - Every item of the learner's crate root is in scope, private ones included, as in a unit
   test module.
@@ -248,9 +261,10 @@ fn run() {
 - `checks/` and names starting with `__harness` are reserved: starter and solution files cannot
   use them. An exercise has at most 16 checks.
 
-An output check is `checks/<id>.out`: YAML front matter, then the exact text the learner's
-`main` must print to stdout. The text after the closing `---` line is compared byte for
-byte, trailing newline included.
+An output check is `checks/<id>.out`: front matter, then the exact text the learner's `main`
+must print to stdout. The front matter takes `title`, `visibility` and `wall_ms`, one
+`key: value` per line; quote a value that contains `: ` or ` #`. It is not full YAML. The text
+after the closing `---` line is compared byte for byte, trailing newline included.
 
 ```
 ---
@@ -286,6 +300,11 @@ lines work as in code fences.
 
 CommonMark plus GFM tables. Headings `##` to `####` only; the step title is the page's `#`.
 
+What a page cannot show is an error, never dropped: raw HTML, block quotes, horizontal rules,
+images, hard line breaks, link titles, table column alignment, rows with more or fewer cells
+than the head, numbered lists that start elsewhere than 1, and unused link definitions. So is
+a code fence or directive that is never closed.
+
 | Syntax | Meaning |
 | --- | --- |
 | `:::note`, `:::tip`, `:::warning` ... `:::` | callout |
@@ -293,6 +312,16 @@ CommonMark plus GFM tables. Headings `##` to `####` only; the step title is the 
 | `::diagram{src="stack-and-heap.svg" alt="..."}` | SVG from the lesson directory or `assets/`; sanitized at build time, served as an image |
 | `[text](lesson:<lesson-id>)`, `[text](step:<step-id>)` | internal links, checked at build time |
 | `[text](https://...)` | external link; only `https:` is allowed |
+| `[text](/credits)`, `[text](/licenses/<name>.txt)` | the only site paths content may link to |
+
+There are no `#anchor` or relative links. Directives are lines of their own: a directive inside
+another has fewer colons than the outer one (`::::details` around `:::note`), and `:word` in a
+sentence is plain text.
+
+A diagram is SVG with a `viewBox` or numeric `width` and `height`. The sanitizer keeps shapes,
+text, markers, gradients and clip paths with presentation attributes, and refuses everything
+else: scripts, event handlers, `style`, `foreignObject`, images, links, DOCTYPE, processing
+instructions and any reference outside the file. A diagram that nothing shows is a warning.
 
 ### Code fences (Rust)
 
@@ -310,8 +339,8 @@ unchanged.
 | ` ```rust,editable,group=garden,file=garden.rs ` | consecutive fences with one `group` form one program with several files (Modules lesson); the group needs a `main.rs` | as for the combined program |
 
 A line starting with `# ` (or a lone `#`) inside a Rust block is hidden: compiled, folded in
-the editor. Licence headers and change notices are hidden lines. Fences in other
-languages render as plain preformatted text.
+the editor. A line starting with `##` shows as `#`. Licence headers and change notices are
+hidden lines. Fences in other languages render as plain preformatted text.
 
 ## Platform facts for Rust content
 
@@ -383,7 +412,12 @@ Every code file and code block in an adapted step carries one of:
 
 A change notice is either `// Modified from Comprehensive Rust (<upstream path>): <what
 changed>` or `// Unmodified from Comprehensive Rust (<upstream path>).` (Apache-2.0 section
-4(b) requires the first for every changed file.) Check code derived from upstream tests is
+4(b) requires the first for every changed file.) A notice names exactly one upstream file, on
+its first line; the description after `:` may wrap onto further comment lines. The path is the
+file the code is in: a `.md` page for a block written on the page, or the `.rs` file when the
+page builds the block with `{{#include}}`. Code from a `.rs` file carries the fourteen-line
+header, and is credited through an `adaptedFrom` entry for that file or for a page in the same
+directory, listed for the step. Check code derived from upstream tests is
 adapted code too. The editor may fold headers; nothing may drop them. Original steps carry
 no upstream header. Expected-output files (`checks/*.out`) are data, not code, and are exempt.
 
@@ -447,8 +481,11 @@ Outdated counts as done in course totals and is shown as Outdated on the step.
 `course.lock.json` lists every step id ever published with its kind, fingerprint and status
 (`active` or `retired`). Entries are never deleted, so a retired id can never return. The
 lock makes every change that affects learners visible in review, and `check-lock` enforces
-the version bump: patch when no fingerprint changed and no step was added or retired, minor
-when steps were added or fingerprints changed, major when steps were retired.
+the version bump against the version the lock records: minor when steps were added or
+fingerprints changed, major when steps were retired. Other edits need no bump, because the
+lock cannot see them; raise the patch number by convention, then run `content lock` so the
+lock records it. `check-lock` also fails while the lock and the course differ in any way, and
+`lock` writes nothing when the version is too low.
 
 ## Content CLI
 
@@ -458,11 +495,18 @@ when steps were added or fingerprints changed, major when steps were retired.
 | --- | --- | --- |
 | `validate` | compile every course and report every problem with its file path; practice and licence rules included | yes |
 | `verify` | `validate`, then compile and run author code: code blocks meet their expectation, every solution passes all checks, every starter fails at least one and passes no panics check, does-it-compile and predict-output answers agree with the compiler | yes |
-| `lock [--retire <id>]` | rewrite `course.lock.json` | no |
+| `lock [--retire <id>]` | rewrite `course.lock.json`; `<course-id>/<step-id>` when the step id is in several courses | no |
 | `check-lock` | the lock and version rules above | yes |
 | `notice [--check]` | regenerate `NOTICE` | yes, with `--check` |
 | `upstream` | check attribution against the pinned upstream commit | yes |
 | `build` | `validate` and `check-lock`, then write the bundles | in the image build |
 | `new <kind> <lesson-dir> <slug>` | scaffold a step with the next `NN-` | no |
+
+Every command takes `--courses <dir>` (default `courses`), and `validate` and `build` take
+`--deny-warnings`. `build` needs `--out <dir>`, which must be empty, and writes
+`<course-id>.json` per course plus `assets/` for the diagrams. Problems print as
+`path:line: error|warning: what is wrong and how to fix it`, sorted by path and line. The exit
+code is 1 for problems and 2 for a bad command line. `verify` arrives in phase 3 and fails
+until then.
 
 `verify` runs only author-written code. Learner code never runs on a server.

@@ -101,8 +101,9 @@ const diagramResolver =
     const found = [local.get(src), assets.get(src)].filter((entry) => entry !== undefined)
     const [entry, other] = found
     if (entry === undefined) return Result.fail(`no diagram "${src}" in this directory or in assets/: add the file`)
+    // Both count as used, so an ambiguous name is reported once.
+    for (const { path } of found) seen.add(path)
     if (other !== undefined) return Result.fail(`"${src}" is both here and in assets/: rename one`)
-    seen.add(entry.path)
     // A refused diagram has its own problems, so say nothing more about it here.
     if (entry.diagram === null) return Result.succeed({ asset: `${"0".repeat(16)}.svg`, width: 1, height: 1 })
     const { svg, ...diagram } = entry.diagram

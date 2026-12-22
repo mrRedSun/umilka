@@ -74,7 +74,9 @@ Dependencies point one way:
 brand <- { domain, infra, apps/web }
 domain <- { app, runner, tech-rust, content, compiler-protocol, infra, apps/web, apps/compiler }
 runner <- { content, apps/web, tech-rust/src/client.ts (the browser facet) }
-tech-rust <- apps/web/src/{technologies,technologies.client}.ts   (the client facet lazily)
+tech-rust <- apps/web/src/{technologies,technologies.client}.ts   (the client facet lazily),
+             packages/content/test/support.ts (fixture courses are Rust courses)
+content <- apps/web/scripts/content.ts   (the content CLI's composition root)
 app <- { infra, apps/web }
 infra <- apps/web/src/server/runtime.ts   (the only importer of infra)
 compiler-protocol <- { infra, content, apps/compiler }

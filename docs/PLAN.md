@@ -23,7 +23,7 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
    as properties, the status table, fingerprint golden values, registry exhaustiveness.
    Shippable: a tested domain library. Left for later phases, typed and failing if called: the
    kinds' `authoring` decoders (phase 2) and `verify` (phase 3).
-2. **Content compiler and CLI.** `packages/content` (Markdown and directives to Doc, the step
+2. **Content compiler and CLI (done; the CI workflow has not run yet).** `packages/content` (Markdown and directives to Doc, the step
    normalizer, the Rust fence and check parsers, practice rules, licence rules, lock rules,
    NOTICE generation) and the `validate`, `lock`, `check-lock`, `notice`, `upstream` and
    `build` commands. Generate the first `course.lock.json` and NOTICE for the sample lessons.

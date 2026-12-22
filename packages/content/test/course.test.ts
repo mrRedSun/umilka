@@ -476,11 +476,7 @@ const cases: ReadonlyArray<readonly [string, Files, ReadonlyArray<string>]> = [
       [step("x.svg")]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>\n',
       [`${courseDir}/assets/x.svg`]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>\n',
     },
-    [
-      `${intro}:17: error: "x.svg" is both here and in assets/: rename one`,
-      `${lesson}/x.svg: warning: no ::diagram shows this file: use it or remove it`,
-      `${course}/assets/x.svg: warning: no ::diagram shows this file: use it or remove it`,
-    ],
+    [`${intro}:17: error: "x.svg" is both here and in assets/: rename one`],
   ],
   [
     "a course id used twice",

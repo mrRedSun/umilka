@@ -65,9 +65,12 @@ const rawBase = ({ url, commit }: Attribution["source"]): string | null => {
   return match === null ? null : `https://raw.githubusercontent.com/${match[1]}/${match[2]}/${commit}`
 }
 
-/** The header comment of an upstream page. */
-const pageHeader = (text: string): { readonly copyright: string; readonly license: string } | null => {
-  const match = /<!--\s*(Copyright [^\n]*?)[ \t]*\n[ \t]*SPDX-License-Identifier:[ \t]*([A-Za-z0-9.+-]+)/.exec(text)
+const markdownHeader = /<!--\s*(Copyright [^\n]*?)[ \t]*\n[ \t]*SPDX-License-Identifier:[ \t]*([A-Za-z0-9.+-]+)/
+const sourceHeader = /^\/\/ (Copyright [^\n]*?)[ \t]*\n\/\/ SPDX-License-Identifier:[ \t]*([A-Za-z0-9.+-]+)/
+
+/** The licence header of an upstream file: a comment in Markdown, the first lines of source. */
+const pageHeader = (path: string, text: string): { readonly copyright: string; readonly license: string } | null => {
+  const match = (path.endsWith(".md") ? markdownHeader : sourceHeader).exec(text)
   return match === null ? null : { copyright: match[1] ?? "", license: match[2] ?? "" }
 }
 
@@ -129,7 +132,7 @@ export const checkUpstream = (course: UpstreamCourse): Effect.Effect<UpstreamRep
       Effect.gen(function* () {
         const found = yield* page(entry.path)
         if (Result.isFailure(found)) return report(at, found.failure)
-        const header = pageHeader(found.success.text)
+        const header = pageHeader(entry.path, found.success.text)
         if (header === null) {
           // The upstream README rule: documentation under one licence, source files under another.
           const expected = entry.path.endsWith(".md") ? attribution.prose : attribution.code

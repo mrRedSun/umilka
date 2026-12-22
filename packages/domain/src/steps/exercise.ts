@@ -186,7 +186,7 @@ type ExerciseStep = typeof ExerciseStep.Type
  * The exercise fingerprint: everything a check result depends on besides the learner's code.
  *   contentDigest({
  *     harness: checks.harnessVersion,
- *     checks:   [{ id, expect, source, wallMs }] sorted by id,
+ *     checks:   [{ id, expect, source, wallMs }] sorted by id, source without its header lines,
  *     readonly: { [path]: starter[path] } for every readonly path (checks may call into them),
  *   })
  * Titles, visibility, instructions, hints, notes, the editable starter files and the solution
