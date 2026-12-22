@@ -26,8 +26,8 @@ export const layers: Readonly<Record<string, Layer>> = {
     outside: {
       effect: "anywhere",
       "@codemirror/state": "anywhere",
-      "@bjorn3/browser_wasi_shim": ["src/worker.ts"],
-      "node:worker_threads": ["src/node.ts"],
+      "@bjorn3/browser_wasi_shim": ["src/core.ts"],
+      "node:worker_threads": ["src/node.ts", "src/node-worker.ts"],
     },
   },
   "@workspace/tech-rust": {

@@ -5,7 +5,9 @@
  * terminated looping worker busy for about 2 s (measured 1.8 to 2.0 s on one core). Without a
  * bound, pressing Run on an endless loop four times in a row holds four cores.
  */
-import type { Effect } from "effect"
+import { Effect } from "effect"
+import type { WorkerReply } from "./core.ts"
+import { makeExecutor } from "./executor.ts"
 import type { WasiExecutor } from "./index.ts"
 
 /**
@@ -16,9 +18,27 @@ import type { WasiExecutor } from "./index.ts"
 export const lingeringWorkers = { max: 2, windowMs: 2_100 } as const
 
 /**
- * `workerUrl` points at the bundled `worker.ts`, served from the app origin with the worker CSP.
- * Creating the executor does not start a worker; the first exec does.
+ * `spawn` starts the bundled `worker.ts`, served from the app origin with the worker CSP. It is a
+ * function, not a URL, because bundlers find a worker by the literal
+ * `new Worker(new URL("...", import.meta.url), { type: "module" })`. Creating the executor does not
+ * start a worker; the first exec does.
  */
-export const makeBrowserExecutor = (_workerUrl: URL): Effect.Effect<WasiExecutor> => {
-  throw new Error("not implemented")
-}
+export const makeBrowserExecutor = (spawn: () => Worker): Effect.Effect<WasiExecutor> =>
+  Effect.map(
+    makeExecutor({
+      concurrency: 1,
+      lingering: lingeringWorkers,
+      spawn: () => {
+        const worker = spawn()
+        return {
+          post: (request) => worker.postMessage(request),
+          listen: (onReply, onError) => {
+            worker.onmessage = ({ data }: MessageEvent<WorkerReply>) => onReply(data)
+            worker.onerror = (event) => onError(event.message || "the worker script did not load")
+          },
+          terminate: () => worker.terminate(),
+        }
+      },
+    }),
+    ({ executor }) => executor,
+  )

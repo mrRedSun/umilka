@@ -30,10 +30,11 @@ import type {
   RunOutcome,
   SourceFiles,
   StepId,
-  Technology,
   TechnologyId,
 } from "@workspace/domain"
-import type { Effect } from "effect"
+import { Data, type Effect } from "effect"
+
+export { outputBytes, runPlannedChecks, runWallMs, serverCompiledWasi } from "./runtime.ts"
 
 export interface RunRequest {
   readonly files: SourceFiles
@@ -52,19 +53,22 @@ export type RunReport =
     }
   | { readonly _tag: "TestsCompileFailed"; readonly diagnostics: ReadonlyArray<Diagnostic> }
 
+/** `detail` says why a visible check failed. A hidden check carries its grade alone. */
+export type CheckedResult = CheckResult & { readonly exec?: ExecOutcome }
+
 export type CheckReport =
   | { readonly _tag: "CompileFailed"; readonly diagnostics: ReadonlyArray<Diagnostic> }
   | {
       readonly _tag: "Graded"
       readonly ticket: CheckTicketId
       readonly warnings: ReadonlyArray<Diagnostic>
-      /** One entry per planned check, in plan order. Hidden checks carry no output. */
-      readonly results: ReadonlyArray<CheckResult & { readonly exec?: ExecOutcome }>
+      /** One entry per planned check, in plan order. */
+      readonly results: ReadonlyArray<CheckedResult>
     }
 
 /** What an executor reports while one exec is under way. */
 export type ExecEvent =
-  /** Program output as it arrives: the first write at once, then at most every 50 ms per stream. */
+  /** Program output as it arrives: at once while a program prints little, then at most every 50 ms. */
   | { readonly _tag: "Output"; readonly stream: "stdout" | "stderr"; readonly text: string }
   /**
    * Too many stopped programs are still winding down, so this exec starts in `ms` at the latest.
@@ -121,12 +125,15 @@ export interface ExecLimits {
   readonly outputBytes: number
 }
 
+/** The executor itself failed: the worker script did not load, or the engine refused the module. */
+export class ExecutorBroken extends Data.TaggedError("ExecutorBroken")<{ readonly detail: string }> {}
+
 /**
  * Executes ONE fresh instance of an artifact with @bjorn3/browser_wasi_shim: argv, empty env,
  * pre-supplied stdin, no preopened directories. stdout and stderr are streamed as they are
  * written, and an instance that reaches the output cap is stopped (OutputLimit).
- * The wall clock is enforced from outside the worker by terminating it; a terminated worker
- * is replaced on the next exec. Linear memory is capped at link time by the compile profile.
+ * The wall clock is enforced from outside the worker by terminating it, and starts when the
+ * program does; a terminated worker is replaced on the next exec. Linear memory is capped at link time by the compile profile.
  *
  * Browser implementation (./browser): a dedicated module Worker whose script is served with
  *   Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'
@@ -136,8 +143,8 @@ export interface ExecLimits {
  */
 export interface WasiExecutor {
   /**
-   * Compiles `bytes` once per artifact id. The WebAssembly.Module is cached in the worker, so it
-   * goes when the worker is terminated; compiling it again took about 1 ms in the proof.
+   * The worker keeps the WebAssembly.Module of the last few artifact ids, so they go when it is
+   * terminated; compiling one again took about 1 ms in the proof.
    */
   readonly exec: (
     artifact: { readonly id: ArtifactId; readonly bytes: ArrayBuffer },
@@ -147,18 +154,5 @@ export interface WasiExecutor {
       readonly limits: ExecLimits
       readonly onEvent?: (e: ExecEvent) => void
     },
-  ) => Effect.Effect<ExecOutcome>
-}
-
-/**
- * Compile on the server, execute in a WasiExecutor. Reusable by any language that targets
- * wasm32-wasip1. Check = prepareCheck (compile once per unit, ticket), then one fresh instance
- * per planned check, graded by `technology.harness.grade`, so one panicking check fails only
- * itself. A timeout terminates the worker, marks that check timed-out, and continues.
- */
-export const serverCompiledWasi = (
-  _technology: Technology,
-  _executor: WasiExecutor,
-): ((gateway: ServerGateway) => ExecutionRuntime) => {
-  throw new Error("not implemented")
+  ) => Effect.Effect<ExecOutcome, ExecutorBroken>
 }
