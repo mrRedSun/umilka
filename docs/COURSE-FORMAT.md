@@ -4,9 +4,10 @@ This is the author's spec. Courses are plain files under `courses/`, reviewed in
 requests. The content CLI compiles them into one bundle per course at build time; the web
 server only reads those bundles. Nothing about content is edited in the database.
 
-The worked example is the Types and Values lesson in
-[`courses/rust/rust-fundamentals/01-basics/02-types-and-values/`](../courses/rust/rust-fundamentals/01-basics/02-types-and-values/).
-Terms follow [`GLOSSARY.md`](../GLOSSARY.md).
+The worked examples are the two sample lessons in
+[`courses/rust/rust-fundamentals/01-basics/`](../courses/rust/rust-fundamentals/01-basics/):
+Types and values, and Arithmetic, inference and Fibonacci. Terms follow
+[`GLOSSARY.md`](../GLOSSARY.md).
 
 ## Hierarchy
 
@@ -19,6 +20,50 @@ Technology, Course, Module, Lesson, Step.
 | Module | One topic area, such as Ownership. | `NN-<slug>/module.yaml` |
 | Lesson | One sitting of 10 to 30 minutes, with objectives. | `NN-<slug>/lesson.yaml` |
 | Step | The unit a learner completes: an explainer, an exercise or a quiz. | a file or directory in the lesson |
+
+## Practice
+
+Learners learn by doing, so most of a lesson is practice. A practice step is an exercise or a
+quiz; an explainer is not.
+
+- Put a practice step after every explainer, normally. Two explainers in a row are allowed
+  when the second cannot stand alone; three never are.
+- Every lesson has at least two exercises.
+- End a lesson with a practice step.
+
+`content validate` enforces this:
+
+| Rule | Severity |
+| --- | --- |
+| three or more explainers in a row anywhere in a lesson | error |
+| fewer than two exercises in a lesson | error |
+| two explainers in a row | warning |
+| a lesson that ends with an explainer | warning |
+| `minutes` outside 10 to 30 | warning |
+
+Errors fail `validate` and the build. Warnings are printed; they fail CI only for courses
+that opt in with `--deny-warnings` (the Rust course does, once phase 9 starts).
+
+### Small exercises
+
+Practice steps are small: one idea, two to five minutes. They are ordinary exercises; the
+shapes below are patterns, not separate step kinds.
+
+| Shape | The starter | The learner | Typical checks |
+| --- | --- | --- | --- |
+| Fix the compile error | does not compile; the error is the lesson | reads the error and makes the smallest fix | an output check |
+| Complete the function | a signature and `todo!()` | writes the body | two or three test checks, one hidden |
+| Change the behaviour | a working program | makes it do something else | an output check |
+| Fix the panic | panics at run time | finds and removes the cause | an output check and a hidden test |
+| Write it from scratch | `fn main() {}` and a short spec | writes all of it | output and test checks |
+
+The guide's own exercise, when a lesson adapts one, is the larger exercise at the end of the
+lesson (10 to 25 minutes), with hints and a quiz after it where a question fits. Small
+exercises are original to this course unless they adapt a specific upstream example.
+
+Time estimates for planning: explainer 2 to 3 minutes, small exercise 4, quiz 3, the guide's
+exercise at its upstream `minutes`. A guide exercise over 20 minutes is split into two parts
+when it has natural parts, so every lesson stays one sitting.
 
 ## Layout
 
@@ -35,17 +80,19 @@ courses/
         02-types-and-values/
           lesson.yaml
           01-hello-world.md                explainer: one Markdown file
-          02-variables.md
-          06-fibonacci/                    exercise: one directory
+          02-two-lines/                    exercise: one directory
             step.yaml
             instructions.md
-            notes.md                       optional, shown with the solution
             starter/main.rs
             solution/main.rs
-            checks/base_cases.rs
-            checks/main_output.out
+            checks/prints_two_lines.out
             hints/01.md
-          07-fibonacci-quiz.yaml           quiz: one YAML file
+          03-variables.md
+          06-values-quiz.yaml              quiz: one YAML file
+        03-arithmetic-and-fibonacci/
+          05-fibonacci/
+            notes.md                       optional, shown with the solution
+            checks/base_cases.rs
 ```
 
 Rules at every level:
@@ -88,7 +135,7 @@ attribution:              # required when any lesson has adaptedFrom
     commit: 1d2c86af6591a2bc57aaabae8c193b686519344d
   prose: CC-BY-4.0
   code: Apache-2.0
-  copyright: Copyright Google LLC and the Comprehensive Rust contributors
+  creator: Google LLC and the Comprehensive Rust contributors
   changes: Selected and reordered Days 1 to 4, split into lessons, steps and quizzes; ...
 ```
 
@@ -107,14 +154,21 @@ summary: Your first Rust programs, values and control flow.
 ```yaml
 id: types-and-values
 title: Types and values
-minutes: 25               # 5 to 45; the CLI warns outside 10 to 30
+minutes: 18               # 5 to 45; the CLI warns outside 10 to 30
 objectives:               # 1 to 5, shown before the first step
-  - Declare variables and read their types
-adaptedFrom:              # upstream pages; required when the course has attribution,
-  - path: src/types-and-values/variables.md     # unless `original: true`
-    changes: Speaker notes turned into a details block.
-original: false           # true for lessons written from scratch
+  - Declare variables, and make one mutable when you need to change it
+adaptedFrom:              # one entry per upstream page this lesson adapts
+  - path: src/types-and-values/variables.md
+    copyright: Copyright 2023 Google LLC   # the page's own notice, verbatim
+    license: CC-BY-4.0                     # the page's SPDX header, or the upstream README rule
+    steps: [variables]                     # the steps adapted from this page
+    changes: Instructor notes shortened; the practice moved into the next exercise.
+# original: true          # instead of adaptedFrom, for a lesson written entirely here
 ```
+
+A lesson in a course with attribution has either a non-empty `adaptedFrom` or
+`original: true`, never neither. A step that no `adaptedFrom` entry lists is original to this
+course and is labelled original in the lesson footer.
 
 ## Steps
 
@@ -131,7 +185,7 @@ is why a new kind needs no change to it.
 ### Explainer (`kind: explainer`)
 
 A Markdown file. The learner completes it by pressing Continue. Code blocks in it can be run
-and, when editable, changed; running them is practice and does not count as evidence.
+and, when editable, changed; running them is practice for the learner but is not evidence.
 
 ```markdown
 ---
@@ -157,12 +211,12 @@ A directory.
 | `solution/` | yes | same file set as the starter; never sent to the browser unless revealed |
 | `notes.md` | no | shown with the solution after a reveal |
 | `checks/` | yes, at least one visible check | see below |
-| `hints/NN.md` | no | progressive hints, revealed one at a time |
+| `hints/NN.md` | no | progressive hints, revealed one at a time; revealing is recorded |
 
-The exercise is complete when one Check run passes every current check. The learner may
-reveal the solution at any time. Revealing is recorded and does not complete the step;
-passing the checks afterwards completes it as "completed with solution". `content verify`
-proves the solution passes, so a learner is never stuck.
+The exercise is complete when one check run passes every current check. The learner may
+reveal the solution at any time. Revealing is recorded and never completes the step; passing
+the checks afterwards completes it as "completed with solution". `content verify` proves the
+solution passes, so a learner is never stuck.
 
 #### Check files (Rust)
 
@@ -173,7 +227,9 @@ define `fn run()`.
 //! title: fib(0) is 0 and fib(1) is 1
 //! visibility: visible        (visible | hidden, default visible)
 //! expect: passes             (passes | panics, default passes)
+//! panic_message: overflow    (with expect: panics; stderr must contain this text)
 //! wall_ms: 2000              (100 to 10000, default 2000)
+// Original to this course.
 fn run() {
     assert_eq!(fib(0), 0, "fib(0)");
 }
@@ -182,7 +238,10 @@ fn run() {
 - Every item of the learner's crate root is in scope, private ones included, as in a unit
   test module.
 - `expect: panics` passes when the check panics. Under `wasm32-wasip1` a panic aborts the
-  program, so this is graded by the instance trapping, not by `#[should_panic]`.
+  program, so this is graded by the instance trapping, not by `#[should_panic]`. Give
+  `panic_message` whenever the panic has a known message: without it, any panic passes,
+  including a leftover `todo!()`. `content verify` rejects a panics check that the starter
+  already passes.
 - Each check runs in its own fresh instance. A check that panics fails alone.
 
 An output check is `checks/<id>.out`: YAML front matter, then the exact text the learner's
@@ -216,7 +275,8 @@ answered correctly. Retries are unlimited.
 
 Every question has `id`, `type`, `prompt` (Markdown) and `explanation` (Markdown, shown after
 a correct answer). Options are `{ id, text, feedback }`; `feedback` is optional and shown
-when that wrong option is chosen. `code` is plain source in the course's language.
+when that wrong option is chosen. `code` is source in the course's language; `# ` hidden
+lines work as in code fences.
 
 ## Markdown and directives
 
@@ -246,8 +306,8 @@ unchanged.
 | ` ```rust,editable,group=garden,file=garden.rs ` | consecutive fences with one `group` form one program with several files (Modules lesson); the group needs a `main.rs` | as for the combined program |
 
 A line starting with `# ` (or a lone `#`) inside a Rust block is hidden: compiled, folded in
-the editor. Upstream licence header lines stay as hidden lines. Fences in other languages
-render as plain preformatted text.
+the editor. Licence headers and provenance lines are hidden lines. Fences in other
+languages render as plain preformatted text.
 
 ## Platform facts for Rust content
 
@@ -265,13 +325,68 @@ Write prose that is true here, not only under `cargo run`.
 
 ## Attribution and licences
 
-- `course.yaml` carries the course-level attribution, rendered on the course page.
-- Every lesson that adapts upstream material lists the upstream pages in `adaptedFrom` with
-  a short `changes` line. The lesson footer shows them.
-- Adapted code keeps its two-line `Copyright` and `SPDX-License-Identifier` header, as
-  hidden lines in fences and as the first lines of starter and solution files.
-- `content notice` regenerates the repository's `NOTICE` from all of the above; CI fails if
-  it is stale.
+Comprehensive Rust is licensed per its README: source files and code examples embedded in
+the documentation are Apache-2.0; Markdown, documentation and images are CC-BY-4.0. Most
+pages say so in an SPDX header; a page without one falls under the README rule.
+(Upstream `src/credits.md` still says everything is Apache-2.0. We follow the README and the
+per-file headers, and NOTICE records the discrepancy.) Both licences apply the same way
+whether or not anyone makes money.
+
+### Before adapting a page
+
+Open the upstream page at the pinned commit and check its header. Record its copyright line
+and licence in the lesson's `adaptedFrom` entry. If the page quotes or links material from
+elsewhere (a figure, a long quotation, another project's example), that material has its own
+licence: check it, credit it, or leave it out. Do not redraw someone else's figure without
+crediting it.
+
+### Code (Apache-2.0)
+
+Every code file and code block in an adapted step carries one of:
+
+| Code | What it carries |
+| --- | --- |
+| from an upstream `.rs` file (exercise starters and solutions) | the complete upstream header, all fourteen lines from `// Copyright` through `// limitations under the License.`, then a provenance line |
+| from an upstream Markdown code block | the block's two hidden header lines (`# // Copyright ...`, `# // SPDX-License-Identifier: Apache-2.0`), then a hidden provenance line |
+| written here | the line `// Original to this course.` (hidden `# ` in fences and quiz code; after the `//!` header in check files) |
+
+A provenance line is either `// Modified from Comprehensive Rust (<upstream path>): <what
+changed>` or `// Unmodified from Comprehensive Rust (<upstream path>).` (Apache-2.0 section
+4(b) requires the first for every changed file.) Check code derived from upstream tests is
+adapted code too. The editor may fold headers; nothing may drop them. Original steps carry
+no upstream header. Expected-output files (`checks/*.out`) are data, not code, and are exempt.
+
+### Prose (CC-BY-4.0)
+
+The lesson footer and the course page show, for every adapted page: the creator
+(`course.yaml` `creator`), the page's copyright notice, the licence name linked to its full
+text (`/licenses/CC-BY-4.0.txt`), a link to the page at the pinned commit, a note that the
+material is provided as is and a pointer to the licence's disclaimer of warranties, and what
+we changed. They also say which steps are original. Learners see this on every page, signed in
+or not; nothing requires a trip to the repository.
+
+### Things we never do
+
+- Imply endorsement. Course pages say this is an independent adaptation, not affiliated with
+  or endorsed by Google. No Google or Rust logos; "Comprehensive Rust" appears only to
+  describe where the material came from.
+- Add restrictions. Nothing in the product's terms or its own licence may restrict adapted
+  content beyond its licences; the platform's licence, when chosen, excludes content under
+  `courses/` that has its own licence.
+
+### How it is checked
+
+| Check | Command | Severity |
+| --- | --- | --- |
+| a lesson with neither `adaptedFrom` nor `original: true` | `validate` | error |
+| an `adaptedFrom` entry without copyright or licence, or naming a step not in the lesson | `validate` | error |
+| adapted code without a complete upstream header and provenance line, or without the original marker | `validate` | error |
+| an original step carrying an upstream header | `validate` | error |
+| NOTICE out of date | `notice --check` | error |
+| an `adaptedFrom` path missing upstream, a copyright or licence that disagrees with the page, an "Unmodified" block that differs from upstream | `upstream` (fetches the pinned commit) | error |
+
+`upstream` cannot judge whether a "Modified" notice describes the change well; reviewers
+read the diff it prints.
 
 ## Versions and progress
 
@@ -283,18 +398,20 @@ Each step kind defines a fingerprint: a digest of only the content that decides 
 | Kind | Fingerprint covers | Not covered |
 | --- | --- | --- |
 | Explainer | nothing (constant) | everything |
-| Exercise | check ids, check code, expectations, time limits, harness version | instructions, hints, titles, visibility, starter, solution |
+| Exercise | check ids, check code, expectations (with panic messages and expected output), time limits, the harness version, and the contents of `readonly` starter files (checks may call into them) | instructions, hints, notes, titles, visibility, editable starter files, the solution |
 | Quiz | per question: type, option ids, answer, code | prompts, explanations, option text and feedback |
 
 | Content change | Effect on learners |
 | --- | --- |
-| Prose, titles, hints, instructions, explanations | none |
+| Prose, titles, hints, instructions, explanations, editable starter files | none |
 | Step moved, renumbered, directory renamed | none |
-| Exercise checks added, removed or changed | completed learners see the step as Outdated (still counted as done); in-progress learners must pass the new checks |
+| Exercise checks added, removed or changed, or a `readonly` file changed | completed learners see the step as Outdated (still counted as done); in-progress learners must pass the new checks |
 | A quiz question's answer key changed | Outdated until that question is answered again |
 | Step removed | retire its id with `content lock --retire <id>`; stored progress is kept and ignored; course totals shrink |
 | Step kind changed | not allowed; retire the id and add a new step |
 | Course id changed | not allowed |
+
+Outdated counts as done in course totals and is shown as Outdated on the step.
 
 `course.lock.json` lists every step id ever published with its kind, fingerprint and status
 (`active` or `retired`). Entries are never deleted, so a retired id can never return. The
@@ -308,11 +425,12 @@ when steps were added or fingerprints changed, major when steps were retired.
 
 | Command | Does | In CI |
 | --- | --- | --- |
-| `validate` | compile every course and report every problem with its file path | yes |
-| `verify` | `validate`, then compile and run author code: code blocks meet their expectation, every solution passes all checks, every starter fails at least one, does-it-compile and predict-output answers agree with the compiler | yes |
+| `validate` | compile every course and report every problem with its file path; practice and licence rules included | yes |
+| `verify` | `validate`, then compile and run author code: code blocks meet their expectation, every solution passes all checks, every starter fails at least one and passes no panics check, does-it-compile and predict-output answers agree with the compiler | yes |
 | `lock [--retire <id>]` | rewrite `course.lock.json` | no |
 | `check-lock` | the lock and version rules above | yes |
 | `notice [--check]` | regenerate `NOTICE` | yes, with `--check` |
+| `upstream` | check attribution against the pinned upstream commit | yes |
 | `build` | `validate` and `check-lock`, then write the bundles | in the image build |
 | `new <kind> <lesson-dir> <slug>` | scaffold a step with the next `NN-` | no |
 
