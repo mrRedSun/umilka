@@ -385,6 +385,139 @@ const cases: ReadonlyArray<readonly [string, Files, ReadonlyArray<string>]> = [
     [`${lesson}/lesson.yaml: error: this lesson has adaptedFrom, so course.yaml needs attribution: add it`],
   ],
 
+  // What a course is missing, or has twice
+  [
+    "a lesson without lesson.yaml",
+    { [`${lessonDir}/lesson.yaml`]: null },
+    [`${lesson}: error: lesson.yaml is missing: add it`],
+  ],
+  [
+    "a summary that is not there",
+    { [`${courseDir}/summary.md`]: null },
+    [`${course}/course.yaml:5: error: summary.md does not exist: add it`],
+  ],
+  [
+    "a bad link in the summary",
+    { [`${courseDir}/summary.md`]: "a\n\n[x](ftp://example.com)\n" },
+    [
+      `${course}/summary.md:3: error: the link "ftp://example.com" is not allowed: use https://, lesson:<id>, step:<id>, /credits or /licenses/<name>.txt`,
+    ],
+  ],
+  [
+    "a lesson without steps and a module without lessons",
+    {
+      [`${courseDir}/02-empty/module.yaml`]: "id: empty\ntitle: E\nsummary: e\n",
+      [`${courseDir}/03-more/module.yaml`]: "id: more\ntitle: M\nsummary: m\n",
+      [`${courseDir}/03-more/01-bare/lesson.yaml`]:
+        "id: bare\ntitle: B\nminutes: 10\nobjectives: [b]\noriginal: true\n",
+    },
+    [
+      `${course}/02-empty: error: this module has no lessons: add one`,
+      `${course}/03-more/01-bare: error: this lesson has no steps: add one`,
+      `${course}/03-more/01-bare/lesson.yaml: error: a lesson needs at least two exercises and this one has 0: add one`,
+    ],
+  ],
+  [
+    "a course without modules",
+    { "rust/other/course.yaml": courseYaml.replace("id: demo", "id: other"), "rust/other/summary.md": "x\n" },
+    ["courses/rust/other: error: this course has no modules: add one"],
+  ],
+  [
+    "a file where a course should be",
+    { "rust/notes.txt": "x" },
+    ["courses/rust/notes.txt: error: expected a course directory: move or remove this file"],
+  ],
+  [
+    "a key written twice in YAML",
+    edit(`${courseDir}/01-basics/module.yaml`, "title: Basics", "title: Basics\ntitle: Basics"),
+    [`${course}/01-basics/module.yaml:3: error: invalid YAML: Map keys must be unique`],
+  ],
+  [
+    "YAML that is not key and value",
+    { [`${courseDir}/01-basics/module.yaml`]: "- one\n" },
+    [`${course}/01-basics/module.yaml:1: error: expected \`key: value\` lines`],
+  ],
+  [
+    "a _tag key",
+    edit(`${lessonDir}/04-check-up.yaml`, "kind: quiz", "kind: quiz\n_tag: quiz"),
+    [`${lesson}/04-check-up.yaml:3: error: unknown key \`_tag\`: use \`kind\``],
+  ],
+  [
+    "a body key beside the Markdown",
+    { [step("01-intro.md")]: explainer(adaptedBlock).replace("title: Intro", "title: Intro\nbody: x") },
+    [`${intro}:5: error: \`body\` is the Markdown after the front matter: remove the key`],
+  ],
+  [
+    "a file and a directory setting one key",
+    { [step("02-first/hints.md")]: "x\n", [step("02-first/hints/01.md")]: "x\n" },
+    [`${lesson}/02-first/hints.md: error: this and another entry both set "hints": remove one`],
+  ],
+  [
+    "a diagram both in the lesson and in assets",
+    {
+      [step("01-intro.md")]: explainer(`${adaptedBlock}\n::diagram{src="x.svg" alt="x"}\n`),
+      [step("x.svg")]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>\n',
+      [`${courseDir}/assets/x.svg`]: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>\n',
+    },
+    [
+      `${intro}:17: error: "x.svg" is both here and in assets/: rename one`,
+      `${lesson}/x.svg: warning: no ::diagram shows this file: use it or remove it`,
+      `${course}/assets/x.svg: warning: no ::diagram shows this file: use it or remove it`,
+    ],
+  ],
+  [
+    "a course id used twice",
+    Object.fromEntries(
+      Object.entries(baseCourse).map(([path, content]) => [path.replace("rust/demo", "rust/demo-two"), content]),
+    ),
+    [
+      `courses/rust/demo-two/course.yaml:1: error: the course id "demo" is already used by ${course}: course ids are unique`,
+    ],
+  ],
+  [
+    "a broken block in a notice",
+    { [step("01-intro.md")]: explainer(adaptedBlock.replace("# // SPDX-License-Identifier: Apache-2.0\n", "")) },
+    [`${intro}:7: error: the line after the copyright must be "// SPDX-License-Identifier: Apache-2.0"`],
+  ],
+  [
+    "a missing change notice",
+    { [step("01-intro.md")]: explainer(adaptedBlock.replace(/# \/\/ Unmodified[^\n]*\n/, "")) },
+    [
+      `${intro}:7: error: add a change notice after the header: "// Modified from Comprehensive Rust (<path>): <what changed>" or "// Unmodified from Comprehensive Rust (<path>)."`,
+    ],
+  ],
+  [
+    "a notice naming a page the lesson does not credit",
+    { [step("01-intro.md")]: explainer(adaptedBlock.replace("hello-world.md", "other.md")) },
+    [
+      `${intro}:7: error: the notice names src/types-and-values/other.md, but lesson.yaml does not credit it for step "intro": add the step to that page's adaptedFrom entry`,
+    ],
+  ],
+  [
+    "code from a source file with the short header",
+    { [step("01-intro.md")]: explainer(adaptedBlock.replace("hello-world.md", "hello.rs")) },
+    [
+      `${intro}:7: error: code from src/types-and-values/hello.rs needs the complete upstream header, all fourteen lines`,
+    ],
+  ],
+  [
+    "an incomplete licence header",
+    {
+      [step("01-intro.md")]: explainer(
+        "```rust\n// Copyright 2024 Google LLC\n// SPDX-License-Identifier: Apache-2.0\n//\n// Licensed under the Apache License.\n```\n",
+      ),
+    },
+    [`${intro}:7: error: the licence header is incomplete or changed: copy all fourteen lines exactly`],
+  ],
+  [
+    "an upstream path that leaves the repository",
+    edit(`${lessonDir}/lesson.yaml`, "path: src/", "path: ../src/"),
+    [
+      `${intro}:7: error: the notice names src/types-and-values/hello-world.md, but lesson.yaml does not credit it for step "intro": add the step to that page's adaptedFrom entry`,
+      `${lesson}/lesson.yaml:7: error: "../src/types-and-values/hello-world.md" is not a path in the upstream repository`,
+    ],
+  ],
+
   // Diagrams
   [
     "a diagram that is not there",
