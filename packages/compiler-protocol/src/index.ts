@@ -1,6 +1,7 @@
 /**
- * App <-> compile sandbox contract. The ONE place HttpApi is used: a machine-to-machine API
- * with a typed client (infra/CompilerRemote) and server (apps/compiler). Both sides decode.
+ * App <-> compile sandbox contract. The ONE place HttpApi is used across machines: a
+ * machine-to-machine API with a typed client (infra/CompilerRemote, `content verify`) and server
+ * (apps/compiler). Both sides decode.
  */
 
 import { CompileProfileId, Diagnostic, FilePath, SourceFiles } from "@workspace/domain"
@@ -13,21 +14,54 @@ export const CompileJob = Schema.Struct({
   entry: FilePath,
   files: SourceFiles,
 })
+export type CompileJob = typeof CompileJob.Type
+
+/** Which limit stopped a job. The app caches only "output" (app ports.ts). */
+export const CompileLimit = Schema.Literals(["output", "pids", "cpu", "memory", "wall"])
+export type CompileLimit = typeof CompileLimit.Type
 
 export const CompileReply = Schema.TaggedUnion({
   Compiled: { wasm: Schema.Uint8ArrayFromBase64, warnings: Schema.Array(Diagnostic) },
   CompileFailed: { diagnostics: Schema.Array(Diagnostic) },
-  /** Which limit stopped the job. The app caches only "output" (app ports.ts). */
-  LimitExceeded: { limit: Schema.Literals(["output", "pids", "cpu", "memory", "wall"]) },
+  LimitExceeded: { limit: CompileLimit },
 })
+export type CompileReply = typeof CompileReply.Type
 
 /** All jail slots busy and the sandbox's own queue full. The app maps this to "busy". */
-export class SandboxBusy extends Schema.TaggedError<SandboxBusy>()("SandboxBusy", {}) {}
+export class SandboxBusy extends Schema.TaggedError<SandboxBusy>()("SandboxBusy", {}, { httpApiStatus: 503 }) {}
+
+/** The job decodes but this sandbox cannot build it: an unknown profile, or a missing entry file. */
+export class InvalidJob extends Schema.TaggedError<InvalidJob>()(
+  "InvalidJob",
+  { detail: Schema.String },
+  { httpApiStatus: 422 },
+) {}
+
+/**
+ * The sandbox failed, not the source: the compiler crashed, the disk failed, the jail did not
+ * answer. Never cached. `detail` is for logs and holds no source text.
+ */
+export class SandboxFault extends Schema.TaggedError<SandboxFault>()(
+  "SandboxFault",
+  { detail: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
+export class SandboxDenied extends Schema.TaggedError<SandboxDenied>()("SandboxDenied", {}, { httpApiStatus: 401 }) {}
 
 /** Bearer token shared by app and sandbox (COMPILER_TOKEN), over TLS with a pinned CA. */
 export class SandboxAuth extends HttpApiMiddleware.Service<SandboxAuth>()("SandboxAuth", {
+  requiredForClient: true,
   security: { bearer: HttpApiSecurity.bearer },
+  error: SandboxDenied,
 }) {}
+
+export const SandboxHealth = Schema.Struct({
+  profiles: Schema.Array(CompileProfileId),
+  /** "nsjail" in production. The app refuses to start in production against "dev". */
+  jail: Schema.Literals(["nsjail", "dev"]),
+})
+export type SandboxHealth = typeof SandboxHealth.Type
 
 export const CompilerApi = HttpApi.make("compiler")
   .add(
@@ -36,17 +70,10 @@ export const CompilerApi = HttpApi.make("compiler")
         HttpApiEndpoint.post("compile", "/v1/compile", {
           payload: CompileJob,
           success: CompileReply,
-          error: SandboxBusy,
+          error: [SandboxBusy, InvalidJob, SandboxFault],
         }),
       )
-      .add(
-        HttpApiEndpoint.get("health", "/v1/health", {
-          success: Schema.Struct({
-            profiles: Schema.Array(CompileProfileId),
-            /** "nsjail" in production. The app refuses to start in production against "dev". */
-            jail: Schema.Literals(["nsjail", "dev"]),
-          }),
-        }),
-      ),
+      /** Fails with SandboxFault while the jail does not answer, so a healthy reply means "can compile". */
+      .add(HttpApiEndpoint.get("health", "/v1/health", { success: SandboxHealth, error: SandboxFault })),
   )
   .middleware(SandboxAuth)
