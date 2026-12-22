@@ -13,8 +13,8 @@ are stored on the server; credit the upstream course and comply with every licen
 
 Vocabulary: [`GLOSSARY.md`](../GLOSSARY.md). Decisions: [`docs/adr/`](adr/). Author spec:
 [`COURSE-FORMAT.md`](COURSE-FORMAT.md). Build order: [`PLAN.md`](PLAN.md). The typed sketch
-in `packages/` and `apps/` is the contract this document describes; bodies are not
-implemented yet.
+in `packages/` and `apps/` is the contract this document describes; `packages/domain` is
+implemented, the other bodies are not.
 
 ## Usage first
 
@@ -659,7 +659,8 @@ with its name. Production refuses insecure combinations instead of warning.
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
-licence check, image builds and an image vulnerability scan.
+licence check and the web build, all through `pnpm check`. Image builds and an image
+vulnerability scan join when there are images (phases 3 and 8).
 
 ## Deployment
 
@@ -800,6 +801,5 @@ starter passes; licence compliance became checked data in the format and the CLI
 
 ## Next implementation step
 
-Phase 0 of [PLAN.md](PLAN.md), the compile-and-run proof, is done. Next is phase 1: implement `packages/domain` for real (ids, Doc, digests, the three kinds with
-`exerciseFingerprint`, `behaviorOf`, `applyEvidence`, `stepStatus`) with the kind-law
-property tests, plus CI with the dependency licence check.
+Phase 2 of [PLAN.md](PLAN.md): the content compiler and CLI. `packages/domain` is done; its
+`authoring` decoders are the first bodies to fill in.

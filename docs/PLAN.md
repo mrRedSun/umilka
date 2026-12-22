@@ -13,14 +13,16 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
    checks report locations, and what we say about the dev jail. Results:
    [what the proof found](DESIGN.md#what-the-proof-found). nsjail could not be tested there; see
    phase 8.
-1. **Foundations and the domain.** CI: format, lint, `tsc`, tests, the layer test, a
+1. **Foundations and the domain (done; the CI workflow has not run yet, because there is no
+   GitHub repository).** CI: format, lint, `tsc`, tests, the layer test, a
    dependency audit, and a dependency licence check (an allowlist of permissive licences;
    anything unknown or copyleft fails and needs a person's decision), all actions pinned to
    SHAs, with timeouts and concurrency groups, plus the dependency update workflow. Implement
    `packages/domain`: ids, Doc, `contentDigest`, the three step kinds with
    `exerciseFingerprint`, `behaviorOf`, `applyEvidence`, `stepStatus`, tallies. Tests: kind laws
    as properties, the status table, fingerprint golden values, registry exhaustiveness.
-   Shippable: a tested domain library.
+   Shippable: a tested domain library. Left for later phases, typed and failing if called: the
+   kinds' `authoring` decoders (phase 2) and `verify` (phase 3).
 2. **Content compiler and CLI.** `packages/content` (Markdown and directives to Doc, the step
    normalizer, the Rust fence and check parsers, practice rules, licence rules, lock rules,
    NOTICE generation) and the `validate`, `lock`, `check-lock`, `notice`, `upstream` and

@@ -4,8 +4,9 @@ A self-hosted, invite-only platform for learning programming technologies in the
 Learners read explainers, run and edit code, solve exercises that check their code, and
 answer quizzes. The first course is Rust fundamentals, adapted from Comprehensive Rust.
 
-Status: design phase. The repository holds the design, the course format, two sample lessons
-and a typed sketch of every package with unimplemented bodies. Nothing runs yet.
+Status: phase 1 of the [plan](docs/PLAN.md) is done. `packages/domain` is implemented and
+tested; every other package is still a typed sketch with unimplemented bodies. There is no app
+to run yet.
 
 ## Documents
 
@@ -31,9 +32,15 @@ Requires Node 24 and pnpm 12.
 
 ```sh
 pnpm install
-pnpm typecheck
-pnpm --filter @workspace/web routes   # regenerate the route tree after adding routes
+pnpm check     # everything CI runs: format, lint, types, tests, licences, advisories, web build
+pnpm format    # fix formatting and import order
+pnpm test      # tests only, the layer test included
+pnpm routes    # regenerate the route tree after adding routes
 ```
+
+`pnpm check` needs the network for the advisory check. `tools/layers.ts` holds the allowed
+dependencies between packages, and `tools/licences.ts` the allowed licences with each accepted
+exception and its reason.
 
 Deployment is Docker Compose: the app on one host and the compile service in its own VM.
 Images are built and published only by CI. See docs/DESIGN.md, "Deployment".
