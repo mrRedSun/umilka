@@ -25,14 +25,14 @@ import {
  */
 
 /** Enough for any one exercise, and it keeps a check build within the source hard limits. */
-const maxChecks = 16
+export const exerciseChecksLimit = 16
 
 /** The checks of one exercise, with the harness version they were parsed for. */
 export const CheckSet = Schema.Struct({
   harnessVersion: Schema.String,
   items: Schema.NonEmptyArray(CheckSpec).pipe(
     Schema.check(
-      Schema.isMaxLength(maxChecks),
+      Schema.isMaxLength(exerciseChecksLimit),
       Schema.makeFilter((checks: ReadonlyArray<CheckSpec>) => {
         if (new Set(checks.map((check) => check.id)).size !== checks.length) return "check ids must be unique"
         return checks.some((check) => check.visibility === "visible") ? undefined : "at least one check must be visible"
