@@ -7,10 +7,13 @@
     "node": ">=24.19.0 <25"
   },
   "scripts": {
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:licences && pnpm audit && pnpm build",
     "format": "biome check --write .",
     "lint": "biome ci .",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
+    "check:licences": "node tools/licences.ts",
+    "build": "pnpm --filter @workspace/web build",
     "routes": "pnpm --filter @workspace/web routes"
   },
   "devDependencies": {

@@ -1,0 +1,29 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # A week lets a bad or hijacked release be found before it is proposed here.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+    groups:
+      effect:
+        patterns: ["effect", "@effect/*"]
+      tanstack:
+        patterns: ["@tanstack/*"]
+      codemirror:
+        patterns: ["@codemirror/*", "@replit/codemirror-vim"]
+      tooling:
+        patterns:
+          ["@biomejs/*", "@types/*", "typescript", "vite", "vitest", "@vitejs/*", "tailwindcss", "@tailwindcss/*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
