@@ -1,0 +1,104 @@
+/** `content verify` as an author runs it: the real course, the real compiler, the Node executor. */
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
+import { runCli, UpstreamFetchLive } from "@workspace/content"
+import { rust } from "@workspace/tech-rust"
+import { Effect, Redacted } from "effect"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { type Sandbox, startSandbox } from "../support/sandbox.ts"
+
+const repository = fileURLToPath(new URL("../..", import.meta.url))
+const lesson = "rust/rust-fundamentals/01-basics/03-arithmetic-and-fibonacci"
+
+let sandbox: Sandbox
+let copy = ""
+beforeAll(async () => {
+  copy = await mkdtemp(join(tmpdir(), "content-verify-"))
+  sandbox = await startSandbox()
+})
+afterAll(async () => {
+  await rm(copy, { recursive: true, force: true })
+  await sandbox?.stop()
+})
+
+const verify = async (cwd: string) => {
+  const lines: Array<string> = []
+  const { url, token } = sandbox
+  const code = await Effect.runPromise(
+    runCli(["verify"], {
+      technologies: [rust],
+      cwd,
+      write: (_stream, text) => lines.push(text),
+      noticeFooter: "",
+      sandbox: { url, token: Redacted.make(token) },
+    }).pipe(Effect.provide(UpstreamFetchLive)),
+  )
+  return { code, output: lines.join("\n") }
+}
+
+/** The course with some files edited, one directory per case. */
+const verifyEdited = async (name: string, edits: Readonly<Record<string, (text: string) => string>>) => {
+  const root = join(copy, name)
+  await cp(join(repository, "courses"), join(root, "courses"), { recursive: true })
+  for (const [path, edit] of Object.entries(edits)) {
+    const file = join(root, "courses", path)
+    const before = await readFile(file, "utf8")
+    const after = edit(before)
+    expect(after, `${path} was edited`).not.toBe(before)
+    await writeFile(file, after)
+  }
+  return verify(root)
+}
+
+describe("content verify", () => {
+  it("accepts the committed courses", async () => {
+    expect(await verify(repository)).toEqual({
+      code: 0,
+      output: expect.stringMatching(/^ok: all author code behaves as the content says/),
+    })
+  })
+
+  it("accepts the iterative Fibonacci that notes.md tells the learner to try", async () => {
+    const iterative = (text: string) =>
+      text.replace(
+        /fn fib[\s\S]*?\n}\n/,
+        "fn fib(n: u32) -> u32 {\n    let mut a = 0;\n    let mut b = 1;\n    for _ in 0..n {\n        let next = a + b;\n        a = b;\n        b = next;\n    }\n    return a;\n}\n",
+      )
+    expect(await verifyEdited("iterative", { [`${lesson}/05-fibonacci/solution/main.rs`]: iterative })).toMatchObject({
+      code: 0,
+    })
+  })
+
+  it("finds every sort of wrong content, and names the file and the line", async () => {
+    const { code, output } = await verifyEdited("wrong", {
+      [`${lesson}/01-arithmetic.md`]: (text) => text.replace("rust,editable,should_panic", "rust,editable"),
+      [`${lesson}/03-type-inference.md`]: (text) => text.replace("compile_fail=E0277", "compile_fail=E0382"),
+      [`${lesson}/02-seconds-in-days/starter/main.rs`]: (text) => text.replaceAll("u16", "u32"),
+      [`${lesson}/05-fibonacci/checks/larger_values.rs`]: (text) => text.replace("832040", "832041"),
+      [`${lesson}/06-fibonacci-overflow.yaml`]: (text) => text.replace("answer: a", "answer: b"),
+      "rust/rust-fundamentals/01-basics/02-types-and-values/06-values-quiz.yaml": (text) =>
+        text.replace("answer: false", "answer: true"),
+    })
+    expect(code).toBe(1)
+    expect(output).toContain("6 errors")
+    for (const expected of [
+      /01-arithmetic\.md: error: code block 2 should run, but does not: .*attempt to add with overflow/s,
+      /03-type-inference\.md: error: code block 2 should fail with E0382, but fails with E0277, E0308/,
+      /02-seconds-in-days\S*: error: the starter already passes every check/,
+      /05-fibonacci\S*: error: check larger_values: the solution gets "failed".*checks\/larger_values\.rs:7:5/s,
+      /06-fibonacci-overflow\.yaml: error: question inferred-type: the answer is "0", but the program prints "255"/,
+      /06-values-quiz\.yaml: error: question char-or-string: the answer is yes, but the program does not compile: E0308/,
+    ]) {
+      expect(output).toMatch(expected)
+    }
+  })
+
+  it("says so when the sandbox is not there", async () => {
+    const good = sandbox
+    sandbox = { ...sandbox, token: "wrong" }
+    expect(await verify(repository)).toMatchObject({ code: 1, output: expect.stringContaining("SandboxDenied") })
+    sandbox = good
+  })
+})
