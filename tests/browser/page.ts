@@ -1,5 +1,5 @@
 /** Runs in the page: hands the real executor and the real Rust runtime to the tests. */
-import type { CheckPlan, CheckSpec, CompileRunResult, ExecOutcome, PrepareCheckResult } from "@workspace/domain"
+import type { CompileRunResult, ExecOutcome, PrepareCheckResult } from "@workspace/domain"
 import { ArtifactId, CourseId, ExecutionRefused, StepId } from "@workspace/domain"
 import {
   type CheckReport,
@@ -93,7 +93,6 @@ export interface PageApi {
   readonly compileInPage: () => Promise<string>
   readonly fetchInWorker: () => Promise<string>
 }
-export type { CheckPlan, CheckSpec }
 
 const timed = async <A>(work: Effect.Effect<A, ExecutionRefused>) => {
   const started = performance.now()
