@@ -1,0 +1,50 @@
+id: values-quiz
+kind: quiz
+title: Types and literals
+questions:
+  - id: literal-suffix
+    type: single-choice
+    prompt: What is the type of the literal `123_i64`?
+    options:
+      - id: a
+        text: "`i32`"
+        feedback: "`i32` is the default for an unconstrained integer, but the suffix says otherwise."
+      - id: b
+        text: "`i64`"
+      - id: c
+        text: "`u64`"
+        feedback: "`u` types are unsigned. Look at the first letter of the suffix."
+    answer: b
+    explanation: The suffix after the digits (and the optional underscore) names the type. `123_i64` and `123i64` are both `i64`.
+  - id: char-or-string
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      fn main() {
+          let letter: char = "a";
+          println!("{letter}");
+      }
+    answer: false
+    explanation: |
+      Double quotes make a string, single quotes make a `char`. `"a"` is a string, so it
+      cannot be stored in a `char` variable. `let letter: char = 'a';` compiles.
+  - id: thirty-two-bits
+    type: multiple-choice
+    prompt: Which of these types are 32 bits wide on this platform?
+    options:
+      - id: a
+        text: "`i32`"
+      - id: b
+        text: "`char`"
+      - id: c
+        text: "`usize`"
+      - id: d
+        text: "`bool`"
+        feedback: "`bool` is 8 bits wide."
+      - id: e
+        text: "`f64`"
+        feedback: "`fN` is N bits wide, so `f64` is 64 bits."
+    answer: [a, b, c]
+    explanation: |
+      `i32` is 32 bits by name, `char` is always 32 bits, and `usize` is the width of a
+      pointer, which is 32 bits on `wasm32`. On a 64-bit desktop `usize` would be 64 bits.

@@ -9,6 +9,7 @@ Rust provides type safety via static typing. Variable bindings are made with `le
 ```rust,editable,warnunused
 # // Copyright 2023 Google LLC
 # // SPDX-License-Identifier: Apache-2.0
+# // Unmodified from Comprehensive Rust (src/types-and-values/variables.md).
 #
 fn main() {
     let x: i32 = 10;
@@ -19,12 +20,12 @@ fn main() {
 ```
 
 The `i32` is the type of the variable. It must be known at compile time, but type inference,
-covered later in this lesson, lets you leave it out in many cases.
+covered in the next lesson, lets you leave it out in many cases.
 
 :::tip
-Uncomment the two lines and press **Run**. Variables are immutable by default, so the
-compiler refuses the assignment. Add `mut` (`let mut x: i32 = 10;`) and run again.
+Uncomment the two lines and press **Run**. The compiler refuses the assignment: variables are
+immutable by default. You will fix exactly this in the next step.
 
-Warnings are switched on for this example. Remove the assignment but keep `mut`, and the
-compiler warns that the variable does not need to be mutable.
+Warnings are switched on for this example. Add `mut` to a variable you never change, and the
+compiler warns that it does not need to be mutable.
 :::

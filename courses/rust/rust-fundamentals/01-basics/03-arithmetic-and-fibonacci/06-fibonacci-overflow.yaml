@@ -30,6 +30,7 @@ questions:
     type: does-it-compile
     prompt: Does this program compile?
     code: |
+      # // Original to this course.
       fn main() {
           let x: u8 = 256;
           println!("{x}");
@@ -43,6 +44,7 @@ questions:
     type: predict-output
     prompt: What does this program print?
     code: |
+      # // Original to this course.
       fn takes_u8(x: u8) {
           println!("{}", x + 1);
       }

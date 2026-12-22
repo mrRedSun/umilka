@@ -1,0 +1,6 @@
+---
+title: main prints count 1, then count 2
+visibility: visible
+---
+count: 1
+count: 2

@@ -10,7 +10,7 @@ attribution:
     commit: 1d2c86af6591a2bc57aaabae8c193b686519344d
   prose: CC-BY-4.0
   code: Apache-2.0
-  copyright: Copyright Google LLC and the Comprehensive Rust contributors
+  creator: Google LLC and the Comprehensive Rust contributors
   changes: >-
     Selected the Day 1 to Day 4 fundamentals and reordered them into modules and
     lessons. Slides became explainer steps, instructor notes became details blocks

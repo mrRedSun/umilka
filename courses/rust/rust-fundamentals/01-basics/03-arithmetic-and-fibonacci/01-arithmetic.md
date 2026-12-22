@@ -7,6 +7,7 @@ title: Arithmetic
 ```rust,editable
 # // Copyright 2023 Google LLC
 # // SPDX-License-Identifier: Apache-2.0
+# // Unmodified from Comprehensive Rust (src/types-and-values/arithmetic.md).
 #
 fn interproduct(a: i32, b: i32, c: i32) -> i32 {
     return a * b + b * c + c * a;
@@ -28,6 +29,8 @@ for the result:
 ```rust,editable,should_panic
 # // Copyright 2023 Google LLC
 # // SPDX-License-Identifier: Apache-2.0
+# // Modified from Comprehensive Rust (src/types-and-values/arithmetic.md): i32 changed to i16 to show
+# // the overflow, as the instructor notes suggest.
 #
 fn interproduct(a: i16, b: i16, c: i16) -> i16 {
     return a * b + b * c + c * a;

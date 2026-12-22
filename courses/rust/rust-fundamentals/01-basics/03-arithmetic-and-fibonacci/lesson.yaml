@@ -1,0 +1,31 @@
+id: arithmetic-and-fibonacci
+title: Arithmetic, inference and Fibonacci
+minutes: 30
+objectives:
+  - Write a function with parameters and a return type
+  - Explain what happens when integer arithmetic overflows, and pick a wide enough type
+  - Read type inference errors and fix them
+  - Write a recursive function
+adaptedFrom:
+  - path: src/types-and-values/arithmetic.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [arithmetic]
+    changes: The overflow suggestion from the instructor notes became a second, runnable example.
+  - path: src/types-and-values/inference.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [type-inference]
+    changes: The compile_fail example moved from the instructor notes into the step.
+  - path: src/types-and-values/exercise.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [fibonacci]
+    changes: Added checks and hints; the panic question moved to the quiz.
+  - path: src/types-and-values/solution.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [fibonacci, fibonacci-overflow]
+    changes: The solution discussion became the notes shown with the solution, and the first quiz question.
+# Original to this course: seconds-in-days, one-type-per-variable, and the second and third
+# questions of fibonacci-overflow.

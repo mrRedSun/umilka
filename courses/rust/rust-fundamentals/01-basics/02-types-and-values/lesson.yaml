@@ -1,24 +1,24 @@
 id: types-and-values
 title: Types and values
-minutes: 25
+minutes: 18
 objectives:
-  - Read and run a minimal Rust program
+  - Read, run and change a minimal Rust program
   - Declare variables, and make one mutable when you need to change it
   - Name Rust's scalar types and write their literals
-  - Explain what happens when integer arithmetic overflows
-  - Write a recursive function with parameters and a return type
 adaptedFrom:
   - path: src/types-and-values/hello-world.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [hello-world]
     changes: Instructor notes condensed into learner prose.
   - path: src/types-and-values/variables.md
-    changes: Instructor notes turned into a "try it" callout.
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [variables]
+    changes: Instructor notes shortened; the practice moved into the next exercise.
   - path: src/types-and-values/values.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [values]
     changes: Added the pointer width on wasm32.
-  - path: src/types-and-values/arithmetic.md
-    changes: The overflow suggestion from the notes became a second, runnable example.
-  - path: src/types-and-values/inference.md
-    changes: The compile_fail example moved from the notes into the step.
-  - path: src/types-and-values/exercise.md
-    changes: Added checks, hints and a follow-up quiz; the panic question moved to the quiz.
-  - path: src/types-and-values/solution.md
-    changes: Solution discussion became notes shown with the solution.
+# Original to this course: two-lines, make-it-mutable, values-quiz.

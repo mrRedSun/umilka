@@ -9,6 +9,7 @@ Rust looks at how a variable is _used_ to determine its type:
 ```rust,editable
 # // Copyright 2023 Google LLC
 # // SPDX-License-Identifier: Apache-2.0
+# // Unmodified from Comprehensive Rust (src/types-and-values/inference.md).
 #
 fn takes_u32(x: u32) {
     println!("u32: {x}");
@@ -40,6 +41,7 @@ between them implicitly, so this does not compile:
 ```rust,compile_fail=E0277
 # // Copyright 2023 Google LLC
 # // SPDX-License-Identifier: Apache-2.0
+# // Unmodified from Comprehensive Rust (src/types-and-values/inference.md).
 #
 fn main() {
     let x = 3.14;

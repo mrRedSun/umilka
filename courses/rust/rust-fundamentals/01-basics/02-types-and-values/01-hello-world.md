@@ -9,6 +9,7 @@ Let us jump into the simplest possible Rust program, a classic Hello World progr
 ```rust,editable
 # // Copyright 2024 Google LLC
 # // SPDX-License-Identifier: Apache-2.0
+# // Unmodified from Comprehensive Rust (src/types-and-values/hello-world.md).
 #
 fn main() {
     println!("Hello 🌍!");
