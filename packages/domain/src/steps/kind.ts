@@ -106,7 +106,7 @@ export class ContentRunner extends Context.Service<
 // Errors
 
 export class EvidenceRejected extends Schema.TaggedError<EvidenceRejected>()("EvidenceRejected", {
-  reason: Schema.Literals(["stale-content", "unknown-part", "no-ticket", "not-applicable"]),
+  reason: Schema.Literals(["stale-content", "unknown-part", "no-ticket"]),
   detail: Schema.String,
 }) {}
 

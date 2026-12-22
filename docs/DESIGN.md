@@ -71,16 +71,21 @@ Adding a step kind and adding a technology are covered in their own sections bel
 Dependencies point one way:
 
 ```
-brand <- domain <- { app, runner, tech-rust, content, compiler-protocol }
-runner <- tech-rust (browser facet) <- apps/web (lazy, browser only)
-app <- infra <- apps/web/src/server/runtime.ts   (the only importer of infra)
-compiler-protocol <- { infra, apps/compiler }
+brand <- { domain, infra, apps/web }
+domain <- { app, runner, tech-rust, content, compiler-protocol, infra, apps/web, apps/compiler }
+runner <- { content, apps/web, tech-rust/src/client.ts (the browser facet) }
+tech-rust <- apps/web/src/{technologies,technologies.client}.ts   (the client facet lazily)
+app <- { infra, apps/web }
+infra <- apps/web/src/server/runtime.ts   (the only importer of infra)
+compiler-protocol <- { infra, content, apps/compiler }
 ```
 
 The package scope is neutral (`@workspace/*`) and environment variables carry no product
 name, so renaming the product touches `packages/brand`, the repository and the image names.
-A layer test (phase 1 of the plan) reads every `package.json` and import and fails CI when an
-edge outside this graph appears.
+The layer test (`tools/layers.ts` holds this graph as data) reads every `package.json` and every
+import with the TypeScript parser, and fails when an edge outside the graph appears. It also
+lists the outside modules that brand, domain, app, compiler-protocol, runner and tech-rust may
+import; the domain and application layers may import `effect` and nothing else.
 
 ## Layering
 
@@ -108,15 +113,16 @@ kind-specific:
 | `evidence` | what the browser may assert |
 | `state`, `initial` | what is remembered per learner and step, as JSON |
 | `feedback` | what the learner is told after evidence |
-| `apply` | folds one piece of evidence into state; must be idempotent and order-independent |
+| `apply` | folds one piece of evidence into state; idempotent, order-independent, and never takes a completion away |
 | `status` | the completion rule, pure, against the current content |
 | `fingerprint` | digest of the completion-relevant content |
+| `codeBlocks` | every code block in the step, for the checks that treat all kinds alike |
 | `verify` | kind-specific checks for `content verify` |
 
 The registry (`steps/registry.ts`) is the only list of kinds. `Step`, `StepView`,
 `EvidenceOf<K>`, the bundle schema and the view schema all derive from it. Generic layers
-(bundle loading, the evidence server function, SQLite, roll-ups) see only `StepBehavior`:
-JSON in, JSON out, decoding inside. The UI renderer map is
+(bundle loading, the evidence server function, SQLite, roll-ups) see only `StepBehavior`, which
+`behaviorOf(step)` returns for one step: JSON in, JSON out, decoding inside. The UI renderer map is
 `{ readonly [K in StepKindTag]: StepRenderer<K> }`, so a kind without a renderer does not
 compile.
 
@@ -127,6 +133,11 @@ Completion rules in v1:
 | Explainer | `Continue` | the learner continued | nobody; there is nothing to verify |
 | Exercise | `ChecksRun{ticket, results}`, `RevealHint{index}`, `RevealSolution` | one check run passed every current check, citing a ticket for this learner, step and fingerprint | self-attested |
 | Quiz | `Answer{questionId, selected}` | every current question answered correctly | the server |
+
+A step is In progress from the first evidence the server accepts, a failed check run or a wrong
+answer included. State holds only earliest times, sets and maxima, so evidence can arrive twice
+or in any order. A completion is assisted when the solution was revealed before the pass; a
+hint or a reveal afterwards changes nothing.
 
 Revealing a solution is allowed at any time and recorded. It never completes the exercise;
 passing afterwards completes it as an assisted completion. That keeps one completion rule, and since
@@ -744,8 +755,6 @@ starter passes; licence compliance became checked data in the format and the CLI
   an edit the learner did not cause.
 - We accept two runtimes meeting at one bridge in exchange for not owning SSR, hydration and
   routing.
-- We accept one erasure cast per registry-derived schema in exchange for fully typed kinds
-  everywhere else.
 - We accept in-memory rate limits and in-flight maps (one app instance) in exchange for no
   extra infrastructure on an invite-only platform.
 - We accept a release per content change in exchange for reviewed, verified content and a
