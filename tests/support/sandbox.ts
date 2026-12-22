@@ -37,14 +37,12 @@ export interface Sandbox extends CompileClient {
   readonly stop: () => Promise<void>
 }
 
-export const startSandbox = async (
-  options: { readonly env?: Record<string, string>; readonly overrides?: ReadonlyArray<string> } = {},
-): Promise<Sandbox> => {
+export const startSandbox = async (): Promise<Sandbox> => {
   const project = `codepath-dev-test-${randomBytes(4).toString("hex")}`
   const token = randomBytes(32).toString("hex")
-  const files = [composeFile, ...(options.overrides ?? [])].flatMap((file) => ["-f", file])
-  const env = { COMPILER_PORT: "0", ...options.env, COMPILER_TOKEN: token }
-  const compose = (...args: ReadonlyArray<string>) => docker(["compose", ...files, "-p", project, ...args], env)
+  const env = { COMPILER_PORT: "0", COMPILER_TOKEN: token }
+  const compose = (...args: ReadonlyArray<string>) =>
+    docker(["compose", "-f", composeFile, "-p", project, ...args], env)
   const stop = async () => {
     await compose("down", "--volumes", "--timeout", "5")
   }

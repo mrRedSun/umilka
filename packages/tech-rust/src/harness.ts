@@ -102,11 +102,10 @@ export const planCheck = (files: SourceFiles, checks: ReadonlyArray<CheckSpec>):
   })
 
 /**
- * Both lines, not the exit code: a filter that matches nothing also exits 0, and so does code
- * under test that calls `std::process::exit(0)` before its assertions.
+ * libtest's summary, not the exit code: a filter that matches nothing also exits 0, and so does
+ * code under test that calls `std::process::exit(0)` before its assertions.
  */
-const oneTestPassed = (stdout: string): boolean =>
-  /^running 1 test$/m.test(stdout) && /^test result: ok\. 1 passed; 0 failed; 0 ignored;/m.test(stdout)
+const oneTestPassed = (stdout: string): boolean => /^test result: ok\. 1 passed; 0 failed; 0 ignored;/m.test(stdout)
 
 /**
  * Passes:       Exited{0} and libtest says it ran exactly one test, which passed.
