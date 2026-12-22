@@ -4,7 +4,9 @@
  */
 import { Context, Effect, Layer } from "effect"
 import { SqliteClient } from "@effect/sql-sqlite-node"
-import { NodeCrypto } from "@effect/platform-node"
+// Deep import on purpose: the package index re-exports NodeRedis, which needs the optional
+// redis peer we do not install (pnpm-workspace.yaml packageExtensions).
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto"
 import {
   AccountStore,
   ArtifactStore,
