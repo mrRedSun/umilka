@@ -8,6 +8,7 @@
   },
   "scripts": {
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:content && pnpm check:licences && pnpm audit && pnpm build",
+    "dev:stack": "node tools/dev-stack.ts",
     "content": "node apps/web/scripts/content.ts",
     "format": "biome check --write .",
     "lint": "biome ci .",
