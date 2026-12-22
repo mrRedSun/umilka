@@ -13,6 +13,7 @@ import type {
   CheckTicketId,
   CourseId,
   Diagnostic,
+  EditorSettings,
   Digest,
   ProgressRecord,
   Role,
@@ -87,6 +88,8 @@ export class AccountStore extends Context.Service<AccountStore, {
   /** Marks used and returns it iff unused and unexpired. Atomic (single UPDATE ... RETURNING). */
   readonly consumeLink: (hash: Digest, purpose: LinkPurpose, now: number) => Effect.Effect<Option.Option<LinkRow>>
   readonly countAdmins: Effect.Effect<number>
+  readonly editorSettings: (userId: UserId) => Effect.Effect<Option.Option<EditorSettings>>
+  readonly saveEditorSettings: (userId: UserId, settings: EditorSettings) => Effect.Effect<void>
 }>()("app/AccountStore") {}
 
 export class UsernameTaken extends Schema.TaggedError<UsernameTaken>()("UsernameTaken", {}) {}

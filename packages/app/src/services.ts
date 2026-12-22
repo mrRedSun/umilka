@@ -7,6 +7,7 @@ import { Context, Effect, Option, Redacted, Schema } from "effect"
 import {
   CourseId,
   Doc,
+  EditorSettings,
   LessonId,
   SourceFiles,
   StepId,
@@ -59,6 +60,8 @@ export const LessonPage = Schema.Struct({
   course: Schema.Struct({ id: CourseId, title: Schema.String, technology: TechnologyId, version: Schema.String }),
   lesson: Schema.Struct({ id: LessonId, title: Schema.String, minutes: Schema.Int, objectives: Schema.Array(Schema.String) }),
   steps: Schema.Array(StepSlot),
+  /** Sent with the page so SSR renders the right editor chrome and the client loads Vim only when on. */
+  editor: EditorSettings,
   prev: Schema.NullOr(LessonRef),
   next: Schema.NullOr(LessonRef),
   /** Rendered in the lesson footer: upstream pages and licenses. */
@@ -97,7 +100,13 @@ export class Learning extends Context.Service<Learning, {
     a: Authorized<"learn">,
     input: { readonly courseId: CourseId; readonly stepId: StepId; readonly evidence: unknown },
   ) => Effect.Effect<RecordResult, NotFound | EvidenceRejected | MalformedEvidence>
-  /** Debounced autosave from the editor. Validated against the course Technology's SourcePolicy. */
+  readonly editorSettings: (a: Authorized<"learn">) => Effect.Effect<EditorSettings>
+  /** The Vim toggle. Last write wins; one row per learner. */
+  readonly saveEditorSettings: (a: Authorized<"learn">, settings: EditorSettings) => Effect.Effect<void>
+  /**
+   * Debounced autosave from the editor (and immediate on Vim `:w`). Validated against the
+   * course Technology's SourcePolicy.
+   */
   readonly saveDraft: (
     a: Authorized<"learn">,
     input: { readonly courseId: CourseId; readonly stepId: StepId; readonly files: SourceFiles },
@@ -142,18 +151,28 @@ export type OidcIntent =
   | { readonly _tag: "Link" } // requires a principal; with admin-requires-SSO, an SSO session for admins
   | { readonly _tag: "AcceptInvite"; readonly token: Redacted.Redacted<string> }
 
+/**
+ * Who is calling. The one service every transport needs, and the one Layer that changes when
+ * accounts arrive: phase 4 runs DevLearnerAuthLive, phase 6 swaps in AuthLive. No other
+ * service changes, because every service already takes Authorized<C>.
+ */
 export class Auth extends Context.Service<Auth, {
   /**
-   * The recheck. Session token -> Authorized<C>, evaluated per call AFTER the body is decoded:
-   * session exists and is unexpired, account active, role admits C (admin: canAdmin(requireSso)).
-   * Read-only and short: it never holds a write transaction.
+   * The recheck. Evaluated per call AFTER the body is decoded. With accounts: the session
+   * token must exist and be unexpired, the account active, and the role must admit C
+   * (admin: canAdmin(requireSso)). Read-only and short: it never holds a write transaction.
+   * `session` is None when the request carries no session cookie.
    */
   readonly authorize: <C extends Capability>(
-    token: Redacted.Redacted<string>,
+    session: Option.Option<Redacted.Redacted<string>>,
     capability: C,
   ) => Effect.Effect<Authorized<C>, Unauthenticated | Forbidden>
   /** For SSR headers on public pages: who is signed in, if anyone. Grants nothing. */
-  readonly whoami: (token: Redacted.Redacted<string>) => Effect.Effect<Option.Option<{ readonly username: string; readonly displayName: string }>>
+  readonly whoami: (session: Option.Option<Redacted.Redacted<string>>) => Effect.Effect<Option.Option<{ readonly username: string; readonly displayName: string }>>
+}>()("app/Auth") {}
+
+/** Sign-in, onboarding, account settings and administration. Absent in dev-learner mode. */
+export class Accounts extends Context.Service<Accounts, {
   readonly signInPassword: (
     input: { readonly username: string; readonly password: Redacted.Redacted<string>; readonly totp: string | null },
     client: ClientInfo,
@@ -188,4 +207,4 @@ export class Auth extends Context.Service<Auth, {
   readonly setDisabled: (a: Authorized<"admin">, userId: UserId, disabled: boolean) => Effect.Effect<void, NotFound>
   /** On first start with zero admins: create a `setup` link and log its URL once. */
   readonly bootstrap: Effect.Effect<void>
-}>()("app/Auth") {}
+}>()("app/Accounts") {}

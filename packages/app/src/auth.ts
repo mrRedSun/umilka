@@ -16,6 +16,9 @@
  * SSO session.
  */
 import { Effect, Layer } from "effect"
-import { Auth } from "./services.ts"
+import { Accounts, Auth } from "./services.ts"
 
+/** authorize and whoami over sessions. Replaces DevLearnerAuthLive in phase 6. */
 export const AuthLive: Layer.Layer<Auth> = Layer.effect(Auth, Effect.die("not implemented"))
+/** Sign-in, invites, resets, TOTP, OIDC, admin operations. */
+export const AccountsLive: Layer.Layer<Accounts> = Layer.effect(Accounts, Effect.die("not implemented"))

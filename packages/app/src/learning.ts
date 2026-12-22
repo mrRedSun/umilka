@@ -42,6 +42,9 @@ export const LearningLive = Layer.effect(
       courses: () => Effect.die("not implemented"),
       // saveDraft: Technologies.get(course.technology).source policy, then store.saveDraft
       saveDraft: () => Effect.die("not implemented"),
+      // editorSettings: AccountStore.editorSettings(user) ?? defaultEditorSettings
+      editorSettings: () => Effect.die("not implemented"),
+      saveEditorSettings: () => Effect.die("not implemented"),
     })
   }),
 )

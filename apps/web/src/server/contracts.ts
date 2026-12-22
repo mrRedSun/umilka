@@ -1,7 +1,8 @@
 /**
  * Server-function contracts: capability plus input, success and error schemas. Imported by
  * both sides (functions.ts on the server, components through `call`). Pure: schemas only.
- * Five learner contracts serve every step kind, present and future.
+ * Five learner contracts serve every step kind, present and future; one more holds the
+ * learner's editor settings.
  */
 import { Schema } from "effect"
 import { Forbidden, LessonPage, NotFound, RecordResult, type Capability } from "@workspace/app"
@@ -9,6 +10,7 @@ import {
   CompileRunRequest,
   CompileRunResult,
   CourseId,
+  EditorSettings,
   EvidenceRejected,
   ExecutionRefused,
   LessonId,
@@ -50,6 +52,13 @@ export const SaveDraft = contract({
   input: Schema.Struct({ courseId: CourseId, stepId: StepId, files: SourceFiles }),
   success: Schema.Void,
   errors: Schema.Union([NotFound, Forbidden, ExecutionRefused]),
+})
+
+export const SaveEditorSettings = contract({
+  capability: "learn",
+  input: EditorSettings,
+  success: Schema.Void,
+  errors: Forbidden,
 })
 
 export const CompileRun = contract({

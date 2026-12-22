@@ -4,7 +4,7 @@
  */
 import { createServerFn } from "@tanstack/react-start"
 import { Execution, Learning } from "@workspace/app"
-import { CompileRun, GetLesson, PrepareCheck, RecordEvidence, SaveDraft } from "./contracts.ts"
+import { CompileRun, GetLesson, PrepareCheck, RecordEvidence, SaveDraft, SaveEditorSettings } from "./contracts.ts"
 import { decodeInput, serve } from "./rpc.server.ts"
 
 export const getLesson = createServerFn({ method: "POST" })
@@ -26,3 +26,7 @@ export const compileRun = createServerFn({ method: "POST" })
 export const prepareCheck = createServerFn({ method: "POST" })
   .validator(decodeInput(PrepareCheck))
   .handler(serve(PrepareCheck, (input, { auth }) => Execution.use((x) => x.prepareCheck(auth, input))))
+
+export const saveEditorSettings = createServerFn({ method: "POST" })
+  .validator(decodeInput(SaveEditorSettings))
+  .handler(serve(SaveEditorSettings, (settings, { auth }) => Learning.use((l) => l.saveEditorSettings(auth, settings))))

@@ -2,12 +2,13 @@
  * Composition root. The ONLY module that imports @workspace/infra. Builds one ManagedRuntime
  * per process; server functions and server routes run every Effect through it.
  *
- * Boot fails (non-zero exit, health check never green) when: configuration is invalid,
+ * Boot fails (non-zero exit, health check never green) when: configuration is invalid
+ * (including AUTH_MODE=dev-learner with APP_ENV=production),
  * migrations fail, a catalog bundle does not decode or index, or the compiler's health check
  * reports no profile for a registered technology that needs one.
  */
-import { Layer, ManagedRuntime } from "effect"
-import { AuthLive, ExecutionLive, LearningLive, type Auth, type Execution, type Learning } from "@workspace/app"
+import { Effect, Layer, ManagedRuntime } from "effect"
+import { AuthLive, DevLearnerAuthLive, ExecutionLive, LearningLive, type Auth, type Execution, type Learning } from "@workspace/app"
 import {
   AccountStoreSql,
   AppConfigLive,
@@ -18,6 +19,7 @@ import {
   CryptoLive,
   LearningStoreSql,
   RateLimitsMemory,
+  Settings,
   SqlLive,
   TechnologiesStatic,
 } from "@workspace/infra"
@@ -34,7 +36,21 @@ const Ports = Layer.mergeAll(
   TechnologiesStatic(technologies),
 ).pipe(Layer.provide(SqlLive), Layer.provide(CryptoLive), Layer.provide(AppConfigLive))
 
-export const AppLive = Layer.mergeAll(LearningLive, ExecutionLive, AuthLive).pipe(Layer.provide(Ports))
+/**
+ * The one switch between phases: AUTH_MODE picks the Auth Layer. Nothing else in the graph
+ * depends on which one it is. Accounts (sign-in, invites, admin) joins the graph in phase 6.
+ */
+const AuthByMode = Layer.unwrap(
+  Effect.gen(function* () {
+    const settings = yield* Settings
+    return settings.authMode === "dev-learner" ? DevLearnerAuthLive(settings.env) : AuthLive
+  }),
+)
+
+export const AppLive = Layer.mergeAll(LearningLive, ExecutionLive, AuthByMode).pipe(
+  Layer.provide(Ports),
+  Layer.provide(AppConfigLive),
+)
 
 export type AppServices = Learning | Execution | Auth
 

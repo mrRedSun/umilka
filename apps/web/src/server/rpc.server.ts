@@ -14,7 +14,9 @@
  *   1. global request middleware (start.ts): CSRF (Sec-Fetch-Site / Origin and the custom
  *      header) and security headers, before any body parsing.
  *   2. decodeInput: Schema decodes the body. A decode failure is a client bug: 400.
- *   3. serve: Auth.authorize(session cookie, contract.capability): the recheck, AFTER decoding.
+ *   3. serve: Auth.authorize(session cookie or None, contract.capability): the recheck, AFTER
+ *      decoding. Which Auth Layer answers (accounts or the development learner) is the
+ *      composition root's choice; this module does not know.
  *      A contract without a capability does not compile (deny by default).
  *   4. the Effect runs on the ManagedRuntime; an aborted request interrupts it.
  *   5. Exit -> WireEnvelope: success and typed failures are ENCODED with their schemas, so only
@@ -25,9 +27,9 @@
  *      through generic helpers.
  */
 import { getCookie, getRequest } from "@tanstack/react-start/server"
-import { Effect, Exit, Redacted, Schema } from "effect"
+import { Effect, Exit, Option, Redacted, Schema } from "effect"
 import { brand } from "@workspace/brand"
-import { Auth, Unauthenticated, type Authorized, type Capability, type ClientInfo } from "@workspace/app"
+import { Auth, type Authorized, type Capability, type ClientInfo } from "@workspace/app"
 import type { Json, WireEnvelope } from "./call.ts"
 import type { Contract } from "./contracts.ts"
 import { runtime, type AppServices } from "./runtime.ts"
@@ -36,8 +38,8 @@ import { runtime, type AppServices } from "./runtime.ts"
 export interface CallContext<C extends Capability> {
   readonly auth: Authorized<C>
   readonly client: ClientInfo
-  /** Raw session token, for operations that must keep or end the current session. */
-  readonly sessionToken: Redacted.Redacted<string>
+  /** The session token, for account operations that must keep or end the current session. */
+  readonly session: Option.Option<Redacted.Redacted<string>>
 }
 
 /** Client IP from TRUSTED_PROXIES and the hop count; X-Forwarded-For is never trusted blindly. */
@@ -59,10 +61,9 @@ export const serve =
     const request = getRequest()
     const raw = getCookie(brand.sessionCookie)
     const program = Effect.gen(function* () {
-      if (raw === undefined) return yield* new Unauthenticated()
-      const sessionToken = Redacted.make(raw)
-      const auth = yield* Auth.use((a) => a.authorize(sessionToken, contract.capability))
-      return yield* run(data, { auth, client: clientInfo(request), sessionToken })
+      const session = Option.map(Option.fromNullishOr(raw), Redacted.make)
+      const auth = yield* Auth.use((a) => a.authorize(session, contract.capability))
+      return yield* run(data, { auth, client: clientInfo(request), session })
     })
     const exit = await runtime.runPromiseExit(program)
     if (Exit.isSuccess(exit)) return { ok: true, value: Schema.encodeSync(contract.success)(exit.value) as Json }
