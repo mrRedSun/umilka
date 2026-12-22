@@ -186,6 +186,24 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@workspace/compiler-protocol':
+        specifier: workspace:*
+        version: link:packages/compiler-protocol
+      '@workspace/content':
+        specifier: workspace:*
+        version: link:packages/content
+      '@workspace/domain':
+        specifier: workspace:*
+        version: link:packages/domain
+      '@workspace/runner':
+        specifier: workspace:*
+        version: link:packages/runner
+      '@workspace/tech-rust':
+        specifier: workspace:*
+        version: link:packages/tech-rust
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
