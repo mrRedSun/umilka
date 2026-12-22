@@ -5,6 +5,12 @@ courses in the browser: read explainers, run and edit code, solve exercises that
 code, answer quizzes. Rust is the first technology; others must be addable without touching
 the core. The whole application is TypeScript and Effect with server-side rendering.
 
+Owner decisions so far (2026-12-22): no certificates or leaderboards; practice as much as
+possible; Vim mode, Neovim style, without user configuration; the lesson page comes before
+accounts, behind a development-only learner; Outdated counts as done and is shown as
+Outdated; the solution can be revealed at any time and never completes an exercise; drafts
+are stored on the server; credit the upstream course and comply with every licence.
+
 Vocabulary: [`GLOSSARY.md`](../GLOSSARY.md). Decisions: [`docs/adr/`](adr/). Author spec:
 [`COURSE-FORMAT.md`](COURSE-FORMAT.md). Build order: [`PLAN.md`](PLAN.md). The typed sketch
 in `packages/` and `apps/` is the contract this document describes; bodies are not
@@ -53,13 +59,13 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | --- | --- | --- |
 | `packages/brand` | shared | The product name, page title, cookie and header names. The only place the name is spelled. |
 | `packages/domain` | domain | Ids, code and check types, the Doc tree, the course model and bundle schema, the step-kind contract and registry, the three kinds, progress rules, the execution contract, `Principal`, the `Technology` interface. Pure: Effect and Schema only, no I/O. |
-| `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`), the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. |
+| `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. |
 | `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile-service client, rate-limit tables, the catalog loader, validated configuration. |
 | `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
 | `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading) and its browser facet (`./client`: CodeMirror mode, runtime). |
 | `packages/content` | build time | The content compiler, lock rules, NOTICE generation, the content CLI. |
-| `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the composition root (`src/server/runtime.ts`). |
+| `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the editor and its lazy Vim chunk, the credits page, the composition root (`src/server/runtime.ts`). |
 | `apps/compiler` | sandbox service | The compile service that runs in the VM: HttpApi server, jail, toolchain profiles. |
 
 Dependencies point one way:
@@ -122,8 +128,8 @@ Completion rules in v1:
 | Exercise | `ChecksRun{ticket, results}`, `RevealHint{index}`, `RevealSolution` | one check run passed every current check, citing a ticket for this learner, step and fingerprint | self-attested |
 | Quiz | `Answer{questionId, selected}` | every current question answered correctly | the server |
 
-Revealing a solution is allowed and recorded. It does not complete the exercise; passing
-afterwards completes it as an assisted completion. That keeps one completion rule, and since
+Revealing a solution is allowed at any time and recorded. It never completes the exercise;
+passing afterwards completes it as an assisted completion. That keeps one completion rule, and since
 `content verify` proves the solution passes, nobody is stuck.
 
 ### Adding a kind: Video (planned, not built)
@@ -197,7 +203,8 @@ editor files -> runtime.run -> compileRun (server function, POST, CSRF header)
     -> per-user token bucket on misses (burst 6, then 1 per 5 s), else "rate-limited"
     -> in-flight map by key: identical concurrent requests share one compile
     -> semaphore (COMPILE_CONCURRENCY) with at most COMPILE_QUEUE waiters, else "busy"
-    -> Compiler.compile (HTTPS to the VM, COMPILE_TIMEOUT_MS) -> artifact store put
+    -> Compiler.compile (HTTPS to the VM, COMPILE_TIMEOUT_MS)
+    -> artifact store put, only for cacheable outputs (below)
     -> compile_jobs row (hit or miss)
   <- Compiled{artifactId, warnings} | CompileFailed{diagnostics}
 browser: GET /api/artifacts/<id> (owner checked, private immutable cache)
@@ -225,6 +232,15 @@ renderer -> recordEvidence({courseId, stepId, evidence: ChecksRun{ticket, result
     -> first_completed_at set once -> status derived -> { status, feedback }
 ```
 
+What the artifact store may cache is decided by type (`CacheableOutput` in
+`packages/app/src/ports.ts`): a compiled artifact, a compile failure, and the two limit
+outcomes that are a property of the source alone: `output` (a byte cap, exact) and `pids`
+(the profile fixes `codegen-units=1`, so rustc's thread count is fixed). `cpu` and `memory`
+are close to deterministic but flap near the limit, and `wall` depends on how busy the VM is,
+so those go back to the learner ("took too long or too much memory to compile; try again or
+simplify") and are never cached; the per-user token bucket still charges them. An app-side
+timeout is `CompilerUnavailable` and is not cached either.
+
 A panicking check traps only its own instance. A check that times out is marked timed out,
 its worker is replaced, and the remaining checks continue. A ticket whose fingerprint no
 longer matches (content changed mid-session) is rejected as stale, and the page reloads the
@@ -240,8 +256,8 @@ Only the learner's browser executes code, so exercise results are self-attested
 - Hidden checks are hidden from view, not secret.
 - Quiz answer keys, explanations and option feedback stay on the server until the learner
   answers. Quiz completion is the one verified signal, though retries are unlimited.
-- v1 has no grades, scores, certificates, leaderboards or cohort views. Admin views label
-  exercise completions as self-reported.
+- The owner has decided: no grades, scores, certificates, leaderboards or cohort views. Admin
+  views label exercise completions as self-reported.
 
 ## Sandbox threat model
 
@@ -255,7 +271,7 @@ session, submitting arbitrary source.
 | Compile-time environment read | `env!("COMPILER_TOKEN")` | environment cleared inside the jail; the bearer token never enters it |
 | Compile-time code execution | build scripts, procedural macros, `-C linker` | plain `rustc`; argv fixed per profile, never from the request; no `-L` or `--extern`; the sysroot has std only; stable toolchain, `RUSTC_BOOTSTRAP` unset, `#![feature]` fails |
 | rustc or LLVM memory-safety bug | crafted source | namespaces, uid 65534, no capabilities, seccomp allowlist; then the VM kernel; then no egress |
-| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 768 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 16 MiB, tmpfs 64 MiB, diagnostics capped at 256 KiB; the result `LimitExceeded` is cached |
+| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 768 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 16 MiB, tmpfs 64 MiB, diagnostics capped at 256 KiB; only the deterministic `output` and `pids` outcomes are cached (see Run and Check) |
 | Path tricks | `../x.rs`, absolute paths, symlinks | `FilePath` schema in the app; checked again in the sandbox; files written with `O_EXCL` in a fresh directory |
 | Queue flooding | many large distinct compiles | sign-in required; per-user token bucket on misses; single flight per key; global semaphore with bounded waiters; source caps (12 files, 64 KiB) before queueing; request body cap |
 | Lateral movement | an escaped jail | Proxmox firewall: inbound only from the app host on the compiler port, outbound denied (DNS included); the VM holds no user data and no credentials except the token it verifies |
@@ -268,7 +284,7 @@ read `out/main.wasm` (capped), parse JSON diagnostics (capped), remove the direc
 finalizer that also runs on interruption. Nothing persists between jobs.
 
 Toolchain profile `rust-wasip1-v1` (the compiler image pins the exact stable toolchain):
-`rustc --edition 2024 --target wasm32-wasip1 --crate-type bin -C opt-level=1 -C panic=abort
+`rustc --edition 2024 --target wasm32-wasip1 --crate-type bin -C opt-level=1 -C codegen-units=1 -C panic=abort
 -C overflow-checks=on -C debug-assertions=on -C strip=symbols`, link arguments capping memory
 at 64 MiB and the stack at 1 MiB, JSON diagnostics, plus `--test` for test builds. No
 `--cap-lints`: deny-by-default lints must stay errors because lessons rely on them.
@@ -287,6 +303,107 @@ only the developer submits code there. The compiler reports `jail: "dev"` from `
 and the app refuses to start in production against it. CI runs the escape suite against the
 real nsjail configuration on a GitHub runner, so production isolation is tested, not assumed.
 
+## Editor and Vim mode
+
+One editor (`apps/web/src/editor/editor.ts`) serves exercise editors and editable code blocks:
+CodeMirror 6 with the technology's language mode, bracket matching, history, search, and
+completion of keywords and words in the buffer (no language server in v1).
+
+### Vim mode
+
+Vim mode is `@replit/codemirror-vim` 6.4.0, the maintained Vim layer for CodeMirror 6, whose
+engine (`@replit/codemirror-vim-core` 0.1.0) ships a shared test suite of 700+ cases. Writing
+our own would mean re-implementing that engine; no other CodeMirror 6 Vim layer is maintained.
+
+- **Toggle.** A visible "Vim" switch in every editor's toolbar, off for new learners. It is
+  stored per learner (`learner_settings`), follows them across devices, and applies to every
+  editor on the page at once by reconfiguring a Compartment: no remount, so the buffer,
+  cursor and undo history stay.
+- **Loading.** The Vim code is a separate chunk, imported dynamically only when the setting is
+  on or the learner turns it on (`loadVim` is its only import). The lesson page carries the
+  setting, so SSR renders the toolbar state and the client starts the import at once.
+- **No configuration.** No vimrc. `:map` and `:set` work but last only for the page.
+
+Neovim-style behaviour, checked against the library source:
+
+| Wanted | In 6.4.0 | How |
+| --- | --- | --- |
+| Mode shown in a status line | yes | `vim({ status: true })`: `--INSERT--`, `--VISUAL BLOCK--`, pending keys, the `:` prompt |
+| Relative line numbers | ours | a `lineNumbers` formatter: absolute on the cursor line, relative elsewhere (Neovim `number` plus `relativenumber`); Vim mode only |
+| Incremental, highlighted search | yes | `/` and `?` move and highlight as you type; matches stay highlighted until `:nohlsearch`. Search is smartcase, unlike Neovim's case-sensitive default |
+| `Y` yanks to end of line | mapping | `Vim.map("Y", "y$", "normal")`, as Neovim does; `<C-l>` clears highlighting, also as Neovim does |
+| System clipboard | partly | yanks and deletes are also written to the system clipboard (a custom unnamed register calling `navigator.clipboard.writeText`); `"+p` reads it (the browser may ask permission); browser paste works in insert mode |
+| Undo within the session | yes | CodeMirror history behind `u` and `<C-r>`; one editor state per file and step stays in memory, so moving between steps keeps it; a reload loses it (Neovim's `undofile` is off by default too) |
+| Visual, visual line, visual block | yes | `v`, `V`, `<C-v>`, `gv`, `o`, block `I` and `A` |
+| Text objects | yes | `iw aw iW aW is as ip ap`, quotes, brackets, `it at` |
+| Macros | yes | `q{reg}`, `@{reg}`, `@@` |
+| Registers | yes | named and appending (`"a`, `"A`), unnamed, `-`, `.`, `:`, `/`, `+`, `_`; `:registers` |
+| Marks | yes | `m{a-z}`, `'` and `` ` ``, `:delmarks`; one buffer per editor, so uppercase marks do not jump between files |
+| `.` repeat, counts | yes | |
+| `:s` with ranges | yes | `%`, `'<,'>`, line numbers, flags; also `:g`, `:v`, `:normal`, `:sort` |
+| `:w` saves the draft | ours | `Vim.defineEx("write", "w", …)` calls the draft save at once; `:q`, `:wq` and `:x` save and close nothing |
+
+Also present: `gc` comment toggle, `gq`, `g~ gu gU`, `<C-a>`/`<C-x>`, `* # %`, `zz zt zb`,
+`J gJ`. Not in 6.4.0: folding (`zc zo za`), `:set ignorecase`/`smartcase` as options, window
+and buffer commands (`<C-w>…`, `:e`, `:b`), spell checking, insert-mode completion keys
+(`<C-n>`, `<C-p>`), `&` and `g&`. We add none of these in v1; folding is the one learners may
+miss, and it would be our code, not the library's.
+
+### Keys that meet
+
+- **Run and Check.** `Mod-Enter` runs and `Mod-Shift-Enter` checks, in every mode, Vim
+  included; they sit above Vim in precedence and Vim binds neither. The buttons work too.
+- **Completion.** The popup's keys (arrows, `Enter`, `Tab`) act only while it is open. In Vim
+  mode one `Escape` leaves insert mode and closes the popup; in standard mode `Escape` closes
+  the popup.
+- **Escape.** The page never captures it. Dialogs close on `Escape` only when focus is in them.
+- **Leaving the editor.** `Escape` then `Tab` (or `Shift-Tab`) moves focus out, CodeMirror's
+  tab-focus escape. In Vim mode `Escape` in insert mode returns to normal mode; in normal mode
+  `Escape` passes through and arms the escape, so from insert mode it is `Escape`, `Escape`,
+  `Tab`. The editor's accessible description and its help popover say so. Otherwise `Tab`
+  indents.
+- **Keys Chromium keeps.** A normal tab cannot intercept `Ctrl-W`, `Ctrl-N`, `Ctrl-T` (and
+  their `Shift` forms), `Ctrl-Tab` or `Ctrl-PageUp`/`PageDown`. So insert-mode `<C-w>`
+  (delete word) closes the tab, and `<C-n>`/`<C-p>` cannot be used for completion; use
+  `Ctrl-Backspace` to delete a word. `Ctrl-V` is not reserved: in Vim mode it starts visual
+  block, so paste with `Ctrl-Shift-V` or `"+p`. On macOS the browser's shortcuts use `Cmd`,
+  so `Ctrl-W` reaches Vim there.
+- **Work survives a closed tab.** Every change is written at once to a per-step crash buffer in
+  browser storage. The draft goes to the server one second after typing stops, and at once on
+  `:w`, Run and Check. While Vim is in insert mode, or while a save is pending or has failed,
+  the page holds a `beforeunload` handler, so Chromium asks before closing. If the tab closes
+  anyway, reopening it restores the newer of the server draft and the crash buffer; only the
+  undo history is gone.
+
+### Tests
+
+Vitest browser mode with Playwright's Chromium, real key events. Each row starts from the
+buffer shown, with the cursor on the character in brackets, in normal mode.
+
+| # | Buffer | Keys | Expect |
+| --- | --- | --- | --- |
+| 1 | `fn [m]ain() {}` | `dw` | `fn [(]) {}` |
+| 2 | `[l]et x = 1;` | `Y$p` | `let x = 1;let x = 1;`, cursor on the last `;` |
+| 3 | `foo([b]ar, baz)` | `ci(x<Esc>` | `foo([x])`, normal mode |
+| 4 | `[o]ne two` | `cwONE<Esc>w.` | `ONE [O]NE` |
+| 5 | lines `1` to `5`, cursor on `1` | `3dd` | lines `4`, `5` |
+| 6 | lines `a`, `b`, `c`, cursor on `a` | `qaA!<Esc>jq2@a` | `a!`, `b!`, `c!` |
+| 7 | lines `[a]b`, `cd`, `ef` | `<C-v>jjIx<Esc>` | `xab`, `xcd`, `xef` |
+| 8 | lines `a`, `a`, `a` | `:2,3s/a/b/<CR>` | `a`, `b`, `b` |
+| 9 | `x x` and `x` | `:%s/x/y/g<CR>` | `y y` and `y` |
+| 10 | five lines, cursor on line 1 | `maG'a` | cursor on line 1 |
+| 11 | lines `one`, `two` | `"ayyj"byy"ap"bp` | `one`, `two`, `one`, `two` after line 2 |
+| 12 | `one two one` | `/one<CR>` then `<C-l>` | cursor on the second `one`; after `<C-l>` no match highlight |
+| 13 | empty | `ihello<Esc>u` then `<C-r>` | empty, then `hello` |
+| 14 | any | `Y` then read the clipboard | the system clipboard holds the yanked text |
+| 15 | any | `:w<CR>` | `saveNow` called once; normal mode |
+| 16 | any, normal and insert mode | `Mod-Enter` | Run called once; buffer unchanged |
+| 17 | insert mode | `<Esc><Esc><Tab>` | focus on the next control; buffer unchanged |
+| 18 | five lines, cursor on line 3 | none | the gutter reads `2 1 3 1 2` |
+| 19 | insert mode | turn Vim off | buffer, cursor and undo kept; `dw` now types `dw` |
+| 20 | Vim off, page loaded | none | no request for the Vim chunk |
+| 21 | insert mode | try to close the tab | a `beforeunload` handler is registered |
+
 ## Web app security
 
 - CSP on pages: `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'nonce-…';
@@ -301,6 +418,8 @@ real nsjail configuration on a GitHub runner, so production isolation is tested,
 - CSRF: every non-GET needs `Sec-Fetch-Site: same-origin` (or, when absent, `Origin` equal to
   `PUBLIC_ORIGIN`) and the custom header from `packages/brand`. The client adds the header to
   every server-function call.
+- Public without sign-in: the course page, the credits page and `/licenses/*.txt`. Everything
+  else needs a session (or, before phase 6, the development learner).
 - Logging: method, route id, status, duration and request id. Never raw URLs, query strings,
   cookies, bodies, tokens or codes. Secrets are `Redacted` in types, so a stray log prints
   `<redacted>`.
@@ -336,6 +455,54 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
 - Rate-limit tables are bounded LRU maps in one process; keys over 64 bytes are stored as
   their SHA-256. Client addresses come from `TRUSTED_PROXIES` and `TRUSTED_PROXY_HOPS`; the
   socket address otherwise.
+- Two services: `Auth` (`authorize`, `whoami`), which every transport needs, and `Accounts`
+  (sign-in, invites, resets, TOTP, OIDC, admin), which only account pages use.
+
+### Before accounts: the development learner
+
+The lesson page comes before accounts (PLAN.md phase 4). Until phase 6, `AUTH_MODE=dev-learner`
+selects `DevLearnerAuthLive` (`packages/app/src/auth-dev.ts`): every request is one fixed
+learner, `dev-learner`, with or without a cookie, granted `learn` and `compile` only, never
+`account` or `admin`. Its user row is created on first use, so progress, drafts and settings
+use the real tables. `Accounts` is not provided in this mode and no account page exists.
+
+It cannot reach production. The configuration rejects `AUTH_MODE=dev-learner` with
+`APP_ENV=production` before any Layer is built, and the Layer itself fails when given the
+production environment. `AUTH_MODE` defaults to `accounts`, so a missing variable never opens
+the app. Every service already takes `Authorized<C>`, so phase 6 replaces one Layer in the
+composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and changes no service.
+Nothing is deployed until phases 6 and 7 are done.
+
+## Licences and credits
+
+The Rust course adapts Comprehensive Rust: code under Apache-2.0, prose and images under
+CC-BY-4.0 (its README; the per-file SPDX headers agree; its `src/credits.md` still says
+Apache-2.0 for everything, a discrepancy NOTICE records). Neither licence depends on
+whether anyone profits. COURSE-FORMAT.md, "Attribution and licences", is the author's rule
+set; this is how the platform meets it.
+
+- **Licence texts.** Unmodified copies of both upstream licence files are in `LICENSES/`,
+  copied into the image and served at `/licenses/Apache-2.0.txt` and `/licenses/CC-BY-4.0.txt`.
+- **Code headers and change notices.** Adapted code keeps its complete upstream header and
+  carries a provenance line; original code says so. `content validate` fails otherwise;
+  `content upstream` checks "Unmodified" claims byte for byte against the pinned commit.
+- **Attribution where learners read.** The course page and every adapted lesson's footer show
+  the creator, each page's copyright notice, the licence linked to its text, a link to the
+  page at the pinned commit, a pointer to the licences' disclaimers of warranties, what we
+  changed, and which steps are original. The data comes from `course.yaml` and each lesson's
+  `adaptedFrom` (`LessonPage.attribution`).
+- **No endorsement.** Course pages and the credits page say this is an independent
+  adaptation, not affiliated with or endorsed by Google. No Google or Rust logos.
+- **No extra restrictions.** The product's terms and its own licence, when chosen, exclude
+  content under `courses/` that carries its own licence.
+- **Credits page** (`/credits`, public): Comprehensive Rust and its contributors with the
+  details above, both licence texts, and the open-source software we distribute: the npm
+  packages in the browser bundle (Vite's `build.license` writes their licence file at build
+  time; minification keeps legal comments), fonts and icons, the Rust standard library
+  compiled into every program learners download, and the published images' contents (Node,
+  rustc and LLVM, nsjail), from notices the image build generates.
+- **Dependencies.** CI checks every dependency's licence against an allowlist of permissive
+  licences; anything unknown or copyleft fails until a person decides.
 
 ## Persistence
 
@@ -351,6 +518,7 @@ within a release. Full DDL: `packages/infra/src/migrations/0001_init.ts`.
 | `one_time_links` | token hash | purpose (`invite`, `reset`, `setup`), target user or role, creator, expiry, used |
 | `step_progress` | (user, course, step) | kind, kind-owned state JSON (16 KiB cap), first completed at, updated at |
 | `drafts` | (user, course, step) | the learner's files (256 KiB cap) |
+| `learner_settings` | user | Vim mode on or off; absent means defaults |
 | `check_tickets` | id | user, course, step, fingerprint, issued at; pruned after 24 h on insert |
 | `check_attempts` | id | passed and total per check run; last 20 per learner and step |
 | `compile_jobs` | id | user, cache key, artifact, purpose, step, outcome, cached, duration; no source; pruned after 90 days |
@@ -369,6 +537,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `APP_ENV` | `production` | `production` or `development` |
+| `AUTH_MODE` | `accounts` | `accounts` or `dev-learner`; `dev-learner` is refused in production |
 | `PUBLIC_ORIGIN` | required | `https://` in production |
 | `DATA_DIR` | `/data` | SQLite and artifact cache |
 | `CATALOG_DIR` | `/app/catalog` | course bundles, baked into the image |
@@ -387,23 +556,25 @@ with its name. Production refuses insecure combinations instead of warning.
 | --- | --- | --- |
 | Domain | kind laws (apply idempotent and order-independent), the status table, Outdated, fingerprint stability (prose edits leave it unchanged; golden digests), registry exhaustiveness, `Principal.canAdmin` matrix | vitest and `@effect/vitest`, Schema-derived arbitraries |
 | Technology | fence parsing on every info string upstream uses; check planning golden output; grading table | unit |
-| Content | compiler error paths on fixture courses; lock rules; on the real courses `validate`, `check-lock`, `notice --check`, `verify` | CI with the compiler image |
+| Content | compiler error paths on fixture courses; practice rules (each error and warning); licence rules (missing or partial header, missing provenance line, unmarked original code, lesson neither adapted nor original); lock rules; on the real courses `validate`, `check-lock`, `notice --check`, `upstream`, `verify` | CI with the compiler image |
 | Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, OIDC against a fake issuer (no email linking), backoff | `@effect/vitest` |
-| Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids | vitest |
+| Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
+| Editor | the Vim key-sequence table above, lazy loading, the unload guard, the crash buffer restoring a draft | vitest browser mode |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output and memory caps; Node executor on committed fixture `.wasm` files built by a CI Rust job | vitest browser mode |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed | privileged CI job |
-| End to end | invite, sign up, lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; a CSP violation fails the test | Playwright against the dev compose stack |
+| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. From phase 6 the same flow starts with invite and sign-up | Playwright against the dev compose stack |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
-CI also runs formatting, lint, `tsc`, the layer test, dependency audit, image builds and an
-image vulnerability scan.
+CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
+licence check, image builds and an image vulnerability scan.
 
 ## Deployment
 
 - App host, Docker Compose: `app` (distroless Node 24 pinned by digest, uid 10001, read-only
   root, tmpfs `/tmp`, volume `/data`, all capabilities dropped, `no-new-privileges`, health
   check `/healthz`, `stop_grace_period: 30s`) behind the existing reverse proxy. Course
-  bundles are baked into the image.
+  bundles, `LICENSES/`, NOTICE and the generated third-party notices are baked into the image.
+- Nothing is deployed before phases 6 and 7 (accounts and single sign-on) are complete.
 - Compile VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
   (multi-stage image with the pinned Rust toolchain, the `wasm32-wasip1` target and nsjail
   from a pinned commit; nothing else at runtime). Proxmox firewall: inbound from the app host
@@ -452,10 +623,20 @@ Rejected: B's islands shell (see ADR 0003); B's reactor checks (ADR 0006); B's `
 in the lock, since ids are authored and permanent and retiring covers removal; A's
 `examples/video` code, since video stays in the docs until it is built.
 
+### Revision of 2026-12-22
+
+After review and the owner's decisions above: practice density became a format rule with
+original small exercises (COURSE-FORMAT.md, "Practice"); Vim mode was specified on
+`@replit/codemirror-vim`; the phases were reordered so the lesson page comes before
+accounts, with `Auth` split from `Accounts` so the development learner is one replaceable
+Layer; only deterministic compile outcomes are cached; `readonly` starter files joined the
+exercise fingerprint; panics checks can require a message and `verify` rejects one the
+starter passes; licence compliance became checked data in the format and the CLI.
+
 ## Tradeoffs accepted
 
 - We accept self-attested exercise completion in exchange for never running learner code on
-  a server; v1 ships no grades, certificates or leaderboards.
+  a server; the owner has ruled out grades, certificates and leaderboards.
 - We accept a JSON state column with kind-owned schemas in exchange for no migration per new
   kind; kinds must keep state backward-decodable.
 - We accept Outdated counting as done in exchange for never taking earned progress away over
@@ -470,6 +651,12 @@ in the lock, since ids are authored and permanent and retiring covers removal; A
   runtime with no content parser.
 - We accept an extra compile for exercises with output checks (usually a cache hit from the
   learner's last Run) in exchange for checks that read like the program's real output.
+- We accept recompiling a source after a cpu, memory or wall limit in exchange for never
+  pinning a failure that a busy VM caused.
+- We accept the library's Vim gaps (folding, window commands, insert-mode completion keys) in
+  exchange for not owning a Vim engine.
+- We accept that the browser keeps `Ctrl-W`, `Ctrl-N` and `Ctrl-T` in exchange for running in
+  an ordinary tab; the unload guard and the crash buffer make an accidental close cheap.
 
 ## Alternatives considered
 
@@ -487,20 +674,16 @@ in the lock, since ids are authored and permanent and retiring covers removal; A
 
 ## Open questions and risks
 
-- Is "self-reported exercise progress, no certificates" acceptable for v1, and should a future
-  verified mode be allowed to revisit ADR 0001?
-- Should Outdated count as done in course totals, or be shown separately?
-- Should revealing a solution be gated (after a number of failed check runs, or after all
-  hints), or always available as designed?
-- Are drafts stored on the server in scope for v1? They are cheap but store learner code
-  server-side; the alternative is browser storage only.
+- What does the compile-and-run proof (PLAN.md phase 0) change? Its findings on the profile,
+  libtest `--exact` on `wasm32-wasip1`, stack overflow traps and the memory cap are folded into
+  this document before phase 3.
 - Can nsjail run without `CAP_SYS_ADMIN` in the compiler container on the chosen VM image? The
   CI escape suite decides; ADR 0002 records the result.
 - Is argon2id available through Node's crypto on the pinned Node 24 for `effect`'s KDF API, or
   does infra need a native binding?
-- Do libtest's `--exact` filtering and `--test-threads 1` behave as assumed on
-  `wasm32-wasip1` with the pinned toolchain? Does the link-time stack size make deep
-  recursion trap cleanly? Both are verified by the first runner tests in phase 3.
+- Folding is the Vim gap learners are most likely to miss. Add `zc`/`zo` on top of
+  CodeMirror's folding later, or leave it out?
+- The two 34-minute lessons (PLAN.md, "Known exceptions"): keep, or split their exercises?
 - Recursive exercises cannot reach some inputs within the time limits (the Fibonacci overflow
   needs `fib(48)`). Such questions go into quizzes; are 2 s per check and 20 s per compile the
   right budgets?
@@ -510,6 +693,7 @@ in the lock, since ids are authored and permanent and retiring covers removal; A
 
 ## Next implementation step
 
-Phase 1 of [PLAN.md](PLAN.md): implement `packages/domain` for real (ids, Doc, digests, the
-three kinds, `behaviorOf`, `applyEvidence`, `stepStatus`) with the kind-law property tests,
-plus formatting, lint, the layer test and CI.
+Phase 0 of [PLAN.md](PLAN.md), the compile-and-run proof, is under way. Next is phase 1:
+implement `packages/domain` for real (ids, Doc, digests, the three kinds with
+`exerciseFingerprint`, `behaviorOf`, `applyEvidence`, `stepStatus`) with the kind-law
+property tests, plus CI with the dependency licence check.
