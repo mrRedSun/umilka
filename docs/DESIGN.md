@@ -233,11 +233,12 @@ renderer -> recordEvidence({courseId, stepId, evidence: ChecksRun{ticket, result
 ```
 
 What the artifact store may cache is decided by type (`CacheableOutput` in
-`packages/app/src/ports.ts`): a compiled artifact, a compile failure, and the two limit
-outcomes that are a property of the source alone: `output` (a byte cap, exact) and `pids`
-(the profile fixes `codegen-units=1`, so rustc's thread count is fixed). `cpu` and `memory`
-are close to deterministic but flap near the limit, and `wall` depends on how busy the VM is,
-so those go back to the learner ("took too long or too much memory to compile; try again or
+`packages/app/src/ports.ts`): a compiled artifact, a compile failure, and the one limit
+outcome that is a property of the source alone: `output`, a byte cap on one file or on the
+diagnostics, which the same source passes at the same byte every time. `cpu` and `memory`
+are close to deterministic but flap near the limit, `wall` depends on how busy the VM is, and
+`pids` depends on what else is compiling (the dev jail shares one limit across jobs), so
+those go back to the learner ("took too long or too much memory to compile; try again or
 simplify") and are never cached; the per-user token bucket still charges them. An app-side
 timeout is `CompilerUnavailable` and is not cached either.
 
@@ -269,9 +270,9 @@ session, submitting arbitrary source.
 | --- | --- | --- |
 | Compile-time file read | `include_str!("/etc/passwd")`, `#[path = "/x"] mod m;` | the jail root is an empty tmpfs; only `/job` and the read-only toolchain are mounted; nothing secret in either; `--remap-path-prefix` hides paths in diagnostics |
 | Compile-time environment read | `env!("COMPILER_TOKEN")` | environment cleared inside the jail; the bearer token never enters it |
-| Compile-time code execution | build scripts, procedural macros, `-C linker` | plain `rustc`; argv fixed per profile, never from the request; no `-L` or `--extern`; the sysroot has std only; stable toolchain, `RUSTC_BOOTSTRAP` unset, `#![feature]` fails |
+| Compile-time code execution | build scripts, procedural macros, `-C linker` | plain `rustc`; argv fixed per profile, never from the request; no `-L` or `--extern`; the sysroot ships `proc_macro` and `test` besides std, but a bin crate can neither define nor load a procedural macro; stable toolchain, `RUSTC_BOOTSTRAP` unset, `#![feature]` fails |
 | rustc or LLVM memory-safety bug | crafted source | namespaces, uid 65534, no capabilities, seccomp allowlist; then the VM kernel; then no egress |
-| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 768 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 16 MiB, tmpfs 64 MiB, diagnostics capped at 256 KiB; only the deterministic `output` and `pids` outcomes are cached (see Run and Check) |
+| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 768 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 16 MiB, tmpfs 64 MiB; the job is killed as soon as its diagnostics pass 256 KiB; only the deterministic `output` outcome is cached (see Run and Check) |
 | Path tricks | `../x.rs`, absolute paths, symlinks | `FilePath` schema in the app; checked again in the sandbox; files written with `O_EXCL` in a fresh directory |
 | Queue flooding | many large distinct compiles | sign-in required; per-user token bucket on misses; single flight per key; global semaphore with bounded waiters; source caps (12 files, 64 KiB) before queueing; request body cap |
 | Lateral movement | an escaped jail | Proxmox firewall: inbound only from the app host on the compiler port, outbound denied (DNS included); the VM holds no user data and no credentials except the token it verifies |
@@ -280,14 +281,43 @@ session, submitting arbitrary source.
 
 Isolation tool: nsjail per job ([ADR 0002](adr/0002-nsjail-per-job-inside-a-dedicated-vm.md)).
 Per job: `mkdtemp` on tmpfs, write files, `nsjail --config rustc.cfg -- rustc <profile argv>`,
-read `out/main.wasm` (capped), parse JSON diagnostics (capped), remove the directory in a
-finalizer that also runs on interruption. Nothing persists between jobs.
+read `out/main.wasm` (capped), parse JSON diagnostics, remove the directory in a finalizer
+that also runs on interruption. Nothing persists between jobs.
 
-Toolchain profile `rust-wasip1-v1` (the compiler image pins the exact stable toolchain):
-`rustc --edition 2024 --target wasm32-wasip1 --crate-type bin -C opt-level=1 -C codegen-units=1 -C panic=abort
--C overflow-checks=on -C debug-assertions=on -C strip=symbols`, link arguments capping memory
-at 64 MiB and the stack at 1 MiB, JSON diagnostics, plus `--test` for test builds. No
+A killed job reports which limit it hit, so the learner gets a reason and the cache rule
+above can hold:
+
+| What ended the job | Limit |
+| --- | --- |
+| our kill when diagnostics pass 256 KiB; `SIGXFSZ` | `output` |
+| `SIGXCPU` | `cpu` |
+| our kill at the wall clock | `wall` |
+| `SIGKILL` from the cgroup's OOM killer; a full job tmpfs | `memory` |
+| a refused thread or process, counted by the cgroup | `pids` |
+
+Killing at the diagnostics cap matters: the proof measured a source with 2^15 type errors
+that wrote 179 MB of diagnostics and held its slot for the full 10 s of CPU time. A rustc
+crash or I/O error is not a compile failure and not a limit; the app treats the sandbox as
+unavailable for that job, so it never caches the outcome.
+
+Toolchain profile `rust-wasip1-v1` (the compiler image pins the exact stable toolchain;
+`apps/compiler/src/main.ts` has the full command):
+
+```
+<toolchain>/bin/rustc --edition 2024 --target wasm32-wasip1 --crate-type bin --crate-name main
+  -C opt-level=1 -C codegen-units=1 -C debuginfo=0 -C strip=symbols -C panic=abort
+  -C overflow-checks=on -C debug-assertions=on
+  -C link-arg=--max-memory=67108864 -C link-arg=-zstack-size=1048576
+  --error-format json --remap-path-prefix <job>/src= [--test]
+  -o <job>/out/main.wasm <job>/src/main.rs
+```
+
+`rustc` is called by its absolute path inside the toolchain: the job's environment is empty
+except for `TMPDIR`, and the rustup proxy fails without `RUSTUP_HOME`. Memory is capped at
+64 MiB and the stack at 1 MiB. `--test` is added for test builds and works on stable. No
 `--cap-lints`: deny-by-default lints must stay errors because lessons rely on them.
+Measured on the dev host with rustc 1.100.1: about 80 ms for a Run build and 120 ms for a test
+build of the Fibonacci exercise, before transport and jail startup.
 
 ### Dev sandbox and the gap to production
 
@@ -297,11 +327,28 @@ with no network, a read-only root, all capabilities dropped, `no-new-privileges`
 memory limits, and a tmpfs `/job`, behind the same HTTP protocol. The app code path is
 identical.
 
-Missing in dev: per-job namespaces and the seccomp allowlist (jobs share one container), a
-kernel of its own (the LXC host kernel is shared), and the VM boundary. Acceptable because
-only the developer submits code there. The compiler reports `jail: "dev"` from `/v1/health`
-and the app refuses to start in production against it. CI runs the escape suite against the
-real nsjail configuration on a GitHub runner, so production isolation is tested, not assumed.
+**The dev jail is for the developer's own code only.** It limits resources and keeps nothing
+confidential. The proof measured these leaks:
+
+- `include_bytes!("/proc/1/environ")` puts the compile service's environment, `COMPILER_TOKEN`
+  included, into the compiled program.
+- `#[path = "..."] mod m;` and `const _: () = panic!("{}", include_str!("..."))` quote the
+  contents of files in the compiler's diagnostics.
+- Absolute and `../` paths read any world-readable file in the container.
+- One job found another running job through `/proc` and read its source.
+
+So the dev compile service holds a throwaway token generated for that container, used nowhere
+else, and no one but the developer submits code to it. Every resource bomb failed closed, but
+jobs share one memory and one pids limit, so a bomb can also fail a job next to it.
+
+Also missing in dev: the seccomp allowlist, a kernel of its own (the LXC host kernel is
+shared), and the VM boundary. The compiler reports `jail: "dev"` from `/v1/health` and the app
+refuses to start in production against it.
+
+**The production jail must pass the same probes before any release**, with every file read
+above failing as "not found". CI runs the escape suite against the real nsjail configuration
+on a GitHub runner, and the items in PLAN.md phase 8 are tested on the VM itself. nsjail has
+not been tested yet: it cannot run in the dev container.
 
 ## Editor and Vim mode
 

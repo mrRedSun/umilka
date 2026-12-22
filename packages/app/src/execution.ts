@@ -12,7 +12,7 @@
  *   -> Semaphore(COMPILE_CONCURRENCY) with at most COMPILE_QUEUE waiters (else "busy")
  *   -> Compiler.compile with COMPILE_TIMEOUT_MS
  *   -> ArtifactStore.put only when isCacheable(output): compiled, compile failed, or the
- *      deterministic limits (output, pids). cpu, memory and wall outcomes go back to the
+ *      deterministic output limit. cpu, memory, wall and pids outcomes go back to the
  *      learner uncached; an app-side timeout is CompilerUnavailable, never cached either.
  *   -> compile_jobs row (user, key, artifact, purpose, step, outcome, cached): audit trail AND
  *      ownership, so GET /api/artifacts/<id> serves only artifacts the user's requests produced.

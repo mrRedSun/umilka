@@ -126,10 +126,10 @@ export class LearningStore extends Context.Service<LearningStore, {
 // Execution
 
 /**
- * Limits the sandbox enforces. Only some are a property of the source alone:
- *   output  the wasm or diagnostics exceeded a byte cap: exact, deterministic
- *   pids    rustc tried to start more processes or threads than allowed; the profile fixes
- *           codegen-units and threads, so this is deterministic for a given toolchain
+ * Limits the sandbox enforces. Only one is a property of the source alone:
+ *   output  one output file or the diagnostics passed a byte cap: exact, deterministic
+ *   pids    rustc could not start a thread or process; the dev jail shares one pids limit
+ *           across jobs, so this depends on what else is compiling
  *   cpu     CPU seconds; close to deterministic, but a job near the limit can pass or fail
  *           depending on cache and frequency effects of the moment
  *   memory  peak memory; close to deterministic, same boundary problem
@@ -137,7 +137,7 @@ export class LearningStore extends Context.Service<LearningStore, {
  */
 export type SandboxLimit = "output" | "pids" | "cpu" | "memory" | "wall"
 /** Limit outcomes safe to cache: they will happen again for the same build unit. */
-export type DeterministicLimit = Extract<SandboxLimit, "output" | "pids">
+export type DeterministicLimit = Extract<SandboxLimit, "output">
 
 export type CompilerOutput =
   | { readonly _tag: "Compiled"; readonly wasm: Uint8Array; readonly warnings: ReadonlyArray<Diagnostic> }
@@ -146,16 +146,16 @@ export type CompilerOutput =
   | { readonly _tag: "LimitExceeded"; readonly limit: SandboxLimit }
 
 /**
- * What the artifact store may hold. A cpu, memory or wall outcome is returned to the learner
- * ("too slow or too large to compile, try again or simplify") but never cached, so a busy VM
- * cannot pin a failure to a source. The per-user token bucket still charges those misses.
+ * What the artifact store may hold. A cpu, memory, wall or pids outcome is returned to the
+ * learner ("too slow or too large to compile, try again or simplify") but never cached, so a
+ * busy sandbox cannot pin a failure to a source. The per-user token bucket still charges those misses.
  */
 export type CacheableOutput =
   | Extract<CompilerOutput, { readonly _tag: "Compiled" | "CompileFailed" }>
   | { readonly _tag: "LimitExceeded"; readonly limit: DeterministicLimit }
 
 export const isCacheable = (output: CompilerOutput): output is CacheableOutput =>
-  output._tag !== "LimitExceeded" || output.limit === "output" || output.limit === "pids"
+  output._tag !== "LimitExceeded" || output.limit === "output"
 
 /** The sandbox. Prod adapter: HTTPS to the compile VM. Dev adapter: same protocol to a local container. */
 export class Compiler extends Context.Service<Compiler, {
@@ -173,7 +173,7 @@ export type CachedOutput =
 
 /**
  * Content-addressed compile outputs keyed by cache key: wasm bytes, compile failures and
- * deterministic limit outcomes only (the type refuses the rest). Disk-backed, byte-bounded
+ * the deterministic output limit only (the type refuses the rest). Disk-backed, byte-bounded
  * LRU (evicts on put; no background sweeper).
  */
 export class ArtifactStore extends Context.Service<ArtifactStore, {

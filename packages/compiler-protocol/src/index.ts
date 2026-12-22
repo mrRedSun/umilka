@@ -16,7 +16,7 @@ export const CompileJob = Schema.Struct({
 export const CompileReply = Schema.TaggedUnion({
   Compiled: { wasm: Schema.Uint8ArrayFromBase64, warnings: Schema.Array(Diagnostic) },
   CompileFailed: { diagnostics: Schema.Array(Diagnostic) },
-  /** Which limit stopped the job. The app caches only "output" and "pids" (app ports.ts). */
+  /** Which limit stopped the job. The app caches only "output" (app ports.ts). */
   LimitExceeded: { limit: Schema.Literals(["output", "pids", "cpu", "memory", "wall"]) },
 })
 
