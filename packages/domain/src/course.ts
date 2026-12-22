@@ -34,6 +34,8 @@ export const Attribution = Schema.Struct({
   creator: Schema.NonEmptyString,
   /** Free text: what this course changed relative to the source. */
   changes: Schema.NonEmptyString,
+  /** Anything else NOTICE must say about this source, such as a discrepancy in its licence terms. */
+  note: Schema.optionalKey(Schema.NonEmptyString),
 })
 export type Attribution = typeof Attribution.Type
 

@@ -38,6 +38,8 @@ export type Block =
       readonly rows: ReadonlyArray<ReadonlyArray<ReadonlyArray<Inline>>>
     }
   | CodeBlock
+  /** A fence in a language no technology claims: shown as written, never run. */
+  | { readonly _tag: "Preformatted"; readonly language: string | null; readonly text: string }
   /** `:::note` / `:::warning` / `:::tip` container directive. */
   | { readonly _tag: "Callout"; readonly tone: "note" | "tip" | "warning"; readonly children: ReadonlyArray<Block> }
   /** `::diagram{src=... alt=...}`: build-time sanitized SVG served as a static asset via <img>. */
@@ -60,6 +62,7 @@ export const Block: Schema.Codec<Block, unknown> = Schema.Union([
   Schema.TaggedStruct("List", { ordered: Schema.Boolean, items: Schema.Array(Blocks) }),
   Schema.TaggedStruct("Table", { head: Schema.Array(Inlines), rows: Schema.Array(Schema.Array(Inlines)) }),
   CodeBlock,
+  Schema.TaggedStruct("Preformatted", { language: Schema.NullOr(Schema.NonEmptyString), text: Schema.String }),
   Schema.TaggedStruct("Callout", { tone: Schema.Literals(["note", "tip", "warning"]), children: Blocks }),
   Schema.TaggedStruct("Diagram", {
     asset: Schema.String.pipe(Schema.check(Schema.isPattern(/^[0-9a-f]{16}\.svg$/))),
@@ -88,6 +91,7 @@ export const codeBlocksIn = (doc: Doc): ReadonlyArray<CodeBlock> =>
       case "Paragraph":
       case "Table":
       case "Diagram":
+      case "Preformatted":
         return []
       default:
         return block satisfies never

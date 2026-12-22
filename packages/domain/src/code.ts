@@ -137,8 +137,16 @@ export const CheckSpec = Schema.Struct({
   expect: CheckExpectation,
   /** Per-instance wall clock. Default 2 s, max 10 s. */
   wallMs: Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 100, maximum: 10_000 }))),
-  /** Check code. Null for PrintsStdout checks, which only run the learner's program. */
+  /**
+   * The check file as the author wrote it, so compiler and panic locations name its lines.
+   * Null for PrintsStdout checks, which only run the learner's program.
+   */
   source: Schema.NullOr(Schema.String),
+  /**
+   * How many leading lines of `source` are metadata (title, visibility and so on). The fingerprint
+   * skips them, so editing a title cannot make a completion Outdated.
+   */
+  headerLines: Schema.optionalKey(Schema.Int),
 })
 export type CheckSpec = typeof CheckSpec.Type
 

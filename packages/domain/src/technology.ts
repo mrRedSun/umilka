@@ -22,11 +22,23 @@ export interface SourcePolicy {
   readonly maxTotalBytes: number
 }
 
+/** One parsed fence. Consecutive fences with the same group form one program with several files. */
+export interface Fence {
+  readonly block: CodeBlock
+  readonly group: string | null
+}
+
+/** A problem in an authored source file, with its line where it has one. */
+export interface SourceProblem {
+  readonly message: string
+  readonly line: number | null
+}
+
 /** Parses fenced code (` ```rust,editable,compile_fail=E0382 `) into a CodeBlock. */
 export interface FenceDialect {
   /** Info-string languages this technology claims. Unclaimed languages render as plain text. */
   readonly languages: ReadonlyArray<string>
-  readonly parse: (info: string, body: string) => Result.Result<CodeBlock, string>
+  readonly parse: (info: string, body: string) => Result.Result<Fence, string>
 }
 
 /**
@@ -81,7 +93,7 @@ export interface CheckHarness {
    */
   readonly version: string
   /** Check file -> CheckSpec. Content CLI only. */
-  readonly parseCheck: (fileName: string, text: string) => Result.Result<CheckSpec, string>
+  readonly parseCheck: (fileName: string, text: string) => Result.Result<CheckSpec, SourceProblem>
   /** Learner files -> the unit a Run compiles. Server side. */
   readonly planRun: (files: SourceFiles, mode: "program" | "tests") => Result.Result<BuildUnit, string>
   /** Learner files + the step's checks (from content, never the client) -> CheckPlan. Server side. */
