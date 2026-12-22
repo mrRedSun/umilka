@@ -1,0 +1,11 @@
+# Only what the images copy. Everything else stays out of the build context.
+*
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!.npmrc
+!packages/*/package.json
+!packages/*/src
+!apps/compiler/package.json
+!apps/compiler/src
+!apps/compiler/launcher

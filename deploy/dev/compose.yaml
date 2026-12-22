@@ -1,0 +1,94 @@
+# The compile sandbox for development, with the dev jail. For the developer's own code only: the
+# dev jail limits resources and keeps nothing confidential (docs/DESIGN.md, "Dev sandbox").
+#
+#   COMPILER_TOKEN=$(openssl rand -hex 32) docker compose -f deploy/dev/compose.yaml up --build --wait
+#
+# Two containers from one image, so the compiler never shares one with the token:
+#   compiler  user 10001, holds the token, answers on localhost, never runs rustc
+#   jail      user 65534, runs rustc, has no network and no secret
+# All they share is the directory with the jail's Unix socket.
+name: codepath-dev
+
+x-hardened: &hardened
+  image: codepath-dev/compiler:local
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  # A small PID 1 that reaps processes a killed compiler leaves behind.
+  init: true
+  restart: unless-stopped
+  stop_grace_period: 10s
+  labels:
+    codepath-dev: "true"
+  logging:
+    driver: json-file
+    options: { max-size: 5m, max-file: "2" }
+
+services:
+  compiler:
+    <<: *hardened
+    build:
+      context: ../..
+      dockerfile: apps/compiler/Dockerfile
+    user: "10001:10001"
+    # The group that may open the jail's socket.
+    group_add: ["65534"]
+    depends_on:
+      jail: { condition: service_healthy }
+    environment:
+      APP_ENV: development
+      JAIL: dev
+      JAIL_SOCKET: /run/jail/jail.sock
+      # Throwaway: made for this container and used nowhere else.
+      COMPILER_TOKEN: ${COMPILER_TOKEN:?generate a throwaway one with openssl rand -hex 32}
+      COMPILER_SLOTS: ${COMPILER_SLOTS:-2}
+      COMPILER_QUEUE: ${COMPILER_QUEUE:-16}
+    ports: ["127.0.0.1:${COMPILER_PORT:-8787}:8080"]
+    networks: [compiler]
+    volumes: ["jail-socket:/run/jail:ro"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    pids_limit: 64
+    healthcheck: &healthcheck
+      test: [CMD, /nodejs/bin/node, /app/healthcheck.mjs]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 500ms
+
+  jail:
+    <<: *hardened
+    pull_policy: never
+    command: [/app/dev-jail-main.mjs]
+    user: "65534:65534"
+    network_mode: none
+    environment:
+      APP_ENV: development
+      JAIL_SOCKET: /run/jail/jail.sock
+    volumes: ["jail-socket:/run/jail"]
+    # nsjail gives each job its own limits. Here all jobs and this container's own process share them.
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 96
+    cpus: 4
+    tmpfs:
+      - /job:rw,nosuid,nodev,noexec,size=64m,mode=0700,uid=65534,gid=65534
+    healthcheck: *healthcheck
+
+networks:
+  compiler:
+    labels:
+      codepath-dev: "true"
+    driver_opts:
+      # No NAT, so the container cannot reach the internet. The published port still works.
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  jail-socket:
+    labels:
+      codepath-dev: "true"
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=64k,mode=0750,uid=65534,gid=65534,nosuid,nodev,noexec

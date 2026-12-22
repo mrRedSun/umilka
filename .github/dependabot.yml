@@ -27,3 +27,11 @@ updates:
       default-days: 7
     commit-message:
       prefix: chore
+  - package-ecosystem: docker
+    directory: /apps/compiler
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
