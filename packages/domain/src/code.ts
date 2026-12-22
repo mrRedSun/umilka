@@ -4,6 +4,7 @@
  */
 import { Schema } from "effect"
 import { CheckId, TechnologyId } from "./ids.ts"
+import { strictRecord } from "./record.ts"
 
 /** Relative POSIX path, no "..", no leading "/", no hidden files. Validated again in the sandbox. */
 export const FilePath = Schema.String.pipe(
@@ -12,17 +13,23 @@ export const FilePath = Schema.String.pipe(
 )
 export type FilePath = typeof FilePath.Type
 
-/** Global hard caps. A Technology's SourcePolicy may only narrow them. */
+/** Global hard caps, in files and UTF-8 bytes. A Technology's SourcePolicy may only narrow them. */
 export const sourceHardLimits = { maxFiles: 32, maxTotalBytes: 256 * 1024 } as const
 
+/** UTF-8 size of a file set, as it will be on disk. Paths are not counted. */
+export const sourceBytes = (files: Readonly<Record<string, string>>): number => {
+  const utf8 = new TextEncoder()
+  return Object.values(files).reduce((total, text) => total + utf8.encode(text).length, 0)
+}
+
 /** A learner workspace or authored file set. The record shape makes duplicate paths unrepresentable. */
-export const SourceFiles = Schema.Record(FilePath, Schema.String).pipe(
+export const SourceFiles = strictRecord(FilePath, Schema.String).pipe(
   Schema.check(
-    Schema.makeFilter((files: Record<string, string>) =>
-      Object.keys(files).length <= sourceHardLimits.maxFiles &&
-      Object.values(files).reduce((n, s) => n + s.length, 0) <= sourceHardLimits.maxTotalBytes
+    Schema.isMaxProperties(sourceHardLimits.maxFiles),
+    Schema.makeFilter((files: Readonly<Record<string, string>>) =>
+      sourceBytes(files) <= sourceHardLimits.maxTotalBytes
         ? undefined
-        : "source exceeds hard limits",
+        : `the files are larger than ${sourceHardLimits.maxTotalBytes} bytes in total`,
     ),
   ),
 )
@@ -77,14 +84,14 @@ const output = { stdout: Schema.String, stderr: Schema.String }
 
 /** Outcome of executing one fresh instance of a program. Never an error channel. */
 export const ExecOutcome = Schema.TaggedUnion({
-  Exited: { code: Schema.Int, ...output, ms: Schema.Number },
+  Exited: { code: Schema.Int, ...output, ms: Schema.Finite },
   /**
    * Wasm trap or abort. Under wasm32-wasip1 (panic=abort) a Rust panic lands here. `error` is
    * the engine's own error text; the Technology turns it into words for the learner.
    */
-  Trapped: { error: Schema.String, ...output, ms: Schema.Number },
+  Trapped: { error: Schema.String, ...output, ms: Schema.Finite },
   /** Wall-clock limit hit; the executor terminated the worker. Holds the output streamed so far. */
-  TimedOut: { ...output, limitMs: Schema.Number },
+  TimedOut: { ...output, limitMs: Schema.Finite },
   /** One stream reached its byte cap; the executor stopped the instance there. */
   OutputLimit: { stream: Schema.Literals(["stdout", "stderr"]), ...output, limitBytes: Schema.Int },
 })

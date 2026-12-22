@@ -61,5 +61,5 @@ export type PrepareCheckResult = typeof PrepareCheckResult.Type
 export class ExecutionRefused extends Schema.TaggedError<ExecutionRefused>()("ExecutionRefused", {
   reason: Schema.Literals(["rate-limited", "busy", "source-policy", "unsupported", "sandbox-unavailable"]),
   detail: Schema.String,
-  retryAfterMs: Schema.NullOr(Schema.Number),
+  retryAfterMs: Schema.NullOr(Schema.Finite),
 }) {}

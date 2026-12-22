@@ -11,7 +11,8 @@ export type Inline =
   | { readonly _tag: "InlineCode"; readonly text: string }
   | { readonly _tag: "Emphasis"; readonly children: ReadonlyArray<Inline> }
   | { readonly _tag: "Strong"; readonly children: ReadonlyArray<Inline> }
-  /** External links get rel="noopener noreferrer"; only https: and relative hrefs survive the CLI. */
+  /** External links get rel="noopener noreferrer"; only https: and same-site hrefs
+   * decode (`//host` and `/\\host` leave the site, so they do not). */
   | { readonly _tag: "Link"; readonly href: string; readonly children: ReadonlyArray<Inline> }
 
 export const Inline: Schema.Codec<Inline, unknown> = Schema.Union([
@@ -20,7 +21,7 @@ export const Inline: Schema.Codec<Inline, unknown> = Schema.Union([
   Schema.TaggedStruct("Emphasis", { children: Schema.Array(Schema.suspend(() => Inline)) }),
   Schema.TaggedStruct("Strong", { children: Schema.Array(Schema.suspend(() => Inline)) }),
   Schema.TaggedStruct("Link", {
-    href: Schema.String.pipe(Schema.check(Schema.isPattern(/^(?:https:\/\/|\/|#)/))),
+    href: Schema.String.pipe(Schema.check(Schema.isPattern(/^(?:https:\/\/|\/(?![/\\])|#)/))),
     children: Schema.Array(Schema.suspend(() => Inline)),
   }),
 ])
@@ -69,3 +70,24 @@ export const Block: Schema.Codec<Block, unknown> = Schema.Union([
 
 export const Doc = Schema.Array(Block)
 export type Doc = typeof Doc.Type
+
+/** Every code block in a document, in reading order, at any depth. */
+export const codeBlocksIn = (doc: Doc): ReadonlyArray<CodeBlock> =>
+  doc.flatMap((block): ReadonlyArray<CodeBlock> => {
+    switch (block._tag) {
+      case "Code":
+        return [block]
+      case "List":
+        return block.items.flatMap(codeBlocksIn)
+      case "Callout":
+      case "Details":
+        return codeBlocksIn(block.children)
+      case "Heading":
+      case "Paragraph":
+      case "Table":
+      case "Diagram":
+        return []
+      default:
+        return block satisfies never
+    }
+  })
