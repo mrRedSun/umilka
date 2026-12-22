@@ -11,9 +11,11 @@ import {
   stepKinds,
   type Technology,
 } from "@workspace/domain"
-import { Effect, Result, Schema, SchemaParser } from "effect"
+import { makeNodeExecutor } from "@workspace/runner/node"
+import { Effect, type Redacted, Result, Schema, SchemaParser } from "effect"
 import { isOccupied, writeBundles } from "./build.ts"
 import { type CompiledCourse, compileCourses } from "./compile.ts"
+import { makeCompileClient } from "./compile-client.ts"
 import { child, readText } from "./files.ts"
 import { type CourseSource, loadCourses, lockFile } from "./load.ts"
 import { type NoticeCourse, renderNotice } from "./notice.ts"
@@ -21,12 +23,15 @@ import { error, formatProblem, hasErrors, type Location, sortProblems } from "./
 import { checkLock, type LockProblem, nextLock, serializeLock } from "./rules/lock.ts"
 import { scaffoldStep, titleOf } from "./scaffold.ts"
 import { checkUpstream, type UpstreamFetch } from "./upstream.ts"
+import { verifyCourse } from "./verify.ts"
 
 export interface CliOptions {
   readonly technologies: ReadonlyArray<Technology>
   /** Relative paths of the command line are read from here. */
   readonly cwd: string
   readonly write: (stream: "stdout" | "stderr", text: string) => void
+  /** The compile sandbox `verify` uses. Null when the environment names none. */
+  readonly sandbox: { readonly url: string; readonly token: Redacted.Redacted<string> } | null
   /** The hand-written end of NOTICE, about everything that is not course content. */
   readonly noticeFooter: string
 }
@@ -40,7 +45,8 @@ const usage = `usage: pnpm content <command> [--courses <dir>]
   upstream                            check attribution against the pinned upstream commit
   build --out <dir> [--deny-warnings] write the course bundles to an empty directory
   new <kind> <lesson-dir> <slug>      scaffold a step
-  verify                              not available yet`
+  verify                              validate, then compile and run all author code
+                                      (needs COMPILER_URL and COMPILER_TOKEN)`
 
 const flags = {
   courses: { type: "string" },
@@ -266,6 +272,39 @@ const upstream = (context: Context) =>
     return 0
   })
 
+const verify = (context: Context) =>
+  Effect.gen(function* () {
+    const { sandbox, write } = context.options
+    if (sandbox === null) {
+      write("stderr", "content verify: set COMPILER_URL and COMPILER_TOKEN (README.md, Compile sandbox)")
+      return 2
+    }
+    const { courses, problems } = yield* compile(context)
+    if (context.tell(problems)) return 1
+    const client = yield* makeCompileClient(sandbox)
+    yield* client.health
+    const executor = yield* makeNodeExecutor({ concurrency: 4 })
+    const found = yield* Effect.forEach(courses, ({ course, source: { technology }, stepPaths }) =>
+      course === null
+        ? Effect.succeed([])
+        : verifyCourse({
+            ...{ course, technology, executor, compile: client.compile },
+            pathOf: (step) => stepPaths.get(step) ?? `${course.id}/${step}`,
+          }),
+    )
+    if (context.tell(found.flat())) return 1
+    context.say(`ok: all author code behaves as the content says: ${summarize(courses)}`)
+    return 0
+  }).pipe(
+    Effect.scoped,
+    Effect.catchTag("ContentRunFailed", ({ detail }) =>
+      Effect.sync(() => {
+        context.options.write("stderr", `content verify: ${detail}`)
+        return 1
+      }),
+    ),
+  )
+
 const build = (context: Context, out: string | undefined, denyWarnings: boolean) =>
   Effect.gen(function* () {
     if (out === undefined) {
@@ -370,15 +409,6 @@ export const runCli = (
   if (rest.length !== command.arguments) return refuse(`${name} takes ${plural(command.arguments, "argument")}`)
 
   const context = contextOf(options, values.courses ?? "courses")
-  if (name === "verify") {
-    return Effect.sync(() => {
-      options.write(
-        "stderr",
-        "content verify is not available yet: it needs the compiler service and the runner (docs/PLAN.md, phase 3)",
-      )
-      return 1
-    })
-  }
   if (!existsSync(context.root)) return refuse(`there is no directory ${context.root}`)
 
   const run = (): Effect.Effect<number, never, UpstreamFetch> => {
@@ -394,6 +424,8 @@ export const runCli = (
         return notice(context, values.check ?? false)
       case "upstream":
         return upstream(context)
+      case "verify":
+        return verify(context)
       case "build":
         return build(context, values.out, denyWarnings)
       default: {

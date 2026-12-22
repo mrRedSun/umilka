@@ -3,7 +3,7 @@
  * knows both the compiler and the technology registry.
  */
 import { runCli, UpstreamFetchLive } from "@workspace/content"
-import { Effect } from "effect"
+import { Effect, Redacted } from "effect"
 import { technologies } from "../src/technologies.ts"
 
 const noticeFooter = `
@@ -23,11 +23,14 @@ licence is not chosen yet; when it is, it will exclude content under courses/ th
 own licence.
 `
 
+const { COMPILER_URL: url, COMPILER_TOKEN: token } = process.env
+
 process.exitCode = await Effect.runPromise(
   runCli(process.argv.slice(2), {
     technologies,
     cwd: process.cwd(),
     write: (stream, text) => process[stream].write(`${text}\n`),
     noticeFooter,
+    sandbox: url && token ? { url, token: Redacted.make(token) } : null,
   }).pipe(Effect.provide(UpstreamFetchLive)),
 )

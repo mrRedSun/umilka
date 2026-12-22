@@ -189,12 +189,12 @@ describe("content CLI", () => {
     }),
   )
 
-  it.effect("verify says it is not available, and bad command lines exit with 2", () =>
+  it.effect("verify needs a compile sandbox, and bad command lines exit with 2", () =>
     Effect.gen(function* () {
       const root = repository()
       const verify = yield* cli(root, ["verify"])
-      expect(verify.code).toBe(1)
-      expect(verify.stderr).toContain("content verify is not available yet")
+      expect(verify.code).toBe(2)
+      expect(verify.stderr).toContain("set COMPILER_URL and COMPILER_TOKEN")
       for (const argv of [[], ["bogus"], ["validate", "--nope"], ["validate", "--check"], ["new", "quiz"], ["build"]]) {
         expect((yield* cli(root, argv)).code, argv.join(" ")).toBe(2)
       }

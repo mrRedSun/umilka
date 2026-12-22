@@ -13,7 +13,7 @@ import {
   type BuildUnit,
   behaviorOf,
   type CodeBlock,
-  ContentProblem,
+  type ContentProblem,
   ContentRunFailed,
   ContentRunner,
   type Course,
@@ -23,11 +23,14 @@ import {
   type NotBuilt,
   plannedChecks,
   SourceFiles,
+  type Step,
+  type StepId,
   type Technology,
   whyNotBuilt,
 } from "@workspace/domain"
 import { outputBytes, runPlannedChecks, runWallMs, type WasiExecutor } from "@workspace/runner"
 import { Effect, Result, Schema } from "effect"
+import { error } from "./problem.ts"
 
 export type CompileUnit = (unit: BuildUnit) => Effect.Effect<CompileReply, ContentRunFailed>
 
@@ -36,6 +39,8 @@ export interface VerifyOptions {
   readonly technology: Technology
   readonly compile: CompileUnit
   readonly executor: WasiExecutor
+  /** Where the author finds a step, for the reports. */
+  readonly pathOf: (step: StepId) => string
   /** Steps verified at once. The compiler queues what it cannot take. */
   readonly concurrency?: number
 }
@@ -140,19 +145,15 @@ const verifyBlock = (technology: Technology, block: CodeBlock) =>
   })
 
 /**
- * Every problem in the course, in course order, under the same path of ids `indexCourse` uses.
- * Fails only when the compiler or the executor does, because then nothing is proven.
+ * Every problem in the course, in course order. Fails only when the compiler or the executor
+ * does, because then nothing is proven.
  */
 export const verifyCourse = (
   options: VerifyOptions,
 ): Effect.Effect<ReadonlyArray<ContentProblem>, ContentRunFailed> => {
-  const { course, technology } = options
-  const steps = course.modules.flatMap((module) =>
-    module.lessons.flatMap((lesson) =>
-      lesson.steps.map((step) => ({ step, path: [course.id, module.id, lesson.id, step.id].join("/") })),
-    ),
-  )
-  const verifyStep = ({ step, path }: (typeof steps)[number]) =>
+  const { course, technology, pathOf } = options
+  const steps = course.modules.flatMap((module) => module.lessons.flatMap((lesson) => lesson.steps))
+  const verifyStep = (step: Step) =>
     Effect.gen(function* () {
       const behavior = behaviorOf(step)
       const blocks = yield* Effect.forEach(behavior.codeBlocks(), (block, index) =>
@@ -161,7 +162,7 @@ export const verifyCourse = (
         ),
       )
       const messages = [...blocks.flat(), ...(yield* behavior.verify())]
-      return messages.map((message) => new ContentProblem({ path, message, severity: "error" }))
+      return messages.map((message) => error({ path: pathOf(step.id) }, message))
     })
   return Effect.forEach(steps, verifyStep, { concurrency: options.concurrency ?? 4 }).pipe(
     Effect.map((problems) => problems.flat()),

@@ -155,6 +155,7 @@ export const cli = (root: string, argv: ReadonlyArray<string>, pages: Readonly<R
       cwd: root,
       write: (stream, text) => (stream === "stdout" ? out : err).push(text),
       noticeFooter: "Software\n--------\n\nSee /credits.",
+      sandbox: null,
     }).pipe(
       Effect.map((code) => ({ code, stdout: out.join("\n"), stderr: err.join("\n") })),
       Effect.provide(recorded(pages)),

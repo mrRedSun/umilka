@@ -10,7 +10,7 @@
  *   cli.ts        the commands: lock rules, NOTICE, upstream, bundles, scaffolding
  *
  * The composition root that passes the technology registry is apps/web/scripts/content.ts.
- * `content verify`, which compiles and runs author code, is phase 3.
+ * verify.ts compiles and runs author code against the compile sandbox (compile-client.ts).
  */
 
 export { type CliOptions, runCli } from "./cli.ts"

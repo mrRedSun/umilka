@@ -133,6 +133,7 @@ describe("upstream", () => {
           cwd: repository(),
           write: (stream, text) => stream === "stderr" && errors.push(text),
           noticeFooter: "",
+          sandbox: null,
         }).pipe(Effect.provide(Layer.succeed(UpstreamFetch, UpstreamFetch.of({ get: () => fetched }))))
         expect(code).toBe(1)
         expect(errors.join("\n")).toContain(`could not fetch ${base}/${page}: ${message}`)
