@@ -1,0 +1,66 @@
+id: generics-quiz
+kind: quiz
+title: Generics
+questions:
+  - id: add-in-pick
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Copyright 2023 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/generics/generic-functions.md): `pick` returns
+      # // `left + right` when `cond` is false, as the instructor notes suggest trying.
+      fn pick<T>(cond: bool, left: T, right: T) -> T {
+          if cond { left } else { left + right }
+      }
+
+      fn main() {
+          println!("{}", pick(false, 222, 333));
+      }
+    answer: false
+    explanation: |
+      Rust checks `pick` once, for every `T`, and not every `T` can be added. Only integers are
+      passed in here, but that does not matter. A bound such as `T: std::ops::Add<Output = T>`
+      would make it compile.
+  - id: fat-pointer
+    type: predict-output
+    prompt: What does this program print on this platform?
+    code: |
+      # // Copyright 2024 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/generics/dyn-trait.md): the size of a reference to a
+      # // trait object, which the instructor notes describe as a pair of pointers.
+      trait Pet {}
+
+      fn main() {
+          println!("{}", std::mem::size_of::<&dyn Pet>());
+      }
+    options:
+      - id: a
+        text: "8"
+      - id: b
+        text: "16"
+        feedback: That is the size on a 64-bit desktop. Pointers here are 32 bits.
+      - id: c
+        text: "4"
+        feedback: A `&dyn Pet` holds two pointers, one to the value and one to the vtable.
+    answer: a
+    explanation: |
+      A `&dyn Pet` is a fat pointer: a pointer to the value and a pointer to the vtable. Each is 4
+      bytes on `wasm32`, so 8 in all.
+  - id: one-function
+    type: single-choice
+    prompt: A function takes `&dyn Pet` and is called with a `Dog` and with a `Cat`. How many versions of it does the compiler make?
+    options:
+      - id: a
+        text: One, which finds each `talk` in a vtable at run time
+      - id: b
+        text: Two, one for each type
+        feedback: That is what a generic function, or `&impl Pet`, gets.
+      - id: c
+        text: None until the program runs
+        feedback: The function is compiled ahead of time like any other; only the lookup of `talk` waits for run time.
+    answer: a
+    explanation: |
+      With `dyn`, there is one version, and each call looks up the method in the vtable of the
+      value's type. With generics, the compiler makes a version for each type.
