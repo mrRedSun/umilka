@@ -224,6 +224,9 @@ describe("signing in", () => {
       expect((await cookieOf(page))?.value).toMatch(/^[A-Za-z0-9_-]{43}$/)
       expect((await cookieOf(page))?.value).not.toBe(planted)
     }
+    // The address reached the limits and the audit log, which keeps the network alone.
+    const networks = withDatabase(app, (db) => db.prepare("SELECT DISTINCT network FROM audit_events").all())
+    expect(networks).toEqual([{ network: "127.0.0.0/24" }])
     await page.context().clearCookies()
     await carry(page, old)
     await page.goto(app.server().origin)
