@@ -10,6 +10,8 @@ export const motionTheme = EditorView.theme({
   "@keyframes cm-motionAppear": { from: { opacity: "0" } },
   "@keyframes cm-motionMatch": { from: { backgroundColor: "transparent", outlineColor: "transparent" } },
 
+  // The engine leaves its layer among the columns, where it would take its cursors along when it slides.
+  ".cm-vimCursorLayer": { position: "absolute", left: "0", top: "0", contain: "size style" },
   ".cm-motionCursors": { zIndex: "151", pointerEvents: "none" },
   ".cm-motionCursor": {
     visibility: "hidden",

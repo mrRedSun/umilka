@@ -41,7 +41,7 @@ const sum = (a: ReadonlyArray<number>, b: ReadonlyArray<number>) => a.map((x, i)
 /** The line of a cursor that waits for the rest of a command, as the theme draws it. */
 const lineHeight = 3
 
-const read = (view: EditorView): ReadonlyArray<Cursor> => {
+const read = (view: EditorView, origin: DOMRect): ReadonlyArray<Cursor> => {
   const { scrollDOM } = view
   const inVim = scrollDOM.classList.contains("cm-vimMode")
   const layer = scrollDOM.querySelector(
@@ -49,7 +49,6 @@ const read = (view: EditorView): ReadonlyArray<Cursor> => {
   )
   // Without the focus there is only an outline, or nothing.
   if (layer === null || !view.hasFocus || layer.childElementCount > tuning.many) return []
-  const origin = layer.getBoundingClientRect()
   const onFold = view.dom.classList.contains("cm-onFold")
   return [...layer.children].flatMap((real, index): ReadonlyArray<Cursor> => {
     if (!(real instanceof HTMLElement)) return []
@@ -172,7 +171,7 @@ export class Cursors {
 
   /** False when there is no cursor to be seen. */
   look(calm: boolean, cause: Cause): boolean {
-    const cursors = read(this.#view)
+    const cursors = read(this.#view, this.dom.getBoundingClientRect())
     const seen = this.#seen
     if (cursors.length === 0) {
       this.stop()

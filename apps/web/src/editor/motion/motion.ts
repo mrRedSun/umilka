@@ -6,12 +6,13 @@
  * there: `scroll.ts`, `cursors.ts`, `selection.ts`, `flash.ts`, `folds.ts`. `tuning.ts` has the numbers.
  */
 import type { Extension, Transaction } from "@codemirror/state"
-import { EditorView, type LayerMarker, type PluginValue, ViewPlugin, type ViewUpdate } from "@codemirror/view"
+import { EditorView, type PluginValue, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { clock } from "./animations.ts"
 import { isCalm } from "./calm.ts"
 import { type Cause, Cursors } from "./cursors.ts"
 import { Flash, type Range } from "./flash.ts"
 import { Folds } from "./folds.ts"
+import { aroundMeasuring } from "./measuring.ts"
 import { popupLeaves } from "./panels.ts"
 import { Scrolling } from "./scroll.ts"
 import { Selection } from "./selection.ts"
@@ -30,33 +31,34 @@ class Motion implements PluginValue {
   readonly #cursors: Cursors
   readonly #selection: Selection
   readonly #ring = document.createElement("div")
-  readonly #observer = new MutationObserver(() => this.#look())
+  readonly #endMeasuring: () => void
   /** What happened since the last look. */
   #by: Cause["by"] = "other"
   #docChanged = false
   #modeChanged = false
-  #waiting = false
-  #destroyed = false
   /** Changes light up while this is true. */
   lights = false
 
-  readonly #afterMeasuring = {
-    read: (view: EditorView) => this.flash.measure(view),
-    write: (markers: ReadonlyArray<LayerMarker>) => {
-      this.flash.draw(markers)
-      this.#lookSoon()
-    },
-  }
-
   constructor(view: EditorView) {
     this.#view = view
-    this.#scrolling = new Scrolling(view, this.#folds.moves)
+    this.#scrolling = new Scrolling(view)
     this.#cursors = new Cursors(view)
     this.#selection = new Selection(view.scrollDOM)
     this.#ring.className = "cm-motionRing"
     this.#cursors.dom.append(this.#ring)
     view.scrollDOM.append(this.flash.dom, this.#cursors.dom)
-    view.requestMeasure(this.#afterMeasuring)
+    this.#endMeasuring = aroundMeasuring(view, {
+      lift: () => {
+        this.#scrolling.lift()
+        this.#folds.moves.lift()
+      },
+      look: () => this.#look(),
+      drop: () => {
+        this.#scrolling.drop()
+        this.#folds.moves.drop()
+      },
+    })
+    view.requestMeasure()
   }
 
   update(update: ViewUpdate): void {
@@ -69,35 +71,22 @@ class Motion implements PluginValue {
     }
     if (docChanged && (this.lights || transactions.some(isBrought))) this.flash.add(changed(update))
     this.#folds.update(update)
-    if (selectionSet || docChanged || update.geometryChanged || update.viewportChanged || update.focusChanged) {
-      view.requestMeasure(this.#afterMeasuring)
-    }
+    view.requestMeasure()
   }
 
   /** The editor will scroll for a key. */
   readonly expectScroll = (): void => {
     this.#scrolling.expect()
-    this.#view.requestMeasure(this.#afterMeasuring)
+    this.#view.requestMeasure()
   }
 
   greetMode(): void {
     this.#modeChanged = true
-    this.#view.requestMeasure(this.#afterMeasuring)
-  }
-
-  /** After all of the editor's own measuring and drawing, and before the browser paints. */
-  #lookSoon(): void {
-    if (this.#waiting) return
-    this.#waiting = true
-    queueMicrotask(() => {
-      this.#waiting = false
-      this.#look()
-    })
+    this.#view.requestMeasure()
   }
 
   #look(): void {
-    if (this.#destroyed) return
-    const { scaleX, scaleY, scrollDOM } = this.#view
+    const { scaleX, scaleY } = this.#view
     const calm = isCalm() || document.hidden || scaleX !== 1 || scaleY !== 1
     // The engine's cursors change on their own too, when a command waits for its next key.
     const cause: Cause = {
@@ -114,14 +103,9 @@ class Motion implements PluginValue {
     }
     this.#selection.look(calm, cause, cursor)
     this.#folds.look(this.#view, calm)
+    this.flash.look(this.#view)
     if (this.#modeChanged && !calm) this.#greet()
     this.#modeChanged = false
-
-    for (const layer of scrollDOM.children) {
-      if (/cm-(?:cursor|selection|vimCursor)Layer/.test(layer.className)) {
-        this.#observer.observe(layer, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] })
-      }
-    }
   }
 
   /** The one thing that says "another mode": a line around the cursor that spreads and fades. */
@@ -147,12 +131,11 @@ class Motion implements PluginValue {
   }
 
   destroy(): void {
-    this.#destroyed = true
-    this.#observer.disconnect()
+    this.#endMeasuring()
     this.#folds.moves.stop()
     this.#cursors.stop()
     this.#selection.stop()
-    this.#scrolling.destroy()
+    this.#scrolling.stop()
     this.flash.dom.remove()
     this.#cursors.dom.remove()
   }

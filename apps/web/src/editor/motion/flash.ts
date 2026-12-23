@@ -1,6 +1,6 @@
 /** A short light behind text that was yanked, pasted, or brought back by undo and redo. */
 import { type ChangeDesc, EditorSelection } from "@codemirror/state"
-import { type EditorView, type LayerMarker, RectangleMarker } from "@codemirror/view"
+import { type EditorView, RectangleMarker } from "@codemirror/view"
 import { tuning } from "./tuning.ts"
 
 export interface Range {
@@ -27,21 +27,18 @@ export class Flash {
     this.#ranges = this.#ranges.map(({ from, to }) => ({ from: changes.mapPos(from, 1), to: changes.mapPos(to, -1) }))
   }
 
-  measure(view: EditorView): ReadonlyArray<LayerMarker> {
+  look(view: EditorView): void {
+    const ranges = this.#ranges
+    this.#ranges = []
+    if (ranges.length === 0 || document.hidden) return
     const { doc } = view.state
-    return this.#ranges.flatMap(({ from, to }) => {
+    const markers = ranges.flatMap(({ from, to }) => {
       const end = Math.min(to, doc.length)
       // A line's last newline would light the start of the next one.
       const last = doc.sliceString(end - 1, end) === "\n" ? end - 1 : end
       return last > from ? RectangleMarker.forRange(view, "cm-motionFlash", EditorSelection.range(from, last)) : []
     })
-  }
-
-  draw(markers: ReadonlyArray<LayerMarker>): void {
-    if (this.#ranges.length === 0) return
-    this.#ranges = []
     this.dom.replaceChildren()
-    if (document.hidden) return
     const { holdMs, fadeMs } = tuning.flash
     const duration = holdMs + fadeMs
     for (const marker of markers.slice(0, tuning.many)) {

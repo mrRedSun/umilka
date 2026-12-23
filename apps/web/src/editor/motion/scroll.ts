@@ -15,34 +15,16 @@ export interface Scrolled {
 }
 export const notScrolled: Scrolled = { x: 0, y: 0, unseen: 0 }
 
-/** CodeMirror's own round of measuring. It is not in its types. */
-interface Measuring {
-  measure?: (flush?: boolean) => void
-}
-
 export class Scrolling {
   readonly #view: EditorView
   readonly #slides = new Animations()
   #motion: Motion | null = null
+  /** The slide to come is another one than the one that runs. */
+  #changed = false
   #before: { readonly left: number; readonly top: number } | null = null
 
-  /** `others` step aside too while the editor measures. */
-  constructor(view: EditorView, others: Animations) {
+  constructor(view: EditorView) {
     this.#view = view
-    const inner = view as unknown as Measuring
-    const measure = inner.measure
-    // Without it the slide would be taken for the truth, so there is none.
-    if (measure === undefined) throw new Error("this CodeMirror measures in another way")
-    inner.measure = (flush) => {
-      this.#slides.lift()
-      others.lift()
-      try {
-        measure.call(view, flush)
-      } finally {
-        this.#slides.drop()
-        others.drop()
-      }
-    }
   }
 
   /** Called before the editor scrolls for a key. The wheel, a finger and the scroll bar call nothing. */
@@ -51,16 +33,9 @@ export class Scrolling {
     this.#before ??= { left, top }
   }
 
-  get expected(): boolean {
-    return this.#before !== null
-  }
-
   /** Where the text is drawn now, below where it is. */
   shift(now: number): number {
     return offsetNow(this.#motion, now, 1)[0] ?? 0
-  }
-  get motion(): Motion | null {
-    return this.#motion
   }
 
   look(calm: boolean): Scrolled {
@@ -82,7 +57,7 @@ export class Scrolling {
     const wanted = moved.offset[0] ?? 0
     const shift = this.#within(wanted, y)
     this.#motion = { ...moved, offset: [shift] }
-    this.#slide()
+    this.#changed = true
     return { x, y, unseen: was + y - shift }
   }
 
@@ -99,8 +74,16 @@ export class Scrolling {
     return Math.min(Math.max(shift, -below), above)
   }
 
-  #slide(): void {
-    if (this.#motion === null) return
+  lift(): void {
+    this.#slides.lift()
+  }
+
+  drop(): void {
+    if (!this.#changed || this.#motion === null) {
+      this.#slides.drop()
+      return
+    }
+    this.#changed = false
     const frames = framesOf(this.#motion)
     this.#slides.begin(this.#motion.start, durationOf(frames))
     if (frames.length === 0) return
@@ -114,10 +97,6 @@ export class Scrolling {
   stop(): void {
     this.#slides.stop()
     this.#motion = null
-  }
-
-  destroy(): void {
-    this.stop()
-    delete (this.#view as unknown as Measuring).measure
+    this.#changed = false
   }
 }
