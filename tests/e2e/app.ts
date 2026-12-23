@@ -8,6 +8,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest"
+import { type Issuer, startIssuer } from "../../packages/infra/test/issuer.ts"
 import { type App, startApp } from "../../tools/dev-stack.ts"
 
 /** In this checkout, so two of them can be tested at once. */
@@ -42,6 +43,8 @@ export interface TestApp {
   readonly server: () => App
   readonly logs: ReadonlyArray<string>
   readonly dataDir: string
+  /** The test OpenID provider, with `sso`. */
+  readonly issuer: () => Issuer
   /** A new browser profile: no storage, no cache. */
   readonly visit: (path: string, options?: BrowserContextOptions) => Promise<Visit>
 }
@@ -53,11 +56,15 @@ export interface TestApp {
 export const useApp = ({
   catalog = catalogDir,
   authMode = "dev-learner",
+  sso = false,
 }: {
   readonly catalog?: string
   readonly authMode?: "dev-learner" | "accounts"
+  /** Single sign-on, with a test OpenID provider of this file's own, called "Test ID". */
+  readonly sso?: boolean
 } = {}): TestApp => {
   let server: App | undefined
+  let issuer: Issuer | undefined
   let browser: Browser | undefined
   let visits: Array<Visit> = []
   let used = false
@@ -70,6 +77,18 @@ export const useApp = ({
 
   beforeAll(async () => {
     const port = await freePort()
+    if (sso) issuer = await startIssuer()
+    const oidc =
+      issuer === undefined
+        ? {}
+        : {
+            oidc: {
+              issuer: issuer.url,
+              clientId: issuer.clientId,
+              clientSecret: issuer.clientSecret,
+              label: "Test ID",
+            },
+          }
     const [started, launched] = await Promise.all([
       startApp({
         ...{
@@ -79,6 +98,7 @@ export const useApp = ({
           dataDir,
           catalogDir: catalog,
           authMode,
+          ...oidc,
         },
         compiler: inject("compiler"),
         onLog: (line) => logs.push(line),
@@ -91,6 +111,7 @@ export const useApp = ({
   afterAll(async () => {
     await browser?.close()
     await server?.stop()
+    await issuer?.stop()
     rmSync(dataDir, { recursive: true, force: true })
   })
   beforeEach(async () => {
@@ -108,6 +129,10 @@ export const useApp = ({
     server: running,
     logs,
     dataDir,
+    issuer: () => {
+      if (issuer === undefined) throw new Error("this app has no single sign-on")
+      return issuer
+    },
     visit: async (path, options = {}) => {
       if (browser === undefined) throw new Error("the browser is not running")
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options })

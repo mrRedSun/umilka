@@ -40,6 +40,13 @@ export interface AppOptions {
   readonly authMode?: "dev-learner" | "accounts"
   /** False lets an admin who signed in with a password use the admin page. Development only. */
   readonly adminRequireSso?: boolean
+  /** An OpenID provider for single sign-on. */
+  readonly oidc?: {
+    readonly issuer: string
+    readonly clientId: string
+    readonly clientSecret: string
+    readonly label: string
+  }
   /** Gets every line the app logs. */
   readonly onLog: (line: string) => void
 }
@@ -104,7 +111,7 @@ export const startSandbox = async (project: string, slots = 2): Promise<Sandbox>
 
 export const startApp = async (options: AppOptions): Promise<App> => {
   const { host, port, publicOrigin, dataDir, catalogDir, compiler, authMode = "dev-learner", onLog } = options
-  const { adminRequireSso = true } = options
+  const { adminRequireSso = true, oidc } = options
   let app: ChildProcess | null = null
   const start = async () => {
     mkdirSync(dataDir, { recursive: true })
@@ -128,6 +135,14 @@ export const startApp = async (options: AppOptions): Promise<App> => {
         SECRET_KEY: secretKeyIn(dataDir),
         COMPILER_URL: compiler.url,
         COMPILER_TOKEN: compiler.token,
+        ...(oidc === undefined
+          ? {}
+          : {
+              OIDC_ISSUER: oidc.issuer,
+              OIDC_CLIENT_ID: oidc.clientId,
+              OIDC_CLIENT_SECRET: oidc.clientSecret,
+              OIDC_LABEL: oidc.label,
+            }),
       },
     })
     app = child
