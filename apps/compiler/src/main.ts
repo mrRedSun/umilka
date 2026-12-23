@@ -10,7 +10,7 @@ import { CompilerApi } from "@workspace/compiler-protocol"
 import { Effect, Layer, Schedule } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { serviceConfig } from "./config.ts"
+import { orRefuseToStart, serviceConfig } from "./config.ts"
 import { boundedServer, runService } from "./http.ts"
 import { Jail } from "./jail.ts"
 import { AuthLive, JobsLive } from "./service.ts"
@@ -21,7 +21,10 @@ import { SocketJail } from "./socket-jail.ts"
  * is only slow gets ten seconds. There is no other jail to fall back to.
  */
 const proven = Layer.effectDiscard(
-  Jail.use((jail) => jail.ready).pipe(Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 20 })),
+  Jail.use((jail) => jail.ready).pipe(
+    Effect.retry({ schedule: Schedule.spaced("500 millis"), times: 20 }),
+    orRefuseToStart,
+  ),
 )
 
 const service = Layer.unwrap(

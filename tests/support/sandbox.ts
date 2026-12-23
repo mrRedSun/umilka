@@ -25,12 +25,18 @@ export const jail: "dev" | "nsjail" = TEST_JAIL
 export const projectPrefix = `umilka-${jail}-test-`
 
 const devFile = file("deploy/dev/compose.yaml")
-const composeFile = jail === "dev" ? devFile : file("deploy/compiler/compose.yaml")
+const composeFiles = { dev: devFile, nsjail: file("deploy/compiler/compose.yaml") }
+export const composeFile = composeFiles[jail]
 
-export const docker = async (args: ReadonlyArray<string>, env: Record<string, string> = {}): Promise<string> => {
+export const docker = async (
+  args: ReadonlyArray<string>,
+  env: Record<string, string> = {},
+  timeout = 0,
+): Promise<string> => {
   const { stdout } = await run("docker", [...args], {
     env: { ...process.env, COMPILER_IMAGE, ...env },
     maxBuffer: 64 * 1024 * 1024,
+    timeout,
   })
   return stdout.trim()
 }
@@ -52,12 +58,12 @@ export interface Sandbox extends CompileClient {
 /** Who the processes of a container are. The nsjail container starts as root and does not stay it. */
 const userOf = (service: string) => (service === "jail" ? "65534:65534" : "10001:10001")
 
-export const startSandbox = async (): Promise<Sandbox> => {
+export const startSandbox = async (kind = jail): Promise<Sandbox> => {
   const project = `${projectPrefix}${randomBytes(4).toString("hex")}`
   const token = randomBytes(32).toString("hex")
   const env = { COMPILER_PORT: "0", COMPILER_TOKEN: token }
   const compose = (...args: ReadonlyArray<string>) =>
-    docker(["compose", "-f", composeFile, "-p", project, ...args], env)
+    docker(["compose", "-f", composeFiles[kind], "-p", project, ...args], env)
   const stop = async () => {
     await compose("down", "--volumes", "--timeout", "5")
   }

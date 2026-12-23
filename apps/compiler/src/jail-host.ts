@@ -4,7 +4,7 @@ import type { SandboxFault, SandboxHealth } from "@workspace/compiler-protocol"
 import { Effect, Layer } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
-import { jailHostConfig } from "./config.ts"
+import { jailHostConfig, orRefuseToStart } from "./config.ts"
 import { boundedServer } from "./http.ts"
 import { jailApi } from "./jail-api.ts"
 import { type JobHost, runJob } from "./run-job.ts"
@@ -14,7 +14,7 @@ export const serveJail = (kind: SandboxHealth["jail"], host: JobHost, ready: Eff
   Layer.unwrap(
     Effect.gen(function* () {
       const { socketPath } = yield* jailHostConfig(kind)
-      yield* ready
+      yield* orRefuseToStart(ready)
       // A killed container leaves its socket file behind, and listening on it again would fail.
       yield* Effect.promise(() => rm(socketPath, { force: true }))
       const openToTheService = Layer.effectDiscard(Effect.promise(() => chmod(socketPath, 0o660)))

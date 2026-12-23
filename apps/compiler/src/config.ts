@@ -1,4 +1,5 @@
 /** Configuration from the environment, checked before anything starts. */
+import type { SandboxFault } from "@workspace/compiler-protocol"
 import { Config, Data, Effect, Redacted, Schema } from "effect"
 
 const AppEnv = Config.Literals(["production", "development"], "APP_ENV").pipe(Config.withDefault("production"))
@@ -22,6 +23,10 @@ const ServiceVariables = Config.all({
 })
 
 export class ConfigRefused extends Data.TaggedError("ConfigRefused")<{ readonly message: string }> {}
+
+/** A jail that cannot work, as a reason not to start. */
+export const orRefuseToStart = <A, R>(ready: Effect.Effect<A, SandboxFault, R>): Effect.Effect<A, ConfigRefused, R> =>
+  Effect.mapError(ready, ({ detail }) => new ConfigRefused({ message: detail }))
 
 /** The rules between variables. The dev jail keeps nothing confidential, so production refuses it. */
 export const serviceConfig = Effect.gen(function* () {

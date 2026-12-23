@@ -75,6 +75,7 @@ describe.runIf(jail === "nsjail")("a job in nsjail", () => {
     ["memory", ["eat", 800 * mib], { signal: "SIGKILL", limit: "memory" }],
     ["one file", ["write", "/job/out/x", 17 * mib], { signal: "SIGXFSZ", limit: "output" }],
     ["processes and threads", ["threads", 64], { code: 0, refused: { memory: 0, pids: 1 } }],
+    ["the wall clock", ["idle", "wall"], { signal: "SIGKILL", limit: "wall" }],
   ])("is stopped at the limit for %s", async (_name, args, expected) => {
     expect(await probe(...args)).toMatchObject(expected)
   })
