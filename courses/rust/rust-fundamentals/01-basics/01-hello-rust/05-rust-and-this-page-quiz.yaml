@@ -1,0 +1,56 @@
+id: rust-and-this-page-quiz
+kind: quiz
+title: Rust, and running it here
+questions:
+  - id: where-it-runs
+    type: single-choice
+    prompt: When you press **Run**, where does your program run?
+    options:
+      - id: a
+        text: On the server that compiled it
+        feedback: The server only compiles it. Look again at the second of the three things that happen.
+      - id: b
+        text: In your browser, as WebAssembly
+      - id: c
+        text: On a machine of its own, kept for you
+        feedback: No machine is kept for you. The compiled program comes back to the page.
+    answer: b
+    explanation: |
+      A server compiles your code to WebAssembly, and your browser runs it. That is why
+      programs here cannot read files or the network.
+  - id: compile-time
+    type: multiple-choice
+    prompt: Which of these bugs does Rust rule out before the program runs?
+    options:
+      - id: a
+        text: Using memory after it was freed
+      - id: b
+        text: A data race between two threads
+      - id: c
+        text: Reading a variable that was never given a value
+      - id: d
+        text: A loop that never ends
+        feedback: No compiler can spot every loop that never ends. On this page the time limit stops one.
+      - id: e
+        text: Subtracting where you meant to add
+        feedback: The compiler cannot know what you meant. Tests and checks catch this kind of mistake.
+    answer: [a, b, c]
+    explanation: |
+      Use after free, data races and uninitialized variables are among the memory bugs Rust
+      prevents at compile time. Endless loops and logic mistakes are still yours to find.
+  - id: printing-forever
+    type: single-choice
+    prompt: A program prints a line every millisecond and never stops. What happens when you press **Run**?
+    options:
+      - id: a
+        text: It runs until you leave the page
+        feedback: Programs here get 5 seconds and 64 KiB of output.
+      - id: b
+        text: It is stopped after 5 seconds, or sooner if its output passes 64 KiB
+      - id: c
+        text: The compiler refuses to compile it
+        feedback: The compiler cannot tell that a program will run forever. The limits stop it while it runs.
+    answer: b
+    explanation: |
+      Every Run has 5 seconds and 64 KiB of output. Whichever runs out first stops the program,
+      and the page says which.
