@@ -53,9 +53,12 @@ export interface TestApp {
 export const useApp = ({
   catalog = catalogDir,
   authMode = "dev-learner",
+  settings = {},
 }: {
   readonly catalog?: string
   readonly authMode?: "dev-learner" | "accounts"
+  /** More variables for the app. */
+  readonly settings?: Readonly<Record<string, string>>
 } = {}): TestApp => {
   let server: App | undefined
   let browser: Browser | undefined
@@ -79,6 +82,7 @@ export const useApp = ({
           dataDir,
           catalogDir: catalog,
           authMode,
+          settings,
         },
         compiler: inject("compiler"),
         onLog: (line) => logs.push(line),

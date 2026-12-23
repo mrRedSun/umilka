@@ -2,12 +2,20 @@
 import { getRouteApi } from "@tanstack/react-router"
 
 export interface Visitor {
-  readonly learner: { readonly username: string; readonly displayName: string } | null
+  readonly learner: {
+    readonly username: string
+    readonly displayName: string
+    /** `needs-sso`: an admin who has to sign in with single sign-on first. */
+    readonly admin: "yes" | "needs-sso" | "no"
+  } | null
   /** False with the development learner, who has no account to look after. */
   readonly accounts: boolean
+  readonly passwords: boolean
+  /** What to call the identity provider. Null without one. */
+  readonly signOn: string | null
 }
 
-const nobody: Visitor = { learner: null, accounts: false }
+const nobody: Visitor = { learner: null, accounts: false, passwords: false, signOn: null }
 const root = getRouteApi("__root__")
 
 export const useVisitor = (): Visitor => {

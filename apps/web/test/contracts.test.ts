@@ -13,7 +13,7 @@ describe("contracts", () => {
     expect(all.length).toBeGreaterThan(5)
     for (const [name, value] of all) {
       expect(value.name).toBe(name)
-      expect(["learn", "compile", "account", "public"]).toContain(value.capability)
+      expect(["learn", "compile", "account", "admin", "public"]).toContain(value.capability)
     }
   })
 
@@ -29,6 +29,8 @@ describe("contracts", () => {
         "InspectLink",
         "CreateAccount",
         "ResetPassword",
+        "BeginSignOn",
+        "BeginAccount",
       ].sort(),
     )
   })
@@ -36,7 +38,7 @@ describe("contracts", () => {
 
 describe("server functions", () => {
   it("decode and authorize with the same contract, one each", () => {
-    const text = ["functions.ts", "account-functions.ts"]
+    const text = ["functions.ts", "account-functions.ts", "admin-functions.ts"]
       .map((file) => readFileSync(new URL(`../src/server/${file}`, import.meta.url), "utf8"))
       .join("\n")
     const functions = [

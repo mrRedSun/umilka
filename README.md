@@ -6,9 +6,9 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
-Status: phases 1 to 6 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
-a developer's machine, for one development learner or with accounts. Single sign-on and the admin
-pages come in phase 7, and nothing is deployed before that.
+Status: phases 1 to 7 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
+a developer's machine, for one development learner or with accounts, single sign-on and admin pages.
+Nothing is deployed yet.
 
 ## Documents
 
@@ -78,6 +78,11 @@ needs the network, so CI runs it as its own job.
 ```sh
 AUTH_MODE=accounts pnpm dev:stack    # prints a link that makes the first account, an admin
 ```
+
+The first account manages the others at `/admin`. To try single sign-on, set `OIDC_ISSUER`,
+`OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` as well;
+[docs/DESIGN.md](docs/DESIGN.md#registering-the-app-at-a-provider) says what the provider needs. An
+admin then needs single sign-on, unless you also set `ADMIN_REQUIRE_SSO=false`.
 
 Open it on `localhost`. At any other address accounts need https, because browsers keep the session
 cookie nowhere else. In a second terminal, while the app runs:

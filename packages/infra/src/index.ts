@@ -12,6 +12,7 @@ export { type AppConfigShape, appConfig, ConfigRefused, parseProxies } from "./c
 export { AccountCryptoLive, PasswordsLive, passwordAlgorithm, SecureRandomLive } from "./crypto.ts"
 export { LearnerDirectorySql } from "./learner-directory.ts"
 export { LearningStoreSql } from "./learning-store.ts"
+export { IdentityProviderOidc, type OidcOptions } from "./oidc.ts"
 export { RateLimitsMemory } from "./rate-limits.ts"
 export { Settings, SettingsLive } from "./settings.ts"
 export { type BundledPackage, SiteFiles, SiteFilesFromDisk, SiteFilesInvalid } from "./site-files.ts"

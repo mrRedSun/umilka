@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto"
-import { ConfigProvider, Effect, Result } from "effect"
+import { ConfigProvider, Effect, Option, Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { appConfig } from "../src/index.ts"
 
@@ -11,15 +11,18 @@ const development = {
   COMPILER_URL: "http://127.0.0.1:8787",
   COMPILER_TOKEN: "t".repeat(32),
 }
-/** Complete but for single sign-on, which phase 7 builds. */
+const oidc = { OIDC_ISSUER: "https://sso.example.org", OIDC_CLIENT_ID: "app", OIDC_CLIENT_SECRET: "secret" }
+/** Accounts in development without an identity provider. */
+const accounts = { ...development, AUTH_MODE: "accounts", ADMIN_REQUIRE_SSO: "false" }
 const production = {
   ...development,
+  ...oidc,
   APP_ENV: "production",
+  AUTH_MODE: "accounts",
   PUBLIC_ORIGIN: "https://learn.example.org",
   COMPILER_URL: "https://compiler.example.org",
   COMPILER_CA_FILE: import.meta.filename,
 }
-const oidc = { OIDC_ISSUER: "https://sso.example.org", OIDC_CLIENT_ID: "app", OIDC_CLIENT_SECRET: "secret" }
 
 const load = (env: Record<string, string | undefined>) => {
   const present = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined))
@@ -41,22 +44,26 @@ describe("appConfig", () => {
     })
   })
 
+  it("takes a complete production configuration, with its safe defaults", () => {
+    for (const env of [production, { ...production, APP_ENV: undefined, AUTH_MODE: undefined }]) {
+      const config = Result.getOrThrow(load(env))
+      expect(config).toMatchObject({ env: "production", authMode: "accounts", adminRequireSso: true })
+      expect(Option.getOrThrow(config.oidc)).toMatchObject({ clientId: "app" })
+      expect(Option.getOrThrow(config.oidc).issuer.href).toBe("https://sso.example.org/")
+      expect(config.oidcLabel).toBe("SSO")
+      expect(JSON.stringify(config)).not.toContain(production.SECRET_KEY)
+    }
+  })
+
   it("refuses the development learner in production, which is the default environment", () => {
     const refused = "AUTH_MODE=dev-learner is refused with APP_ENV=production"
-    expect(refusal(production)).toContain(refused)
-    expect(refusal({ ...production, APP_ENV: undefined })).toContain(refused)
+    const learner = { ...production, AUTH_MODE: "dev-learner" }
+    expect(refusal(learner)).toContain(refused)
+    expect(refusal({ ...learner, APP_ENV: undefined })).toContain(refused)
   })
 
   it("means accounts when AUTH_MODE is forgotten", () => {
-    expect(Result.getOrThrow(load({ ...development, AUTH_MODE: undefined })).authMode).toBe("accounts")
-  })
-
-  it("does not start in production without single sign-on, nor with it before it is built", () => {
-    const accounts = { ...production, AUTH_MODE: "accounts" }
-    expect(refusal(accounts)).toBe("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required")
-    const notBuilt = "OIDC_ISSUER is set, and single sign-on is not built yet (docs/PLAN.md, phase 7)"
-    expect(refusal({ ...accounts, ...oidc })).toBe(notBuilt)
-    expect(refusal({ ...development, ...oidc })).toBe(notBuilt)
+    expect(Result.getOrThrow(load({ ...accounts, AUTH_MODE: undefined })).authMode).toBe("accounts")
   })
 
   it.each([
@@ -67,12 +74,50 @@ describe("appConfig", () => {
     ["http://192.0.2.7:3000", "AUTH_MODE=accounts needs an https PUBLIC_ORIGIN"],
     ["http://localhost.example.org", "AUTH_MODE=accounts needs an https PUBLIC_ORIGIN"],
   ])("with accounts at %s: %s", (origin, answer) => {
-    expect(refusal({ ...development, AUTH_MODE: "accounts", PUBLIC_ORIGIN: origin })).toContain(answer)
+    expect(refusal({ ...accounts, PUBLIC_ORIGIN: origin })).toContain(answer)
     expect(refusal({ ...development, PUBLIC_ORIGIN: origin })).toBe("accepted")
   })
 
-  it("does not leave accounts without a way to sign in", () => {
-    expect(refusal({ ...development, AUTH_MODE: "accounts", PASSWORD_LOGIN: "false" })).toContain("PASSWORD_LOGIN")
+  it.each([
+    ["nobody could sign in", { ...accounts, PASSWORD_LOGIN: "false" }, "PASSWORD_LOGIN=false needs OIDC_ISSUER"],
+    ["no admin could do anything", { ...accounts, ADMIN_REQUIRE_SSO: undefined }, "ADMIN_REQUIRE_SSO=true needs"],
+    ["there are no accounts to sign in to", { ...development, ...oidc }, "OIDC_ISSUER needs AUTH_MODE=accounts"],
+  ])("refuses a server where %s", (_why, env, message) => {
+    expect(refusal(env)).toContain(message)
+  })
+
+  it.each([{}, { PASSWORD_LOGIN: "false" }, { ADMIN_REQUIRE_SSO: "true" }])("takes an issuer with %o", (change) => {
+    expect(refusal({ ...accounts, ...oidc, ...change })).toBe("accepted")
+  })
+
+  describe.each([
+    ["development", { ...accounts, ...oidc }],
+    ["production", production],
+  ])("in %s", (_name, env) => {
+    it.each(Object.keys(oidc))("does not go on without single sign-on when only %s is missing", (name) => {
+      expect(refusal({ ...env, [name]: undefined })).toContain("go together, and one is missing")
+    })
+
+    it.each([
+      ["OIDC_ISSUER", "http://sso.example.org"],
+      ["OIDC_ISSUER", "http://127.0.0.1.example.org"],
+      ["OIDC_ISSUER", "ftp://localhost"],
+      ["OIDC_ISSUER", "https://sso.example.org?tenant=1"],
+      ["OIDC_ISSUER", "https://user:word@sso.example.org"],
+      ["OIDC_ISSUER", "https://sso.example.org#part"],
+      ["OIDC_ISSUER", "sso.example.org"],
+      ["OIDC_CLIENT_ID", ""],
+      ["OIDC_CLIENT_SECRET", ""],
+    ])("refuses %s=%s", (name, value) => {
+      expect(refusal({ ...env, [name]: value })).toContain(name)
+    })
+  })
+
+  it("takes an issuer without TLS on this machine in development alone", () => {
+    for (const issuer of ["http://localhost:9091", "http://127.0.0.1:9091"]) {
+      expect(refusal({ ...accounts, ...oidc, OIDC_ISSUER: issuer })).toBe("accepted")
+      expect(refusal({ ...production, OIDC_ISSUER: issuer })).toBe("OIDC_ISSUER must be https in production")
+    }
   })
 
   it.each(["PUBLIC_ORIGIN", "SECRET_KEY", "COMPILER_URL", "COMPILER_TOKEN"])("names a missing %s", (name) => {
@@ -101,6 +146,10 @@ describe("appConfig", () => {
     [{ COMPILER_URL: "http://compiler.example.org" }, "COMPILER_URL must be https"],
     [{ COMPILER_CA_FILE: undefined }, "COMPILER_CA_FILE is required"],
     [{ ADMIN_REQUIRE_SSO: "false" }, "ADMIN_REQUIRE_SSO must be true"],
+    [
+      { OIDC_ISSUER: undefined, OIDC_CLIENT_ID: undefined, OIDC_CLIENT_SECRET: undefined },
+      "OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required",
+    ],
   ])("in production refuses %o", (change, message) => {
     expect(refusal({ ...production, ...change })).toContain(message)
   })
