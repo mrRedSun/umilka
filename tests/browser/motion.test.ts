@@ -455,13 +455,10 @@ describe("highlights", () => {
       return [...document.querySelectorAll(".cm-motionFlash")].flatMap((element) => {
         const { left, right, top, bottom, width } = element.getBoundingClientRect()
         if (width === 0) return []
-        const found: Array<string> = []
-        for (let y = top + 6; y < bottom; y += 24) {
-          const from = view.posAtCoords({ x: left + 1, y }) ?? 0
-          const to = view.posAtCoords({ x: right - 1, y }) ?? 0
-          found.push(view.state.sliceDoc(from, to))
-        }
-        return found
+        // One place can cover several whole lines, whatever their height.
+        const from = view.posAtCoords({ x: left + 1, y: top + 4 }) ?? 0
+        const to = view.posAtCoords({ x: right - 1, y: bottom - 4 }) ?? 0
+        return view.state.sliceDoc(from, to).split("\n")
       })
     })
 
