@@ -91,8 +91,10 @@ export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; reado
         <Link to="/courses/$courseId" params={{ courseId: course.id }} className="link">
           {course.title}
         </Link>
-        <span aria-hidden="true"> / </span>
-        {page.lesson.title}
+        <span className="max-sm:hidden">
+          <span aria-hidden="true"> / </span>
+          {page.lesson.title}
+        </span>
       </SiteHeader>
       <LessonProgress lesson={lesson} index={index} />
       <main id="main" tabIndex={-1} className="outline-none">

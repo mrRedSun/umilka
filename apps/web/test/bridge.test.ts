@@ -14,6 +14,7 @@ const fields = {
   errors: Schema.Union([Failed, Forbidden]),
 }
 const Learn = contract({ ...fields, capability: "learn" })
+const Compile = contract({ ...fields, capability: "compile" })
 const Public = contract({ ...fields, capability: "public" })
 
 /** Never a real grant: the bridge only passes on what Auth answers. */
@@ -70,7 +71,8 @@ describe("handle", () => {
       ok: false,
       error: { _tag: "Forbidden", need: "learn" },
     })
-    expect(auths).toEqual(["learn cookie", "learn none"])
+    expect(await handle(forbidden, Compile, run, { n: 1 }, request())).toMatchObject({ error: { need: "compile" } })
+    expect(auths).toEqual(["learn cookie", "learn none", "compile none"])
     expect(run).not.toHaveBeenCalled()
   })
 

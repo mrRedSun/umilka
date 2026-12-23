@@ -246,14 +246,15 @@ const ChecksList = ({ checks }: { readonly checks: Checks }) => {
       <h2 id="checks-title" className="font-semibold">
         What gets checked
       </h2>
-      <ul className="mt-2 space-y-2">
+      {/* The titles line up; the triangles hang to their left. */}
+      <ul className="mt-2 space-y-2 pl-[17px]">
         {visible.map(({ id, title, source }) => (
           <li key={id}>
             {source === null ? (
               title
             ) : (
               <details>
-                <summary>{title}</summary>
+                <summary className="-ml-[17px] marker:text-muted-foreground">{title}</summary>
                 <pre className="mt-2 overflow-x-auto rounded bg-code px-4 py-3 font-mono text-sm leading-6">
                   {withoutHeader(source)}
                 </pre>
