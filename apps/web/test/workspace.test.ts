@@ -1,12 +1,23 @@
 /** The learner's files against lost networks, closed tabs and a second device. */
+import { QueryClient } from "@tanstack/react-query"
 import type { Draft } from "@workspace/app"
 import { SourceFiles } from "@workspace/domain"
 import { Schema } from "effect"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { type SaveResult, Workspace } from "../src/lesson/workspace.ts"
+import { Workspace } from "../src/lesson/workspace.ts"
 
 const files = (main: string): SourceFiles => Schema.decodeUnknownSync(SourceFiles)({ "main.rs": main })
 const starter = files("starter")
+type SaveResult =
+  | { readonly _tag: "Saved"; readonly savedAt: number }
+  | { readonly _tag: "Refused"; readonly detail: string }
+  | { readonly _tag: "Failed" }
+/** As lib/query.ts hands it to Query: a failure is a rejection. */
+const settle = async (answer: SaveResult | Promise<SaveResult>): Promise<{ savedAt: number }> => {
+  const result = await answer
+  if (result._tag === "Saved") return result
+  throw result._tag === "Refused" ? { ...result, _tag: "ExecutionRefused" } : { _tag: "CallFailed" }
+}
 const draft = (main: string, savedAt: number): Draft => ({ files: files(main), savedAt })
 
 /** One browser: its storage outlives its pages. */
@@ -31,9 +42,10 @@ const makeBrowser = () => {
     open(from: Draft | null, reconcile = (saved: SourceFiles) => saved) {
       return new Workspace({
         ...{ starter, draft: from, reconcile, buffer: this.buffer, now: Date.now },
+        ...{ client: new QueryClient(), scope: "ada/values/two-lines" },
         save: async (saved) => {
           sent.push(Object.values(saved)[0] ?? "")
-          return answer(sent.length)
+          return settle(answer(sent.length))
         },
       })
     },

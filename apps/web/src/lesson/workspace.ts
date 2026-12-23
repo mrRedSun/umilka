@@ -6,6 +6,7 @@
  * Every change goes to the crash buffer in browser storage at once, and to the server one second
  * after typing stops, or immediately before a Run or a Check.
  */
+import { MutationObserver, type QueryClient } from "@tanstack/react-query"
 import type { Draft } from "@workspace/app"
 import { type SourceFiles, SourceFiles as SourceFilesSchema } from "@workspace/domain"
 import { Option, Schema } from "effect"
@@ -32,12 +33,11 @@ export interface BufferStore {
   readonly write: (text: string) => void
 }
 
-export type SaveResult =
-  | { readonly _tag: "Saved"; readonly savedAt: number }
-  /** The server will not take these files, whatever we do. `detail` says why. */
-  | { readonly _tag: "Refused"; readonly detail: string }
-  /** No answer. Worth trying again. */
-  | { readonly _tag: "Failed" }
+/** What `save` rejects with. Everything but a refusal is worth trying again. */
+export type SaveProblem = { readonly _tag: "ExecutionRefused"; readonly detail: string } | { readonly _tag: string }
+
+const isRefusal = (problem: SaveProblem): problem is Extract<SaveProblem, { detail: string }> =>
+  problem._tag === "ExecutionRefused"
 
 export type SaveState =
   | { readonly _tag: "Saved" }
@@ -45,13 +45,22 @@ export type SaveState =
   | { readonly _tag: "Retrying" }
   | { readonly _tag: "Refused"; readonly detail: string }
 
+interface Change {
+  readonly files: SourceFiles
+  readonly version: number
+}
+
 export interface WorkspaceOptions {
   readonly starter: SourceFiles
   readonly draft: Draft | null
   /** Drops files the exercise lost and puts readonly ones back (domain: exerciseWorkspace). */
   readonly reconcile: (saved: SourceFiles) => SourceFiles
   readonly buffer: BufferStore
-  readonly save: (files: SourceFiles) => Promise<SaveResult>
+  /** Rejects with a SaveProblem. */
+  readonly save: (files: SourceFiles) => Promise<Pick<Draft, "savedAt">>
+  readonly client: QueryClient
+  /** Of this exercise and learner. Saves with the same one never run at the same time. */
+  readonly scope: string
   readonly now: () => number
 }
 
@@ -85,7 +94,7 @@ export class Workspace {
   #snapshot: Snapshot
   #base: number | null
   #timer: ReturnType<typeof setTimeout> | undefined
-  #saving: Promise<void> | null = null
+  readonly #saver: MutationObserver<void, SaveProblem, Change>
   /** Counts changes, so a save knows whether anything happened while it was under way. */
   #version = 0
   #savedVersion = 0
@@ -104,6 +113,13 @@ export class Workspace {
           ? reconcile(draft.files)
           : starter
     this.#snapshot = { files, backup: buffered?.backup ?? null, save: { _tag: "Saved" }, replaced: 0 }
+    // No `retry` here: a mutation that waits for its next try cannot be woken by an edit or by `:w`, and
+    // it stops trying while the tab is in the background (test/query-limits.test.ts).
+    this.#saver = new MutationObserver(options.client, {
+      mutationKey: ["SaveDraft"],
+      scope: { id: options.scope },
+      mutationFn: (change) => this.#send(change),
+    })
     if (from === "buffer") {
       this.#version = 1
       this.#set({ save: { _tag: "Unsaved" } })
@@ -135,8 +151,10 @@ export class Workspace {
   /** Saves now when there is something to save. Resolves when the server has answered. */
   async flush(): Promise<void> {
     clearTimeout(this.#timer)
-    while (this.#saving !== null) await this.#saving
-    if (this.#version !== this.#savedVersion) await this.#save()
+    if (!this.unsaved) return
+    // Taken now: a mutation starts a moment after it is asked for, and the learner may type meanwhile.
+    const change = { files: this.#snapshot.files, version: this.#version }
+    await this.#saver.mutate(change).catch((problem: SaveProblem) => this.#failed(change.version, problem))
   }
 
   /** Whether closing the page now would leave work that only this browser has. */
@@ -168,37 +186,27 @@ export class Workspace {
     this.#timer = setTimeout(() => void this.flush(), ms)
   }
 
-  /** One save at a time, so an old one can never land after a new one. */
-  #save(): Promise<void> {
-    const saving = this.#send().finally(() => {
-      if (this.#saving === saving) this.#saving = null
-    })
-    this.#saving = saving
-    return saving
+  async #send({ files, version }: Change): Promise<void> {
+    // It waited for the save before it, which had the same files.
+    if (version === this.#savedVersion) return
+    const { savedAt } = await this.#options.save(files)
+    this.#base = savedAt
+    this.#savedVersion = version
+    this.#failures = 0
+    // Changes made meanwhile are still unsaved, and their timer is running.
+    this.#remember(version === this.#version)
+    if (version === this.#version) this.#set({ save: { _tag: "Saved" } })
   }
 
-  async #send(): Promise<void> {
-    const version = this.#version
-    const result = await this.#options.save(this.#snapshot.files)
-    switch (result._tag) {
-      case "Saved":
-        this.#base = result.savedAt
-        this.#savedVersion = version
-        this.#failures = 0
-        // Changes made meanwhile are still unsaved, and their timer is running.
-        this.#remember(version === this.#version)
-        if (version === this.#version) this.#set({ save: { _tag: "Saved" } })
-        return
-      case "Refused":
-        // The next change may fix it. Asking again with the same files would not.
-        if (version === this.#version) this.#set({ save: result })
-        return
-      case "Failed": {
-        if (version === this.#version) this.#set({ save: { _tag: "Retrying" } })
-        const wait = retryMs[Math.min(this.#failures, retryMs.length - 1)] ?? 0
-        this.#failures += 1
-        this.#schedule(wait)
-      }
+  #failed(version: number, problem: SaveProblem): void {
+    if (isRefusal(problem)) {
+      // The next change may fix it. Asking again with the same files would not.
+      if (version === this.#version) this.#set({ save: { _tag: "Refused", detail: problem.detail } })
+      return
     }
+    if (version === this.#version) this.#set({ save: { _tag: "Retrying" } })
+    const wait = retryMs[Math.min(this.#failures, retryMs.length - 1)] ?? 0
+    this.#failures += 1
+    this.#schedule(wait)
   }
 }
