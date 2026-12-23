@@ -80,7 +80,7 @@ describe("upstream", () => {
       const result = yield* cli(root, ["upstream"], pages)
       expect(result.stderr).toBe("")
       expect(result.code).toBe(0)
-      expect(result.stdout).toContain("ok: 49 upstream files read, 84 pieces of code with a notice checked")
+      expect(result.stdout).toContain("ok: 75 upstream files read, 135 pieces of code with a notice checked")
       expect(result.stdout).toContain("- fn interproduct(a: i32, b: i32, c: i32) -> i32 {\n+ fn interproduct(a: i16")
     }),
   )

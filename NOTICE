@@ -16,7 +16,8 @@ Source: Comprehensive Rust, https://github.com/google/comprehensive-rust
 Creator: Google LLC and the Comprehensive Rust contributors.
 
 Copyright notices: Copyright 2022 Google LLC; Copyright 2023 Google LLC;
-Copyright 2024 Google LLC. Adapted code keeps its header.
+Copyright 2024 Google LLC; Copyright 2025 Google LLC. Adapted code keeps its
+header.
 
 Licences. The material is provided "as is", without warranties.
   Source code and code examples: Apache License, Version 2.0 (Apache-2.0), see
@@ -94,6 +95,39 @@ Adapted lessons and their upstream pages:
     src/user-defined-types/static.md (Copyright 2024 Google LLC, CC-BY-4.0)
     src/user-defined-types/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
     src/user-defined-types/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
+  03-patterns-traits-and-generics/14-matching-and-destructuring
+    src/pattern-matching/infallible.md (Copyright 2025 Google LLC, CC-BY-4.0)
+    src/pattern-matching/match.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/pattern-matching/destructuring-structs.md (Copyright 2022 Google LLC, CC-BY-4.0)
+    src/pattern-matching/destructuring-enums.md (Copyright 2022 Google LLC, CC-BY-4.0)
+  03-patterns-traits-and-generics/15-let-control-flow-and-expression-evaluation
+    src/pattern-matching/let-control-flow.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/pattern-matching/let-control-flow/if-let.md (Copyright 2025 Google LLC, CC-BY-4.0)
+    src/pattern-matching/let-control-flow/while-let.md (Copyright 2025 Google LLC, CC-BY-4.0)
+    src/pattern-matching/let-control-flow/let-else.md (Copyright 2025 Google LLC, CC-BY-4.0)
+    src/pattern-matching/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/pattern-matching/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
+  03-patterns-traits-and-generics/16-methods-and-traits
+    src/methods-and-traits/methods.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/methods-and-traits/traits.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/methods-and-traits/traits/implementing.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/methods-and-traits/traits/supertraits.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/methods-and-traits/traits/associated-types.md (Copyright 2024 Google LLC, CC-BY-4.0)
+  03-patterns-traits-and-generics/17-deriving-and-the-logger-trait
+    src/methods-and-traits/deriving.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/methods-and-traits/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/methods-and-traits/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
+  03-patterns-traits-and-generics/18-generic-functions-and-data
+    src/generics/generic-functions.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/generics/trait-bounds.md (Copyright 2022 Google LLC, CC-BY-4.0)
+    src/generics/generic-data.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/generics/generic-traits.md (Copyright 2024 Google LLC, CC-BY-4.0)
+  03-patterns-traits-and-generics/19-impl-trait-dyn-trait-and-generic-min
+    src/generics/impl-trait.md (Copyright 2022 Google LLC, CC-BY-4.0)
+    src/generics/dyn-trait.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/generics/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/generics/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/generics/generic-functions.md (Copyright 2023 Google LLC, CC-BY-4.0)
 
 Test fixtures
 -------------
