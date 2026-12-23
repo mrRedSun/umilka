@@ -1,6 +1,7 @@
 /** Single sign-on past the protocol (oidc.test.ts): who gets a session, an account or a link, and who does not. */
 import { describe, expect, it } from "@effect/vitest"
 import {
+  Administration,
   Auth,
   type Client,
   IdentityProvider,
@@ -215,6 +216,18 @@ describe("signing in", () => {
     }))
 })
 
+describe("an identity", () => {
+  test("is its provider's: the same subject at another one is somebody else", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      yield* join("ada")
+      yield* sql`
+        INSERT INTO identities (provider, subject, user_id, created_at)
+        SELECT 'https://old.example.org/', 'number-1', id, 0 FROM users`
+      expect(yield* problem(trip(signOn, "number-1"))).toBe("refused")
+    }))
+})
+
 describe("an account made with single sign-on", () => {
   test("uses its link once, and has no password", () =>
     Effect.gen(function* () {
@@ -301,6 +314,19 @@ describe("linking", () => {
       expect(yield* count("identities")).toBe(0)
     }))
 
+  test("needs the session to be there still when the identity is written", () =>
+    Effect.gen(function* () {
+      const ada = yield* join("ada")
+      const { ticket, state } = yield* leave(link, withSession(ada))
+      // Signed out in another tab, after this request was let in.
+      const letIn = yield* accountOf(withSession(ada))
+      yield* accounts((a) => a.signOut(ada, home))
+      const query = secret(`?code=ada-at-sso&state=${state}`)
+      const late = sso((s) => s.complete(query, Option.some(ticket), letIn, withSession(ada)))
+      expect(yield* problem(late)).toBe("signed-out")
+      expect(yield* count("identities")).toBe(0)
+    }))
+
   strict("is not a way for an admin with a password session to become an SSO admin", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
@@ -338,6 +364,17 @@ describe("unlinking", () => {
         'identity-unlinked {"sessions":"others"}',
       ])
     }))
+
+  strict("is not for an admin with a password session", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const token = yield* join("ada")
+      yield* trip(link, "ada-at-sso", withSession(token))
+      yield* sql`UPDATE users SET role = 'admin' WHERE username = 'ada'`
+      expect(yield* outcome(unlink(token, "ada-at-sso"))).toBe("Forbidden")
+      expect(yield* count("identities")).toBe(1)
+    }),
+  )
 
   test("never touches another account's identity", () =>
     Effect.gen(function* () {
@@ -396,7 +433,10 @@ describe("where nobody signs in with a password", () => {
       const reset = yield* owner((o) => o.reset("ada"))
       const input = { token: tokenOf(reset), password: secret("a new password") }
       expect(yield* outcome(accounts((a) => a.resetPassword(input, home)))).toBe("NotFound")
+      const admin = yield* joinWithSso("root", "root-at-sso", "admin")
+      const byAdmin = yield* Auth.use((auth) => auth.authorize(Option.some(admin), "admin"))
       const a = yield* own(token)
+      expect(yield* outcome(Administration.use((s) => s.createReset(byAdmin, a.userId, home)))).toBe("NotFound")
       const change = { current: secret("x"), next: secret("a new password") }
       expect(yield* outcome(accounts((s) => s.changePassword(a, change, token, home)))).toBe("NotFound")
       expect((yield* accounts((s) => s.overview(a, token))).password).toBe(false)
