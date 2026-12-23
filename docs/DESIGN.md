@@ -532,6 +532,8 @@ Rules for changes:
   at once.
 - With `prefers-reduced-motion` nothing travels. Lights and fades stay.
 - In forced colours the block cursor sets its own system colour, or it would be invisible.
+- A key that waited over 30 ms for its turn means that the machine is behind. Then nothing moves
+  until no key came for half a second, and the editor costs what it costs without motion.
 - More than 60 cursors or pieces of a selection jump.
 - Inside `@media`, CodeMirror's themes drop rules with `&` without a word.
 

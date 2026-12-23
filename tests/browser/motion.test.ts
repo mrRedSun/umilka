@@ -633,6 +633,22 @@ describe("restraint", () => {
     }
   })
 
+  it("gives way when keys have to wait, and comes back", async () => {
+    await open(`¦${lines(200)}`, { height: 300 })
+    await pause(300)
+    const seen = await during(async () => {
+      const busy = page().evaluate(() => {
+        const until = performance.now() + 200
+        while (performance.now() < until);
+      })
+      await Promise.all([busy, keys("jjj<C-d>")])
+    })
+    expect(seen.filter(isMoving)).toEqual([])
+    expect(await atRest()).toEqual(onTheRealOne)
+    await pause(500)
+    expect((await during(() => keys("j"))).some(isMoving)).toBe(true)
+  })
+
   it("does nothing at all when nothing moves", async () => {
     await open(`¦${lines(100)}`, { height: 300 })
     await keys("jjG<C-u>yyi<Esc>/value<CR>zz")

@@ -90,7 +90,8 @@ export class Scrolling {
     const keyframes = frames.map(([y = 0]) => ({ translate: `0 ${y}px` }))
     for (const child of this.#view.scrollDOM.children) {
       // The cursor on its way goes its own way, and has this one worked in.
-      if (!child.classList.contains("cm-motionCursors")) this.#slides.add(child, keyframes)
+      if (child.childElementCount > 0 && !child.classList.contains("cm-motionCursors"))
+        this.#slides.add(child, keyframes)
     }
   }
 

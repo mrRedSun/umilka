@@ -36,6 +36,8 @@ class Motion implements PluginValue {
   #by: Cause["by"] = "other"
   #docChanged = false
   #modeChanged = false
+  /** Until then the machine catches up. Every key puts it off. */
+  #restsUntil = 0
   /** Changes light up while this is true. */
   lights = false
 
@@ -87,7 +89,7 @@ class Motion implements PluginValue {
 
   #look(): void {
     const { scaleX, scaleY } = this.#view
-    const calm = isCalm() || document.hidden || scaleX !== 1 || scaleY !== 1
+    const calm = isCalm() || document.hidden || scaleX !== 1 || scaleY !== 1 || performance.now() < this.#restsUntil
     // The engine's cursors change on their own too, when a command waits for its next key.
     const cause: Cause = {
       by: this.#by,
@@ -126,8 +128,12 @@ class Motion implements PluginValue {
   }
 
   /** A key acts on the text as it is, and lines that still move are not where they are. */
-  settle(): void {
+  settle(event: Event): void {
     this.#folds.moves.stop()
+    // Drawing a way costs time. Keys that queue up need it more.
+    const { waitedMs, restMs } = tuning.behind
+    const now = performance.now()
+    if (now - event.timeStamp > waitedMs || now < this.#restsUntil) this.#restsUntil = now + restMs
   }
 
   destroy(): void {
@@ -152,11 +158,11 @@ const changed = ({ changes, state }: ViewUpdate): ReadonlyArray<Range> => {
 
 const plugin = ViewPlugin.fromClass(Motion, {
   eventObservers: {
-    keydown() {
-      this.settle()
+    keydown(event) {
+      this.settle(event)
     },
-    mousedown() {
-      this.settle()
+    mousedown(event) {
+      this.settle(event)
     },
   },
 })

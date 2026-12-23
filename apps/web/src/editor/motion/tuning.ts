@@ -26,6 +26,8 @@ export const tuning = {
   stepMs: 10,
   /** How far text slides when it jumps by more than what was on screen. As a share of the height. */
   farScroll: 0.35,
+  /** A key that waited this long for its turn means that the machine is behind. Then nothing moves until no key came for `restMs`. */
+  behind: { waitedMs: 30, restMs: 500 },
   /** Above this many, cursors and pieces of a selection jump. */
   many: 60,
   /** Yanked, pasted, undone: shown, then gone. */
