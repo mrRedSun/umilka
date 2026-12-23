@@ -273,6 +273,20 @@ describe("prepareCheck", () => {
   )
 })
 
+describe("the charge for a check", () => {
+  it.effect("is one, though it takes two programs, so waiting as told always helps", () =>
+    Effect.gen(function* () {
+      yield* repeat(compileBudget.burst, (i) => check(`source ${i}`))
+      const refused = yield* Effect.flip(check("one more"))
+      expect(refused).toMatchObject({ reason: "rate-limited", detail: expect.stringContaining("Try again in 5 s.") })
+      yield* TestClock.adjust(refused._tag === "ExecutionRefused" ? (refused.retryAfterMs ?? 0) : 0)
+      expect((yield* check("one more"))._tag).toBe("Ready")
+      // All of it is cached now, so it costs nothing.
+      expect((yield* check("one more"))._tag).toBe("Ready")
+    }).pipe(Effect.provide(makeApp({}))),
+  )
+})
+
 describe("artifact", () => {
   it.effect("goes only to the learner whose request made it", () =>
     Effect.gen(function* () {

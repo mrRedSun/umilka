@@ -7,7 +7,7 @@
  *   -> SourcePolicy (else "source-policy")
  *   -> cache key = contentDigest(canonical BuildUnit); ArtifactStore hit: done, no queue,
  *      no rate-limit charge
- *   -> per-user token bucket on misses (burst 6, 1 per 5 s) (else "rate-limited")
+ *   -> per-user token bucket, once per request that has a miss (burst 6, 1 per 5 s) (else "rate-limited")
  *   -> in-flight map by key: identical concurrent requests share one compile
  *   -> Semaphore(COMPILE_CONCURRENCY) with at most COMPILE_QUEUE waiters (else "busy")
  *   -> Compiler.compile with COMPILE_TIMEOUT_MS
@@ -69,6 +69,8 @@ export interface ExecutionOptions {
 
 /** What one admitted unit came to. Wider than the cache: every limit is an answer. */
 type UnitOutput = CachedOutput | { readonly _tag: "LimitExceeded"; readonly limit: SandboxLimit }
+
+type Charge = Effect.Effect<void, ExecutionRefused>
 
 /** Why the unit is compiled, for the log. */
 interface Purpose {
@@ -136,8 +138,28 @@ export const ExecutionLive = (
           ),
         )
 
+      /**
+       * One charge per Run or Check, however many programs it needs, and only when one of them has to
+       * be compiled. Charging each program would let a Check spend its last token on one build and
+       * be refused the other, again and again.
+       */
+      const chargeFor = (a: Authorized<"compile">): Effect.Effect<Charge> =>
+        Effect.cached(
+          limits
+            .take("compile-user", a.userId, compileBudget)
+            .pipe(
+              Effect.mapError(({ retryAfterMs }) =>
+                refused(
+                  "rate-limited",
+                  `That was a lot of programs at once. Try again in ${Math.ceil(retryAfterMs / 1000)} s.`,
+                  retryAfterMs,
+                ),
+              ),
+            ),
+        )
+
       /** Admission, as at the top of this file. */
-      const admit = (a: Authorized<"compile">, unit: BuildUnit, purpose: Purpose) =>
+      const admit = (a: Authorized<"compile">, unit: BuildUnit, purpose: Purpose, charge: Charge) =>
         Effect.gen(function* () {
           const startedAt = yield* Clock.currentTimeMillis
           const { profile, output, entry, files } = unit
@@ -160,14 +182,7 @@ export const ExecutionLive = (
             yield* record(hit.value, true)
             return hit.value
           }
-          return yield* limits.take("compile-user", a.userId, compileBudget).pipe(
-            Effect.mapError(({ retryAfterMs }) =>
-              refused(
-                "rate-limited",
-                `That was a lot of programs at once. Try again in ${Math.ceil(retryAfterMs / 1000)} s.`,
-                retryAfterMs,
-              ),
-            ),
+          return yield* charge.pipe(
             Effect.andThen(shared(key, compile(key, unit))),
             Effect.tap((result) => record(result, false)),
             Effect.tapError(() => record(null, false)),
@@ -192,7 +207,7 @@ export const ExecutionLive = (
             }
             yield* admitSource(technology, files)
             const unit = yield* planned(technology.harness.planRun(files, mode))
-            const output = yield* admit(a, unit, { purpose: "run", courseId: null, stepId: null })
+            const output = yield* admit(a, unit, { purpose: "run", courseId: null, stepId: null }, yield* chargeFor(a))
             return output._tag === "Compiled"
               ? { _tag: "Compiled" as const, artifactId: output.artifactId, warnings: output.warnings }
               : { _tag: "CompileFailed" as const, diagnostics: diagnosticsOf(output) }
@@ -225,9 +240,10 @@ export const ExecutionLive = (
               return yield* ready({ _tag: "Sources", units: [head, ...tail] })
             }
 
+            const charge = yield* chargeFor(a)
             const outputs = yield* Effect.forEach(
               plan.units,
-              (unit) => admit(a, unit, { purpose: "check", courseId, stepId }),
+              (unit) => admit(a, unit, { purpose: "check", courseId, stepId }, charge),
               { concurrency: "unbounded" },
             )
             const built = outputs.flatMap((output) => (output._tag === "Compiled" ? [output] : []))

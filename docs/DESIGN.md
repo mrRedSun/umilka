@@ -239,7 +239,8 @@ editor files -> runtime.run -> compileRun (server function, POST, CSRF header)
     technology has a compile profile, else "unsupported"
     -> SourcePolicy, else "source-policy"
     -> key = digest(canonical build unit) -> artifact store hit? return it (no queue, no charge)
-    -> per-user token bucket on misses (burst 6, then 1 per 5 s), else "rate-limited"
+    -> per-user token bucket, one token per request with a miss (burst 6, then 1 per 5 s),
+       else "rate-limited"
     -> in-flight map by key: identical concurrent requests share one compile
     -> semaphore (COMPILE_CONCURRENCY) with at most COMPILE_QUEUE waiters, else "busy"
     -> Compiler.compile (HTTPS to the VM, COMPILE_TIMEOUT_MS)
