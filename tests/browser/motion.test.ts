@@ -485,6 +485,21 @@ describe("highlights", () => {
     await pollFor(running).toBe(0)
   })
 
+  // TEMPORARY: what :2,5y lights, frame by frame, to find why CI sees nothing.
+  it.each([":2,5y<CR>", ":2,3y<CR>", "y3j", ":1,4y<CR>"])("TEMP shows what %s lights", async (command) => {
+    await open("¦one\ntwo\nthree\nfour\nfive\nsix", { height: 200 })
+    await pause(200)
+    await keys(command)
+    const seen: Array<string> = []
+    for (let i = 0; i < 40; i++) {
+      const count = await page().evaluate(() => document.querySelectorAll(".cm-motionFlash").length)
+      seen.push(`${count}:${JSON.stringify(await lit())}`)
+      await pause(25)
+    }
+    const message = await page().evaluate(() => document.querySelector(".cm-vimMessage")?.textContent)
+    expect({ command, message, seen: [...new Set(seen)] }).toEqual({})
+  })
+
   it("yank with :y what yy yanks", async () => {
     await open("one\n¦two\nthree", { height: 200 })
     await keys(":1,2y<CR>")
