@@ -498,6 +498,47 @@ a `:d` with a range may differ, the text does not; in visual line mode the curso
 of the line. Not there: `:set ignorecase` and `smartcase`, window and buffer commands (`<C-w>…`,
 `:e`, `:b`), spell checking, `&`, `g&`, uppercase marks that jump between files.
 
+### Motion
+
+The cursor glides, text scrolled by a key slides, and what a key yanked, pasted or brought back lights
+up for a moment. It is all in `apps/web/src/editor/motion/`: `motion.ts` is the entry, `tuning.ts` has
+every duration, speed and distance. There is no setting and no dependency.
+
+**Only the drawing moves.** Text, cursor, selection and scroll position are where the key puts them, in
+the same frame as without motion, and every key acts on that truth. After each of CodeMirror's rounds of
+measuring the plugin compares where things are with where they were, and the browser plays the way
+between with Web Animations. So no key waits for a motion, and an animation that is over or cancelled
+leaves the real editor on screen. No frames or timers run when nothing moves.
+
+| What | How | Time |
+| --- | --- | --- |
+| Cursor, up to 60 px | in one piece | within 100 ms |
+| Cursor, further | the side that goes first is faster, so it stretches and catches up | within 180 ms |
+| Cursor, another shape | block, bar and underline turn into each other | within 100 ms |
+| Mode | one ring around the cursor that spreads 5 px and fades | 200 ms |
+| Typing | the cursor stays with the text | no motion |
+| Scrolling by key | text, line numbers and cursor as one. Past a screen only the last 35 % of its height slides | within 180 ms |
+| Yank, paste, undo, redo | a light behind the text, held for 70 ms | 300 ms |
+| Search matches | fade in | 120 ms |
+| Folds | lines below move the last 28 px, opened lines fade in | 130 ms |
+| Selection | its edges move with the cursor | within 180 ms |
+| Popup, prompt, messages | 4 px and a fade. What leaves is a copy that keyboard and screen reader cannot reach | 110 ms in, 80 ms out |
+
+Rules for changes:
+
+- Motions are springs that never swing past (`spring.ts`). A key in the middle of one goes on from the
+  present place and speed; nothing queues.
+- The wheel, a finger and the scroll bar are the browser's. A resize, a font or a theme moves the cursor
+  at once.
+- With `prefers-reduced-motion` nothing travels. Lights and fades stay.
+- In forced colours the block cursor sets its own system colour, or it would be invisible.
+- More than 60 cursors or pieces of a selection jump.
+- Inside `@media`, CodeMirror's themes drop rules with `&` without a word.
+
+`measuring.ts` wraps CodeMirror's `measure`, which its types do not list: the editor must never take
+what is drawn for the truth. Without that method the plugin stops and the editor works without motion.
+The versions are pinned; the motion tests show whether an update still fits.
+
 ### Keys that meet
 
 CodeMirror runs all its keymaps in one handler, whatever their precedence, so Vim is put before all of
@@ -567,6 +608,9 @@ are the contract:
 | 21 | insert mode | try to close the tab | a `beforeunload` handler is registered |
 | 22 | `let value` in insert mode, cursor at the end | `Ctrl-Backspace` | `let `; still insert mode |
 | 23 | any, Vim on and off | open the page | no CSP violation is reported |
+
+`tests/browser/motion.test.ts` looks at every frame: the drawn cursor ends on the real one, scrolling adds
+up to the same place as without motion, nothing runs when nothing moves.
 
 Rows 19 to 21 and 23 also run in the whole app (`tests/e2e/vim.test.ts`), with an exercise solved by
 keyboard alone, a failed download, the setting in a second browser, and the accessibility rules with
@@ -743,7 +787,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Content | compiler error paths on fixture courses; practice rules (each error and warning); licence rules (missing or partial header, missing change notice, unmarked original code, lesson neither adapted nor original); lock rules; on the real courses `validate`, `check-lock`, `notice --check`, `upstream`, `verify` | CI with the compiler image |
 | Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, OIDC against a fake issuer (no email linking), backoff | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
-| Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard | real keys in Playwright's Chromium, `pnpm check:browser` |
+| Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, `pnpm check:browser` |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler | `pnpm check:sandbox`, a CI job with Docker; nsjail needs a privileged one (phase 8) |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. From phase 6 the same flow starts with invite and sign-up | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, one of each per test file; also the raw traffic, accessibility rules, shutdown and refused boots |
@@ -889,6 +933,8 @@ really does:
 - We accept the library's Vim gaps ("Known differences", above) in exchange for not owning a Vim
   engine. What we do own leans on its internals, so its version is pinned and an update is a change
   to review against the key tests.
+- We accept that the editor's motion leans on one method CodeMirror does not document, in exchange for
+  drawing on top of an editor that is always in its final state.
 - We accept that the browser keeps `Ctrl-W`, `Ctrl-N` and `Ctrl-T` in exchange for running in
   an ordinary tab; the unload guard and the crash buffer make an accidental close cheap.
 

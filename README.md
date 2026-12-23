@@ -59,7 +59,7 @@ pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, ups
 
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
 pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
-pnpm check:browser   # browser executor and Vim keys; first: pnpm exec playwright install chromium
+pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
 pnpm timings         # Run and Check, from the page to the graded result
 ```

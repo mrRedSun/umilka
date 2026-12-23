@@ -1,7 +1,7 @@
 /**
- * What the editor's motion costs: `node tests/support/editor-timings.ts [other checkout]`. Real keys
+ * What the editor's motion costs: `node tests/support/editor-timings.ts [checkout] [run...]`. Real keys
  * on a file of 2,000 lines with the CPU slowed four times. Give it a checkout without the motion to
- * compare with.
+ * compare with, and parts of the runs' names to do only those.
  */
 import { join, resolve } from "node:path"
 import type { Page } from "playwright"
@@ -11,7 +11,8 @@ import { press } from "./vim-keys.ts"
 
 declare const api: EditorApi
 
-const root = resolve(process.argv[2] ?? join(import.meta.dirname, "../.."))
+const [checkout = join(import.meta.dirname, "../.."), ...wanted] = process.argv.slice(2)
+const root = resolve(checkout)
 const text = Array.from({ length: 500 }, (_, i) =>
   [`fn step_${i}(value: u32) -> u32 {`, `    let next = value * ${i};`, `    println!("{next} of {value}");`, "}"].join(
     "\n",
@@ -79,7 +80,7 @@ const steadily = async (count: number, everyMs: number, act: (i: number) => Prom
   const started = performance.now()
   const acts: Array<Promise<void>> = []
   for (let i = 0; i < count; i++) {
-    await new Promise((resolve) => setTimeout(resolve, started + i * everyMs - performance.now()))
+    await new Promise((resolve) => setTimeout(resolve, Math.max(started + i * everyMs - performance.now(), 0)))
     acts.push(act(i))
   }
   await Promise.all(acts)
@@ -120,6 +121,7 @@ const runs: Readonly<Record<string, { prepare?: string; keys: () => Promise<void
 
 const rows: Array<Record<string, string>> = []
 for (const [name, { prepare = "", keys }] of Object.entries(runs)) {
+  if (wanted.length > 0 && !wanted.some((part) => name.includes(part))) continue
   await page.evaluate((text) => {
     api.close()
     api.open("main.rs", { text, height: 680 })
