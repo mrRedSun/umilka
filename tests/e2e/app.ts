@@ -41,12 +41,22 @@ export interface Visit {
 export interface TestApp {
   readonly server: () => App
   readonly logs: ReadonlyArray<string>
+  readonly dataDir: string
   /** A new browser profile: no storage, no cache. */
   readonly visit: (path: string, options?: BrowserContextOptions) => Promise<Visit>
 }
 
-/** Every test starts with a learner who has done nothing. */
-export const useApp = (catalog = catalogDir): TestApp => {
+/**
+ * Every test starts with a learner who has done nothing, or, with accounts, a server nobody has set
+ * up yet.
+ */
+export const useApp = ({
+  catalog = catalogDir,
+  authMode = "dev-learner",
+}: {
+  readonly catalog?: string
+  readonly authMode?: "dev-learner" | "accounts"
+} = {}): TestApp => {
   let server: App | undefined
   let browser: Browser | undefined
   let visits: Array<Visit> = []
@@ -62,7 +72,14 @@ export const useApp = (catalog = catalogDir): TestApp => {
     const port = await freePort()
     const [started, launched] = await Promise.all([
       startApp({
-        ...{ host: "127.0.0.1", port, publicOrigin: `http://localhost:${port}`, dataDir, catalogDir: catalog },
+        ...{
+          host: "127.0.0.1",
+          port,
+          publicOrigin: `http://localhost:${port}`,
+          dataDir,
+          catalogDir: catalog,
+          authMode,
+        },
         compiler: inject("compiler"),
         onLog: (line) => logs.push(line),
       }),
@@ -90,6 +107,7 @@ export const useApp = (catalog = catalogDir): TestApp => {
   return {
     server: running,
     logs,
+    dataDir,
     visit: async (path, options = {}) => {
       if (browser === undefined) throw new Error("the browser is not running")
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options })

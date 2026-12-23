@@ -3,13 +3,14 @@
  * compile sandbox in Docker with a throwaway token, starts the app as the development learner, and
  * on Ctrl-C stops all of it. Progress stays in data/dev between runs.
  *
+ *   AUTH_MODE=accounts   real accounts instead of the development learner
  *   PORT=3000            the port
  *   HOST=127.0.0.1       the address to listen on
  *   PUBLIC_ORIGIN        the address in the browser; needed when HOST is 0.0.0.0
  */
 import { type ChildProcess, execFile, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdirSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { promisify } from "node:util"
 
@@ -36,6 +37,7 @@ export interface AppOptions {
   /** The built courses (`build`). */
   readonly catalogDir: string
   readonly compiler: CompilerAddress
+  readonly authMode?: "dev-learner" | "accounts"
   /** Gets every line the app logs. */
   readonly onLog: (line: string) => void
 }
@@ -68,6 +70,13 @@ const exited = (child: ChildProcess): Promise<number | null> =>
     ? Promise.resolve(child.exitCode)
     : new Promise((resolve) => child.once("exit", resolve))
 
+/** It seals TOTP secrets, so it has to be the same one as long as the database is. */
+const secretKeyIn = (dataDir: string): string => {
+  const file = join(dataDir, "secret-key")
+  if (!existsSync(file)) writeFileSync(file, randomBytes(32).toString("base64"), { mode: 0o600 })
+  return readFileSync(file, "utf8").trim()
+}
+
 /**
  * `project` is the compose project, so a test's sandbox and a developer's never meet. Starting and
  * stopping one adds and removes a Docker network, and Chromium drops the requests it has under way
@@ -92,7 +101,7 @@ export const startSandbox = async (project: string, slots = 2): Promise<Sandbox>
 }
 
 export const startApp = async (options: AppOptions): Promise<App> => {
-  const { host, port, publicOrigin, dataDir, catalogDir, compiler, onLog } = options
+  const { host, port, publicOrigin, dataDir, catalogDir, compiler, authMode = "dev-learner", onLog } = options
   let app: ChildProcess | null = null
   const start = async () => {
     mkdirSync(dataDir, { recursive: true })
@@ -104,7 +113,7 @@ export const startApp = async (options: AppOptions): Promise<App> => {
       env: {
         PATH: process.env.PATH,
         APP_ENV: "development",
-        AUTH_MODE: "dev-learner",
+        AUTH_MODE: authMode,
         HOST: host,
         PORT: String(port),
         PUBLIC_ORIGIN: publicOrigin,
@@ -112,7 +121,7 @@ export const startApp = async (options: AppOptions): Promise<App> => {
         CATALOG_DIR: catalogDir,
         LICENSES_DIR: join(root, "LICENSES"),
         CLIENT_DIR: join(root, "apps", "web", "dist", "client"),
-        SECRET_KEY: randomBytes(32).toString("base64"),
+        SECRET_KEY: secretKeyIn(dataDir),
         COMPILER_URL: compiler.url,
         COMPILER_TOKEN: compiler.token,
       },
@@ -168,13 +177,25 @@ export const originFor = (host: string, port: number, given: string | undefined)
   return `http://${host === "127.0.0.1" ? "localhost" : host}:${port}`
 }
 
+/** Where `pnpm dev:stack` keeps its database. */
+export const devDataDir = join(root, "data", "dev")
+
+/** The app's log is JSON. The one line a person has to act on is shown as text too. */
+const setupLink = (line: string): string | null => {
+  if (!line.includes("setupUrl")) return null
+  return /"setupUrl":"([^"]+)"/.exec(line)?.[1] ?? null
+}
+
 if (import.meta.main) {
   const say = (text: string) => process.stdout.write(`${text}\n`)
   try {
-    const { HOST: host = "127.0.0.1", PORT = "3000", PUBLIC_ORIGIN } = process.env
+    const { HOST: host = "127.0.0.1", PORT = "3000", PUBLIC_ORIGIN, AUTH_MODE = "dev-learner" } = process.env
+    if (AUTH_MODE !== "dev-learner" && AUTH_MODE !== "accounts") {
+      throw new Error("AUTH_MODE is dev-learner or accounts")
+    }
     const port = Number(PORT)
     const publicOrigin = originFor(host, port, PUBLIC_ORIGIN)
-    if (host !== "127.0.0.1" && host !== "localhost") {
+    if (AUTH_MODE === "dev-learner" && host !== "127.0.0.1" && host !== "localhost") {
       say(
         `Anyone who can reach ${publicOrigin} is the development learner and can use the compiler. There is no sign-in.`,
       )
@@ -183,14 +204,20 @@ if (import.meta.main) {
     const catalogDir = join(root, "data", "catalog")
     await build(catalogDir)
     const sandbox = await startSandbox("umilka-dev")
+    let setup: string | null = null
     const app = await startApp({
-      ...{ host, port, publicOrigin, catalogDir, compiler: sandbox, dataDir: join(root, "data", "dev") },
-      onLog: say,
+      ...{ host, port, publicOrigin, catalogDir, compiler: sandbox, dataDir: devDataDir, authMode: AUTH_MODE },
+      onLog: (line) => {
+        setup = setupLink(line) ?? setup
+        say(line)
+      },
     }).catch(async (cause: unknown) => {
       await sandbox.stop()
       throw cause
     })
     say(`\nOpen ${app.origin}\nPress Ctrl-C to stop everything. Progress is kept in data/dev.\n`)
+    if (setup !== null) say(`There is no admin yet. Make the first account here, within a day:\n${setup}\n`)
+    if (AUTH_MODE === "accounts") say("Invite somebody with: pnpm accounts invite\n")
     let stopping = false
     const stop = async () => {
       if (stopping) return

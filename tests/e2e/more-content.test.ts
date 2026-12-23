@@ -56,7 +56,7 @@ beforeAll(() => {
   write(extended)
 })
 // After the course is in place: hooks run in the order they are declared.
-const app = useApp(catalog)
+const app = useApp({ catalog })
 afterAll(() => rmSync(catalog, { recursive: true, force: true }))
 
 describe("an exercise with several files", () => {

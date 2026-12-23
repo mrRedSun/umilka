@@ -61,7 +61,8 @@ export const AccountStoreSql = (
       const sql = yield* SqlClient.SqlClient
       const random = yield* SecureRandom.SecureRandom
       const aead = yield* Aead.Aead
-      const key = yield* Effect.orDie(Aead.key(Aead.aes256Gcm, Buffer.from(Redacted.value(secretKey), "base64")))
+      // Made when it is needed: the owner's command never seals or opens anything and has no key.
+      const makeKey = Aead.key(Aead.aes256Gcm, Buffer.from(Redacted.value(secretKey), "base64"))
       /** Bound to its account: moved to another row, it does not open. */
       const boundTo = (userId: UserId) => new TextEncoder().encode(`totp:${userId}`)
 
@@ -236,7 +237,7 @@ export const AccountStoreSql = (
         offerTotp: (userId, secret) =>
           Effect.gen(function* () {
             const nonce = yield* random.randomBytes(nonceLength)
-            const sealed = yield* aead.encrypt(key, Redacted.value(secret), { nonce, aad: boundTo(userId) })
+            const sealed = yield* aead.encrypt(yield* makeKey, Redacted.value(secret), { nonce, aad: boundTo(userId) })
             return yield* changedOne(sql`
               UPDATE users SET totp_secret = ${Buffer.concat([nonce, sealed])}, totp_last_step = 0
               WHERE id = ${userId} AND totp_enabled = 0 RETURNING id`)
@@ -249,7 +250,7 @@ export const AccountStoreSql = (
               totp.sealedSecret.subarray(0, nonceLength),
               totp.sealedSecret.subarray(nonceLength),
             ]
-            return Option.some(Redacted.make(yield* aead.decrypt(key, sealed, { nonce, aad: boundTo(id) })))
+            return Option.some(Redacted.make(yield* aead.decrypt(yield* makeKey, sealed, { nonce, aad: boundTo(id) })))
           }).pipe(Effect.orDie),
 
         acceptTotpStep: ({ id, totp }, step, then) => {

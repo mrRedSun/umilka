@@ -1,21 +1,12 @@
 /** Automated WCAG 2.2 AA rules on every sort of page, in both themes and at both widths. */
-import AxeBuilder from "@axe-core/playwright"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
 import { exercise, step, useApp } from "./app.ts"
+import { accessibilityProblems } from "./axe.ts"
 import { right } from "./programs.ts"
 
 const app = useApp()
-
-const problems = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
-    .analyze()
-  return violations.flatMap(({ id, nodes }) =>
-    nodes.map(({ target, failureSummary }) => `${id} ${target} ${failureSummary}`),
-  )
-}
 
 const nothing = async () => {}
 const vim = (keys: string) => async (page: Page) => {
@@ -104,18 +95,7 @@ describe.each(states)("%s", (name, path, prepare) => {
     const { page } = visit
     await page.waitForLoadState("networkidle")
     await prepare(page)
-    const found: Array<string> = []
-    for (const [theme, width] of [
-      ["light", 1440],
-      ["dark", 1440],
-      ["dark", 390],
-      ["light", 390],
-    ] as const) {
-      await page.emulateMedia({ colorScheme: theme })
-      await page.setViewportSize({ width, height: 844 })
-      await page.waitForTimeout(250)
-      found.push(...(await problems(page)).map((problem) => `${theme} ${width}: ${problem}`))
-    }
+    const found = await accessibilityProblems(page)
     expect(found).toEqual([])
     // A page that is not there is a 404, which the browser mentions.
     if (name === "not found") expect(visit.complaints.splice(0)).toEqual([expect.stringContaining("404")])

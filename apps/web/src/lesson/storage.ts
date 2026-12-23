@@ -13,7 +13,8 @@ export const readLocal = (key: string): string | null => attempt(() => localStor
 export const writeLocal = (key: string, value: string | null): void =>
   attempt(() => (value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value)), undefined)
 
-export const crashBuffer = (courseId: string, stepId: string): BufferStore => {
-  const key = `draft:${courseId}:${stepId}`
+/** Per learner, because several can use one browser. */
+export const crashBuffer = (username: string, courseId: string, stepId: string): BufferStore => {
+  const key = `draft:${username}:${courseId}:${stepId}`
   return { read: () => readLocal(key), write: (text) => writeLocal(key, text) }
 }
