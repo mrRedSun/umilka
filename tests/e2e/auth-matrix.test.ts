@@ -169,8 +169,10 @@ describe("with accounts", () => {
         if (answer !== "403") wrong.push(`${what}, ${name}: ${answer}`)
       }
       if (capability === "public") continue
+      // Ada is no admin: an admin call is refused for that before anything else is looked at.
       const other = await ask(name, { ...own, ...session, "x-umilka-learner": "bob" })
-      if (other !== "refused") wrong.push(`a page made for bob, ${name}: ${other}`)
+      if (other !== (capability === "admin" ? "forbidden" : "refused"))
+        wrong.push(`a page made for bob, ${name}: ${other}`)
       const same = await ask(name, { ...own, ...session, "x-umilka-learner": "ada" })
       if (same !== (capability === "admin" ? "forbidden" : "answered"))
         wrong.push(`a page made for ada, ${name}: ${same}`)

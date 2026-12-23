@@ -100,7 +100,8 @@ describe("an admin", () => {
     await row.getByRole("button", { name: "Enable" }).click()
     await row.getByText("can sign in again").waitFor()
     await forms(ada.page).signIn("ada", password)
-    await heading(ada.page, "Your courses").waitFor()
+    // Back to where the sign-in interrupted them.
+    await heading(ada.page, "Settings").waitFor()
   })
 
   it("is not offered to reset or disable their own account", async () => {
@@ -125,11 +126,15 @@ describe("an admin", () => {
 
 describe("somebody who is no admin", () => {
   it("finds no such page, and no way to it", async () => {
-    const { page } = await signedIn(seed(app, "ada"), "/settings")
+    const { page, complaints } = await signedIn(seed(app, "ada"), "/settings")
     await heading(page, "Settings").waitFor()
     expect(await page.getByRole("link", { name: "Invite people and look after accounts" }).count()).toBe(0)
     const answer = await page.goto(`${app.server().origin}/admin`)
     expect(answer?.status()).toBe(404)
+    // The browser says so about the page it was asked for, and that is all it says.
+    expect(complaints.splice(0)).toEqual([
+      "Failed to load resource: the server responded with a status of 404 (Not Found)",
+    ])
   })
 })
 
