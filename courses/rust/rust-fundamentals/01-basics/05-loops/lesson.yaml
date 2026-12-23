@@ -1,0 +1,40 @@
+id: loops
+title: Loops
+minutes: 22
+objectives:
+  - Repeat code with `while`, and with `for` over ranges and arrays
+  - Leave a loop early with `break`, skip ahead with `continue`, and give a `loop` a value
+  - Break out of nested loops with a label
+adaptedFrom:
+  - path: src/control-flow-basics/loops.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [while-and-for]
+    changes: Merged with the `for` page into one step.
+  - path: src/control-flow-basics/loops/for.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [while-and-for, loops-quiz]
+    changes: >-
+      Instructor notes on inclusive ranges and iterators became prose; the range that stops
+      before its end became a quiz question.
+  - path: src/control-flow-basics/loops/loop.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [loop-break-continue]
+    changes: Merged with `break` and `continue` into one step; added the time limit on this page.
+  - path: src/control-flow-basics/break-continue.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [loop-break-continue, loops-quiz]
+    changes: >-
+      Added an example of a `loop` with a value; the note that only `loop` has one became two
+      quiz questions.
+  - path: src/control-flow-basics/break-continue/labels.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [labels, labelled-search]
+    changes: >-
+      The labelled block from the instructor notes became prose; the search became an exercise
+      whose `break` has lost its label.
+# Original to this course: sum-to-n and power-at-least.

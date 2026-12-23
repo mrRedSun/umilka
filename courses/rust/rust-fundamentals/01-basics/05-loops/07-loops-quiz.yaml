@@ -1,0 +1,68 @@
+id: loops-quiz
+kind: quiz
+title: Loops
+questions:
+  - id: half-open-range
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let mut total = 0;
+          for x in 1..5 {
+              total += x;
+          }
+          println!("{total}");
+      }
+    options:
+      - id: a
+        text: "10"
+      - id: b
+        text: "15"
+        feedback: "`1..5` stops before 5. `1..=5` would include it."
+      - id: c
+        text: "14"
+        feedback: The range starts at 1 and includes it.
+    answer: a
+    explanation: "`1..5` is 1, 2, 3 and 4, which add up to 10."
+  - id: while-with-value
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Copyright 2023 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/control-flow-basics/break-continue.md): a `while`
+      # // loop that tries to break with a value.
+      fn main() {
+          let mut i = 0;
+          let found = while i < 10 {
+              i += 1;
+              if i == 7 {
+                  break i;
+              }
+          };
+          println!("{found:?}");
+      }
+    answer: false
+    explanation: |
+      Only `loop` can `break` with a value. A `while` loop can also end because its condition
+      fails, and then there would be no value, so the compiler refuses `break i` here.
+  - id: which-has-a-value
+    type: single-choice
+    prompt: Which kind of loop can give a value with `break`?
+    options:
+      - id: a
+        text: "`while`"
+        feedback: A `while` loop can end when its condition fails, with no `break` and so no value.
+      - id: b
+        text: "`for`"
+        feedback: A `for` loop can end when its items run out, with no `break` and so no value.
+      - id: c
+        text: "`loop`"
+      - id: d
+        text: All three
+        feedback: Only one of them can end only through `break`.
+    answer: c
+    explanation: |
+      A `loop` ends only through `break`, so every way out can carry a value. That makes
+      `let x = loop { ... break value; };` possible.
