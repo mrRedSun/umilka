@@ -39,7 +39,7 @@ describe("the whole course", () => {
     await page.keyboard.press("Enter")
 
     const done: Array<string> = []
-    for (let i = 0; i < 71; i++) {
+    for (let i = 0; i < 106; i++) {
       await expect.poll(() => currentStep(page)).not.toBe(done.at(-1) ?? "")
       const id = await currentStep(page)
       // The address changes first, the page a moment later.
@@ -78,11 +78,11 @@ describe("the whole course", () => {
       }
       await page.keyboard.press("Enter")
     }
-    await page.getByText("All 71 steps done.").waitFor()
-    // The twelve lessons after the first open on their first step without naming it in the address,
-    // so those twelve count as one: 59 named steps and "".
-    expect(new Set(done).size).toBe(60)
-  }, 480_000)
+    await page.getByText("All 106 steps done.").waitFor()
+    // The eighteen lessons after the first open on their first step without naming it in the address,
+    // so those eighteen count as one: 88 named steps and "".
+    expect(new Set(done).size).toBe(89)
+  }, 720_000)
 
   it("fits a phone, and shows what a button did", async () => {
     const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
