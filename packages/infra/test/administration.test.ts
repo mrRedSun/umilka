@@ -2,7 +2,7 @@
 import { describe, expect, it } from "@effect/vitest"
 import { Accounts, Auth } from "@workspace/app"
 import type { UserId } from "@workspace/domain"
-import { Effect, Option, Redacted } from "effect"
+import { Effect, type Layer, Option, Redacted } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import {
@@ -22,7 +22,7 @@ import {
   withTotp,
 } from "./accounts-support.ts"
 
-type World = Effect.Services<ReturnType<typeof makeAccounts>>
+type World = Layer.Success<ReturnType<typeof makeAccounts>>
 const start = Date.UTC(2026, 11, 23, 12)
 /** Admins here do not need single sign-on: that rule is Auth's, and auth.test.ts tries it. */
 const test = (name: string, run: () => Effect.Effect<unknown, unknown, World>) =>
