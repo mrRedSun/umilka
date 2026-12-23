@@ -19,9 +19,6 @@ import { Cause, Effect, Exit, type ManagedRuntime, type Option, type Redacted, R
 import type { WireEnvelope } from "./call.ts"
 import type { Contract, ContractCapability } from "./contracts.ts"
 
-/** What a handler may know about its caller. For a public contract, nobody has to be there. */
-export type AuthFor<C extends ContractCapability> = C extends Capability ? Authorized<C> : Authorized<"learn"> | null
-
 export interface CallRequest {
   readonly session: Option.Option<Redacted.Redacted<string>>
   readonly signal: AbortSignal

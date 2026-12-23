@@ -229,20 +229,25 @@ describe("requests", () => {
 })
 
 describe("stopping", () => {
-  it("SIGTERM during a compile ends it, closes the database and exits cleanly in time", async () => {
-    const { page } = await app.visit(step("values", "two-lines"))
-    const { write, run } = exercise(page)
-    // Exponential to type-check: it compiles until something stops it.
-    const slow = readFileSync(new URL("../sandbox/probes/type_exponential.rs", import.meta.url), "utf8")
-    await write(slow)
-    const asked = page.waitForRequest((sent) => sent.url().includes("/_serverFn/"))
+  it("SIGTERM during a compile gives it a few seconds, then ends it and exits cleanly", async () => {
+    const { page, complaints } = await app.visit(step("values", "two-lines"))
+    const { write, run, status } = exercise(page)
+    // Evaluated by the compiler and endless: it compiles until its limit of 10 s of CPU time.
+    await write(readFileSync(new URL("../sandbox/probes/const_eval_spin.rs", import.meta.url), "utf8"))
+    await page.getByText("Saved", { exact: true }).waitFor()
     await run.click()
-    await asked
+    await expect.poll(() => status.innerText()).toBe("Compiling.")
     await page.waitForTimeout(500)
-    await page.goto("about:blank")
+
     const started = performance.now()
     expect(await app.stack().stopApp()).toBe(0)
-    expect(performance.now() - started).toBeLessThan(9_000)
+    const took = performance.now() - started
+    // Longer than nothing, so the compile was under way. Shorter than Docker's patience of 10 s.
+    expect(took).toBeGreaterThan(4_000)
+    expect(took).toBeLessThan(8_500)
     expect(app.logs.at(-1)).toContain('"stopped"')
+    await expect.poll(() => status.innerText()).toMatch(/server|Try again/)
+    // The browser mentions the answer that failed.
+    expect(complaints.splice(0).length).toBeLessThanOrEqual(1)
   })
 })
