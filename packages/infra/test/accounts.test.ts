@@ -596,6 +596,20 @@ describe("sessions end", () => {
       const { whoami } = yield* Auth
       expect(yield* whoami(Option.some(token))).toEqual(Option.none())
     }))
+
+  test("a reset link for another account ends this browser's session only when it opens one", () =>
+    Effect.gen(function* () {
+      const { resetPassword } = yield* Accounts
+      const ada = yield* join("ada")
+      yield* withTotp(yield* join("bob"))
+      yield* join("eve")
+      const use = (link: Redacted.Redacted<URL>) =>
+        resetPassword({ token: tokenOf(link), password: secret("a new password") }, from("198.51.100.7", ada))
+      expect((yield* use(yield* owner((o) => o.reset("bob"))))._tag).toBe("TotpRequired")
+      expect(yield* alive(ada)).toBe("ok")
+      expect((yield* use(yield* owner((o) => o.reset("eve"))))._tag).toBe("SignedIn")
+      expect(yield* alive(ada)).toBe("Unauthenticated")
+    }))
 })
 
 describe("secrets", () => {

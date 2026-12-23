@@ -214,8 +214,9 @@ export const AccountStoreSql = (
             )
             if (user === undefined) return yield* new LinkInvalid()
             yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`
-            yield* makeRoom(session, now)
             const signedIn = user.totp_enabled === 0
+            // The browser may be signed in to another account, which goes on unless this one takes its place.
+            yield* makeRoom(signedIn ? session : { ...session, replaces: null }, now)
             if (signedIn) yield* insertSession(session, userId, now)
             return { userId, signedIn }
           }).pipe(inTransaction),
