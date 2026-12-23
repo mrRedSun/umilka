@@ -1,6 +1,6 @@
 # Design
 
-A self-hosted learning platform in the style of Codecademy. Invited learners work through
+umilka is a self-hosted learning platform in the style of Codecademy. Invited learners work through
 courses in the browser: read explainers, run and edit code, solve exercises that check their
 code, answer quizzes. Rust is the first technology; others must be addable without touching
 the core. The whole application is TypeScript and Effect with server-side rendering.
@@ -14,8 +14,9 @@ are stored on the server; credit the upstream course and comply with every licen
 Vocabulary: [`GLOSSARY.md`](../GLOSSARY.md). Decisions: [`docs/adr/`](adr/). Author spec:
 [`COURSE-FORMAT.md`](COURSE-FORMAT.md). Build order: [`PLAN.md`](PLAN.md). The typed sketch
 in `packages/` and `apps/` is the contract this document describes; `packages/domain`,
-`packages/content`, `packages/runner`, `packages/tech-rust` and `apps/compiler` are implemented;
-`packages/app`, `packages/infra` and `apps/web` are not.
+`packages/content`, `packages/runner`, `packages/tech-rust` and `apps/compiler` are implemented, and
+so are `packages/app`, `packages/infra` and `apps/web` except Vim mode (phase 5) and accounts
+(phases 6 and 7).
 
 ## Usage first
 
@@ -60,7 +61,7 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | --- | --- | --- |
 | `packages/brand` | shared | The product name, page title, cookie and header names. The only place the name is spelled. |
 | `packages/domain` | domain | Ids, code and check types, the Doc tree, the course model and bundle schema, the step-kind contract and registry, the three kinds, progress rules, the execution contract, `Principal`, the `Technology` interface. Pure: Effect and Schema only, no I/O. |
-| `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. |
+| `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
 | `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile-service client, rate-limit tables, the catalog loader, validated configuration. |
 | `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
@@ -116,6 +117,7 @@ kind-specific:
 | `evidence` | what the browser may assert |
 | `state`, `initial` | what is remembered per learner and step, as JSON |
 | `feedback` | what the learner is told after evidence |
+| `recall` | the feedback a learner has already earned, so a reload shows revealed hints and answered questions, and nothing else |
 | `apply` | folds one piece of evidence into state; idempotent, order-independent, and never takes a completion away |
 | `status` | the completion rule, pure, against the current content |
 | `fingerprint` | digest of the completion-relevant content |
@@ -166,7 +168,8 @@ A technology is a plain value (`packages/domain/src/technology.ts`):
 | `harness.parseCheck` | content CLI | `//!` header plus `fn run()`; `.out` files for output checks |
 | `harness.planRun`, `planCheck` | server | build units; the check build appends one `mod` line to `main.rs` and adds one file per check at the author's path, `checks/<id>.rs`, with one line appended and none changed, so a failing assertion names the author's file and line. An exercise with only output checks needs no test build |
 | `harness.grade` | browser, content CLI | exit 0 and libtest's summary "1 passed; 0 failed; 0 ignored", so a mistyped filter and an early `exit(0)` both fail; a trap with "panicked at" is a panic |
-| `harness.explain` | browser, content CLI | words for stack overflow, out of memory, timeouts and too much output; drops the `RUST_BACKTRACE` hint |
+| `harness.explain` | browser, content CLI | words for stack overflow, out of memory, timeouts and too much output; the place of a panic; both values of a failed `assert_eq!`; drops the `RUST_BACKTRACE` hint |
+| `harness.withoutHiddenChecks` | server | compiler output with everything about hidden checks replaced by plain words |
 | `harness.tests` | browser | listing and running learner-written tests (Testing lesson) |
 | `harness.version` | fingerprints | bumping it makes exercise completions Outdated |
 | `compile` | server | `{ profile: "rust-wasip1-v1" }`; absent for a technology that runs entirely in the browser |
@@ -239,7 +242,8 @@ editor files -> runtime.run -> compileRun (server function, POST, CSRF header)
     technology has a compile profile, else "unsupported"
     -> SourcePolicy, else "source-policy"
     -> key = digest(canonical build unit) -> artifact store hit? return it (no queue, no charge)
-    -> per-user token bucket on misses (burst 6, then 1 per 5 s), else "rate-limited"
+    -> per-user token bucket, one token per request with a miss (burst 6, then 1 per 5 s),
+       else "rate-limited"
     -> in-flight map by key: identical concurrent requests share one compile
     -> semaphore (COMPILE_CONCURRENCY) with at most COMPILE_QUEUE waiters, else "busy"
     -> Compiler.compile (HTTPS to the VM, COMPILE_TIMEOUT_MS)
@@ -281,9 +285,25 @@ those go back to the learner ("took too long or too much memory to compile; try 
 simplify") and are never cached; the per-user token bucket still charges them. An app-side
 timeout is `CompilerUnavailable` and is not cached either.
 
-A compile error inside a check's file (the learner changed a signature, say) names that file. For
-a hidden check the learner sees the check's title and the error message, not the compiler's
-rendering, which quotes the check's code.
+Results go to the server as grades alone; what a program printed stays in the browser.
+
+**Hidden checks stay hidden.** A compile error inside a visible check's file (the learner changed a
+signature, say) names that file and line. For a hidden check nothing the compiler says is passed on,
+because its messages quote the check's code, values and types:
+
+- Compiler output goes through `harness.withoutHiddenChecks` on the server. A diagnostic whose place
+  or text names a hidden check's file becomes one sentence made from its error code, such as "A
+  hidden check cannot use your code: a function's parameters or return type are not what the task
+  asks for", with the place of the learner's own function when the compiler gave one. A missing
+  function is named only when the starter had it. When the learner's own code has errors too, only
+  those are shown.
+- A title can give a check away, so views and plans hold null for a hidden one, and the learner sees
+  "a hidden check".
+- A hidden output check sends a digest of the expected text. A hidden panics check still sends its
+  message, because the browser has to search for it. The sample course has none.
+- While a hidden check runs, its output raises no events, and its report is its grade alone.
+
+What remains is the compiled program itself, which holds the check (see the trust boundary).
 
 A panicking check traps only its own instance. A check that times out is marked timed out,
 its worker is replaced, and the remaining checks continue. A ticket whose fingerprint no
@@ -524,11 +544,24 @@ buffer shown, with the cursor on the character in brackets, in normal mode.
 
 ## Web app security
 
+- One wrapper around Start's handler (`apps/web/src/server/request-policy.ts`) does all of the
+  following, before any body is parsed and on every answer, Start's own errors included. Requests
+  for another host name than `PUBLIC_ORIGIN`'s get 421, which stops DNS rebinding. A body Start
+  cannot read gets a bare 400.
+- `apps/web/server/http.ts` is the socket: the build's files from memory with Brotli, `/healthz`
+  (200 when the database answers, 503 while stopping), a 1 MiB body limit, bounded timeouts, and a
+  stop that lets requests finish for 5 s and then aborts them, which interrupts their compiles. It
+  does not compress pages; the reverse proxy may.
 - CSP on pages: `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'nonce-…';
   img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none';
   frame-ancestors 'none'; form-action 'self' <OIDC issuer>`. No `unsafe-eval`, no
   `wasm-unsafe-eval`. The nonce is per request and passed to Start's hydration script.
-- The worker script has its own CSP: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'`.
+- The worker script has its own CSP: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'`. Every
+  built file carries it; it means something only on a worker's script. Anything else that is not a
+  page gets `default-src 'none'`.
+- The CSP also blocks style attributes in markup. That is why dialogs are the browser's own
+  `<dialog>` and not Radix's, which writes them, and why the editor replaces a selection itself when
+  the learner types over it: Chromium would copy the old colour into a style attribute.
 - Also: `Cross-Origin-Opener-Policy: same-origin`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer`, an empty `Permissions-Policy`, HSTS in production.
 - Content renders from the Doc tree. There is no `dangerouslySetInnerHTML`; raw HTML in
@@ -599,8 +632,9 @@ Apache-2.0 for everything, a discrepancy NOTICE records). Neither licence depend
 whether anyone profits. COURSE-FORMAT.md, "Attribution and licences", is the author's rule
 set; this is how the platform meets it.
 
-- **Licence texts.** Unmodified copies of both upstream licence files are in `LICENSES/`,
-  copied into the image and served at `/licenses/Apache-2.0.txt` and `/licenses/CC-BY-4.0.txt`.
+- **Licence texts.** Unmodified copies of both upstream licence files and of the fonts' licence are
+  in `LICENSES/`, copied into the image and served at `/licenses/<name>.txt`, with the licences of the
+  npm packages in the browser bundle at `/licenses/browser-packages.txt`.
 - **Code headers and change notices.** Adapted code keeps its complete upstream header and
   carries a change notice; original code says so. `content validate` fails otherwise;
   `content upstream` checks "Unmodified" claims byte for byte against the pinned commit.
@@ -616,7 +650,7 @@ set; this is how the platform meets it.
 - **Credits page** (`/credits`, public): Comprehensive Rust and its contributors with the
   details above, both licence texts, and the open-source software we distribute: the npm
   packages in the browser bundle (Vite's `build.license` writes their licence file at build
-  time; minification keeps legal comments), fonts and icons, the Rust standard library
+  time; minification keeps legal comments), fonts (IBM Plex, OFL-1.1, the official files unmodified) and icons, the Rust standard library
   compiled into every program learners download, and the published images' contents (Node,
   rustc and LLVM, nsjail), from notices the image build generates.
 - **Dependencies.** CI checks every dependency's licence against an allowlist of permissive
@@ -635,10 +669,10 @@ within a release. Full DDL: `packages/infra/src/migrations/0001_init.ts`.
 | `sessions` | token hash | user, method (`password` or `oidc`), created, expires |
 | `one_time_links` | token hash | purpose (`invite`, `reset`, `setup`), target user or role, creator, expiry, used |
 | `step_progress` | (user, course, step) | kind, kind-owned state JSON (16 KiB cap), first completed at, updated at |
-| `drafts` | (user, course, step) | the learner's files (256 KiB cap) |
+| `drafts` | (user, course, step) | the learner's files (256 KiB cap, more as JSON) |
 | `learner_settings` | user | Vim mode on or off; absent means defaults |
 | `check_tickets` | id | user, course, step, fingerprint, issued at; pruned after 24 h on insert |
-| `check_attempts` | id | passed and total per check run; last 20 per learner and step |
+| `check_attempts` | id | passed and total per check run, one per ticket; last 20 per learner and step |
 | `compile_jobs` | id | user, cache key, artifact, purpose, step, outcome, cached, duration; no source; pruned after 90 days |
 | `audit_events` | id | auth and admin events: action, actor, subject, network prefix, detail without secrets |
 
@@ -655,10 +689,12 @@ with its name. Production refuses insecure combinations instead of warning.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `APP_ENV` | `production` | `production` or `development` |
-| `AUTH_MODE` | `accounts` | `accounts` or `dev-learner`; `dev-learner` is refused in production |
-| `PUBLIC_ORIGIN` | required | `https://` in production |
+| `HOST`, `PORT` | `127.0.0.1`, 3000 | the address to listen on |
+| `AUTH_MODE` | `accounts` | `accounts` or `dev-learner`; `dev-learner` is refused in production, and `accounts` everywhere until phase 6 builds it |
+| `PUBLIC_ORIGIN` | required | the address in the browser; requests for another host are refused; `https://` in production |
 | `DATA_DIR` | `/data` | SQLite and artifact cache |
 | `CATALOG_DIR` | `/app/catalog` | course bundles, baked into the image |
+| `LICENSES_DIR`, `CLIENT_DIR` | `/app/LICENSES`, `/app/client` | licence texts and the browser half of the build; the app does not start without the texts |
 | `SECRET_KEY` | required | 32 bytes, base64; seals TOTP secrets and the OIDC state cookie |
 | `ADMIN_REQUIRE_SSO` | `true` | must be true in production |
 | `PASSWORD_LOGIN` | `true` | |
@@ -666,7 +702,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | `TRUSTED_PROXIES`, `TRUSTED_PROXY_HOPS` | empty, 1 | |
 | `COMPILER_URL`, `COMPILER_TOKEN`, `COMPILER_CA_FILE` | required | `https://` and a CA file in production |
 | `COMPILE_CONCURRENCY`, `COMPILE_QUEUE`, `COMPILE_TIMEOUT_MS` | 2, 16, 20000 | |
-| `ARTIFACT_CACHE_BYTES` | 1 GiB | |
+| `ARTIFACT_CACHE_BYTES` | 1 GiB | at least 64 MiB |
 
 ## Testing
 
@@ -680,7 +716,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Editor | the Vim key-sequence table above, lazy loading, the unload guard, the crash buffer restoring a draft | vitest browser mode |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler | `pnpm check:sandbox`, a CI job with Docker; nsjail needs a privileged one (phase 8) |
-| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. From phase 6 the same flow starts with invite and sign-up | Playwright against the dev compose stack |
+| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. From phase 6 the same flow starts with invite and sign-up | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, one of each per test file; also the raw traffic, accessibility rules, shutdown and refused boots |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
@@ -772,6 +808,23 @@ Layer; only deterministic compile outcomes are cached; `readonly` starter files 
 exercise fingerprint; panics checks can require a message and `verify` rejects one the
 starter passes; licence compliance became checked data in the format and the CLI.
 
+### Revision of 2026-12-23
+
+Phase 4 built the lesson page. What it changed here, and why:
+
+- `recall`, `withoutHiddenChecks`, null titles and digests for hidden checks: described above. The
+  sketch showed a hidden check's title and message, and both can hold its values.
+- A Run or Check costs one token, however many programs it needs. Charging each program let a Check
+  spend its last token on one build and be refused the other, for ever.
+- CSRF and headers moved from Start middleware to a wrapper, because Start answers some errors
+  outside its middleware.
+- A sandbox that does not answer no longer stops the boot, because lessons can be read without it. It
+  is asked again before the first compile. One that answers with the wrong jail or without a
+  needed profile still stops it.
+- Editor settings moved from `AccountStore` to `LearningStore`, and `LearnerDirectory` is the one
+  account operation that exists before accounts, so no adapter is half written.
+- Progress is resumed at the first step that is not done, also when a lesson is opened without one.
+
 ## Tradeoffs accepted
 
 - We accept self-attested exercise completion in exchange for never running learner code on
@@ -820,9 +873,8 @@ starter passes; licence compliance became checked data in the format and the CLI
 - The two 34-minute lessons (PLAN.md, "Known exceptions"): keep, or split their exercises?
 - What is the effect of TanStack Start's release cadence on maintenance? The bridge confines it;
   the dependency update workflow (phase 1) makes it visible.
-- The product name may change. It lives in `packages/brand`, the repository and image names.
 
 ## Next implementation step
 
-Phase 4 of [PLAN.md](PLAN.md): the lesson page with the development learner. The compile
-service, the runner, the Rust harness and `content verify` are ready for it.
+Phase 5 of [PLAN.md](PLAN.md): Vim mode. The editor is ready for it: `keymode` in
+`apps/web/src/editor/editor.ts` is the empty Compartment, and `vim.ts` is the contract.

@@ -38,7 +38,7 @@ export interface Sandbox extends CompileClient {
 }
 
 export const startSandbox = async (): Promise<Sandbox> => {
-  const project = `codepath-dev-test-${randomBytes(4).toString("hex")}`
+  const project = `umilka-dev-test-${randomBytes(4).toString("hex")}`
   const token = randomBytes(32).toString("hex")
   const env = { COMPILER_PORT: "0", COMPILER_TOKEN: token }
   const compose = (...args: ReadonlyArray<string>) =>

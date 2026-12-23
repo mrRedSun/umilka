@@ -2,8 +2,7 @@
  * Consecutive fences with one `group` become one program with several files (Modules lesson).
  * Grouping is the same for every technology; reading one fence is the technology's business.
  */
-import type { CodeBlock, Fence, SourcePolicy } from "@workspace/domain"
-import { sourcePolicyProblems } from "./source-policy.ts"
+import { type CodeBlock, type Fence, type SourcePolicy, sourcePolicyProblems } from "@workspace/domain"
 
 export interface LocatedFence extends Fence {
   readonly line: number

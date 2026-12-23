@@ -11,5 +11,8 @@ packageExtensions:
         optional: true
 
 # esbuild's install script only swaps a JavaScript wrapper for its binary. It works without it.
+# The two font packages would send IBM telemetry about the install.
 allowBuilds:
+  "@ibm/plex-mono": false
+  "@ibm/plex-sans": false
   esbuild: false

@@ -7,10 +7,10 @@
 #   compiler  user 10001, holds the token, answers on localhost, never runs rustc
 #   jail      user 65534, runs rustc, has no network and no secret
 # All they share is the directory with the jail's Unix socket.
-name: codepath-dev
+name: umilka-dev
 
 x-hardened: &hardened
-  image: codepath-dev/compiler:local
+  image: umilka-dev/compiler:local
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -19,7 +19,7 @@ x-hardened: &hardened
   restart: unless-stopped
   stop_grace_period: 10s
   labels:
-    codepath-dev: "true"
+    umilka-dev: "true"
   logging:
     driver: json-file
     options: { max-size: 5m, max-file: "2" }
@@ -71,7 +71,9 @@ services:
     mem_limit: 768m
     memswap_limit: 768m
     pids_limit: 96
-    cpus: 4
+    # At most 4 CPUs, as a quota: Docker refuses `cpus: 4` on a machine that has fewer.
+    cpu_period: 100000
+    cpu_quota: 400000
     tmpfs:
       - /job:rw,nosuid,nodev,noexec,size=64m,mode=0700,uid=65534,gid=65534
     healthcheck: *healthcheck
@@ -79,7 +81,7 @@ services:
 networks:
   compiler:
     labels:
-      codepath-dev: "true"
+      umilka-dev: "true"
     driver_opts:
       # No NAT, so the container cannot reach the internet. The published port still works.
       com.docker.network.bridge.enable_ip_masquerade: "false"
@@ -87,7 +89,7 @@ networks:
 volumes:
   jail-socket:
     labels:
-      codepath-dev: "true"
+      umilka-dev: "true"
     driver_opts:
       type: tmpfs
       device: tmpfs

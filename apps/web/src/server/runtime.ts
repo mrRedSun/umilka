@@ -3,14 +3,13 @@
  * per process; server functions and server routes run every Effect through it.
  *
  * Boot fails (non-zero exit, health check never green) when: configuration is invalid
- * (including AUTH_MODE=dev-learner with APP_ENV=production),
- * migrations fail, a catalog bundle does not decode or index, or the compiler's health check
- * reports no profile for a registered technology that needs one.
+ * (including AUTH_MODE=dev-learner with APP_ENV=production), migrations fail, a catalog bundle
+ * does not decode or index, a licence text is missing, or the compile sandbox answers with the
+ * wrong jail or without a profile a registered technology needs.
  */
 
 import {
   type Auth,
-  AuthLive,
   DevLearnerAuthLive,
   type Execution,
   ExecutionLive,
@@ -18,60 +17,70 @@ import {
   LearningLive,
 } from "@workspace/app"
 import {
-  AccountStoreSql,
-  AppConfigLive,
   ArtifactStoreFs,
-  AuditLogSql,
   CatalogFromBundles,
+  CompileLogSql,
   CompilerRemote,
-  CryptoLive,
+  databaseAnswers,
+  LearnerDirectorySql,
   LearningStoreSql,
   RateLimitsMemory,
+  SecureRandomLive,
   Settings,
-  SqlLive,
+  SettingsLive,
+  type SiteFiles,
+  SiteFilesFromDisk,
+  sqlLayer,
   TechnologiesStatic,
 } from "@workspace/infra"
-import { Effect, Layer, ManagedRuntime } from "effect"
+import { Effect, Layer, Logger, ManagedRuntime } from "effect"
 import { technologies } from "../technologies.ts"
 
-const Ports = Layer.mergeAll(
-  AccountStoreSql,
-  LearningStoreSql,
-  AuditLogSql,
-  ArtifactStoreFs,
-  CompilerRemote,
-  RateLimitsMemory,
-  CatalogFromBundles(technologies),
-  TechnologiesStatic(technologies),
-).pipe(Layer.provide(SqlLive), Layer.provide(CryptoLive), Layer.provide(AppConfigLive))
+export { SiteFiles } from "@workspace/infra"
 
-/**
- * The one switch between phases: AUTH_MODE picks the Auth Layer. Nothing else in the graph
- * depends on which one it is. Accounts (sign-in, invites, admin) joins the graph in phase 6.
- */
-const AuthByMode = Layer.unwrap(
-  Effect.gen(function* () {
-    const settings = yield* Settings
-    return settings.authMode === "dev-learner" ? DevLearnerAuthLive(settings.env) : AuthLive
-  }),
+/** Every port, built from the validated settings. */
+const Ports = Layer.unwrap(
+  Settings.use((settings) =>
+    Effect.succeed(
+      Layer.mergeAll(
+        LearnerDirectorySql,
+        LearningStoreSql,
+        CompileLogSql,
+        ArtifactStoreFs({ directory: `${settings.dataDir}/artifacts`, maxBytes: settings.artifactCacheBytes }),
+        CompilerRemote({
+          ...settings.compiler,
+          production: settings.env === "production",
+          profiles: technologies.map(({ compile }) => compile.profile),
+        }),
+        RateLimitsMemory,
+        CatalogFromBundles(settings.catalogDir, technologies),
+        TechnologiesStatic(technologies),
+      ).pipe(Layer.provideMerge(sqlLayer(`${settings.dataDir}/app.sqlite`)), Layer.provide(SecureRandomLive)),
+    ),
+  ),
 )
 
-export const AppLive = Layer.mergeAll(LearningLive, ExecutionLive, AuthByMode).pipe(
-  Layer.provide(Ports),
-  Layer.provide(AppConfigLive),
+/** Phase 6 adds the accounts Layer here, picked by AUTH_MODE. Nothing else in the graph changes. */
+const AuthByMode = Layer.unwrap(Settings.use((settings) => Effect.succeed(DevLearnerAuthLive(settings.env))))
+
+const ExecutionBySettings = Layer.unwrap(Settings.use(({ compiler }) => Effect.succeed(ExecutionLive(compiler))))
+
+const SiteFilesBySettings = Layer.unwrap(Settings.use((settings) => Effect.succeed(SiteFilesFromDisk(settings))))
+
+const AppLive = Layer.mergeAll(LearningLive, ExecutionBySettings, AuthByMode, SiteFilesBySettings).pipe(
+  Layer.provideMerge(Ports),
+  Layer.provideMerge(SettingsLive),
+  // Merged, not only provided: what runs on the runtime later logs with it too.
+  Layer.provideMerge(Logger.layer([Logger.consoleJson])),
 )
 
-export type AppServices = Learning | Execution | Auth
+/** What server functions and routes may use. The runtime holds the ports too, for `health` alone. */
+export type AppServices = Learning | Execution | Auth | SiteFiles
 
-declare global {
-  // Survives Vite HMR in dev so SQLite handles and fibers are not leaked per reload.
-  var __appRuntime: ManagedRuntime.ManagedRuntime<AppServices, unknown> | undefined
-}
+const full = ManagedRuntime.make(AppLive)
 
-export const runtime: ManagedRuntime.ManagedRuntime<AppServices, unknown> =
-  globalThis.__appRuntime ?? ManagedRuntime.make(AppLive)
-globalThis.__appRuntime = runtime
+export const runtime: ManagedRuntime.ManagedRuntime<AppServices, unknown> = full
 
-// Graceful shutdown: the Node server stops accepting, then dispose runs finalizers (SQLite
-// closes, in-flight compiles are interrupted). Bounded by the compose stop_grace_period.
-process.once("SIGTERM", () => void runtime.dispose())
+/** Builds everything, or fails with the reason. */
+export const boot = () => full.runPromise(Settings.use(Effect.succeed))
+export const health = () => full.runPromise(databaseAnswers)

@@ -13,7 +13,7 @@ export default Effect.gen(function* () {
       username       TEXT NOT NULL UNIQUE COLLATE NOCASE,
       display_name   TEXT NOT NULL,
       password_hash  TEXT,                         -- PHC argon2id string, NULL = SSO-only
-      totp_secret    BLOB,                         -- AEAD-sealed with TOTP_ENCRYPTION_KEY
+      totp_secret    BLOB,                         -- AEAD-sealed with SECRET_KEY
       totp_enabled   INTEGER NOT NULL DEFAULT 0,
       totp_last_step INTEGER NOT NULL DEFAULT 0,   -- codes single-use: accept only step > last
       role           TEXT NOT NULL CHECK (role IN ('admin','user')),
@@ -66,7 +66,8 @@ export default Effect.gen(function* () {
       user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       course_id  TEXT NOT NULL,
       step_id    TEXT NOT NULL,
-      files_json TEXT NOT NULL CHECK (length(files_json) <= 262144),
+      -- The app caps sources at 256 KiB; JSON escapes can make a character six times as long.
+      files_json TEXT NOT NULL CHECK (json_valid(files_json) AND length(files_json) <= 1600000),
       updated_at INTEGER NOT NULL,
       PRIMARY KEY (user_id, course_id, step_id)
     ) STRICT, WITHOUT ROWID`
@@ -86,14 +87,14 @@ export default Effect.gen(function* () {
       fingerprint   TEXT NOT NULL,             -- exercise fingerprint the plan was made against
       issued_at     INTEGER NOT NULL           -- pruned after 24 h on insert (bounded)
     ) STRICT`
-  yield* sql`CREATE INDEX check_tickets_user ON check_tickets(user_id, issued_at)`
+  yield* sql`CREATE INDEX check_tickets_issued ON check_tickets(issued_at)`
   yield* sql`
     CREATE TABLE check_attempts (
       id         INTEGER PRIMARY KEY,
       user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       course_id  TEXT NOT NULL,
       step_id    TEXT NOT NULL,
-      ticket_id  TEXT NOT NULL,
+      ticket_id  TEXT NOT NULL UNIQUE,         -- evidence sent twice is one attempt
       passed     INTEGER NOT NULL,
       total      INTEGER NOT NULL,
       created_at INTEGER NOT NULL               -- keep last 20 per (user, course, step)

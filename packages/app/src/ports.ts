@@ -30,7 +30,14 @@ import { Context, Schema } from "effect"
 // Content
 
 /** Decoded from the catalog bundles and indexed at boot; startup fails if any bundle is invalid. */
-export class Courses extends Context.Service<Courses, { readonly catalog: Catalog }>()("app/Courses") {}
+export class Courses extends Context.Service<
+  Courses,
+  {
+    readonly catalog: Catalog
+    /** Sanitized SVG diagrams by file name (`Diagram.asset`). */
+    readonly diagrams: ReadonlyMap<string, string>
+  }
+>()("app/Courses") {}
 
 /** Registered technologies (composition root passes the list). */
 export class Technologies extends Context.Service<
@@ -41,7 +48,7 @@ export class Technologies extends Context.Service<
 >()("app/Technologies") {}
 
 // ---------------------------------------------------------------------------------------------
-// Accounts (users, identities, sessions, one-time links). One port: auth invariants span tables
+// Accounts (users, identities, sessions, one-time links; phase 6, no adapter yet). One port: auth invariants span tables
 // (e.g. "password change ends other sessions" is one transaction inside the adapter).
 
 export interface UserRow {
@@ -98,21 +105,38 @@ export class AccountStore extends Context.Service<
     /** Marks used and returns it iff unused and unexpired. Atomic (single UPDATE ... RETURNING). */
     readonly consumeLink: (hash: Digest, purpose: LinkPurpose, now: number) => Effect.Effect<Option.Option<LinkRow>>
     readonly countAdmins: Effect.Effect<number>
-    readonly editorSettings: (userId: UserId) => Effect.Effect<Option.Option<EditorSettings>>
-    readonly saveEditorSettings: (userId: UserId, settings: EditorSettings) => Effect.Effect<void>
   }
 >()("app/AccountStore") {}
+
+/**
+ * The one account operation that exists before accounts do: the development learner's row, which
+ * progress, drafts and settings point at. Separate from AccountStore so that phase 6 adds an
+ * adapter instead of finishing a half-written one.
+ */
+export class LearnerDirectory extends Context.Service<
+  LearnerDirectory,
+  {
+    /** The learner with this username, created with role "user" when there is none. */
+    readonly ensure: (learner: { readonly username: string; readonly displayName: string }) => Effect.Effect<UserId>
+  }
+>()("app/LearnerDirectory") {}
 
 export class UsernameTaken extends Schema.TaggedError<UsernameTaken>()("UsernameTaken", {}) {}
 export class IdentityTaken extends Schema.TaggedError<IdentityTaken>()("IdentityTaken", {}) {}
 
 // ---------------------------------------------------------------------------------------------
-// Learning (progress records, drafts, check tickets, check attempts)
+// Learning (progress records, drafts, check tickets, check attempts, editor settings)
 
 export interface ProgressKey {
   readonly userId: UserId
   readonly courseId: CourseId
   readonly stepId: StepId
+}
+
+/** `savedAt` is the server's clock. The browser compares it with what its crash buffer was based on. */
+export interface StoredDraft {
+  readonly files: SourceFiles
+  readonly savedAt: number
 }
 
 export class LearningStore extends Context.Service<
@@ -135,19 +159,31 @@ export class LearningStore extends Context.Service<
       userId: UserId,
       courseId: CourseId,
       steps: ReadonlyArray<StepId>,
-    ) => Effect.Effect<ReadonlyMap<StepId, SourceFiles>>
-    readonly saveDraft: (key: ProgressKey, files: SourceFiles) => Effect.Effect<void>
-    readonly issueTicket: (userId: UserId, ticket: CheckTicket) => Effect.Effect<void>
+    ) => Effect.Effect<ReadonlyMap<StepId, StoredDraft>>
+    readonly saveDraft: (key: ProgressKey, files: SourceFiles) => Effect.Effect<StoredDraft>
+    /** Gives the ticket its random id and time. Prunes expired tickets, so the table stays bounded. */
+    readonly issueTicket: (userId: UserId, ticket: Omit<CheckTicket, "id" | "issuedAt">) => Effect.Effect<CheckTicket>
+    /** None for another learner's ticket and for one older than `ticketLifetimeMs`. */
     readonly ticket: (userId: UserId, id: CheckTicketId) => Effect.Effect<Option.Option<CheckTicket>>
-    /** Bounded history (last 20 per user+step), for the learner's "previous attempts" and debugging. */
+    /**
+     * Bounded history (last 20 per user and step). One attempt per ticket: evidence sent twice is
+     * still one check run. Called inside `modify`, it joins that transaction.
+     */
     readonly recordAttempt: (
       key: ProgressKey,
       ticket: CheckTicketId,
       passed: number,
       total: number,
     ) => Effect.Effect<void>
+    readonly editorSettings: (userId: UserId) => Effect.Effect<Option.Option<EditorSettings>>
+    readonly saveEditorSettings: (userId: UserId, settings: EditorSettings) => Effect.Effect<void>
   }
 >()("app/LearningStore") {}
+
+/** How long a check run may take from its ticket to its results. */
+export const ticketLifetimeMs = 24 * 60 * 60 * 1000
+export const attemptsKept = 20
+export const compileJobsKeptMs = 90 * 24 * 60 * 60 * 1000
 
 // ---------------------------------------------------------------------------------------------
 // Execution
@@ -188,9 +224,12 @@ export const isCacheable = (output: CompilerOutput): output is CacheableOutput =
 export class Compiler extends Context.Service<
   Compiler,
   {
-    readonly compile: (unit: BuildUnit) => Effect.Effect<CompilerOutput, CompilerUnavailable>
+    readonly compile: (unit: BuildUnit) => Effect.Effect<CompilerOutput, CompilerUnavailable | CompilerBusy>
   }
 >()("app/Compiler") {}
+
+/** The sandbox's own queue is full. */
+export class CompilerBusy extends Schema.TaggedError<CompilerBusy>()("CompilerBusy", {}) {}
 
 export class CompilerUnavailable extends Schema.TaggedError<CompilerUnavailable>()("CompilerUnavailable", {
   detail: Schema.String,
@@ -270,18 +309,21 @@ export class AuditLog extends Context.Service<
   }
 >()("app/AuditLog") {}
 
-/** Bounded in-memory limiter tables (LRU-capped), single app instance. */
+/** `burst` actions at once, then one every `refillMs`. */
+export interface TokenBucket {
+  readonly burst: number
+  readonly refillMs: number
+}
+
+/**
+ * Bounded in-memory limiter tables (LRU-capped), single app instance. The caller brings the
+ * policy; the adapter only counts. Sign-in backoff joins in phase 6.
+ */
 export class RateLimits extends Context.Service<
   RateLimits,
   {
-    /** Fails when the key is over budget; returns how long to wait. */
-    readonly take: (
-      bucket: "signin-network" | "signin-account" | "totp-account" | "compile-user",
-      key: string,
-    ) => Effect.Effect<void, RateLimited>
-    /** Per-account exponential backoff: 5 free failures, then 1s doubling to 15 min. Unknown names too. */
-    readonly failure: (bucket: "signin-account" | "totp-account", key: string) => Effect.Effect<void>
-    readonly success: (bucket: "signin-account" | "totp-account", key: string) => Effect.Effect<void>
+    /** Fails when the key is over budget, saying how long to wait. */
+    readonly take: (bucket: "compile-user", key: string, policy: TokenBucket) => Effect.Effect<void, RateLimited>
   }
 >()("app/RateLimits") {}
 

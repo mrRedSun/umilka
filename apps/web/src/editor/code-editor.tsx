@@ -1,0 +1,137 @@
+/** One file in the code editor. Until the editor has loaded, the same text stands in its place. */
+import type { EditorView } from "@codemirror/view"
+import { useRouter } from "@tanstack/react-router"
+import type { CodeFile, Diagnostic } from "@workspace/domain"
+import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from "react"
+import { useTechnology } from "../lesson/technology.tsx"
+import { cn } from "../lib/cn.ts"
+import { hiddenLinesLabel, plainRows } from "./hidden-lines.ts"
+import type { EditorSession } from "./session.ts"
+
+export interface CodeEditorHandle {
+  readonly goToLine: (line: number) => void
+}
+
+const noDiagnostics: ReadonlyArray<Diagnostic> = []
+
+export const CodeEditor = ({
+  file,
+  session,
+  readOnly,
+  label,
+  diagnostics = noDiagnostics,
+  revision = 0,
+  className,
+  handle,
+}: {
+  /** The text to start from. Later the session's state for this path is what counts. */
+  readonly file: Pick<CodeFile, "path" | "source" | "hidden">
+  readonly session: EditorSession
+  readonly readOnly: boolean
+  readonly label: string
+  readonly diagnostics?: ReadonlyArray<Diagnostic>
+  /** Grows when `file.source` was replaced from outside and has to be loaded again. */
+  readonly revision?: number
+  readonly className?: string
+  readonly handle?: Ref<CodeEditorHandle>
+}) => {
+  const kit = useTechnology()
+  const nonce = useRouter().options.ssr?.nonce ?? ""
+  const help = useId()
+  const host = useRef<HTMLDivElement>(null)
+  const view = useRef<EditorView | null>(null)
+  const latest = useRef(file)
+  latest.current = file
+  const { path } = file
+
+  // Before the browser paints, or the box is empty for a moment and the page jumps.
+  useLayoutEffect(() => {
+    if (kit === null || host.current === null) return
+    const { editor, language, EditorView } = kit
+    const state =
+      session.states.get(path) ??
+      editor.createFileState(latest.current, {
+        language,
+        cspNonce: nonce,
+        label,
+        describedBy: help,
+        readOnly,
+        actions: () => session.actions,
+        onChange: (text) => session.onChange(path, text),
+      })
+    const mounted = new EditorView({ state, parent: host.current })
+    view.current = mounted
+    return () => {
+      session.states.set(path, mounted.state)
+      mounted.destroy()
+      view.current = null
+    }
+  }, [kit, session, path, label, readOnly, nonce, help])
+
+  // Declared after the effect that mounts the view, so it finds one.
+  useEffect(() => {
+    const mounted = view.current
+    if (kit === null || mounted === null || revision === 0) return
+    mounted.setState(kit.editor.replaceText(mounted.state, latest.current.source))
+  }, [kit, revision])
+
+  useEffect(() => {
+    const mounted = view.current
+    if (kit === null || mounted === null || session.marked.get(path) === diagnostics) return
+    session.marked.set(path, diagnostics)
+    kit.editor.showDiagnostics(
+      mounted,
+      diagnostics.filter((diagnostic) => diagnostic.file === path && diagnostic.line !== undefined),
+    )
+  }, [kit, session, path, diagnostics])
+
+  useImperativeHandle(handle, () => ({
+    goToLine: (line) => {
+      if (kit !== null && view.current !== null) kit.editor.goToLine(view.current, line)
+    },
+  }))
+
+  return (
+    <div className={cn("group relative min-h-0 overflow-hidden bg-code", className)}>
+      <p id={help} className="sr-only">
+        {readOnly ? "Read only." : "Tab indents. To leave the editor, press Escape, then Tab."}
+      </p>
+      {!readOnly && (
+        <p
+          aria-hidden="true"
+          className="pointer-events-none invisible absolute right-3 bottom-1 z-10 bg-code pl-2 text-muted-foreground text-xs sm:group-focus-within:visible"
+        >
+          Escape, then Tab, leaves the editor
+        </p>
+      )}
+      {kit === null ? <PlainCode file={file} label={label} /> : <div ref={host} className="h-full" />}
+    </div>
+  )
+}
+
+/** Same type, same lines, same height as the editor, so nothing moves when it takes over. */
+const PlainCode = ({ file, label }: { readonly file: Pick<CodeFile, "source" | "hidden">; readonly label: string }) => (
+  <section
+    aria-label={label}
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
+    tabIndex={0}
+    className="h-full overflow-auto py-3 font-mono text-sm leading-6"
+  >
+    {plainRows(file).map((row) => (
+      <div key={row.number} className="flex whitespace-pre">
+        <span aria-hidden="true" className="w-13 shrink-0 pr-2 text-right text-muted-foreground">
+          {row.number}
+        </span>
+        <span className="pr-4 pl-5">
+          {row._tag === "Line" ? (
+            `${row.text}\n`
+          ) : (
+            <span className="text-muted-foreground underline underline-offset-[0.2em]">
+              {hiddenLinesLabel(row.count)}
+            </span>
+          )}
+        </span>
+      </div>
+    ))}
+  </section>
+)

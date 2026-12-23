@@ -5,6 +5,7 @@ import {
   type Diagnostic,
   type ExecOutcome,
   ExecutionRefused,
+  expectationFor,
   type PlannedCheck,
   type Technology,
 } from "@workspace/domain"
@@ -61,19 +62,25 @@ export const runPlannedChecks = (
   Effect.forEach(plan, (check, index) =>
     Effect.gen(function* () {
       onEvent?.({ _tag: "Executing", index, of: plan.length })
+      const hidden = check.visibility === "hidden"
       const artifact = artifacts[check.unit]
       if (artifact === undefined) return { checkId: check.id, grade: "not-run" as const }
       const exec = yield* executor.exec(artifact, {
         argv: check.argv,
         stdin: "",
         limits: { wallMs: check.wallMs, outputBytes },
-        ...(onEvent === undefined ? {} : { onEvent }),
+        // A panic message quotes the values it compared, so a hidden check's output goes nowhere.
+        ...(onEvent === undefined
+          ? {}
+          : { onEvent: (event) => (hidden && event._tag === "Output" ? undefined : onEvent(event)) }),
       })
-      const grade = technology.harness.grade(check.expect, exec)
-      if (check.visibility === "hidden") return { checkId: check.id, grade }
+      const expect = expectationFor(check.expect, exec.stdout)
+      const grade = technology.harness.grade(expect, exec)
+      if (hidden) return { checkId: check.id, grade }
+      const expected = expect._tag === "PrintsStdout" ? { expected: expect.expected } : {}
       return grade === "passed"
-        ? { checkId: check.id, grade, exec }
-        : { checkId: check.id, grade, exec, detail: failureDetail(technology, check.expect, exec) }
+        ? { checkId: check.id, grade, exec, ...expected }
+        : { checkId: check.id, grade, exec, ...expected, detail: failureDetail(technology, expect, exec) }
     }),
   )
 

@@ -39,7 +39,7 @@ RUN pnpm --filter @workspace/compiler build
 
 # --- What runs. No shell, no package manager.
 FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe
-LABEL codepath-dev="true"
+LABEL umilka-dev="true"
 COPY --from=toolchain /opt/rust /opt/rust
 COPY --from=toolchain /tmp/limited /opt/limited
 COPY --from=service /repo/apps/compiler/dist /app

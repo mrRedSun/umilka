@@ -1,0 +1,37 @@
+/** SQLite under DATA_DIR: the connection, its pragmas and the migrations that run at boot. */
+import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
+import { Effect, Layer, Schema } from "effect"
+import { SqlClient } from "effect/sql"
+import init from "./migrations/0001_init.ts"
+
+/** Numbered in order. A released migration never changes; the next change is the next number. */
+export const migrations = { "0001_init": init }
+
+const Migrated = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })
+
+/** The driver sets WAL and the busy timeout. NORMAL is safe with WAL and saves an fsync per write. */
+const Pragmas = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient
+    yield* sql`PRAGMA foreign_keys = ON`
+    yield* sql`PRAGMA synchronous = NORMAL`
+  }),
+)
+
+/** `filename` is a path, or ":memory:" in tests. */
+export const sqlLayer = (filename: string) =>
+  Layer.mergeAll(Migrated, Pragmas).pipe(
+    Layer.provideMerge(SqliteClient.layer({ filename, busyTimeout: "5 seconds", disableWAL: filename === ":memory:" })),
+  )
+
+/** Rows are data from outside like any other: decoded, and a row that does not decode is a defect. */
+export const decodeRows = <A, I>(schema: Schema.Codec<A, I>) => {
+  const decode = Schema.decodeUnknownEffect(Schema.Array(schema))
+  return (rows: unknown): Effect.Effect<ReadonlyArray<A>> => Effect.orDie(decode(rows))
+}
+
+/** For the health check: the connection is open and the schema is there. */
+export const databaseAnswers = SqlClient.SqlClient.use((sql) => sql`SELECT count(*) FROM users`).pipe(
+  Effect.asVoid,
+  Effect.orDie,
+)

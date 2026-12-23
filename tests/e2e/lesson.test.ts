@@ -1,0 +1,303 @@
+/** The two sample lessons, as a learner uses them. */
+import type { Page } from "playwright"
+import { describe, expect, it } from "vitest"
+import { exercise, step, useApp } from "./app.ts"
+import { fib, right } from "./programs.ts"
+
+const app = useApp()
+const textOf = (page: Page, name: string) => page.getByRole("region", { name }).innerText()
+
+const passMutable = async (page: Page) => {
+  const { write, check, next } = exercise(page)
+  await write(right["make-it-mutable"])
+  await check.click()
+  await next.waitFor()
+}
+
+describe("an explainer", () => {
+  it("runs its example, runs it changed, and is done on Continue", async () => {
+    const { page } = await app.visit(step("values", "hello-world"))
+    const output = page.getByRole("region", { name: "Output" })
+    await page.getByRole("button", { name: "Run" }).click()
+    await output.getByText("Hello 🌍!").waitFor()
+
+    await page.getByRole("textbox", { name: "Code" }).getByText("println!").dblclick()
+    await page.keyboard.press("Home")
+    await page.keyboard.insertText('println!("mine"); eprintln!("to stderr");\n')
+    await page.getByRole("button", { name: "Run" }).click()
+    await output.getByText("mine").waitFor()
+    await output.getByText("Error output (stderr)").waitFor()
+    await output.getByText("to stderr").waitFor()
+
+    await page.getByRole("button", { name: "Continue" }).click()
+    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+    expect(new URL(page.url()).search).toBe("?step=two-lines")
+    await page.getByText("5 left").waitFor()
+    // The keyboard follows: the new step's heading has the focus.
+    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Print two lines")
+  })
+})
+
+describe("an exercise", () => {
+  it("shows a compile error in words, then in full, and at its line in the editor", async () => {
+    const { page } = await app.visit(step("values", "make-it-mutable"))
+    const { editor, output, run, status } = exercise(page)
+    await run.click()
+    await expect.poll(() => status.innerText()).toBe("Your code does not compile: 1 error.")
+    expect(await output.innerText()).toContain("error[E0384]")
+    const marked = page.locator(".cm-lintRange-error")
+    expect(await marked.innerText()).toBe("count")
+    await output.getByRole("button", { name: "main.rs, line 9" }).click()
+    expect(await page.locator(".cm-activeLine").innerText()).toBe("    count = count + 1;")
+    expect(await editor.evaluate((element) => element === document.activeElement)).toBe(true)
+  })
+
+  it("fails a check with what was expected and what came, then passes", async () => {
+    const { page } = await app.visit(step("arithmetic", "fibonacci"))
+    const { write, check, output, status, next } = exercise(page)
+    await write(fib("n"))
+    await check.click()
+    await expect.poll(() => status.innerText()).toBe("1 of 4 checks passed.")
+    const text = await output.innerText()
+    expect(text).toMatch(/Passed: fib\(0\) is 0 and fib\(1\) is 1/)
+    expect(text).toMatch(/Expected\s+fib\(20\) = 6765\s+Your code gave\s+fib\(20\) = 20/)
+    expect(text).toMatch(/Failed: a hidden check/)
+    expect(await next.count()).toBe(0)
+
+    await write(right.fibonacci)
+    await check.click()
+    await next.waitFor()
+    expect(await status.innerText()).toBe("All checks passed.")
+    await page.getByText("All checks passed. Well done.").waitFor()
+  })
+
+  it("says what a failed comparison wanted and got", async () => {
+    const { page } = await app.visit(step("arithmetic", "fibonacci"))
+    const { write, check, output, status } = exercise(page)
+    await write(fib("n + 1"))
+    await check.click()
+    await expect.poll(() => status.innerText()).toBe("0 of 4 checks passed.")
+    expect(await output.innerText()).toMatch(/fib\(0\)\s+Expected\s+0\s+Your code gave\s+1/)
+  })
+
+  it("gives hints one at a time and keeps them", async () => {
+    const { page } = await app.visit(step("arithmetic", "fibonacci"))
+    await page.getByRole("button", { name: "Show a hint (1 of 2)" }).click()
+    await page.getByText("Start with the base case.").waitFor()
+    expect(await page.getByText("call fib from inside").count()).toBe(0)
+    await page.getByRole("button", { name: "Show the next hint (2 of 2)" }).click()
+    await page.getByText("Hint 2").waitFor()
+    expect(await page.getByRole("button", { name: /hint/ }).count()).toBe(0)
+    // Still there after a look at another step, and after a reload.
+    await page.getByRole("link", { name: "Arithmetic", exact: true }).click()
+    await page.getByRole("heading", { level: 1, name: "Arithmetic" }).waitFor()
+    await page.goBack()
+    await page.getByText("Hint 2").waitFor()
+    await page.reload()
+    await page.getByText("Hint 2").waitFor()
+  })
+
+  it("shows the solution after a question, puts it in the editor, and gives the learner's code back", async () => {
+    const { page } = await app.visit(step("arithmetic", "seconds-in-days"))
+    const { editor, write, check, next } = exercise(page)
+    await write("// mine\n")
+    await page.getByRole("button", { name: "Show the solution" }).click()
+    const dialog = page.getByRole("alertdialog", { name: "Show the solution?" })
+    await dialog.getByRole("button", { name: "Keep trying" }).click()
+    expect(await page.getByRole("heading", { name: "Solution" }).count()).toBe(0)
+
+    await page.getByRole("button", { name: "Show the solution" }).click()
+    await dialog.getByRole("button", { name: "Show the solution" }).click()
+    await page.getByRole("button", { name: "Put it in the editor" }).click()
+    await expect.poll(() => editor.innerText()).toContain("u32")
+    await page.getByRole("button", { name: "Restore my code" }).click()
+    await expect.poll(() => editor.innerText()).toContain("// mine")
+
+    await page.getByRole("button", { name: "Put it in the editor" }).click()
+    await expect.poll(() => editor.innerText()).toContain("u32")
+    await check.click()
+    await next.waitFor()
+    await page.getByText("Done, with the solution.").waitFor()
+  })
+
+  it("stops an endless loop when asked, keeps what it printed, and runs the next program", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const { write, run, stop, output, status } = exercise(page)
+    await write('fn main() { println!("started"); loop { std::hint::black_box(0); } }')
+    await run.click()
+    await output.getByText("started").waitFor()
+    await stop.click()
+    await expect.poll(() => status.innerText()).toBe("Stopped.")
+    expect(await output.innerText()).toContain("started")
+    await write('fn main() { println!("again"); }')
+    await run.click()
+    await output.getByText("again").waitFor()
+  })
+
+  it("ends an endless loop by itself and says so", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const { write, run, status } = exercise(page)
+    await write("fn main() { loop { std::hint::black_box(0); } }")
+    await run.click()
+    await expect.poll(() => status.innerText(), { timeout: 12_000 }).toMatch(/^Stopped after 5 s\./)
+  })
+
+  it("lets the learner type over a selected word without a complaint from the browser", async () => {
+    const { page } = await app.visit(step("arithmetic", "seconds-in-days"))
+    const { editor } = exercise(page)
+    const first = () => editor.locator(".cm-line").first().innerText()
+    await editor.getByText("days", { exact: true }).first().dblclick()
+    await page.keyboard.type("(")
+    // Closing brackets still go around a selection.
+    expect(await first()).toContain("((days):")
+    // A keyword, which has a colour of its own.
+    await editor.getByText("fn", { exact: true }).first().dblclick()
+    await page.keyboard.type("pub")
+    expect(await first()).toMatch(/^pub seconds_in_days/)
+    // The way dictation tools do it: select and insert in one go.
+    await editor.fill("fn main() {}")
+    expect(await editor.innerText()).toBe("fn main() {}")
+    // The complaints are checked after every test.
+  })
+})
+
+describe("a draft", () => {
+  it("survives a reload, also when the tab closed before the server had it", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const { editor, write } = exercise(page)
+    await write("// one\n")
+    await page.getByText("Saved", { exact: true }).waitFor()
+    await page.reload()
+    await expect.poll(() => editor.innerText()).toContain("// one")
+
+    // The server never answers, so only the crash buffer has it.
+    await page.route("**/_serverFn/**", (route) => route.abort())
+    await write("// two\n")
+    page.on("dialog", (dialog) => void dialog.accept())
+    const complaints = page.reload()
+    await complaints
+    await page.unroute("**/_serverFn/**")
+    await expect.poll(() => editor.innerText()).toContain("// two")
+    await page.getByText("Saved", { exact: true }).waitFor()
+  })
+
+  it("follows the learner to another browser", async () => {
+    const one = await app.visit(step("values", "two-lines"))
+    await exercise(one.page).write("// from the first\n")
+    await one.page.getByText("Saved", { exact: true }).waitFor()
+    const other = await app.visit(step("values", "two-lines"))
+    await expect.poll(() => exercise(other.page).editor.innerText()).toContain("// from the first")
+  })
+})
+
+describe("a quiz", () => {
+  it("answers a wrong choice with its hint, then a right one with the reason", async () => {
+    const { page } = await app.visit(step("values", "values-quiz"))
+    const check = page.getByRole("button", { name: "Check" })
+    await check.click()
+    await page.getByText("Choose an answer first.").waitFor()
+
+    await page.getByRole("radio", { name: "i32" }).check()
+    await check.click()
+    await page.getByText("Not quite").waitFor()
+    await page.getByText("the suffix says otherwise").waitFor()
+
+    await page.getByRole("radio", { name: "i64" }).check()
+    expect(await page.getByText("Not quite").count()).toBe(0)
+    await check.click()
+    await page.getByText("names the type").waitFor()
+    await page.getByRole("button", { name: "Next question" }).click()
+    await page.getByText("Question 2 of 3").waitFor()
+
+    // Coming back goes on with the first open question, with and without a reload.
+    await page.getByRole("link", { name: "Values", exact: true }).click()
+    await page.getByRole("heading", { level: 1, name: "Values" }).waitFor()
+    await page.goBack()
+    await page.getByText("Question 2 of 3").waitFor()
+    await page.reload()
+    await page.getByText("Question 2 of 3").waitFor()
+  })
+})
+
+describe("progress", () => {
+  it("survives a restart of the server, and the course page resumes at the right step", async () => {
+    const { page } = await app.visit(step("values", "make-it-mutable"))
+    await passMutable(page)
+    await page.goto(`${app.stack().origin}${step("values", "hello-world")}`)
+    await page.getByRole("button", { name: "Continue" }).click()
+    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+
+    await app.stack().restartApp()
+    await page.goto(app.stack().origin)
+    await page.getByText("2 of 12 steps done. Next: Print two lines, in Types and values.").waitFor()
+    await page.getByRole("link", { name: "Rust fundamentals" }).click()
+    await page.getByText("18 minutes, 2 exercises, 2 of 6 steps done").waitFor()
+    await page.getByRole("link", { name: "Continue" }).click()
+    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+
+    // The lesson without a step opens the same one.
+    await page.goto(`${app.stack().origin}/learn/rust-fundamentals/types-and-values`)
+    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+  })
+
+  it("says the learner's progress was not saved when the server is gone, and saves it later", async () => {
+    const visit = await app.visit(step("values", "hello-world"))
+    const { page } = visit
+    await page.route("**/_serverFn/**", (route) => route.abort())
+    await page.getByRole("button", { name: "Continue" }).click()
+    await page.getByText("Your progress was not saved: the server cannot be reached. Try again.").waitFor()
+    await page.unroute("**/_serverFn/**")
+    await page.getByRole("button", { name: "Continue" }).click()
+    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+    // The lost request is the one complaint we asked for.
+    expect(visit.complaints.splice(0)).toEqual([expect.stringContaining("ERR_FAILED")])
+  })
+})
+
+describe("a slow connection", () => {
+  it("shows buttons as not ready until they work, so no click is lost", async () => {
+    const { page } = await app.visit("/credits")
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route("**/assets/*.js", async (route) => {
+      await held
+      await route.continue()
+    })
+    for (const [path, name] of [
+      [step("arithmetic", "fibonacci"), "Show a hint (1 of 2)"],
+      [step("values", "values-quiz"), "Check"],
+      [step("values", "hello-world"), "Continue"],
+    ] as const) {
+      await page.goto(`${app.stack().origin}${path}`, { waitUntil: "commit" })
+      const button = page.getByRole("button", { name, exact: true })
+      expect(await button.getAttribute("aria-disabled")).toBe("true")
+      await button.click({ force: true })
+      expect(page.url()).toBe(`${app.stack().origin}${path}`)
+    }
+    release()
+    await page.getByRole("button", { name: "Continue" }).click()
+    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+  })
+})
+
+describe("the lesson footer", () => {
+  it("credits adapted steps to their pages and original ones to nobody", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const text = await textOf(page, "Where this lesson comes from")
+    expect(text).toContain("Google LLC and the Comprehensive Rust contributors")
+    expect(text).toMatch(
+      /Variables, Fix the assignment: src\/types-and-values\/variables\.md\. Copyright 2023 Google LLC/,
+    )
+    expect(text).toContain("Written for this course and adapted from nothing: Print two lines.")
+    expect(text).toContain("not affiliated with or endorsed by")
+    expect(text).toContain("without warranties")
+    const footer = page.getByRole("region", { name: "Where this lesson comes from" })
+    const licence = await footer.getByRole("link", { name: "CC-BY-4.0" }).first().getAttribute("href")
+    expect(licence).toBe("/licenses/CC-BY-4.0.txt")
+    expect(await footer.getByRole("link", { name: "src/types-and-values/variables.md" }).getAttribute("href")).toBe(
+      "https://github.com/google/comprehensive-rust/blob/1d2c86af6591a2bc57aaabae8c193b686519344d/src/types-and-values/variables.md",
+    )
+  })
+})

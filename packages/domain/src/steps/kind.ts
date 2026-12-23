@@ -232,6 +232,12 @@ export interface StepKind<
     evidence: Evidence,
     now: number,
   ) => Effect.Effect<Applied<State, Feedback>, EvidenceRejected, CheckTickets>
+  /**
+   * The feedback this learner has already earned, from their state and the current content: a
+   * revealed hint, a question answered correctly. The page is sent with it, so a reload shows what
+   * the learner had. It may hold nothing they have not been shown before.
+   */
+  readonly recall: (step: Authored, state: State) => ReadonlyArray<Feedback>
   /** Completion rule, part 2. Pure. Evaluated against current content on every read. */
   readonly status: (step: Authored, state: State) => KindStatus
   /**
@@ -270,6 +276,8 @@ export interface StepBehavior<View> {
    * because the app must log it. Never throws.
    */
   readonly status: (stateJson: unknown) => { readonly status: KindStatus; readonly stateCorrupt: boolean }
+  /** Encoded feedback, like `feedbackJson`. */
+  readonly recall: (stateJson: unknown) => ReadonlyArray<unknown>
   readonly apply: (
     stateJson: unknown,
     evidenceJson: unknown,
@@ -331,6 +339,8 @@ export const defineStepKind = <
         const { state, stateCorrupt } = readState(stateJson)
         return { status: kind.status(step, state), stateCorrupt }
       },
+      recall: (stateJson) =>
+        kind.recall(step, readState(stateJson).state).map((feedback) => Schema.encodeSync(kind.feedback)(feedback)),
       apply: (stateJson, evidenceJson, now) =>
         Effect.gen(function* () {
           const evidence = yield* decodeEvidence(evidenceJson).pipe(

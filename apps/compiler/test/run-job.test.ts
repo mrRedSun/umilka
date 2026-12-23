@@ -69,19 +69,25 @@ describe("runJob", () => {
     expect(await readdir(root)).toEqual([])
   })
 
+  // Only the second case is about the wall clock. The script's own start counts against it, and on a
+  // busy two-core machine that alone took more than 700 ms, so the others get a limit they cannot reach.
   it.each([
     ["fails", "process.exit(1)", { _tag: "Exited", code: 1, wasm: null }],
-    ["runs past the wall clock", "setInterval(() => {}, 1000)", { _tag: "Killed", limit: "wall" }],
+    ["runs past the wall clock", "setInterval(() => {}, 1000)", { _tag: "Killed", limit: "wall" }, 700],
     [
       "floods the diagnostics",
       `const go = () => process.stderr.write("x".repeat(512), go); go()`,
       { _tag: "Killed", limit: "output" },
     ],
     ["uses up its CPU time", `process.kill(process.pid, "SIGXCPU")`, { _tag: "Killed", limit: "cpu" }],
-  ])("leaves nothing behind when the job %s", async (_name, script, expected) => {
-    expect(await Effect.runPromise(runJob(host(script, { wallMs: 700 }), job))).toMatchObject(expected)
-    expect(await readdir(root)).toEqual([])
-  })
+  ])(
+    "leaves nothing behind when the job %s",
+    async (_name, script, expected, wallMs = 60_000) => {
+      expect(await Effect.runPromise(runJob(host(script, { wallMs }), job))).toMatchObject(expected)
+      expect(await readdir(root)).toEqual([])
+    },
+    30_000,
+  )
 
   it("stops a flood at the cap instead of waiting for the wall clock", async () => {
     const started = performance.now()

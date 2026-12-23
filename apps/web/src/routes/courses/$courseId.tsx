@@ -1,0 +1,94 @@
+/** Course page: what it teaches, every lesson, and who it is adapted from. Public; progress is not. */
+import { createFileRoute, Link, notFound } from "@tanstack/react-router"
+import { CourseId } from "@workspace/domain"
+import { Option, Schema } from "effect"
+import { SourceNotice } from "../../components/attribution.tsx"
+import { DocView } from "../../components/doc.tsx"
+import { ProgressBar } from "../../components/progress-bar.tsx"
+import { Page } from "../../components/shell.tsx"
+import { ResumeLink, resumeWords } from "../../lesson/resume.tsx"
+import { pageTitle } from "../../lib/page-title.ts"
+import { plural } from "../../lib/plural.ts"
+import { call } from "../../server/call.ts"
+import { GetCourse } from "../../server/contracts.ts"
+import { getCourse } from "../../server/functions.ts"
+
+export const Route = createFileRoute("/courses/$courseId")({
+  loader: async ({ params }) => {
+    const courseId = Schema.decodeUnknownOption(CourseId)(params.courseId)
+    if (Option.isNone(courseId)) throw notFound()
+    const result = await call(getCourse, GetCourse, { courseId: courseId.value })
+    if (result.ok) return result.value
+    if (result.error._tag === "NotFound") throw notFound()
+    throw new Error("the course could not be loaded")
+  },
+  staleTime: 0,
+  preloadStaleTime: 0,
+  head: ({ loaderData }) => ({ meta: [{ title: pageTitle(loaderData?.title) }] }),
+  component: CourseRoute,
+})
+
+const lessonProgress = (done: number | null, steps: number): string | null => {
+  if (done === null || done === 0) return null
+  return done === steps ? "Done" : `${done} of ${steps} steps done`
+}
+
+function CourseRoute() {
+  const { id, title, version, summary, progress, modules, attribution } = Route.useLoaderData()
+  return (
+    <Page>
+      <h1 className="font-semibold text-4xl leading-tight">{title}</h1>
+      {progress !== null && (
+        <div className="mt-4">
+          <p className="text-lg text-muted-foreground">{resumeWords(progress.tally, progress.resume)}</p>
+          <div className="mt-4 max-w-md">
+            <ProgressBar done={progress.tally.done} total={progress.tally.total} label="Course progress" />
+          </div>
+          <ResumeLink courseId={id} tally={progress.tally} resume={progress.resume} primary />
+        </div>
+      )}
+      <DocView doc={summary} className="mt-10" />
+
+      {modules.map((module) => (
+        <section key={module.id} aria-labelledby={`module-${module.id}`} className="mt-12">
+          <h2 id={`module-${module.id}`} className="font-semibold text-xl">
+            {module.title}
+          </h2>
+          <p className="mt-1 text-muted-foreground">{module.summary}</p>
+          <ol className="mt-4 divide-y divide-border border-border border-y">
+            {module.lessons.map((lesson) => (
+              <li key={lesson.id}>
+                <Link
+                  to="/learn/$courseId/$lessonId"
+                  params={{ courseId: id, lessonId: lesson.id }}
+                  className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-4 hover:bg-surface"
+                >
+                  <span className="min-w-0 flex-1 basis-64 font-semibold">{lesson.title}</span>
+                  <span className="text-muted-foreground text-sm">
+                    {[
+                      `${lesson.minutes} minutes`,
+                      plural(lesson.exercises, "exercise"),
+                      lessonProgress(lesson.done, lesson.steps),
+                    ]
+                      .filter((part) => part !== null)
+                      .join(", ")}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ))}
+
+      <section aria-labelledby="source-title" className="mt-12 text-muted-foreground text-sm">
+        <h2 id="source-title" className="font-semibold text-foreground">
+          Where this course comes from
+        </h2>
+        <div className="mt-2 space-y-3">
+          {attribution === null ? <p>Written for this site.</p> : <SourceNotice source={attribution} />}
+          <p>Version {version}</p>
+        </div>
+      </section>
+    </Page>
+  )
+}

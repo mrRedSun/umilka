@@ -1,5 +1,8 @@
 /**
- * Vim mode, loaded lazily (editor.ts loadVim). Neovim-flavoured defaults, no user
+ * Vim mode: the contract for phase 5. Nothing imports this file yet. The editor is ready for it: a
+ * Compartment (editor.ts `keymode`), several selections, and the CSP nonce.
+ *
+ * It will be loaded lazily, by the only import of this file. Neovim-flavoured defaults, no user
  * configuration: there is no vimrc and `:map`/`:set` changes last only for the page.
  *
  *   vim({ status: true })   mode line (-- INSERT --, -- VISUAL --, pending keys, : prompt)
@@ -14,7 +17,11 @@
  */
 import type { Extension } from "@codemirror/state"
 import { Vim, vim } from "@replit/codemirror-vim"
-import type { EditorHooks } from "./editor.ts"
+
+export interface EditorHooks {
+  /** Save the draft now (`:w`). Resolves when the server has it. */
+  readonly saveNow: () => Promise<void>
+}
 
 let configured = false
 

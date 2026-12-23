@@ -216,7 +216,8 @@ export const exerciseFingerprint = (step: ExerciseStep): Digest =>
 
 const CheckView = Schema.Struct({
   id: CheckId,
-  title: Schema.NonEmptyString,
+  /** Null for a hidden check: a title such as "fib(48) panics" would give the check away. */
+  title: Schema.NullOr(Schema.NonEmptyString),
   visibility: Schema.Literals(["visible", "hidden"]),
   /** Visible checks only. Hidden check code is not shown (it is still inside the wasm). */
   source: Schema.NullOr(Schema.String),
@@ -256,6 +257,32 @@ const ExerciseFeedback = Schema.Union([
   Schema.TaggedStruct("Solution", { files: SourceFiles, notes: Schema.NullOr(Doc) }),
 ])
 
+const solutionOf = (step: ExerciseStep) => ({
+  _tag: "Solution" as const,
+  files: step.solution,
+  notes: step.notes,
+})
+
+/**
+ * The learner's files for this exercise: the starter's file set, with what the learner saved for
+ * each editable file. Readonly files always come from the content, files the exercise no longer
+ * has are left out, and files it gained start as authored.
+ */
+export const exerciseWorkspace = (
+  { starter, readonly }: Pick<ExerciseStep, "starter" | "readonly">,
+  saved: SourceFiles | null,
+): SourceFiles => {
+  const locked = new Set<string>(readonly)
+  return SourceFiles.make(
+    Object.fromEntries(
+      Object.entries(starter).map(([path, text]) => [
+        path,
+        locked.has(path) ? text : (saved?.[FilePath.make(path)] ?? text),
+      ]),
+    ),
+  )
+}
+
 /** Exercise on disk: Markdown and files, with the defaults of docs/COURSE-FORMAT.md. */
 const ExerciseSource = Schema.TaggedStruct("exercise", {
   ...fields(Markdown, ChecksFromFiles, HintsFromFiles),
@@ -281,7 +308,7 @@ export const Exercise = defineStepKind({
     hintCount: step.hints.length,
     checks: step.checks.items.map((c) => ({
       id: c.id,
-      title: c.title,
+      title: c.visibility === "visible" ? c.title : null,
       visibility: c.visibility,
       source: c.visibility === "visible" ? c.source : null,
     })),
@@ -297,7 +324,7 @@ export const Exercise = defineStepKind({
         case "RevealSolution":
           return {
             state: { ...state, revealedAt: earliest(state.revealedAt, now) },
-            feedback: { _tag: "Solution" as const, files: step.solution, notes: step.notes },
+            feedback: solutionOf(step),
           }
         case "RevealHint": {
           const hint = step.hints[evidence.index]
@@ -339,6 +366,10 @@ export const Exercise = defineStepKind({
         }
       }
     }),
+  recall: (step, state) => [
+    ...step.hints.slice(0, state.hintsRevealed).map((hint, index) => ({ _tag: "Hint" as const, index, hint })),
+    ...(state.revealedAt === null ? [] : [solutionOf(step)]),
+  ],
   status: (step, state) => {
     if (state.passed?.fingerprint === exerciseFingerprint(step)) {
       const { at } = state.passed

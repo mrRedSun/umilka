@@ -5,6 +5,7 @@ import {
   CheckTicketId,
   type CompileRunResult,
   CourseId,
+  contentDigest,
   type Diagnostic,
   type ExecOutcome,
   ExecutionRefused,
@@ -38,7 +39,12 @@ const technology = {
       if (expect_._tag === "PrintsStdout") return outcome.stdout === expect_.expected ? "passed" : "failed"
       return outcome._tag === "Exited" ? "passed" : "failed"
     },
-    explain: (outcome) => ({ message: outcome._tag === "TimedOut" ? "too slow" : null, stderr: outcome.stderr }),
+    explain: (outcome) => ({
+      message: outcome._tag === "TimedOut" ? "too slow" : null,
+      stderr: outcome.stderr,
+      at: null,
+      comparison: null,
+    }),
     tests: {
       listArgv: ["list"],
       parseList: (stdout) => stdout.split(",").filter(Boolean),
@@ -54,10 +60,13 @@ const setup = (options: {
 }) => {
   const execs: Array<{ id: string; argv: ReadonlyArray<string>; stdin: string; wallMs: number }> = []
   const executor: WasiExecutor = {
-    exec: ({ id }, { argv, stdin, limits }) =>
+    exec: ({ id }, { argv, stdin, limits, onEvent }) =>
       Effect.suspend((): Effect.Effect<ExecOutcome, ExecutorBroken> => {
         execs.push({ id: id.slice(0, 1), argv, stdin, wallMs: limits.wallMs })
         const outcome = options.outcomes?.(argv) ?? exited("ok")
+        if (outcome._tag !== "ExecutorBroken" && outcome.stdout.includes("SECRET")) {
+          onEvent?.({ _tag: "Output", stream: "stdout", text: outcome.stdout })
+        }
         return outcome._tag === "ExecutorBroken" ? Effect.fail(outcome) : Effect.succeed(outcome)
       }),
   }
@@ -158,6 +167,7 @@ describe("check", () => {
         checkId: "prints",
         grade: "failed",
         exec: exited("wrong\n"),
+        expected: "right\n",
         detail: "Expected output:\nright\n\n\nIt printed:\nwrong\n",
       },
       // Its grade and nothing else.
@@ -171,13 +181,42 @@ describe("check", () => {
       prepared: {
         _tag: "Ready",
         ticket,
-        plan: [planned("secret", { visibility: "hidden", expect: { _tag: "PrintsStdout", expected: "SECRET" } })],
+        plan: [
+          planned("secret", {
+            visibility: "hidden",
+            expect: { _tag: "PrintsHidden", digest: contentDigest("SECRET") },
+          }),
+        ],
         payload: { _tag: "Wasm", artifacts: [artifactId("a")], warnings: [] },
       },
+      outcomes: () => exited("left: 1, right: SECRET"),
     })
-    const report = await Effect.runPromise(runtime.check(target))
-    expect(JSON.stringify(report)).not.toContain("SECRET")
-    expect(report).toMatchObject({ results: [{ grade: "failed" }] })
+    const events: Array<RuntimeEvent> = []
+    const report = await Effect.runPromise(runtime.check(target, (event) => events.push(event)))
+    if (report._tag !== "Graded") throw new Error(report._tag)
+    expect(report.results).toEqual([{ checkId: "secret", grade: "failed" }])
+    // The program's output is what quotes the check, and it is streamed while the check runs.
+    expect(events).toEqual([{ _tag: "Compiling" }, { _tag: "Executing", index: 0, of: 1 }])
+  })
+
+  it("grades a hidden output check by digest", async () => {
+    const expect_ = { _tag: "PrintsHidden" as const, digest: contentDigest("42\n") }
+    const graded = async (stdout: string) => {
+      const { runtime } = setup({
+        prepared: {
+          _tag: "Ready",
+          ticket,
+          plan: [planned("secret", { visibility: "hidden", expect: expect_ })],
+          payload: { _tag: "Wasm", artifacts: [artifactId("a")], warnings: [] },
+        },
+        outcomes: () => exited(stdout),
+      })
+      const report = await Effect.runPromise(runtime.check(target))
+      return report._tag === "Graded" ? report.results[0]?.grade : report._tag
+    }
+    expect(await graded("42\n")).toBe("passed")
+    expect(await graded("42")).toBe("failed")
+    expect(await graded("")).toBe("failed")
   })
 
   it("reports a compile failure as a value", async () => {

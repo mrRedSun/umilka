@@ -25,6 +25,7 @@ export const Explainer = defineStepKind({
   feedback: Schema.Struct({}),
   apply: (_step, state, _evidence, now) =>
     Effect.succeed({ state: { continuedAt: earliest(state.continuedAt, now) }, feedback: {} }),
+  recall: () => [],
   status: (_step, state) =>
     state.continuedAt === null ? { _tag: "NotStarted" } : { _tag: "Completed", at: state.continuedAt, assisted: false },
   fingerprint: () => contentDigest("explainer/1"),

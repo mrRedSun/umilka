@@ -2,7 +2,7 @@
 import { buildImage, docker } from "../support/sandbox.ts"
 
 const leftovers = async (): Promise<ReadonlyArray<string>> => {
-  const ours = ["--filter", "name=codepath-dev-test-"]
+  const ours = ["--filter", "name=umilka-dev-test-"]
   const lists = [
     docker(["ps", "--all", "--quiet", ...ours]),
     docker(["network", "ls", "--quiet", ...ours]),
