@@ -1,10 +1,40 @@
 {
   "course": "rust-fundamentals",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "steps": {
+    "absolute-value": {
+      "kind": "exercise",
+      "fingerprint": "7a8023d1887c92328bcfef9a195deffe12568aedd84a97f31d997cae1645c743",
+      "status": "active"
+    },
     "arithmetic": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "blocks-and-scopes": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "blocks-if-match-quiz": {
+      "kind": "quiz",
+      "fingerprint": "7ddea86da44440a0f2a3a795826e5697e026fd69c0f80d74f6d6299a9a0cb99d",
+      "status": "active"
+    },
+    "call-the-macro": {
+      "kind": "exercise",
+      "fingerprint": "53da5993496a8b4c99a9bcfb9c60ee37784e4e21d868820c449f8a73daba8d5f",
+      "status": "active"
+    },
+    "change-the-greeting": {
+      "kind": "exercise",
+      "fingerprint": "ed4c3f960143ba18d838e521a7d691b2acf04372d0108c1ab702164bca95c079",
+      "status": "active"
+    },
+    "collatz": {
+      "kind": "exercise",
+      "fingerprint": "0538e464890cb9bfbfce63353085ee419b65e778ec4ab6da34f63d329ac3ce90",
       "status": "active"
     },
     "fibonacci": {
@@ -17,7 +47,52 @@
       "fingerprint": "f3d6c756a5019471dd463bc9c861662ed25de1960e6214bc41221b6c1fd57fe5",
       "status": "active"
     },
+    "fizzbuzz": {
+      "kind": "exercise",
+      "fingerprint": "cb6214fa305498cc48111e896770bc9a638657e28390bef9f092df2189a1bad3",
+      "status": "active"
+    },
+    "functions": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
     "hello-world": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "how-code-runs-here": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "if-expressions": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "labelled-search": {
+      "kind": "exercise",
+      "fingerprint": "3a311899c812f3a75963f37bdfbcb8176418b243d8aa701552d703875d5b10c9",
+      "status": "active"
+    },
+    "labels": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "loop-break-continue": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "loops-quiz": {
+      "kind": "quiz",
+      "fingerprint": "4d6dbc58422b4a74f269df192e400b2de6776a0871ba44958072ff14dc4ee58b",
+      "status": "active"
+    },
+    "macros": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
@@ -27,14 +102,49 @@
       "fingerprint": "8803dbb640b6661217f88d1e8558e088aeb2ecbbbd99ba055ffd4f9fc26f105c",
       "status": "active"
     },
+    "match-expressions": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "number-to-word": {
+      "kind": "exercise",
+      "fingerprint": "9bf3ca7518845e3cae1ab11a665b6470256cdfd20d39d095ac8bac3d48dbf461",
+      "status": "active"
+    },
     "one-type-per-variable": {
       "kind": "exercise",
       "fingerprint": "d3911cd09defe264ba6c2f57340100e6185cab0d7daaebcae3d12a7663422ecc",
       "status": "active"
     },
+    "power-at-least": {
+      "kind": "exercise",
+      "fingerprint": "116d27bf431dc7ba20e8c4af5d38a870e085a39e48d25b426a48c4ea825f41d3",
+      "status": "active"
+    },
+    "rust-and-this-page-quiz": {
+      "kind": "quiz",
+      "fingerprint": "adeb39035eb000b79a7e68431feb218f26a29a9193cf1cc8a210c2ed743790db",
+      "status": "active"
+    },
     "seconds-in-days": {
       "kind": "exercise",
       "fingerprint": "78f0e79a6959aa867b088264c98efd02e0b4a763ac7a3e1cd81472d900ad4825",
+      "status": "active"
+    },
+    "shadowed-total": {
+      "kind": "exercise",
+      "fingerprint": "f6f909dac23faecbcb87969fe5b4af2bef9baaf381c7adde07950bea86aba7aa",
+      "status": "active"
+    },
+    "square": {
+      "kind": "exercise",
+      "fingerprint": "bd82a7d86e839adc72fb07fd578b4ee9e827ca51e062d2e35d50e5cd8cd29dbc",
+      "status": "active"
+    },
+    "sum-to-n": {
+      "kind": "exercise",
+      "fingerprint": "ff0225111952b83610850047fbdd6bca5907eed3b2d4ef040dc56dc36b068e82",
       "status": "active"
     },
     "two-lines": {
@@ -58,6 +168,16 @@
       "status": "active"
     },
     "variables": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "what-is-rust": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "while-and-for": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
