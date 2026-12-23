@@ -21,6 +21,8 @@ export type CompileRunRequest = typeof CompileRunRequest.Type
 
 export const CompileRunResult = Schema.TaggedUnion({
   CompileFailed: { diagnostics: Schema.Array(Diagnostic) },
+  /** A compile limit stopped the compiler, so nobody knows whether the program is right. */
+  CompileStopped: { detail: Schema.String },
   Compiled: { artifactId: ArtifactId, warnings: Schema.Array(Diagnostic) },
 })
 export type CompileRunResult = typeof CompileRunResult.Type
@@ -78,6 +80,8 @@ export const expectationFor = (expect: PlannedExpectation, stdout: string): Chec
 
 export const PrepareCheckResult = Schema.TaggedUnion({
   CompileFailed: { diagnostics: Schema.Array(Diagnostic) },
+  /** A compile limit stopped the compiler, so nobody knows whether the program is right. */
+  CompileStopped: { detail: Schema.String },
   Ready: {
     ticket: CheckTicketId,
     plan: Schema.NonEmptyArray(PlannedCheck),

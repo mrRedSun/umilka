@@ -84,15 +84,19 @@ const refused = (reason: ExecutionRefused["reason"], detail: string, retryAfterM
 
 const busy = () => refused("busy", "Many programs are being compiled right now. Try again in a moment.", 2_000)
 
-/** A limit has no diagnostics of its own, and the learner needs a next move. */
-const limitDiagnostic = (limit: SandboxLimit): Diagnostic => ({
-  severity: "error",
-  message:
-    limit === "output"
-      ? "This program makes the compiler produce too much output. Make it smaller."
-      : "This program took too long or too much memory to compile. Try again, or simplify it.",
-  rendered: "",
-})
+type NotCompiled = Exclude<UnitOutput, { readonly _tag: "Compiled" }>
+
+/** A limit is no error in the program and has no diagnostics, and the learner needs a next move. */
+const notCompiled = (output: NotCompiled, shown = (diagnostics: ReadonlyArray<Diagnostic>) => diagnostics) =>
+  output._tag === "CompileFailed"
+    ? { _tag: "CompileFailed" as const, diagnostics: shown(output.diagnostics) }
+    : {
+        _tag: "CompileStopped" as const,
+        detail:
+          output.limit === "output"
+            ? "It makes the compiler produce too much output. Make it smaller."
+            : "It took too long or too much memory to compile. Try again, or simplify it.",
+      }
 
 const outcomes = { Compiled: "compiled", CompileFailed: "compile-failed", LimitExceeded: "limit-exceeded" } as const
 
@@ -195,9 +199,6 @@ export const ExecutionLive = (
       const planned = <A>(plan: Result.Result<A, string>): Effect.Effect<A, ExecutionRefused> =>
         Effect.mapError(Effect.fromResult(plan), (problem) => refused("source-policy", problem))
 
-      const diagnosticsOf = (output: Exclude<UnitOutput, { readonly _tag: "Compiled" }>): ReadonlyArray<Diagnostic> =>
-        output._tag === "CompileFailed" ? output.diagnostics : [limitDiagnostic(output.limit)]
-
       return Execution.of({
         compileRun: (a, { technology: id, mode, files }) =>
           Effect.gen(function* () {
@@ -210,7 +211,7 @@ export const ExecutionLive = (
             const output = yield* admit(a, unit, { purpose: "run", courseId: null, stepId: null }, yield* chargeFor(a))
             return output._tag === "Compiled"
               ? { _tag: "Compiled" as const, artifactId: output.artifactId, warnings: output.warnings }
-              : { _tag: "CompileFailed" as const, diagnostics: diagnosticsOf(output) }
+              : notCompiled(output)
           }),
 
         prepareCheck: (a, { courseId, stepId, files }) =>
@@ -248,9 +249,7 @@ export const ExecutionLive = (
             )
             const built = outputs.flatMap((output) => (output._tag === "Compiled" ? [output] : []))
             const failed = outputs.find((output) => output._tag !== "Compiled")
-            if (failed !== undefined) {
-              return { _tag: "CompileFailed" as const, diagnostics: shown(diagnosticsOf(failed)) }
-            }
+            if (failed !== undefined) return notCompiled(failed, shown)
             const [head, ...tail] = built.map(({ artifactId }) => artifactId)
             if (head === undefined) return yield* refused("unsupported", "This exercise has nothing to run")
             // Two builds of the same files warn twice, and a check's own warnings are the author's.

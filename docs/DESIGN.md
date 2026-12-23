@@ -249,7 +249,7 @@ editor files -> runtime.run -> compileRun (server function, POST, CSRF header)
     -> Compiler.compile (HTTPS to the VM, COMPILE_TIMEOUT_MS)
     -> artifact store put, only for cacheable outputs (below)
     -> compile_jobs row (hit or miss)
-  <- Compiled{artifactId, warnings} | CompileFailed{diagnostics}
+  <- Compiled{artifactId, warnings} | CompileFailed{diagnostics} | CompileStopped{detail}
 browser: GET /api/artifacts/<id> (owner checked, private immutable cache)
   -> worker exec(argv ["main.wasm"], 5 s) -> RunReport
 ```

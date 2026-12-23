@@ -181,8 +181,8 @@ describe("admission", () => {
     return Effect.gen(function* () {
       const [flood] = yield* repeat(2, () => run("output"))
       const [big] = yield* repeat(2, () => run("memory"))
-      expect(flood).toMatchObject({ _tag: "CompileFailed", diagnostics: [{ message: /too much output/ }] })
-      expect(big).toMatchObject({ _tag: "CompileFailed", diagnostics: [{ message: /Try again, or simplify/ }] })
+      expect(flood).toMatchObject({ _tag: "CompileStopped", detail: /too much output/ })
+      expect(big).toMatchObject({ _tag: "CompileStopped", detail: /Try again, or simplify/ })
       expect(units.map(({ files }) => Object.values(files)[0])).toEqual(["output", "memory", "memory"])
     }).pipe(Effect.provide(makeApp({ compile })))
   })

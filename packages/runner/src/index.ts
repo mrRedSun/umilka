@@ -43,6 +43,12 @@ export interface RunRequest {
   readonly stdin?: string
 }
 
+/** A compile limit stopped the compiler. That is no verdict on the program. */
+export interface CompileStopped {
+  readonly _tag: "CompileStopped"
+  readonly detail: string
+}
+
 /** "tests" mode runs each learner-written test in its own instance. */
 export type RunReport =
   | { readonly _tag: "Program"; readonly outcome: RunOutcome }
@@ -52,6 +58,7 @@ export type RunReport =
       readonly tests: ReadonlyArray<{ readonly name: string; readonly exec: ExecOutcome }>
     }
   | { readonly _tag: "TestsCompileFailed"; readonly diagnostics: ReadonlyArray<Diagnostic> }
+  | CompileStopped
 
 /**
  * `detail` says why a visible check failed, and `expected` is the text an output check wanted.
@@ -61,6 +68,7 @@ export type CheckedResult = CheckResult & { readonly exec?: ExecOutcome; readonl
 
 export type CheckReport =
   | { readonly _tag: "CompileFailed"; readonly diagnostics: ReadonlyArray<Diagnostic> }
+  | CompileStopped
   | {
       readonly _tag: "Graded"
       readonly ticket: CheckTicketId

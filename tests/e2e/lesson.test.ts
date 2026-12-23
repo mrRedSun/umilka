@@ -1,4 +1,5 @@
 /** The two sample lessons, as a learner uses them. */
+import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { exercise, step, useApp } from "./app.ts"
@@ -50,6 +51,18 @@ describe("an exercise", () => {
     await output.getByRole("button", { name: "main.rs, line 9" }).click()
     expect(await page.locator(".cm-activeLine").innerText()).toBe("    count = count + 1;")
     expect(await editor.evaluate((element) => element === document.activeElement)).toBe(true)
+  })
+
+  it("does not call a program wrong that the compiler was stopped on", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const { write, run, check, output, status } = exercise(page)
+    // So many errors that the compiler's own output reaches its limit.
+    await write(readFileSync(new URL("../sandbox/probes/diagnostics_flood.rs", import.meta.url), "utf8"))
+    for (const button of [run, check]) {
+      await button.click()
+      await expect.poll(() => status.innerText()).toBe("This program could not be compiled.")
+      expect(await output.innerText()).toContain("It makes the compiler produce too much output. Make it smaller.")
+    }
   })
 
   it("fails a check with what was expected and what came, then passes", async () => {
