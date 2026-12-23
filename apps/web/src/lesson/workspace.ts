@@ -1,22 +1,23 @@
 /**
  * A learner's files for one exercise: what is in the editor, what the server has, and the crash
- * buffer between them. Plain TypeScript with its effects passed in, so tests can lose networks
- * and close tabs.
+ * buffer between them. An Effect program with its effects passed in, so tests can lose networks,
+ * close tabs and move the clock. React reads it through `subscribe` and `snapshot`.
  *
  * Every change goes to the crash buffer in browser storage at once, and to the server one second
  * after typing stops, or immediately before a Run or a Check.
  */
 import type { Draft } from "@workspace/app"
-import { type SourceFiles, SourceFiles as SourceFilesSchema } from "@workspace/domain"
-import { Option, Schema } from "effect"
-
-/** The files as they were before something replaced them, for "Restore my code". */
-const Backup = Schema.NullOr(SourceFilesSchema)
+import { type SourceFiles, TypedFiles } from "@workspace/domain"
+import { Clock, Deferred, Duration, Effect, FiberHandle, Option, Schedule, Schema, Semaphore } from "effect"
 
 const Buffered = Schema.fromJsonString(
   Schema.Struct({
-    files: SourceFilesSchema,
-    backup: Backup,
+    // Of any size: what is too large for the server is still the learner's work.
+    files: TypedFiles,
+    /** The files as they were before something replaced them, for "Restore my code". */
+    backup: Schema.NullOr(TypedFiles),
+    /** Whether `backup` lost to `files` and restoring it keeps `files` in its place. Older buffers do not say. */
+    rivals: Schema.optionalKey(Schema.Boolean),
     /** The browser's clock at the last change. */
     at: Schema.Int,
     /** `savedAt` of the server's draft these files grew from; null when there was none. */
@@ -25,19 +26,18 @@ const Buffered = Schema.fromJsonString(
     saved: Schema.Boolean,
   }),
 )
-type Buffered = typeof Buffered.Type
 
 export interface BufferStore {
   readonly read: () => string | null
-  readonly write: (text: string) => void
+  /** Whether it was kept: browser storage can be full or blocked. */
+  readonly write: (text: string) => boolean
 }
 
-export type SaveResult =
-  | { readonly _tag: "Saved"; readonly savedAt: number }
+export type SaveProblem =
   /** The server will not take these files, whatever we do. `detail` says why. */
   | { readonly _tag: "Refused"; readonly detail: string }
-  /** No answer. Worth trying again. */
-  | { readonly _tag: "Failed" }
+  /** No answer, or one that may be another next time. */
+  | { readonly _tag: "Lost" }
 
 export type SaveState =
   | { readonly _tag: "Saved" }
@@ -51,154 +51,217 @@ export interface WorkspaceOptions {
   /** Drops files the exercise lost and puts readonly ones back (domain: exerciseWorkspace). */
   readonly reconcile: (saved: SourceFiles) => SourceFiles
   readonly buffer: BufferStore
-  readonly save: (files: SourceFiles) => Promise<SaveResult>
-  readonly now: () => number
+  readonly save: (files: SourceFiles) => Effect.Effect<Pick<Draft, "savedAt">, SaveProblem>
 }
 
 export interface Snapshot {
   readonly files: SourceFiles
   readonly backup: SourceFiles | null
   readonly save: SaveState
+  /** Whether the crash buffer has the last change. */
+  readonly buffered: boolean
   /** Counts replacements from outside the editor, which then has to load the files again. */
   readonly replaced: number
 }
 
-const debounceMs = 1_000
-const retryMs = [2_000, 5_000, 15_000, 30_000]
+const untilTypingStops = Duration.seconds(1)
+const pauses = [2, 5, 15, 30].map(Duration.seconds)
+const everMoreSlowly = Schedule.forever.pipe(
+  Schedule.modifyDelay(({ output }) => Effect.succeed(pauses[Math.min(output, pauses.length - 1)] ?? Duration.zero)),
+)
 
 const decodeBuffer = Schema.decodeUnknownOption(Buffered)
 const encodeBuffer = Schema.encodeSync(Buffered)
 
-/**
- * The newer of the two. Unsaved changes that grew from the server's current draft are newer by
- * construction. When the server has moved on (another device), the clocks decide.
- */
-export const newest = (draft: Draft | null, buffered: Buffered | null): "draft" | "buffer" | "starter" => {
-  if (buffered === null || buffered.saved) return draft === null ? "starter" : "draft"
-  if (draft === null || buffered.base === draft.savedAt) return "buffer"
-  return buffered.at > draft.savedAt ? "buffer" : "draft"
-}
+/** Both have the files of one exercise, so the same paths. */
+export const sameFiles = (a: SourceFiles, b: SourceFiles): boolean =>
+  Object.entries(b).every(([path, text]) => Object.entries(a).some(([p, t]) => p === path && t === text))
 
-export class Workspace {
-  readonly #options: WorkspaceOptions
-  readonly #listeners = new Set<() => void>()
-  #snapshot: Snapshot
-  #base: number | null
-  #timer: ReturnType<typeof setTimeout> | undefined
-  #saving: Promise<void> | null = null
-  /** Counts changes, so a save knows whether anything happened while it was under way. */
-  #version = 0
-  #savedVersion = 0
-  #failures = 0
-
-  constructor(options: WorkspaceOptions) {
-    this.#options = options
-    const { draft, starter, reconcile, buffer } = options
-    const buffered = Option.getOrNull(decodeBuffer(buffer.read()))
-    const from = newest(draft, buffered)
-    this.#base = draft?.savedAt ?? null
-    const files =
-      from === "buffer" && buffered !== null
-        ? reconcile(buffered.files)
-        : from === "draft" && draft !== null
-          ? reconcile(draft.files)
-          : starter
-    this.#snapshot = { files, backup: buffered?.backup ?? null, save: { _tag: "Saved" }, replaced: 0 }
-    if (from === "buffer") {
-      this.#version = 1
-      this.#set({ save: { _tag: "Unsaved" } })
-      this.#schedule(0)
-    }
-  }
-
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener)
-    return () => this.#listeners.delete(listener)
-  }
-  readonly snapshot = (): Snapshot => this.#snapshot
-
+export interface Workspace {
+  readonly subscribe: (listener: () => void) => () => void
+  readonly snapshot: () => Snapshot
   /** The learner typed. */
-  edit(files: SourceFiles): void {
-    this.#change({ files })
-  }
-
+  readonly edit: (files: SourceFiles) => void
   /** Something other than typing puts new files in the editor. What was there can come back. */
-  replace(files: SourceFiles): void {
-    this.#change({ files, backup: this.#snapshot.files, replaced: this.#snapshot.replaced + 1 })
-  }
-
-  restore(): void {
-    const { backup, replaced } = this.#snapshot
-    if (backup !== null) this.#change({ files: this.#options.reconcile(backup), backup: null, replaced: replaced + 1 })
-  }
-
-  /** Saves now when there is something to save. Resolves when the server has answered. */
-  async flush(): Promise<void> {
-    clearTimeout(this.#timer)
-    while (this.#saving !== null) await this.#saving
-    if (this.#version !== this.#savedVersion) await this.#save()
-  }
-
+  readonly replace: (files: SourceFiles) => void
+  readonly restore: () => void
+  /** The server's draft was loaded again. It counts when another tab or device saved it after this page did. */
+  readonly offer: (draft: Draft) => Effect.Effect<void>
+  /** Saves now when there is something to save. Ends when these files, or newer ones, have an answer. */
+  readonly flush: Effect.Effect<void>
   /** Whether closing the page now would leave work that only this browser has. */
-  get unsaved(): boolean {
-    return this.#version !== this.#savedVersion
-  }
-
-  #set(change: Partial<Snapshot>): void {
-    this.#snapshot = { ...this.#snapshot, ...change }
-    for (const listener of this.#listeners) listener()
-  }
-
-  #change(change: Partial<Snapshot>): void {
-    this.#version += 1
-    this.#failures = 0
-    this.#set({ ...change, save: { _tag: "Unsaved" } })
-    this.#remember(false)
-    this.#schedule(debounceMs)
-  }
-
-  #remember(saved: boolean): void {
-    const { files, backup } = this.#snapshot
-    const { buffer, now } = this.#options
-    buffer.write(encodeBuffer({ files, backup, at: now(), base: this.#base, saved }))
-  }
-
-  #schedule(ms: number): void {
-    clearTimeout(this.#timer)
-    this.#timer = setTimeout(() => void this.flush(), ms)
-  }
-
-  /** One save at a time, so an old one can never land after a new one. */
-  #save(): Promise<void> {
-    const saving = this.#send().finally(() => {
-      if (this.#saving === saving) this.#saving = null
-    })
-    this.#saving = saving
-    return saving
-  }
-
-  async #send(): Promise<void> {
-    const version = this.#version
-    const result = await this.#options.save(this.#snapshot.files)
-    switch (result._tag) {
-      case "Saved":
-        this.#base = result.savedAt
-        this.#savedVersion = version
-        this.#failures = 0
-        // Changes made meanwhile are still unsaved, and their timer is running.
-        this.#remember(version === this.#version)
-        if (version === this.#version) this.#set({ save: { _tag: "Saved" } })
-        return
-      case "Refused":
-        // The next change may fix it. Asking again with the same files would not.
-        if (version === this.#version) this.#set({ save: result })
-        return
-      case "Failed": {
-        if (version === this.#version) this.#set({ save: { _tag: "Retrying" } })
-        const wait = retryMs[Math.min(this.#failures, retryMs.length - 1)] ?? 0
-        this.#failures += 1
-        this.#schedule(wait)
-      }
-    }
-  }
+  readonly unsaved: () => boolean
 }
+
+/** It saves for as long as its scope is open. */
+export const makeWorkspace = Effect.fnUntraced(function* ({
+  draft,
+  starter,
+  reconcile,
+  buffer,
+  save,
+}: WorkspaceOptions) {
+  const clock = yield* Clock.Clock
+  /** One plan to save at a time: a new one takes the place of the one before. */
+  const plan = yield* FiberHandle.makeRuntime<never>()
+  /** One save at a time, so an old one can never land after a new one. */
+  const oneAtATime = yield* Semaphore.make(1)
+
+  const buffered = Option.getOrNull(decodeBuffer(buffer.read()))
+  const unsent = buffered !== null && !buffered.saved ? buffered : null
+  let state: Snapshot = {
+    files: unsent !== null ? reconcile(unsent.files) : draft !== null ? reconcile(draft.files) : starter,
+    backup: buffered?.backup ?? null,
+    save: { _tag: unsent === null ? "Saved" : "Unsaved" },
+    buffered: true,
+    replaced: 0,
+  }
+  const listeners = new Set<() => void>()
+  const set = (change: Partial<Snapshot>) => {
+    state = { ...state, ...change }
+    for (const listener of listeners) listener()
+  }
+
+  let base = unsent !== null ? unsent.base : (draft?.savedAt ?? null)
+  let changedAt = unsent?.at ?? 0
+  let rivals = buffered?.rivals ?? false
+  /** Counts changes, so a save knows whether anything happened while it was under way. */
+  let version = unsent === null ? 0 : 1
+  let savedVersion = 0
+  /** Asking again with files that were refused would change nothing. */
+  let refusedVersion: number | null = null
+  /** What was sent and never answered. The server may have it all the same. */
+  let unanswered: SourceFiles | null = null
+
+  let closed = false
+  const remember = () => {
+    // The buffer belongs to whoever opened it after this.
+    if (closed) return
+    const { files, backup } = state
+    const saved = version === savedVersion
+    const kept = buffer.write(encodeBuffer({ files, backup, rivals, at: changedAt, base, saved }))
+    if (kept !== state.buffered) set({ buffered: kept })
+  }
+
+  /** Everybody who waits for an answer about the files as they were at this version. */
+  let waiting: ReadonlyArray<{ readonly version: number; readonly answered: Deferred.Deferred<void> }> = []
+  const answer = (upTo: number) => {
+    const done = waiting.filter(({ version }) => version <= upTo)
+    waiting = waiting.filter(({ version }) => version > upTo)
+    for (const { answered } of done) Deferred.doneUnsafe(answered, Effect.void)
+  }
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      closed = true
+      answer(version)
+    }),
+  )
+
+  const settle = (sent: number, outcome: SaveState) => {
+    if (sent === version) set({ save: outcome })
+    answer(sent)
+  }
+  // It reads the files when its turn has come, so what waited is never old.
+  const saveOnce = Effect.suspend(() => {
+    const sent = version
+    if (sent === savedVersion || sent === refusedVersion) return Effect.sync(() => answer(sent))
+    const { files } = state
+    return Effect.matchEffect(save(files), {
+      onSuccess: ({ savedAt }) =>
+        Effect.sync(() => {
+          base = savedAt
+          savedVersion = sent
+          unanswered = null
+          // Changes made meanwhile are still unsaved, and have a plan of their own.
+          remember()
+          settle(sent, { _tag: "Saved" })
+        }),
+      onFailure: (problem) =>
+        Effect.suspend(() => {
+          if (problem._tag === "Refused") {
+            refusedVersion = sent
+            settle(sent, problem)
+            return Effect.void
+          }
+          unanswered = files
+          settle(sent, { _tag: "Retrying" })
+          return Effect.fail(problem)
+        }),
+    })
+    // A save that is under way ends, or a later one could overtake it. The wait for its turn can be cut short.
+  }).pipe(Effect.uninterruptible, oneAtATime.withPermits(1))
+
+  const saveAfter = (pause: Duration.Duration) =>
+    plan(saveOnce.pipe(Effect.retry(everMoreSlowly), Effect.ignore, Effect.delay(pause)))
+
+  const change = (next: Partial<Snapshot>) => {
+    version += 1
+    changedAt = clock.currentTimeMillisUnsafe()
+    set({ ...next, save: { _tag: "Unsaved" } })
+    remember()
+    // Whoever waits for an answer does not wait for the learner to stop typing.
+    saveAfter(waiting.length > 0 ? Duration.zero : untilTypingStops)
+  }
+
+  /** Takes the server's draft, or keeps what is here. Nothing that only one side has is lost by it. */
+  const take = (offered: Draft) => {
+    // Loaded before our last save, or that save itself.
+    if (base !== null && offered.savedAt <= base) return
+    base = offered.savedAt
+    const { files } = state
+    const theirs = reconcile(offered.files)
+    const unsaved = version !== savedVersion
+    if (sameFiles(theirs, files)) {
+      savedVersion = version
+      set({ save: { _tag: "Saved" } })
+    } else if (!unsaved) {
+      // As on a page that is loaded again. The other side began with what was saved here.
+      set({ files: theirs, replaced: state.replaced + 1 })
+    } else if (unanswered !== null && sameFiles(theirs, unanswered)) {
+      // Our own, from before the learner went on typing.
+    } else if (changedAt > offered.savedAt) {
+      // Both sides have something new, and the clocks decide.
+      rivals = true
+      set({ backup: theirs })
+    } else {
+      rivals = true
+      savedVersion = version
+      set({ files: theirs, backup: files, save: { _tag: "Saved" }, replaced: state.replaced + 1 })
+    }
+    remember()
+    if (version === savedVersion) answer(version)
+  }
+
+  if (unsent !== null) {
+    if (draft !== null) take(draft)
+    saveAfter(Duration.zero)
+  }
+
+  const workspace: Workspace = {
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    snapshot: () => state,
+    edit: (files) => change({ files }),
+    replace: (files) => {
+      rivals = false
+      change({ files, backup: state.files, replaced: state.replaced + 1 })
+    },
+    restore: () => {
+      const { files, backup, replaced } = state
+      if (backup !== null) change({ files: reconcile(backup), backup: rivals ? files : null, replaced: replaced + 1 })
+    },
+    // After a save that is under way: its answer says whether the draft is our own.
+    offer: (draft) => oneAtATime.withPermits(1)(Effect.sync(() => take(draft))),
+    flush: Effect.suspend(() => {
+      if (closed || version === savedVersion) return Effect.void
+      const answered = Deferred.makeUnsafe<void>()
+      waiting = [...waiting, { version, answered }]
+      saveAfter(Duration.zero)
+      return Deferred.await(answered)
+    }),
+    unsaved: () => version !== savedVersion,
+  }
+  return workspace
+})

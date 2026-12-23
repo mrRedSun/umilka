@@ -17,7 +17,7 @@ export const Route = createFileRoute("/admin/users")({
     typeof after === "string" && after.length <= 64 ? { after } : {},
   beforeLoad: needAdmin,
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => loadUsers(deps.after),
+  loader: ({ deps, abortController }) => loadUsers(deps.after, { abortController }),
   staleTime: 0,
   gcTime: 0,
   head: () => ({ meta: [{ title: pageTitle("Users") }] }),

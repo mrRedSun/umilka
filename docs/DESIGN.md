@@ -599,6 +599,18 @@ them, and the ones that move or change something are off while Vim's keys are co
   the page holds a `beforeunload` handler, so Chromium asks before closing. If the tab closes
   anyway, reopening it restores the newer of the server draft and the crash buffer; only the
   undo history is gone.
+- **One program saves a draft** (`lesson/workspace.ts`, [ADR 0008](adr/0008-router-loaders-own-server-data-effect-owns-what-waits.md)).
+  It sends one save at a time and tries a lost one again after 2, 5, 15 and then every 30 seconds.
+  Typing on ends the pause, never a save that is under way.
+- **Two sides with something new.** A lesson that is loaded again brings the server's draft to an
+  exercise that is still open in memory. A draft older than this page's last save changes nothing, and
+  cursor and undo history stay. A newer one is shown. If this page has changes that are not saved, the
+  later of the two by their clocks is shown, and "Restore my code" switches between them. The same
+  holds when an exercise is opened with a crash buffer that was never sent.
+- **Code that is too large.** The browser asks the technology's SourcePolicy before it saves, runs or
+  checks, so files over the limit are not sent, and the page and `:w` name the limit. They are tried
+  again after a change. The crash buffer keeps them whatever their size. If browser storage is full or
+  blocked, the page says that closing it loses them.
 
 ### Tests
 
@@ -678,6 +690,8 @@ Vim on.
   another learner has signed in since in the same browser, the call is refused as signed out, so one
   learner's tab never writes into the account of the next. A public page answers such a call as it
   answers somebody who is not signed in.
+- A page that nobody waits for any more ends its calls, and the server stops working on them. Input that
+  a contract does not take is never sent, and `call()` tells it apart from a lost connection.
 - Every submit ends: a call has a time limit (30 s; 3 minutes for a compile), a form has one of its own
   (60 s) and frees its button however the call ended, and leaving for another page says so when that
   page does not come.
@@ -892,6 +906,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, backoff |
 | Single sign-on | against an issuer of our own (`packages/infra/test/issuer.ts`): the good flow; wrong state, nonce, audience, issuer and signature, an expired token, a code used twice, new keys, an issuer that is down, silent or wrong; then linking, unlinking and invites on SQLite | vitest, `packages/infra/test/{oidc,single-sign-on,administration}.test.ts` | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
+| Drafts | pauses between tries, one save at a time, what a flush waits for, a crash buffer of any size, a second device before and during an exercise | `@effect/vitest` with a test clock, `apps/web/test/workspace.test.ts`; two tabs and two browsers in `tests/e2e/drafts.test.ts` |
 | Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, `pnpm check:browser` |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler | `pnpm check:sandbox`, a CI job with Docker; nsjail needs a privileged one (phase 8) |

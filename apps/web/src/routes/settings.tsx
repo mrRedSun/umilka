@@ -24,10 +24,10 @@ export const Route = createFileRoute("/settings")({
     const known = signOnProblem(problem)
     return known === undefined ? {} : { problem: known }
   },
-  loader: async ({ location }) => {
+  loader: async ({ location, abortController: { signal } }) => {
     const [editor, account] = await Promise.all([
-      call(getEditorSettings, GetEditorSettings, {}),
-      call(getAccount, GetAccount, {}),
+      call(getEditorSettings, GetEditorSettings, {}, { signal }),
+      call(getAccount, GetAccount, {}, { signal }),
     ])
     if (editor.ok && account.ok) return { editor: editor.value, account: account.value }
     // The development learner has no account to look after.

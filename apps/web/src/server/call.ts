@@ -5,7 +5,7 @@
  */
 
 import { Unauthenticated } from "@workspace/app"
-import { Schema } from "effect"
+import { Result, Schema } from "effect"
 import { setSignedOut } from "../lib/signed-out.ts"
 import type { Contract, ContractCapability } from "./contracts.ts"
 
@@ -22,6 +22,14 @@ export interface CallFailed {
   readonly _tag: "CallFailed"
   readonly status: number | null
   readonly late: boolean
+}
+
+/**
+ * The contract does not take this input, so nothing was sent, and sending it again would not help. It does
+ * not say what is wrong: the input may hold a password. Whoever can say it checks before calling.
+ */
+export interface InputRefused {
+  readonly _tag: "InputRefused"
 }
 
 const failed = (status: number | null, late = false) =>
@@ -43,7 +51,10 @@ export const call = async <C extends ContractCapability, I, II, A, AE, E, EE>(
     readonly signal?: AbortSignal
     readonly limitMs?: number
   } = {},
-): Promise<Envelope<A, E | Unauthenticated | CallFailed>> => {
+): Promise<Envelope<A, E | Unauthenticated | CallFailed | InputRefused>> => {
+  const encoded = Schema.encodeResult(contract.input)(input)
+  if (Result.isFailure(encoded)) return { ok: false, error: { _tag: "InputRefused" } }
+  const data = encoded.success
   const limit = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   // Raced as well as aborted: what does not listen to the signal ends too.
@@ -55,7 +66,6 @@ export const call = async <C extends ContractCapability, I, II, A, AE, E, EE>(
   })
   let answered = false
   try {
-    const data = Schema.encodeSync(contract.input)(input)
     const both = signal === undefined ? limit.signal : AbortSignal.any([signal, limit.signal])
     const envelope = await Promise.race([fn({ data, signal: both }), late])
     answered = true

@@ -3,6 +3,7 @@
  * step is complete is the server's answer, never worked out here.
  */
 import { FilePath, type SourceFiles, type ViewOf } from "@workspace/domain"
+import { Effect } from "effect"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
@@ -18,7 +19,7 @@ import { Passed, StepBar } from "../lesson/step-bar.tsx"
 import { useTechnology } from "../lesson/technology.tsx"
 import { useExecution } from "../lesson/use-execution.ts"
 import { useWorkspace } from "../lesson/use-workspace.ts"
-import type { SaveState } from "../lesson/workspace.ts"
+import { type Snapshot, sameFiles } from "../lesson/workspace.ts"
 import { cn } from "../lib/cn.ts"
 import { keepsEditorFocus } from "../lib/keep-focus.ts"
 import { plural } from "../lib/plural.ts"
@@ -36,16 +37,18 @@ const orderedPaths = (view: View): readonly [FilePath, ...Array<FilePath>] => {
   return [first, ...rest]
 }
 
-const saveWords = (save: SaveState): string => {
+const notBuffered = "This browser could not keep a copy either, so closing the page loses it."
+
+const saveWords = ({ save, buffered }: Pick<Snapshot, "save" | "buffered">): string => {
   switch (save._tag) {
     case "Saved":
       return "Saved"
     case "Unsaved":
       return "Saving"
     case "Retrying":
-      return "Not saved yet. Trying again."
+      return buffered ? "Not saved yet. Trying again." : `Not saved yet. Trying again. ${notBuffered}`
     case "Refused":
-      return `Not saved: ${save.detail}`
+      return buffered ? `Not saved: ${save.detail}` : `Not saved: ${save.detail}. ${notBuffered}`
   }
 }
 
@@ -76,7 +79,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const startRun = () => {
     if (desk === null || busy) return
     setProblem(null)
-    void desk.workspace.flush()
+    Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
     showOutput()
     void run((runtime, onEvent) => runtime.run({ files, mode: view.mode }, onEvent))
@@ -86,7 +89,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     if (desk === null || busy) return
     setProblem(null)
     setJustPassed(false)
-    void desk.workspace.flush()
+    Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
     showOutput()
     const report = await check((runtime, onEvent) => runtime.check({ courseId, stepId: view.id, files }, onEvent))
@@ -184,7 +187,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
           <div className="flex min-h-10 flex-wrap items-center gap-x-5 px-4 text-sm">
             {paths.length === 1 && <span className="font-mono text-muted-foreground">{active}</span>}
             <p aria-live="polite" className="text-muted-foreground">
-              {saveWords(snapshot.save)}
+              {saveWords(snapshot)}
             </p>
             <div className="ml-auto flex flex-wrap justify-end gap-x-5">
               {snapshot.backup !== null && (
@@ -272,9 +275,6 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     </>
   )
 }
-
-const sameFiles = (a: SourceFiles, b: SourceFiles): boolean =>
-  Object.entries(b).every(([path, text]) => Object.entries(a).some(([p, t]) => p === path && t === text))
 
 /** What will be tested. A visible check can be read; of a hidden one, only that it exists. */
 const ChecksList = ({ checks }: { readonly checks: Checks }) => {
