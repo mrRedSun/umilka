@@ -31,13 +31,13 @@ const useActions = () => {
   const [link, setLink] = useState<FreshLink | null>(null)
 
   /** Runs one call, says what came of it and shows the page as it is afterwards. */
-  const run = async <A>(asked: Promise<Envelope<A, Refusal>>, done: (value: A) => string | FreshLink) => {
+  const run = async <A>(ask: () => Promise<Envelope<A, Refusal>>, done: (value: A) => string | FreshLink) => {
     if (busy) return
     setBusy(true)
     setSaid(null)
     setLink(null)
     try {
-      const result = await asked
+      const result = await ask()
       if (result.ok) {
         const outcome = done(result.value)
         if (typeof outcome === "string") setSaid({ tone: "plain", words: outcome })
@@ -56,19 +56,28 @@ export const useUserActions = () => {
   return {
     ...state,
     resetLink: ({ id, username }: UserSummary) =>
-      run(call(createReset, CreateReset, { userId: id }), ({ url }) => ({
-        what: `Sets a new password for ${username}. It works once, for an hour.`,
-        url,
-      })),
+      run(
+        () => call(createReset, CreateReset, { userId: id }),
+        ({ url }) => ({
+          what: `Sets a new password for ${username}. It works once, for an hour.`,
+          url,
+        }),
+      ),
     turnOffTotp: ({ id, username }: UserSummary) =>
-      run(call(removeTotp, RemoveTotp, { userId: id }), () => `${username} signs in without a code now.`),
+      run(
+        () => call(removeTotp, RemoveTotp, { userId: id }),
+        () => `${username} signs in without a code now.`,
+      ),
     disable: ({ id, username }: UserSummary) =>
       run(
-        call(setDisabled, SetDisabled, { userId: id, disabled: true }),
+        () => call(setDisabled, SetDisabled, { userId: id, disabled: true }),
         () => `${username} is signed out everywhere and cannot sign in.`,
       ),
     enable: ({ id, username }: UserSummary) =>
-      run(call(setDisabled, SetDisabled, { userId: id, disabled: false }), () => `${username} can sign in again.`),
+      run(
+        () => call(setDisabled, SetDisabled, { userId: id, disabled: false }),
+        () => `${username} can sign in again.`,
+      ),
   }
 }
 
@@ -77,11 +86,17 @@ export const useInviteActions = () => {
   return {
     ...state,
     invite: (role: Role) =>
-      run(call(createInvite, CreateInvite, { role }), ({ url }) => ({
-        what: `Makes one account for ${role === "admin" ? "an admin" : "a learner"}. It works once, for 7 days.`,
-        url,
-      })),
+      run(
+        () => call(createInvite, CreateInvite, { role }),
+        ({ url }) => ({
+          what: `Makes one account for ${role === "admin" ? "an admin" : "a learner"}. It works once, for 7 days.`,
+          url,
+        }),
+      ),
     revoke: ({ id }: InviteSummary) =>
-      run(call(revokeInvite, RevokeInvite, { id }), () => "The invite is revoked. Its link does not work any more."),
+      run(
+        () => call(revokeInvite, RevokeInvite, { id }),
+        () => "The invite is revoked. Its link does not work any more.",
+      ),
   }
 }
