@@ -1,6 +1,6 @@
 /**
- * The one form of this site: labels above fields, one line under each for its hint or what is wrong
- * with it, and one line above the button for what is wrong with the whole. Room for both is kept, so
+ * The one form of this site: labels above fields, two lines under each for its hint or what is wrong
+ * with it, and a line above the button for what is wrong with the whole. Room for both is kept, so
  * nothing jumps. After a refusal the focus is on the problem.
  */
 import {
@@ -95,7 +95,7 @@ export const Field = ({ label, name, hint, type, ...input }: FieldProps) => {
   const [shown, setShown] = useState(false)
   const secret = type === "password"
   return (
-    <div className="mt-4">
+    <div className="mt-2">
       <label htmlFor={id} className="font-semibold">
         {label}
       </label>
@@ -127,7 +127,7 @@ export const Field = ({ label, name, hint, type, ...input }: FieldProps) => {
       </div>
       <p
         id={`${id}-about`}
-        className={cn("mt-1 min-h-6 text-sm", problem === undefined ? "text-muted-foreground" : "text-destructive")}
+        className={cn("mt-1 min-h-10 text-sm/5", problem === undefined ? "text-muted-foreground" : "text-destructive")}
       >
         {problem ?? hint}
       </p>

@@ -22,7 +22,8 @@ export const Route = createFileRoute("/sign-in")({
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {
     const { learner } = await needAccounts()
-    if (learner !== null) throw redirect({ href: returnPath(deps.to) })
+    // A new page, because the one that led here may still hold somebody else's code (account/enter.ts).
+    if (learner !== null) throw redirect({ href: returnPath(deps.to), reloadDocument: true })
   },
   staleTime: 0,
   gcTime: 0,
