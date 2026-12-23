@@ -42,6 +42,7 @@ describe.runIf(jail === "nsjail")("a job in nsjail", () => {
     ["ptrace, to look into another process", 101, []],
     ["socket, for the network and loopback", 41, [2, 1, 0]],
     ["a Unix socket too", 41, [1, 1, 0]],
+    ["a pair of sockets that are not Unix sockets", 53, [2, 1, 0]],
     ["connect", 42, [0, 0, 0]],
     ["unshare, for a user namespace of its own", 272, [0x10000000]],
     ["clone with a new user namespace", 56, [0x10000000 | 17]],

@@ -77,7 +77,8 @@ jobs:
       matrix:
         # The broken jails start side by side and keep every core busy, which moves a CPU bomb to the
         # wall clock's limit. So they have a machine of their own.
-        files: ["--exclude broken-jail.test.ts", "broken-jail"]
+        # The cost of a job is measured alone, for the same reason. It only prints.
+        run: ["check:nsjail --exclude broken-jail.test.ts", "check:nsjail broken-jail", "jail:cost"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,7 +94,7 @@ jobs:
           uname -r; docker version --format 'Docker {{.Server.Version}}'; docker info --format '{{.SecurityOptions}} cgroup v{{.CgroupVersion}}'
           sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces
           sudo apparmor_parser --replace deploy/compiler/apparmor.profile
-      - run: pnpm check:nsjail ${{ matrix.files }}
+      - run: pnpm ${{ matrix.run }}
       - name: What the kernel refused
         if: failure()
         run: sudo dmesg | grep -E 'apparmor="DENIED"|seccomp|oom-kill|Memory cgroup' | tail -60

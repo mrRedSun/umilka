@@ -9,5 +9,7 @@ export default defineConfig({
     testTimeout: 40_000,
     hookTimeout: 60_000,
     maxWorkers: 4,
+    // broken-jail.test.ts starts this many jails at once. Five kept bombs in other files from their limits.
+    maxConcurrency: 3,
   },
 })

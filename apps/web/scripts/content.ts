@@ -19,6 +19,15 @@ Fonts
 The app serves IBM Plex Sans and IBM Plex Mono, copyright (c) 2017 IBM Corp. with Reserved Font
 Name "Plex", unmodified, under the SIL Open Font License 1.1 (LICENSES/OFL-1.1.txt).
 
+Compile sandbox
+---------------
+
+The compiler image contains nsjail (Copyright Google LLC, Apache-2.0) with Kafel (Copyright Google
+LLC, Apache-2.0) and Protocol Buffers (Copyright Google Inc., BSD-3-Clause), built unmodified. Their
+licences and the commit are in the image under /opt/jail/share. deploy/compiler/seccomp.json is
+adapted from Docker's default profile (github.com/moby/profiles, commit 9ee3204f, Apache-2.0): it
+allows five more calls and fewer sockets. Apache-2.0 is in LICENSES/Apache-2.0.txt.
+
 Software
 --------
 

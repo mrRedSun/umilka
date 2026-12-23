@@ -12,6 +12,8 @@ import { composeFile, docker, jail, projectPrefix } from "../support/sandbox.ts"
 
 const source = (name: string) => fileURLToPath(new URL(`../../apps/compiler/jail/${name}`, import.meta.url))
 
+const hasAppArmor = (await docker(["info", "--format", "{{.SecurityOptions}}"])).includes("name=apparmor")
+
 describe.runIf(jail === "nsjail")("a jail that does not isolate refuses to start", () => {
   let directory = ""
   beforeAll(async () => {
@@ -88,11 +90,11 @@ describe.runIf(jail === "nsjail")("a jail that does not isolate refuses to start
     const loopback = await withChange("rustc.cfg", "iface_no_lo: true", "iface_no_lo: false")
     // The container has no socket to bring it up with, so nsjail itself gives up first.
     expect(await startJail(loopback)).toContain("Operation not permitted")
-    const sockets = await override("jail", [
-      "security_opt: !override [writable-cgroups=true, seccomp=unconfined, apparmor=unconfined]",
-    ])
-    const said = await startJail([...loopback, ...sockets])
-    expect(said).toMatch(/the network has an address|Operation not permitted/)
+  })
+
+  it.concurrent("without the user namespace that gives nsjail its rights", async () => {
+    const said = await startJail(await withChange("rustc.cfg", "clone_newuser: true", "clone_newuser: false"))
+    expect(said).toMatch(/nsjail could not run the job: .*clone.* failed: Operation not permitted/)
   })
 
   it.concurrent.each([
@@ -131,6 +133,13 @@ describe.runIf(jail === "nsjail")("a jail that does not isolate refuses to start
     ],
   ] as const)("in a container without %s", async (_name, lines, words) => {
     expect(await startJail(await override("jail", lines))).toContain(words)
+  })
+
+  // Docker ignores the option on a host without AppArmor. CI has it, and so does the VM.
+  it.runIf(hasAppArmor)("in a container with Docker's own AppArmor profile", async () => {
+    const docker = "[no-new-privileges:true, writable-cgroups=true, seccomp=seccomp.json, apparmor=docker-default]"
+    const said = await startJail(await override("jail", [`security_opt: !override ${docker}`]))
+    expect(said).toMatch(/nsjail could not run the job: .*(Permission denied|Operation not permitted)/)
   })
 
   it.concurrent("a service without its jail does not start either", async () => {

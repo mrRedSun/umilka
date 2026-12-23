@@ -41,6 +41,17 @@ describe("throughNsjail", () => {
   })
 })
 
+describe("a job's cgroup", () => {
+  it("limits memory without swap, ends as a whole, and limits processes", () => {
+    expect(limitFiles(cellLimits)).toEqual({
+      "memory.max": "805306368",
+      "memory.swap.max": "0",
+      "memory.oom.group": "1",
+      "pids.max": "32",
+    })
+  })
+})
+
 describe("rustc.cfg", () => {
   it("has the limits that the code and the documents name", async () => {
     const config = await readFile(new URL("../jail/rustc.cfg", import.meta.url), "utf8")

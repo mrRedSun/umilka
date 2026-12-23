@@ -1,9 +1,7 @@
 /**
- * `pnpm jail:cost`: what nsjail adds to a compile, and how many processes a compile needs. Compiles
- * the same program in both jails in turn, so a busy machine slows both alike. Needs a host that can
- * run nsjail.
+ * `pnpm jail:cost`: what nsjail adds to a compile. Compiles the same program in both jails in turn,
+ * so a busy machine slows both alike. Needs a host that can run nsjail.
  */
-
 import { readFile } from "node:fs/promises"
 import { cpus } from "node:os"
 import { Effect } from "effect"
