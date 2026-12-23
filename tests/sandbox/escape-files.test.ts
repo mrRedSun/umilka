@@ -206,7 +206,7 @@ describe.runIf(jail === "nsjail")("what the dev jail leaks is not there under ns
     message: expect.stringMatching(/couldn't read .*: No such file|couldn't find file/),
   })
 
-  it.each([
+  it.each<readonly [string, string]>([
     ...outside.map(([name, source]) => [name, source] as const),
     ["a device that never ends", printFile("/dev/zero")],
     ["the kernel's random device", printFile("/dev/urandom")],
