@@ -103,6 +103,18 @@ describe("handle", () => {
     expect(run).toHaveBeenLastCalledWith({ n: 1 }, null)
   })
 
+  it("answers a public page made for another learner as nobody's", async () => {
+    const run = vi.fn((_input: unknown, _auth: unknown) => Effect.succeed({ at: new Date(0) }))
+    const seen = async (learner: string | null) => {
+      expect(await handlePublic(ada, Public, run, { n: 1 }, { ...request("cookie"), learner })).toMatchObject({
+        ok: true,
+      })
+      return run.mock.lastCall?.[1]
+    }
+    expect(await seen("bob")).toBeNull()
+    for (const learner of ["dev-learner", null]) expect(await seen(learner)).not.toBeNull()
+  })
+
   it("sends typed failures encoded", async () => {
     const run = () => Effect.fail(new Failed({ why: "because" }))
     expect(await handlePublic(nobody, Public, run, { n: 1 }, request())).toEqual({
