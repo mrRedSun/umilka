@@ -2,8 +2,10 @@
 
 Each phase ends with merged pull requests whose checks pass and whose result can be shown.
 The typed sketch in `packages/` and `apps/` is the contract; a phase that needs to change a
-signature says so in its pull request instead of working around it. Nothing is deployed
-anywhere until phase 7 (single sign-on) is complete.
+signature says so in its pull request instead of working around it. Open work is in the issues:
+phase 8 is [#16](https://github.com/mrRedSun/umilka/issues/16), phase 9 is
+[#23](https://github.com/mrRedSun/umilka/issues/23), and the interface overhaul is
+[#14](https://github.com/mrRedSun/umilka/issues/14).
 
 ## Phases
 
@@ -49,19 +51,20 @@ anywhere until phase 7 (single sign-on) is complete.
    `AccountsLive`: setup link, invites, password and TOTP sign-in, sessions, reset links, rate
    limits, the account pages, the settings page with Vim mode in it, and `pnpm accounts` for the
    server's owner until there are admin pages. Tests: the auth matrix, TOTP replay, link races,
-   backoff, session ending, and boot tests that production refuses `AUTH_MODE=dev-learner` and, until
-   phase 7, every configuration. Shippable: an invite-only app in dev.
-7. **OIDC and admin.** OIDC sign-in, linking and invite acceptance against a fake issuer in
-   tests and Authelia in dev; admin pages for invites, reset links and disabling users; the
-   admin-requires-SSO rule. Shippable: the production auth model, complete.
-8. **Production deployment.** The nsjail jail and its seccomp policy, the escape suite on a
+   backoff, session ending, and boot tests that production refuses `AUTH_MODE=dev-learner`. Shippable: an invite-only app in dev.
+7. **OIDC and admin (done).** OIDC sign-in, linking and invite acceptance; admin pages for invites,
+   users and the audit log; the admin-requires-SSO rule. Tests: a fake issuer with every way to be
+   wrong, the auth matrix with single sign-on sessions and admins, races over the last admin, and boot
+   tests of production configurations. A real provider is
+   [#22](https://github.com/mrRedSun/umilka/issues/22). Shippable: the production auth model, complete.
+8. **Production deployment ([#16](https://github.com/mrRedSun/umilka/issues/16)).** The nsjail jail and its seccomp policy, the escape suite on a
    privileged CI runner, the compile VM runbook (Proxmox VM, firewall, private CA, compose), app
    compose with backups, health checks, upgrade and rollback docs, images published to private
    GHCR by CI with version and SHA tags. Third-party notices for each image (Node, rustc and
    LLVM, the Rust standard library compiled into learners' programs, nsjail) generated in the
    image build and shown on the credits page. Every item in "To test on a real VM" below has a
    recorded result. Shippable: the first deployable release.
-9. **The Rust course.** Lessons below, one module per pull request, each passing `verify`,
+9. **The Rust course ([#23](https://github.com/mrRedSun/umilka/issues/23)).** Lessons below, one module per pull request, each passing `verify`,
    `upstream` and the practice rules with `--deny-warnings`. Can start once phase 4 works and
    run alongside phases 5 to 8.
 

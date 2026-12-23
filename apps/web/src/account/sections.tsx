@@ -1,5 +1,6 @@
 /** What a learner can do with their own account, as sections of the settings page. */
 import { useRouter } from "@tanstack/react-router"
+import type { LinkedIdentity } from "@workspace/app"
 import { Redacted } from "effect"
 import { type ReactNode, useState } from "react"
 import { Field, Form, KnownUsername, type Problems } from "../components/form.tsx"
@@ -7,17 +8,29 @@ import { QrCode } from "../components/qr-code.tsx"
 import { type Said, Section } from "../components/section.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { plural } from "../lib/plural.ts"
+import { utcDay } from "../lib/time.ts"
 import {
+  beginLink,
   beginTotp,
   changePassword,
   confirmTotp,
   disableTotp,
   signOut,
   signOutOthers,
+  unlink,
 } from "../server/account-functions.ts"
 import { call } from "../server/call.ts"
-import { BeginTotp, ChangePassword, ConfirmTotp, DisableTotp, SignOut, SignOutOthers } from "../server/contracts.ts"
-import { enter } from "./enter.ts"
+import {
+  BeginLink,
+  BeginTotp,
+  ChangePassword,
+  ConfirmTotp,
+  DisableTotp,
+  SignOut,
+  SignOutOthers,
+  Unlink,
+} from "../server/contracts.ts"
+import { enter, leaveFor } from "./enter.ts"
 import { NewPasswordField, passwordProblem } from "./new-password.tsx"
 import { generalWords, wrongCode } from "./words.ts"
 
@@ -26,8 +39,7 @@ export const Sessions = ({ others }: { readonly others: number }) => {
   const [said, setSaid] = useState<Said>(null)
   const leave = async () => {
     const result = await call(signOut, SignOut, {})
-    if (result.ok) return enter("/sign-in")
-    setSaid({ tone: "problem", words: generalWords(result.error) })
+    setSaid({ tone: "problem", words: result.ok ? (await enter("/sign-in")).form : generalWords(result.error) })
   }
   const endOthers = async () => {
     const result = await call(signOutOthers, SignOutOthers, {})
@@ -172,5 +184,62 @@ const Offer = ({ uri, children }: { readonly uri: string; readonly children: Rea
       </p>
       {children}
     </div>
+  )
+}
+
+export const SignOnLinks = ({
+  label,
+  identities,
+}: {
+  /** Null when no identity provider is configured now. */
+  readonly label: string | null
+  readonly identities: ReadonlyArray<LinkedIdentity>
+}) => {
+  const router = useRouter()
+  const [said, setSaid] = useState<Said>(null)
+  const take = async ({ provider, subject }: LinkedIdentity): Promise<Problems | null> => {
+    setSaid(null)
+    const result = await call(unlink, Unlink, { provider, subject })
+    if (!result.ok) {
+      if (result.error._tag !== "StillNeeded") return { form: generalWords(result.error) }
+      return {
+        form:
+          result.error.by === "account"
+            ? "You could not sign in any more. Ask an admin for a link that sets a password first."
+            : "You are the last admin who can sign in here. Make another one first.",
+      }
+    }
+    setSaid({ tone: "plain", words: "Unlinked. Other browsers that signed in with it are signed out." })
+    await router.invalidate()
+    return null
+  }
+  return (
+    <Section title="Single sign-on" said={said}>
+      {identities.map((identity) => (
+        <Form
+          key={`${identity.provider} ${identity.subject}`}
+          submit="Unlink"
+          className="mt-0"
+          send={() => take(identity)}
+        >
+          <p className="mt-2 max-w-prose">
+            {identity.current ? `Linked to ${label}` : "Linked to a provider that is no longer in use"} since{" "}
+            {utcDay(identity.createdAt)}: <span className="break-all">{identity.subject}</span>
+          </p>
+        </Form>
+      ))}
+      {label !== null && !identities.some(({ current }) => current) && (
+        <Form
+          submit={`Link ${label}`}
+          className="mt-0"
+          send={async () => {
+            const result = await call(beginLink, BeginLink, {})
+            return result.ok ? leaveFor(result.value.redirect) : { form: generalWords(result.error) }
+          }}
+        >
+          <p className="mt-2 max-w-prose">Not linked. Link your account there to sign in here with it.</p>
+        </Form>
+      )}
+    </Section>
   )
 }

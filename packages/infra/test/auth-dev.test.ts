@@ -17,7 +17,7 @@ describe("DevLearnerAuthLive", () => {
         expect(yield* Effect.flip(authorize(Option.none(), need))).toMatchObject({ _tag: "Forbidden", need })
       }
       expect(yield* whoami(Option.none())).toEqual(
-        Option.some({ username: "dev-learner", displayName: "Development learner" }),
+        Option.some({ username: "dev-learner", displayName: "Development learner", admin: "no" }),
       )
     }).pipe(Effect.provide(makeApp({}))),
   )

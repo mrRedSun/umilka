@@ -14,33 +14,65 @@ export type WireEnvelope = { readonly ok: true; readonly value: Json } | { reado
 export type Envelope<A, E> = { readonly ok: true; readonly value: A } | { readonly ok: false; readonly error: E }
 
 /**
- * The call never got an answer this contract knows: no network, a server restart, or a defect.
- * `status` is the HTTP status, or null when there was no response at all.
+ * The call never got an answer this contract knows: no network, a server restart, a defect, or
+ * nothing at all within the time limit (`late`: then nobody knows whether it was done).
+ * `status` is the HTTP status, or null when there was no response.
  */
 export interface CallFailed {
   readonly _tag: "CallFailed"
   readonly status: number | null
+  readonly late: boolean
 }
 
+const failed = (status: number | null, late = false) =>
+  ({ ok: false, error: { _tag: "CallFailed", status, late } }) as const
+
+/** Longer than anything but a compile takes, waiting for a place to hash a password included. */
+export const answerWithinMs = 30_000
+
+/** Always resolves, whatever the network, the server or the answer does. */
 export const call = async <C extends ContractCapability, I, II, A, AE, E, EE>(
   fn: (options: { readonly data: unknown; readonly signal?: AbortSignal }) => Promise<WireEnvelope>,
   contract: Contract<C, I, II, A, AE, E, EE>,
   input: I,
-  /** Aborting it interrupts the work on the server. */
-  signal?: AbortSignal,
+  {
+    signal,
+    limitMs = answerWithinMs,
+  }: {
+    /** Aborting it interrupts the work on the server. */
+    readonly signal?: AbortSignal
+    readonly limitMs?: number
+  } = {},
 ): Promise<Envelope<A, E | Unauthenticated | CallFailed>> => {
-  let envelope: WireEnvelope
+  const limit = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  // Raced as well as aborted: what does not listen to the signal ends too.
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      limit.abort()
+      reject(new Error("no answer in time"))
+    }, limitMs)
+  })
+  let answered = false
   try {
     const data = Schema.encodeSync(contract.input)(input)
-    envelope = await fn(signal === undefined ? { data } : { data, signal })
+    const both = signal === undefined ? limit.signal : AbortSignal.any([signal, limit.signal])
+    const envelope = await Promise.race([fn({ data, signal: both }), late])
+    answered = true
+    if (envelope.ok) {
+      const value = Schema.decodeUnknownSync(contract.success)(envelope.value)
+      if (contract.capability !== "public") setSignedOut(false)
+      return { ok: true, value }
+    }
+    const error = Schema.decodeUnknownSync(Schema.Union([contract.errors, Unauthenticated]))(envelope.error)
+    if (error instanceof Unauthenticated) setSignedOut(true)
+    return { ok: false, error }
   } catch (cause) {
-    return { ok: false, error: { _tag: "CallFailed", status: cause instanceof Response ? cause.status : null } }
+    if (limit.signal.aborted) return failed(null, true)
+    if (cause instanceof Response) return failed(cause.status)
+    // An answer in a shape this page does not know: the server was updated since it was loaded.
+    return failed(answered ? 200 : null)
+  } finally {
+    clearTimeout(timer)
   }
-  if (envelope.ok) {
-    if (contract.capability !== "public") setSignedOut(false)
-    return { ok: true, value: Schema.decodeUnknownSync(contract.success)(envelope.value) }
-  }
-  const error = Schema.decodeUnknownSync(Schema.Union([contract.errors, Unauthenticated]))(envelope.error)
-  if (error instanceof Unauthenticated) setSignedOut(true)
-  return { ok: false, error }
 }
