@@ -32,7 +32,7 @@ const Profile = () => {
     <Link
       to="/settings"
       aria-label={name === null ? undefined : `Settings: ${name}`}
-      className="link max-w-32 truncate text-sm"
+      className="link max-w-32 shrink-0 truncate text-sm"
     >
       {name ?? "Settings"}
     </Link>
