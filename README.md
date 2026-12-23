@@ -1,4 +1,4 @@
-# umilka: three directions for the new interface
+# umilka: directions for the new interface
 
 Three clickable prototypes of the same five screens with the same real content: home, course, explainer,
 exercise and quiz. Each direction has its own layout idea, type, colour and way of moving. They are
@@ -9,8 +9,9 @@ design studies: plain HTML, CSS and JavaScript, no framework, nothing loaded fro
 | A, Stack | `a/index.html` | `a.png` | `a-wide.png` | `a.webm` |
 | B, Buffer | `b/index.html` | `b.png` | `b-wide.png` | `b.webm` |
 | C, Sampler | `c/index.html` | `c.png` | `c-wide.png` | `c.webm` |
+| C2, Sampler that reads at a glance | `c2/index.html` | `c2.png` | `c2-wide.png` | `c2.webm` |
 
-`screens/` has every screen at 390, 1440 and 1920 px, light and dark.
+`screens/` has every screen at 390, 1440 and 1920 px, light and dark; C2 also at 820, 1280 and 2560.
 
 **Trying them.** The black bar on top belongs to the prototype. It switches screens, theme, Vim mode, calm
 motion and the loading state. "Type the fix" writes the right answer into the editor. The shortest tour:
@@ -150,6 +151,92 @@ unless it is also drawn as SVG.
 **Risks.** Loud. A saturated panel beside your code for an hour may tire you, though the editor itself stays
 on plain white or indigo. The metaphor needs new patterns for each new course. It is the most code to keep.
 
+## C2. Sampler, second version
+
+*The same thread and colour, in the order people work: read, write, see the result.*
+
+C was liked but hard to read: big type and pattern everywhere, nothing labelled, the task far from the
+buttons. C2 was built as plain boxes and words first, looked at blurred, and only then given colour.
+
+**One frame for every lesson step.** Text is always left, work beside it, the way on in the bottom bar. Output
+has its own column from 1600 px and sits under the editor below that. The lesson's name opens its steps.
+
+**Colour means state.** Gold is what you work on, green is done, red failed, each with an icon and a word. It is
+loud in one place: the Continue card, the bar with Run and Check, the chosen answer, or the bottom bar once the
+step is done. In the dark theme the gold field is indigo, as in C.
+
+**Type.** Three sizes: body 16 to 18 px, area heading 21 to 24, page title 32 to 40. Code 15 to 17.
+
+### Before and after
+
+Left C, right C2, at 1440 px.
+
+| Screen | What changed |
+| --- | --- |
+| Home | One card says what Continue continues, with kind, step, lesson and "4 of 6 steps done". Up next and the course are quiet lists. The pattern is gone. |
+| Course | A table of modules and lessons with columns that line up, instead of lessons side by side joined by curves. The list of modules stays in view from 1280 px. |
+| Explainer | The text moved from the far right to the left and is one list. "More to explore" is closed. The thread to the code stayed. |
+| Exercise | Task and Checks have names. Run and Check stand together under the editor. A check that has not run says "Not run"; a failed one opens to expected and what came. |
+| Quiz | Answers are full-width rows with a letter and a border instead of 150 px numbers. The explanation opens inside the chosen answer. |
+
+![Home](screens/compare/home.png)
+![Course](screens/compare/course.png)
+![Explainer](screens/compare/explainer.png)
+![Exercise](screens/compare/exercise.png)
+![Quiz](screens/compare/quiz.png)
+
+### Blurred by 8 px, at 1440
+
+![All five screens blurred](screens/compare/blurred.png)
+
+### Motion
+
+| What | How long |
+| --- | --- |
+| A check passes: a seam is sewn under its row | 170 ms |
+| A check fails: its stitches fall | 480 ms |
+| Green spreads from the button into the bottom bar | 480 ms |
+| Thread from a sentence to its place in the code | 240 ms |
+| Lesson finish: the mark is sewn | about 0.8 s |
+
+Calm motion replaces all of it with a short fade.
+
+### Where it leaves the issue's rules
+
+- The seam under a passed check and the sewn mark at the finish are stitches outside the one progress bar. Both
+  were on the list of things to keep, and both have the words beside them.
+- An explainer on a narrow screen shows intro, example, output, then the explained parts, because the parts talk
+  about the example. That is also the order in the course file.
+- At 820 px the exercise text and the task stand side by side, at about 47 characters a line instead of 50.
+- On a phone the hints stay with the checks, after the output.
+- Home shows the learner's own code beside Continue from 761 px. It is a reminder, not a fourth area.
+- In "Up next" the first row is a step and the others are lessons, because only the current lesson has steps left.
+
+### What the layout needs from the course format
+
+The prototype shows these; `docs/COURSE-FORMAT.md` does not have them yet. All are optional, so today's courses
+stay valid.
+
+1. **Task apart from the text around it.** A `## Task` heading in `instructions.md`: everything before it is text,
+   everything after is the task. Without it the whole file goes under Task.
+2. **What a sentence explains.** A way to tie a list item to a piece of the example, such as
+   `- [println!]{code="println!"} is a macro`. Without it the item has no thread.
+3. **Which example a part belongs to.** Some explainers have two or more runnable examples. A name on the fence and
+   on the part that talks about it. Without it the work area shows the nearest example above.
+4. **Minutes for a step.** Only lessons have `minutes`. "Up next" shows 3 min for the quiz as an assumption. Either an
+   optional `minutes` in `step.yaml`, or an estimate from the kind of step.
+5. **A heading for code in a quiz question,** such as "The fib you just wrote". Without it: "The program".
+
+Counts, module totals and states can be worked out from what the files already hold.
+
+### Checked
+
+`tools/rules.mjs c2` measures 23 screens and states at 390, 820, 1280, 1440, 1920 and 2560 px, light and dark: 276
+in all. It checks text sizes, exactly one filled button, an icon and a word on every state, a count beside
+stitches, lines of at most 78 characters, nothing cut off or overlapping, AA contrast and 44 px targets on the phone.
+`tools/verify.mjs c2` plays the lesson by keyboard alone and `tools/audit.mjs c2` covers a 640 by 400 window, which is
+what 1280 by 800 becomes at 200 % zoom. Not checked: a screen reader, Firefox, Safari, and real people.
+
 ## The same in all three
 
 - **Checking** can be interrupted: typing drops the run at once, pressing Check again starts over.
@@ -190,7 +277,7 @@ family names. For the real app, serve the official WOFF2 files unchanged and thi
 - By eye: every screen at each width in at least one theme, and at 390, 1440 and 1920 in both.
 - **Not checked:** Firefox, Safari, real phones, screen readers, and the real CodeMirror.
 
-## Recommendation: A, Stack
+## Recommendation among the first three: A, Stack
 
 A answers the complaint most directly. The motion is not decoration on top of a page, it is how the page
 works: the check lands, the sheet closes, the next one is there. It is calm enough for an hour of
@@ -205,6 +292,6 @@ a site that was just called barebones.
 
 ## Rebuilding
 
-`node tools/build.mjs [a b c]` puts `src/` and `fonts/` together. The other tools need `PLAYWRIGHT_CORE` set to an
-installed `playwright-core`: `shot.mjs`, `states.mjs`, `stills.mjs`, `overview.mjs`, `film.mjs`. Films
+`node tools/build.mjs [a b c c2]` puts `src/` and `fonts/` together. The other tools need `PLAYWRIGHT_CORE` set to an
+installed `playwright-core`: `shot.mjs`, `states.mjs`, `rules.mjs`, `look.mjs`, `stills.mjs`, `overview.mjs`, `film.mjs`. Films
 also need `ffmpeg`. `tools/fetch-fonts.sh` and `tools/subset.py` rebuild the fonts.

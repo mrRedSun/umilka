@@ -29,7 +29,7 @@ await p.keyboard.press("c"); await wait(140); await p.keyboard.press("w"); await
 await p.keyboard.type("fib(n - 2)", { delay: 48 }); await wait(120); await p.keyboard.press("Escape"); await wait(200)
 await p.keyboard.press("Control+Shift+Enter"); await wait(1750)
 await p.keyboard.press("Control+Shift+Enter"); await wait(850)
-await p.click(".opt >> nth=0"); await wait(260); await p.click(".js-q"); await wait(900); await p.click(".js-q"); await wait(2500)
+await p.click(".opt >> nth=0"); await wait(260); await p.click(".js-q"); await wait(900); await p.click(id === "c2" ? "#f6 .js-next" : ".js-q"); await wait(2500)
 const end = Date.now()
 await cdp.send("Page.stopScreencast")
 await b.close()

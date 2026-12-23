@@ -1,31 +1,12 @@
 /* Sampler. Layout: full-bleed fields of flat colour and bands of cross stitch; no cards. The colour of a
    field is its state: marigold is what you are working on, green is finished. */
-:root{
-  color-scheme:light;
-  --cloth:#ffffff; --cloth-2:#f1f0f9; --ink:#1a1740; --soft:#57546f; --chart:#aaa4cf; --rule:#d9d6ec;
-  --field:#ffc21a; --on-field:#1a1740; --soft-field:#50421c; --done:#77dbb7; --done-2:#5fcaa4;
-  --pass:#08765a; --miss:#a3122c; --miss-2:#ffd9dc; --btn:#1a1740; --on-btn:#ffffff; --sel:#ffe08a; --caret:#d1284f;
-  --th-ink:#1a1740; --th-gold:#f2ab00; --th-red:#d1284f; --th-green:#0b8a68; --th-sky:#3f6df0;
-  --t-k:#b01f45; --t-t:#2340c8; --t-s:#08765a; --t-n:#8f5300; --t-c:#66637f; --t-m:#7a2fa0; --t-f:#1a1740;
-  --text:"Cloth Sans",system-ui,sans-serif; --mono:"Cloth Mono",ui-monospace,monospace; --grid:"Cloth Grid",ui-monospace,monospace;
-  --pull:cubic-bezier(.7,0,.15,1); --out:cubic-bezier(.2,.8,.2,1);
-  --tug:linear(0,.36 12%,.83 26%,1.06 38%,1.1 46%,1.04 60%,.985 76%,1);
-}
-:root[data-theme=dark]{
-  color-scheme:dark;
-  --cloth:#14122b; --cloth-2:#1d1a3d; --ink:#f3f0ff; --soft:#b3add6; --chart:#5f58a0; --rule:#332e63;
-  --field:#332c86; --on-field:#f8f6ff; --soft-field:#cbc5f0; --done:#0f5f4b; --done-2:#157259;
-  --pass:#7fe3bd; --miss:#ff9fab; --miss-2:#55203a; --btn:#ffc83a; --on-btn:#1a1740; --sel:#4b438f; --caret:#ffc83a;
-  --th-ink:#e6e1ff; --th-gold:#ffc83a; --th-red:#ff6f8d; --th-green:#4fd6a6; --th-sky:#86a6ff;
-  --t-k:#ff9db0; --t-t:#a4b9ff; --t-s:#7fe3bd; --t-n:#ffcf5a; --t-c:#a29cca; --t-m:#dbadff; --t-f:#ffffff;
-}
+/*@include cloth-colours.css*/
 html,body{background:var(--cloth)}
 body{color:var(--ink);font:450 16.5px/1.6 var(--text)}
 code{font:500 .92em/1 var(--mono);white-space:nowrap}
 kbd{font:500 12.5px/1 var(--mono);color:inherit}
 b{font-weight:750}.quiet{color:var(--soft)}.i{width:18px;height:18px}
-.t-k{color:var(--t-k);font-weight:600}.t-t{color:var(--t-t)}.t-s{color:var(--t-s)}.t-n{color:var(--t-n)}.t-c{color:var(--t-c)}.t-m{color:var(--t-m)}.t-f{color:var(--t-f);font-weight:600}
-.l-u{fill:var(--ink)}.l-run{fill:var(--th-green)}
+/*@include cloth-code.css*/
 h1,h2,h3{font-stretch:125%;font-weight:850;line-height:.98;letter-spacing:-.045em;text-wrap:balance}
 .num{font:800 1.35em/1 var(--grid);letter-spacing:.01em}
 canvas{display:block}
