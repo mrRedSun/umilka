@@ -862,7 +862,6 @@ really does:
 - `"+y` threw an error on a page without a clipboard, and lost the mode with it.
 - A closed fold could lose a part of its hidden lines to `dk`.
 - `o` in a read-only file left the engine in insert mode.
-- Completion opened after commands such as `x`, because every change counts as typing.
 - Folding commands and `<C-p>`, which this document had left out, turned out small and needed.
 - A compile that a limit stopped is an answer of its own (`CompileStopped`), because "your code does not
   compile" was not true.

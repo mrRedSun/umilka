@@ -3,7 +3,7 @@
  * or takes a completion, so one insert session is many events. Here each command, with the insert
  * session it opens, is one step: `u` undoes events until it reaches the end of the step before.
  */
-import { history, isolateHistory, redo, redoDepth, undo, undoDepth } from "@codemirror/commands"
+import { history, redo, redoDepth, undo, undoDepth } from "@codemirror/commands"
 import { type Extension, StateEffect, StateField, Transaction } from "@codemirror/state"
 import type { EditorView } from "@codemirror/view"
 
@@ -32,8 +32,8 @@ const steps = StateField.define<ReadonlyArray<number>>({
 /** Deep enough for a long insert session, which is many events. */
 export const undoSteps: Extension = [history({ minDepth: 10_000 }), steps]
 
-export const finishStep = (view: EditorView): void =>
-  view.dispatch({ effects: stepDone.of(null), annotations: isolateHistory.of("full") })
+/** The history never joins events across it: a command ends by setting the cursor, which parts them. */
+export const finishStep = (view: EditorView): void => view.dispatch({ effects: stepDone.of(null) })
 
 /** False when there is nothing left to undo. */
 export const undoStep = (view: EditorView): boolean => {

@@ -622,6 +622,8 @@ describe("turning Vim on and off", () => {
     const many = Array.from({ length: 60 }, (_, index) => `line ${index}`).join("\n")
     await open(`¦${many}`, { vim: false, height: 300 })
     await keys("ab")
+    // Typing brings the cursor into view a frame later, and this is not about that.
+    await pause(100)
     const scroller = page().locator(".cm-scroller")
     await scroller.evaluate((element) => {
       element.scrollTop = 400

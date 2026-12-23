@@ -21,7 +21,6 @@
 import {
   acceptCompletion,
   autocompletion,
-  type CompletionSource,
   closeBrackets,
   closeBracketsKeymap,
   completeAnyWord,
@@ -169,10 +168,6 @@ const typeOverSelection = EditorView.domEventHandlers({
   },
 })
 
-/** Vim marks every change as typing, so without this the popup would open after `x` or `p`. */
-const wordsWhileTyping: CompletionSource = (context) =>
-  context.view !== undefined && commanding.has(context.view) ? null : completeAnyWord(context)
-
 /** The state of one file. Kept while the page lives, so undo survives changing steps and files. */
 export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, options: EditorOptions): EditorState => {
   const state = EditorState.create({
@@ -181,7 +176,7 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       actionKeys(options.actions),
       inVim,
       keymode.of(standardKeymode),
-      EditorState.languageData.of(() => [{ autocomplete: wordsWhileTyping }]),
+      EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
       keymap.of([
         ...whenNot((view) => view.state.field(inVim), searchKeymap),
         ...lintKeymap,
@@ -219,8 +214,9 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       EditorView.contentAttributes.of({
         "aria-label": options.label,
         "aria-describedby": options.describedBy,
-        // Still reachable by keyboard, to scroll and to copy.
-        ...(options.readOnly ? { "aria-readonly": "true", tabindex: "0" } : {}),
+        // Code that cannot be edited is still reachable by keyboard, to scroll and to copy.
+        tabindex: "0",
+        ...(options.readOnly ? { "aria-readonly": "true" } : {}),
       }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) options.onChange(update.state.doc.toString())
