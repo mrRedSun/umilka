@@ -92,16 +92,21 @@ describe("the browser executor", () => {
 
   it("lets two stopped programs wind down and makes the third wait, on four timeouts in a row", async () => {
     const runs = []
-    for (let i = 0; i < 4; i++) runs.push(await exec("spin", { wallMs: 200 }))
+    const started = performance.now()
+    const ended: Array<number> = []
+    for (let i = 0; i < 4; i++) {
+      runs.push(await exec("spin", { wallMs: 200 }))
+      ended.push(performance.now() - started)
+    }
     expect(runs.map((run) => run.outcome?._tag)).toEqual(Array(4).fill("TimedOut"))
     const waits = runs.map((run) => run.events.flatMap((event) => (event._tag === "CoolingDown" ? [event.ms] : [])))
     expect(waits.map((wait) => wait.length)).toEqual([0, 0, 1, expect.any(Number)])
-    // Stopped at about 200 and 400 ms. The third waits until the first is 2,100 ms old.
-    expect(waits[2]?.[0]).toBeGreaterThan(1_500)
+    // The first takes 200 ms, the third starts 2,100 ms after that and takes 200 ms too. How much of it
+    // the third has to wait depends on how long this machine took for the second.
     expect(waits[2]?.[0]).toBeLessThan(2_100)
+    expect(ended[2]).toBeGreaterThan(2_400)
     // The wait is not taken from the program's own time.
     expect(runs[2]?.outcome).toMatchObject({ limitMs: 200 })
-    expect(runs[2]?.ms).toBeGreaterThan(1_700)
   })
 
   it("broke no rule of the CSP so far, and the CSP is there", async () => {

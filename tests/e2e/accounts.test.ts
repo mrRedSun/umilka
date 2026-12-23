@@ -1,9 +1,21 @@
 /** Accounts from the first start on, the way people use them. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { authenticator, carry, cookieOf, forms, linkFrom, password, seed, setupLink, withDatabase } from "./accounts.ts"
+import {
+  authenticator,
+  carry,
+  cookieOf,
+  forms,
+  linkFrom,
+  password,
+  seed,
+  sessionCookie,
+  setupLink,
+  withDatabase,
+} from "./accounts.ts"
 import { exercise, step, useApp } from "./app.ts"
 import { right } from "./programs.ts"
+import { raw } from "./raw.ts"
 
 const app = useApp({ authMode: "accounts" })
 const heading = (page: Page, name: string) => page.getByRole("heading", { level: 1, name, exact: true })
@@ -62,6 +74,9 @@ describe("from an empty server", () => {
     await press("Sign out")
     await heading(page, "Sign in").waitFor()
     expect(await cookieOf(page)).toBeUndefined()
+    // Over for the server too, for whoever kept a copy of the cookie.
+    const kept = await raw(app, "/settings", { headers: { cookie: `${sessionCookie}=${first?.value}` } })
+    expect(kept.status).toBe(307)
 
     // Back in, to where they wanted to go.
     await page.goto(`${app.server().origin}${step("values", "two-lines")}`)
@@ -240,6 +255,10 @@ describe("signing in", () => {
     await page.locator("input[name=password]").fill(password)
     await page.keyboard.press("Enter")
     await page.evaluate(() => null).catch(() => null)
+    expect(page.url()).not.toContain("password")
+    // The button does nothing yet, so the browser did not send it. If one does, this keeps it out too.
+    await page.locator("form").evaluate((form: HTMLFormElement) => form.submit())
+    await page.waitForLoadState()
     expect(page.url()).not.toContain("password")
     complaints.splice(0)
   })
