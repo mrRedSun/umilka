@@ -1,24 +1,52 @@
 /**
- * Auth service (redrop's model, adapted). The only module that mints Authorized<C>.
- *
- * authorize(token, capability):
- *   sha256(token) -> AccountStore.sessionByHash -> unexpired? -> userById -> not disabled?
- *   -> learn | compile | account: any active user
- *   -> admin: role admin AND (not ADMIN_REQUIRE_SSO OR session.method == "oidc")
- *   -> Authorized.grant(principal, capability, now)
- * Password sign-in: name rule check before any limiter; per-network limit (IPv6 /64); per-account
- * backoff (5 free, then 1 s doubling to 15 min, unknown names too, charged before the hash
- * check); argon2id verify even for unknown names (equal timing); TOTP when enabled (5 wrong
- * codes per account per hour; codes single-use by compare-and-set on the last accepted step).
- * OIDC: code flow + PKCE + state + nonce in a sealed short-lived cookie; identities are matched
- * by (issuer, subject) only, never by email; linking keeps the session's method, so only a real
- * SSO sign-in yields an SSO session; with ADMIN_REQUIRE_SSO, admins link or unlink only from an
- * SSO session.
+ * Who is calling, with accounts. The only module besides auth-dev.ts that mints Authorized<C>, and it
+ * reads the session again for every one: an ended session, a disabled account or a changed role
+ * counts from the next call on.
  */
-import { Effect, Layer } from "effect"
-import { Accounts, Auth } from "./services.ts"
+import { Principal } from "@workspace/domain"
+import { Clock, Effect, Layer, Option, type Redacted } from "effect"
+import type { Digest, SecureRandom } from "effect/crypto"
+import { Authorized } from "./authorized.ts"
+import { AccountStore } from "./ports.ts"
+import { Auth, Forbidden, Unauthenticated } from "./services.ts"
+import { makeTokens } from "./tokens.ts"
 
-/** authorize and whoami over sessions. Replaces DevLearnerAuthLive in phase 6. */
-export const AuthLive: Layer.Layer<Auth> = Layer.effect(Auth, Effect.die("not implemented"))
-/** Sign-in, invites, resets, TOTP, OIDC, admin operations. */
-export const AccountsLive: Layer.Layer<Accounts> = Layer.effect(Accounts, Effect.die("not implemented"))
+export interface AuthOptions {
+  /** Admin work needs a session that began with single sign-on. */
+  readonly adminRequireSso: boolean
+}
+
+export const AuthLive = ({
+  adminRequireSso,
+}: AuthOptions): Layer.Layer<Auth, never, AccountStore | Digest.Digest | SecureRandom.SecureRandom> =>
+  Layer.effect(
+    Auth,
+    Effect.gen(function* () {
+      const store = yield* AccountStore
+      const tokens = yield* makeTokens
+
+      const principalOf = (session: Option.Option<Redacted.Redacted<string>>) =>
+        Effect.gen(function* () {
+          if (Option.isNone(session)) return Option.none()
+          const found = yield* store.bySession(yield* tokens.hashOf(session.value))
+          return Option.map(found, ({ id, ...account }) => new Principal({ ...account, userId: id }))
+        })
+
+      return Auth.of({
+        authorize: (session, capability) =>
+          Effect.gen(function* () {
+            const principal = yield* principalOf(session)
+            if (Option.isNone(principal)) return yield* new Unauthenticated()
+            if (capability === "admin" && !principal.value.canAdmin(adminRequireSso)) {
+              return yield* new Forbidden({ need: principal.value.canAdmin(false) ? "admin-sso" : "admin" })
+            }
+            return Authorized.grant(principal.value, capability, yield* Clock.currentTimeMillis)
+          }),
+        whoami: (session) =>
+          Effect.map(
+            principalOf(session),
+            Option.map(({ username, displayName }) => ({ username, displayName })),
+          ),
+      })
+    }),
+  )

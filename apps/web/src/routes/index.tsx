@@ -1,5 +1,6 @@
 /** Home: the learner's courses, and one button that goes on where they stopped. */
 import { createFileRoute, Link } from "@tanstack/react-router"
+import { toSignIn } from "../account/visitor.ts"
 import { ProgressBar } from "../components/progress-bar.tsx"
 import { Message, Page } from "../components/shell.tsx"
 import { buttonVariants } from "../components/ui/button.tsx"
@@ -9,9 +10,10 @@ import { GetCourses } from "../server/contracts.ts"
 import { getCourses } from "../server/functions.ts"
 
 export const Route = createFileRoute("/")({
-  loader: async () => {
+  loader: async ({ location }) => {
     const result = await call(getCourses, GetCourses, {})
     if (result.ok) return result.value
+    if (result.error._tag === "Unauthenticated") throw toSignIn(location)
     throw new Error("the courses could not be loaded")
   },
   // Progress changes on other pages.

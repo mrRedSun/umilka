@@ -151,9 +151,20 @@ describe("the Node executor", () => {
   })
 
   it("runs as many programs at once as it was told to", async () => {
-    const started = performance.now()
-    await Promise.all([run(["spin"], { wallMs: 400 }), run(["spin"], { wallMs: 400 })])
-    expect(performance.now() - started).toBeLessThan(780)
+    const spoke = [0, 0]
+    const fibers = spoke.map((_, i) =>
+      Effect.runFork(
+        exec(["two-lines-then-spin"], {
+          wallMs: 30_000,
+          onEvent: () => {
+            spoke[i] = 1
+          },
+        }),
+      ),
+    )
+    // Neither ends by itself before that, so the second did not wait for the first.
+    await expect.poll(() => spoke, { timeout: 4_000 }).toEqual([1, 1])
+    await Promise.all(fibers.map((fiber) => Effect.runPromise(Fiber.interrupt(fiber))))
   })
 
   it("fails, instead of blaming the program, when the bytes are no program", async () => {

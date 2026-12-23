@@ -1,25 +1,16 @@
 /** Automated WCAG 2.2 AA rules on every sort of page, in both themes and at both widths. */
-import AxeBuilder from "@axe-core/playwright"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
-import { exercise, step, useApp } from "./app.ts"
+import { exercise, setVim, step, useApp } from "./app.ts"
+import { accessibilityProblems } from "./axe.ts"
 import { right } from "./programs.ts"
 
 const app = useApp()
 
-const problems = async (page: Page) => {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
-    .analyze()
-  return violations.flatMap(({ id, nodes }) =>
-    nodes.map(({ target, failureSummary }) => `${id} ${target} ${failureSummary}`),
-  )
-}
-
 const nothing = async () => {}
 const vim = (keys: string) => async (page: Page) => {
-  await page.getByRole("switch", { name: "Vim" }).first().click()
+  await setVim(page, true)
   await page.locator(".cm-vimStatus").first().waitFor()
   await page.locator(".cm-content").first().click()
   await press(page, keys)
@@ -28,6 +19,7 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
   ["home", "/", nothing],
   ["course", "/courses/rust-fundamentals", nothing],
   ["credits", "/credits", nothing],
+  ["settings", "/settings", nothing],
   ["not found", "/nope", nothing],
   ["explainer with a table", step("values", "values"), nothing],
   [
@@ -79,14 +71,7 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
   ["Vim in insert mode, in an example", step("values", "hello-world"), vim("i")],
   ["Vim with a selection", step("arithmetic", "fibonacci"), vim("ggVG")],
   ["Vim with its command line open", step("arithmetic", "fibonacci"), vim(":registers")],
-  [
-    "the keys of Vim mode",
-    step("arithmetic", "fibonacci"),
-    async (page) => {
-      await vim(":nope<CR>")(page)
-      await page.getByRole("button", { name: "Keys" }).click()
-    },
-  ],
+  ["the keys of Vim mode", step("arithmetic", "fibonacci"), vim(":nope<CR>:help<CR>")],
   [
     "a wrong answer",
     step("values", "values-quiz"),
@@ -104,18 +89,7 @@ describe.each(states)("%s", (name, path, prepare) => {
     const { page } = visit
     await page.waitForLoadState("networkidle")
     await prepare(page)
-    const found: Array<string> = []
-    for (const [theme, width] of [
-      ["light", 1440],
-      ["dark", 1440],
-      ["dark", 390],
-      ["light", 390],
-    ] as const) {
-      await page.emulateMedia({ colorScheme: theme })
-      await page.setViewportSize({ width, height: 844 })
-      await page.waitForTimeout(250)
-      found.push(...(await problems(page)).map((problem) => `${theme} ${width}: ${problem}`))
-    }
+    const found = await accessibilityProblems(page)
     expect(found).toEqual([])
     // A page that is not there is a 404, which the browser mentions.
     if (name === "not found") expect(visit.complaints.splice(0)).toEqual([expect.stringContaining("404")])

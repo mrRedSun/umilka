@@ -8,6 +8,7 @@ import type {
   ArtifactId,
   CompileRunRequest,
   CompileRunResult,
+  DisplayName,
   EvidenceRejected,
   ExecutionRefused,
   MalformedEvidence,
@@ -15,6 +16,7 @@ import type {
   PrepareCheckResult,
   Role,
   UserId,
+  Username,
 } from "@workspace/domain"
 import {
   CourseId,
@@ -30,7 +32,7 @@ import {
 } from "@workspace/domain"
 import { Context, type Effect, type Option, type Redacted, Schema } from "effect"
 import type { Authorized, Capability } from "./authorized.ts"
-import type { RateLimited } from "./ports.ts"
+import type { LinkInvalid, RateLimited, UsernameTaken } from "./ports.ts"
 
 // ---------------------------------------------------------------------------------------------
 // Errors visible to transports (all Schema'd so the bridge can encode them)
@@ -40,9 +42,10 @@ export class Unauthenticated extends Schema.TaggedError<Unauthenticated>()("Unau
 export class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", {
   need: Schema.Literals(["learn", "compile", "account", "admin", "admin-sso"]),
 }) {}
-/** Deliberately uninformative: wrong user, wrong password, disabled, all the same. */
+/** Deliberately uninformative: no such name, wrong password, disabled account, wrong or used code. */
 export class SignInFailed extends Schema.TaggedError<SignInFailed>()("SignInFailed", {}) {}
-export class LinkInvalid extends Schema.TaggedError<LinkInvalid>()("LinkInvalid", {}) {}
+/** TOTP is on already, or it is off, or another secret was offered since the page was loaded. */
+export class TotpChanged extends Schema.TaggedError<TotpChanged>()("TotpChanged", {}) {}
 
 // ---------------------------------------------------------------------------------------------
 // Learning
@@ -237,10 +240,11 @@ export class Execution extends Context.Service<
 // ---------------------------------------------------------------------------------------------
 // Auth (redrop model, adapted)
 
-export interface ClientInfo {
-  /** Resolved via TRUSTED_PROXIES / hop count by the transport; never raw X-Forwarded-For. */
-  readonly ip: string
-  readonly userAgent: string
+export interface Client {
+  /** Resolved from the socket and the trusted proxies by the transport; never a raw X-Forwarded-For. */
+  readonly address: string
+  /** The session this browser had. Signing in replaces it. */
+  readonly session: Option.Option<Redacted.Redacted<string>>
 }
 
 /** Returned to the transport, which sets the __Host- cookie. The token never reaches logs. */
@@ -249,15 +253,14 @@ export interface IssuedSession {
   readonly expiresAt: number
 }
 
-export type OidcIntent =
-  | { readonly _tag: "SignIn" }
-  | { readonly _tag: "Link" } // requires a principal; with admin-requires-SSO, an SSO session for admins
-  | { readonly _tag: "AcceptInvite"; readonly token: Redacted.Redacted<string> }
+export type SignInResult =
+  | { readonly _tag: "SignedIn"; readonly session: IssuedSession }
+  /** The password is right and the account wants a code too. Nothing was opened. */
+  | { readonly _tag: "TotpRequired" }
 
 /**
- * Who is calling. The one service every transport needs, and the one Layer that changes when
- * accounts arrive: phase 4 runs DevLearnerAuthLive, phase 6 adds AuthLive. No other
- * service changes, because every service already takes Authorized<C>.
+ * Who is calling. The one service every transport needs: AuthLive with accounts, DevLearnerAuthLive
+ * without. No other service knows which.
  */
 export class Auth extends Context.Service<
   Auth,
@@ -272,76 +275,142 @@ export class Auth extends Context.Service<
       session: Option.Option<Redacted.Redacted<string>>,
       capability: C,
     ) => Effect.Effect<Authorized<C>, Unauthenticated | Forbidden>
-    /** For SSR headers on public pages: who is signed in, if anyone. Grants nothing. */
+    /** For the header of every page: who is signed in, if anyone. Grants nothing. */
     readonly whoami: (
       session: Option.Option<Redacted.Redacted<string>>,
     ) => Effect.Effect<Option.Option<{ readonly username: string; readonly displayName: string }>>
   }
 >()("app/Auth") {}
 
-/** Sign-in, onboarding, account settings and administration. Absent in dev-learner mode. */
+/** What the account page shows. */
+export interface AccountOverview {
+  readonly username: string
+  readonly displayName: string
+  readonly totp: boolean
+  /** Other browsers that are signed in. */
+  readonly otherSessions: number
+}
+
+/** Sign-in, one-time links and a learner's own account. Absent in dev-learner mode. */
 export class Accounts extends Context.Service<
   Accounts,
   {
-    readonly signInPassword: (
+    readonly signIn: (
       input: { readonly username: string; readonly password: Redacted.Redacted<string>; readonly totp: string | null },
-      client: ClientInfo,
-    ) => Effect.Effect<
-      { readonly _tag: "SignedIn"; readonly session: IssuedSession } | { readonly _tag: "TotpRequired" },
-      SignInFailed | RateLimited
-    >
-    readonly beginOidc: (
+      client: Client,
+    ) => Effect.Effect<SignInResult, SignInFailed | RateLimited>
+    readonly signOut: (token: Redacted.Redacted<string>, client: Client) => Effect.Effect<void>
+
+    /** Whether a link still works, before somebody fills in a form for it. Does not use it. */
+    readonly inspectLink: (
+      token: Redacted.Redacted<string>,
+      purpose: "invite" | "setup" | "reset",
+    ) => Effect.Effect<{ readonly username: string | null }, LinkInvalid>
+    /** Uses an invite or the setup link. The role comes from the link. */
+    readonly createAccount: (
+      input: {
+        readonly token: Redacted.Redacted<string>
+        readonly purpose: "invite" | "setup"
+        readonly username: Username
+        readonly displayName: DisplayName
+        readonly password: Redacted.Redacted<string>
+      },
+      client: Client,
+    ) => Effect.Effect<IssuedSession, LinkInvalid | UsernameTaken | RateLimited>
+    /** Ends ALL sessions, then signs in, or asks for a normal sign-in when the account has TOTP on. */
+    readonly resetPassword: (
+      input: { readonly token: Redacted.Redacted<string>; readonly password: Redacted.Redacted<string> },
+      client: Client,
+    ) => Effect.Effect<SignInResult, LinkInvalid | RateLimited>
+
+    /** `session` is the one the call came with: it stays. */
+    readonly overview: (a: Authorized<"account">, session: Redacted.Redacted<string>) => Effect.Effect<AccountOverview>
+    /** Ends all OTHER sessions. */
+    readonly changePassword: (
+      a: Authorized<"account">,
+      input: { readonly current: Redacted.Redacted<string>; readonly next: Redacted.Redacted<string> },
+      session: Redacted.Redacted<string>,
+      client: Client,
+    ) => Effect.Effect<void, SignInFailed | RateLimited>
+    readonly signOutOthers: (
+      a: Authorized<"account">,
+      session: Redacted.Redacted<string>,
+      client: Client,
+    ) => Effect.Effect<void>
+    /** Offers a new secret. It does nothing until a code from it is confirmed. */
+    readonly beginTotp: (
+      a: Authorized<"account">,
+    ) => Effect.Effect<{ readonly otpauthUri: Redacted.Redacted<string> }, TotpChanged>
+    readonly confirmTotp: (
+      a: Authorized<"account">,
+      code: string,
+      client: Client,
+    ) => Effect.Effect<void, SignInFailed | RateLimited | TotpChanged>
+    readonly disableTotp: (
+      a: Authorized<"account">,
+      code: string,
+      client: Client,
+    ) => Effect.Effect<void, SignInFailed | RateLimited | TotpChanged>
+
+    /**
+     * At every start. While there is no admin: makes a setup link, which ends the one before it, and
+     * returns it to be logged once.
+     */
+    readonly bootstrap: Effect.Effect<Option.Option<Redacted.Redacted<URL>>>
+  }
+>()("app/Accounts") {}
+
+/**
+ * What whoever runs the server may do from its command line, with no session. Only the `accounts`
+ * command provides it; the web app does not, so no request can reach it.
+ */
+export class AccountsOwner extends Context.Service<
+  AccountsOwner,
+  {
+    readonly invite: (role: Role) => Effect.Effect<Redacted.Redacted<URL>>
+    readonly reset: (username: string) => Effect.Effect<Redacted.Redacted<URL>, NotFound>
+    /** For somebody who has lost their authenticator. */
+    readonly removeTotp: (username: string) => Effect.Effect<void, NotFound>
+    readonly setDisabled: (username: string, disabled: boolean) => Effect.Effect<void, NotFound>
+  }
+>()("app/AccountsOwner") {}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 7: contracts only. No Layer provides these two services, so code that asks for one of them
+// cannot be built into the app, and nothing can reach them.
+
+export type OidcIntent =
+  | { readonly _tag: "SignIn" }
+  | { readonly _tag: "Link" } // requires a principal; with admin-requires-SSO, an SSO session for admins
+  | { readonly _tag: "AcceptInvite"; readonly token: Redacted.Redacted<string> }
+
+export class SingleSignOn extends Context.Service<
+  SingleSignOn,
+  {
+    readonly begin: (
       intent: OidcIntent,
       account: Authorized<"account"> | null,
     ) => Effect.Effect<{ readonly redirect: URL; readonly state: Redacted.Redacted<string> }, Forbidden>
     /** Never links by email. Unknown (issuer, sub) without an invite -> SignInFailed. */
-    readonly completeOidc: (
+    readonly complete: (
       callback: { readonly code: string; readonly state: string },
       stateCookie: Redacted.Redacted<string>,
       account: Authorized<"account"> | null,
-      client: ClientInfo,
+      client: Client,
     ) => Effect.Effect<
       { readonly _tag: "SignedIn"; readonly session: IssuedSession } | { readonly _tag: "Linked" },
       SignInFailed | LinkInvalid | Forbidden
     >
-    readonly acceptInvitePassword: (
-      input: {
-        readonly token: Redacted.Redacted<string>
-        readonly username: string
-        readonly displayName: string
-        readonly password: Redacted.Redacted<string>
-      },
-      client: ClientInfo,
-    ) => Effect.Effect<IssuedSession, LinkInvalid>
-    /** Reset ends ALL sessions, then signs in fresh. */
-    readonly resetPassword: (
-      input: { readonly token: Redacted.Redacted<string>; readonly password: Redacted.Redacted<string> },
-      client: ClientInfo,
-    ) => Effect.Effect<IssuedSession, LinkInvalid>
-    /** Change ends all OTHER sessions. */
-    readonly changePassword: (
-      a: Authorized<"account">,
-      current: Redacted.Redacted<string>,
-      next: Redacted.Redacted<string>,
-      currentSession: Redacted.Redacted<string>,
-    ) => Effect.Effect<void, SignInFailed>
-    readonly beginTotp: (a: Authorized<"account">) => Effect.Effect<{ readonly otpauthUri: Redacted.Redacted<string> }>
-    readonly confirmTotp: (a: Authorized<"account">, code: string) => Effect.Effect<void, SignInFailed | RateLimited>
-    readonly disableTotp: (a: Authorized<"account">, code: string) => Effect.Effect<void, SignInFailed | RateLimited>
-    readonly unlinkIdentity: (
-      a: Authorized<"account">,
-      provider: string,
-      subject: string,
-    ) => Effect.Effect<void, Forbidden>
-    readonly signOut: (token: Redacted.Redacted<string>) => Effect.Effect<void>
-    /**
-     * Admin. Return one-time URLs (token in the URL fragment, so it never reaches server logs,
-     * proxies or Referer); no email involved.
-     */
-    readonly createInvite: (a: Authorized<"admin">, role: Role) => Effect.Effect<URL>
-    readonly createReset: (a: Authorized<"admin">, userId: UserId) => Effect.Effect<URL, NotFound>
-    readonly setDisabled: (a: Authorized<"admin">, userId: UserId, disabled: boolean) => Effect.Effect<void, NotFound>
-    /** On first start with zero admins: create a `setup` link and log its URL once. */
-    readonly bootstrap: Effect.Effect<void>
+    readonly unlink: (a: Authorized<"account">, provider: string, subject: string) => Effect.Effect<void, Forbidden>
   }
->()("app/Accounts") {}
+>()("app/SingleSignOn") {}
+
+/** For the admin pages. Links carry their token in the URL fragment; no email is sent. */
+export class Administration extends Context.Service<
+  Administration,
+  {
+    readonly createInvite: (a: Authorized<"admin">, role: Role) => Effect.Effect<Redacted.Redacted<URL>>
+    readonly createReset: (a: Authorized<"admin">, userId: UserId) => Effect.Effect<Redacted.Redacted<URL>, NotFound>
+    readonly setDisabled: (a: Authorized<"admin">, userId: UserId, disabled: boolean) => Effect.Effect<void, NotFound>
+  }
+>()("app/Administration") {}

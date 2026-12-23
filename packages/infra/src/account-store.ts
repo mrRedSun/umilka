@@ -1,0 +1,287 @@
+/** Users, sessions and one-time links in SQLite. Each method is one statement or one transaction. */
+import { AccountStore, LinkInvalid, type NewSession, UsernameTaken, type UserRow } from "@workspace/app"
+import { type Digest, UserId } from "@workspace/domain"
+import { Clock, Effect, Layer, Option, Redacted, Schema } from "effect"
+import { Aead, SecureRandom } from "effect/crypto"
+import { SqlClient } from "effect/sql"
+import { decodeRows, dieOnSqlError } from "./sql.ts"
+import { ulid } from "./ulid.ts"
+
+const Role = Schema.Literals(["admin", "user"])
+const Flag = Schema.Literals([0, 1])
+const Bytes = Schema.instanceOf(Uint8Array)
+
+const users = decodeRows(
+  Schema.Struct({
+    id: UserId,
+    username: Schema.String,
+    display_name: Schema.String,
+    password_hash: Schema.NullOr(Schema.String),
+    totp_secret: Schema.NullOr(Bytes),
+    totp_enabled: Flag,
+    role: Role,
+    disabled: Flag,
+  }),
+)
+const principals = decodeRows(
+  Schema.Struct({
+    id: UserId,
+    username: Schema.String,
+    display_name: Schema.String,
+    role: Role,
+    method: Schema.Literals(["password", "oidc"]),
+  }),
+)
+const userIds = decodeRows(Schema.Struct({ user_id: UserId }))
+const roles = decodeRows(Schema.Struct({ role: Role }))
+const names = decodeRows(Schema.Struct({ username: Schema.NullOr(Schema.String) }))
+const counts = decodeRows(Schema.Struct({ n: Schema.Int }))
+
+const blob = (digest: Digest) => Buffer.from(digest, "hex")
+
+const toUser = (row: Effect.Success<ReturnType<typeof users>>[number]): UserRow => ({
+  id: row.id,
+  username: row.username,
+  displayName: row.display_name,
+  passwordHash: row.password_hash,
+  totp: row.totp_secret === null ? null : { enabled: row.totp_enabled === 1, sealedSecret: row.totp_secret },
+  role: row.role,
+  disabled: row.disabled === 1,
+})
+
+const nonceLength = Aead.aes256Gcm.nonceLength
+
+/** `secretKey` is SECRET_KEY: 32 bytes in base64. It seals TOTP secrets, so a copied database holds none. */
+export const AccountStoreSql = (
+  secretKey: Redacted.Redacted<string>,
+): Layer.Layer<AccountStore, never, SqlClient.SqlClient | SecureRandom.SecureRandom | Aead.Aead> =>
+  Layer.effect(
+    AccountStore,
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const random = yield* SecureRandom.SecureRandom
+      const aead = yield* Aead.Aead
+      // Made when it is needed: the owner's command never seals or opens anything and has no key.
+      const makeKey = Aead.key(Aead.aes256Gcm, Buffer.from(Redacted.value(secretKey), "base64"))
+      /** Bound to its account: moved to another row, it does not open. */
+      const boundTo = (userId: UserId) => new TextEncoder().encode(`totp:${userId}`)
+
+      const oneUser = (rows: Effect.Effect<unknown, unknown>) =>
+        Effect.orDie(Effect.map(Effect.flatMap(rows, users), ([row]) => Option.map(Option.fromNullishOr(row), toUser)))
+      const changedOne = (rows: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
+        Effect.orDie(Effect.map(rows, ({ length }) => length === 1))
+      const inTransaction = <A, E>(run: Effect.Effect<A, E>) => dieOnSqlError(sql.withTransaction(run))
+
+      /** Around an INSERT of a session: what it replaces ends, and so does what has expired. */
+      const makeRoom = ({ replaces }: NewSession, now: number) =>
+        sql`DELETE FROM sessions WHERE expires_at <= ${now} OR token_hash = ${replaces === null ? null : blob(replaces)}`
+      const insertSession = (session: NewSession, userId: UserId, now: number) =>
+        sql`
+          INSERT INTO sessions (token_hash, user_id, method, created_at, expires_at)
+          VALUES (${blob(session.tokenHash)}, ${userId}, ${session.method}, ${now}, ${session.expiresAt})`
+
+      const hasAdmin = Effect.gen(function* () {
+        return (yield* sql`SELECT id FROM users WHERE role = 'admin' LIMIT 1`).length > 0
+      })
+
+      return AccountStore.of({
+        userByUsername: (username) =>
+          oneUser(sql`
+            SELECT id, username, display_name, password_hash, totp_secret, totp_enabled, role, disabled
+            FROM users WHERE username = ${username}`),
+        userById: (id) =>
+          oneUser(sql`
+            SELECT id, username, display_name, password_hash, totp_secret, totp_enabled, role, disabled
+            FROM users WHERE id = ${id}`),
+
+        bySession: (tokenHash) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const [row] = yield* principals(
+              yield* sql`
+              SELECT u.id, u.username, u.display_name, u.role, s.method
+              FROM sessions s JOIN users u ON u.id = s.user_id
+              WHERE s.token_hash = ${blob(tokenHash)} AND s.expires_at > ${now} AND u.disabled = 0`,
+            )
+            return Option.map(Option.fromNullishOr(row), ({ display_name, ...rest }) => ({
+              ...rest,
+              displayName: display_name,
+            }))
+          }).pipe(Effect.orDie),
+
+        openSession: (session, seen) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const opened = yield* sql`
+              INSERT INTO sessions (token_hash, user_id, method, created_at, expires_at)
+              SELECT ${blob(session.tokenHash)}, id, ${session.method}, ${now}, ${session.expiresAt}
+              FROM users
+              WHERE id = ${seen.id} AND disabled = 0 AND password_hash = ${seen.passwordHash}
+                AND totp_enabled = ${seen.totp?.enabled ? 1 : 0}
+                AND (totp_enabled = 0 OR totp_secret = ${seen.totp?.sealedSecret ?? null})
+              RETURNING user_id`
+            if (opened.length === 0) return false
+            yield* makeRoom(session, now)
+            return true
+          }).pipe(inTransaction),
+
+        endSession: (tokenHash) =>
+          Effect.gen(function* () {
+            const [row] = yield* userIds(
+              yield* sql`DELETE FROM sessions WHERE token_hash = ${blob(tokenHash)} RETURNING user_id`,
+            )
+            return Option.map(Option.fromNullishOr(row), ({ user_id }) => user_id)
+          }).pipe(Effect.orDie),
+
+        endOtherSessions: (userId, keep) =>
+          Effect.orDie(
+            sql`DELETE FROM sessions WHERE user_id = ${userId} AND token_hash <> ${blob(keep)}`.pipe(Effect.asVoid),
+          ),
+
+        otherSessions: (userId, keep) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const [row] = yield* counts(
+              yield* sql`
+              SELECT count(*) AS n FROM sessions
+              WHERE user_id = ${userId} AND token_hash <> ${blob(keep)} AND expires_at > ${now}`,
+            )
+            return row?.n ?? 0
+          }).pipe(Effect.orDie),
+
+        createLink: ({ tokenHash, purpose, userId, role, createdBy, expiresAt }) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            // Invites are for different people, so they stay.
+            yield* sql`
+              DELETE FROM one_time_links
+              WHERE expires_at <= ${now}
+                 OR (purpose = ${purpose} AND purpose = 'setup')
+                 OR (purpose = ${purpose} AND purpose = 'reset' AND user_id = ${userId})`
+            yield* sql`
+              INSERT INTO one_time_links (token_hash, purpose, user_id, role, created_by, created_at, expires_at)
+              VALUES (${blob(tokenHash)}, ${purpose}, ${userId}, ${role}, ${createdBy}, ${now}, ${expiresAt})`
+          }).pipe(inTransaction),
+
+        findLink: (tokenHash, purpose) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const [row] = yield* names(
+              yield* sql`
+              SELECT u.username FROM one_time_links l LEFT JOIN users u ON u.id = l.user_id
+              WHERE l.token_hash = ${blob(tokenHash)} AND l.purpose = ${purpose}
+                AND l.used_at IS NULL AND l.expires_at > ${now} AND coalesce(u.disabled, 0) = 0`,
+            )
+            return Option.fromNullishOr(row)
+          }).pipe(Effect.orDie),
+
+        createAccount: ({ tokenHash, purpose }, { username, displayName, passwordHash }, session) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const [link] = yield* roles(
+              yield* sql`
+              UPDATE one_time_links SET used_at = ${now}
+              WHERE token_hash = ${blob(tokenHash)} AND purpose = ${purpose} AND used_at IS NULL AND expires_at > ${now}
+              RETURNING role`,
+            )
+            if (link === undefined || (purpose === "setup" && (yield* hasAdmin))) return yield* new LinkInvalid()
+            const id = ulid(now, yield* random.randomBytes(10))
+            const made = yield* sql`
+              INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+              VALUES (${id}, ${username}, ${displayName}, ${passwordHash}, ${link.role}, ${now})
+              ON CONFLICT (username) DO NOTHING RETURNING id`
+            if (made.length === 0) return yield* new UsernameTaken()
+            yield* makeRoom(session, now)
+            yield* insertSession(session, id, now)
+            return id
+          }).pipe(inTransaction),
+
+        resetPassword: (tokenHash, passwordHash, session) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const [link] = yield* userIds(
+              yield* sql`
+              UPDATE one_time_links SET used_at = ${now}
+              WHERE token_hash = ${blob(tokenHash)} AND purpose = 'reset' AND used_at IS NULL AND expires_at > ${now}
+              RETURNING user_id`,
+            )
+            if (link === undefined) return yield* new LinkInvalid()
+            const userId = link.user_id
+            const [user] = yield* users(
+              yield* sql`
+              UPDATE users SET password_hash = ${passwordHash} WHERE id = ${userId} AND disabled = 0
+              RETURNING id, username, display_name, password_hash, totp_secret, totp_enabled, role, disabled`,
+            )
+            if (user === undefined) return yield* new LinkInvalid()
+            yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`
+            yield* makeRoom(session, now)
+            const signedIn = user.totp_enabled === 0
+            if (signedIn) yield* insertSession(session, userId, now)
+            return { userId, signedIn }
+          }).pipe(inTransaction),
+
+        changePassword: (seen, passwordHash, keep) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const changed = yield* sql`
+              UPDATE users SET password_hash = ${passwordHash}
+              WHERE id = ${seen.id} AND disabled = 0 AND password_hash = ${seen.passwordHash}
+                AND EXISTS (SELECT 1 FROM sessions
+                            WHERE token_hash = ${blob(keep)} AND user_id = ${seen.id} AND expires_at > ${now})
+              RETURNING id`
+            if (changed.length === 0) return false
+            yield* sql`DELETE FROM sessions WHERE user_id = ${seen.id} AND token_hash <> ${blob(keep)}`
+            yield* sql`DELETE FROM one_time_links WHERE user_id = ${seen.id} AND purpose = 'reset'`
+            return true
+          }).pipe(inTransaction),
+
+        offerTotp: (userId, secret) =>
+          Effect.gen(function* () {
+            const nonce = yield* random.randomBytes(nonceLength)
+            const sealed = yield* aead.encrypt(yield* makeKey, Redacted.value(secret), { nonce, aad: boundTo(userId) })
+            return yield* changedOne(sql`
+              UPDATE users SET totp_secret = ${Buffer.concat([nonce, sealed])}, totp_last_step = 0
+              WHERE id = ${userId} AND totp_enabled = 0 RETURNING id`)
+          }).pipe(Effect.orDie),
+
+        totpSecret: ({ id, totp }) =>
+          Effect.gen(function* () {
+            if (totp === null) return Option.none()
+            const [nonce, sealed] = [
+              totp.sealedSecret.subarray(0, nonceLength),
+              totp.sealedSecret.subarray(nonceLength),
+            ]
+            return Option.some(Redacted.make(yield* aead.decrypt(yield* makeKey, sealed, { nonce, aad: boundTo(id) })))
+          }).pipe(Effect.orDie),
+
+        acceptTotpStep: ({ id, totp }, step, then) => {
+          if (totp === null) return Effect.succeed(false)
+          const next = {
+            "sign-in": sql`totp_last_step = ${step}`,
+            "turn-on": sql`totp_last_step = ${step}, totp_enabled = 1`,
+            "turn-off": sql`totp_last_step = 0, totp_enabled = 0, totp_secret = NULL`,
+          }[then]
+          return changedOne(sql`
+            UPDATE users SET ${next}
+            WHERE id = ${id} AND totp_last_step < ${step} AND totp_secret = ${totp.sealedSecret}
+              AND totp_enabled = ${then === "turn-on" ? 0 : 1}
+            RETURNING id`)
+        },
+
+        removeTotp: (userId) =>
+          Effect.orDie(
+            Effect.asVoid(
+              sql`UPDATE users SET totp_secret = NULL, totp_enabled = 0, totp_last_step = 0 WHERE id = ${userId}`,
+            ),
+          ),
+
+        setDisabled: (userId, disabled) =>
+          Effect.gen(function* () {
+            yield* sql`UPDATE users SET disabled = ${disabled ? 1 : 0} WHERE id = ${userId}`
+            if (disabled) yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`
+          }).pipe(inTransaction),
+
+        hasAdmin: Effect.orDie(hasAdmin),
+      })
+    }),
+  )

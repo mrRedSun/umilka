@@ -2,6 +2,7 @@
 import { Link } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { cn } from "../lib/cn.ts"
+import { useVisitor } from "../lib/visitor.ts"
 import { Logo } from "./logo.tsx"
 import { ThemeToggle } from "./theme-toggle.tsx"
 
@@ -11,9 +12,32 @@ export const SiteHeader = ({ children }: { readonly children?: ReactNode }) => (
       <Logo compact={children !== undefined} />
     </Link>
     <div className="min-w-0 flex-1 truncate text-muted-foreground text-sm">{children}</div>
+    <Profile />
     <ThemeToggle />
   </header>
 )
+
+const Profile = () => {
+  const { accounts, learner } = useVisitor()
+  if (learner === null) {
+    return accounts ? (
+      <Link to="/sign-in" className="link shrink-0 text-sm">
+        Sign in
+      </Link>
+    ) : null
+  }
+  // The development learner has no name that says anything.
+  const name = accounts ? learner.displayName : null
+  return (
+    <Link
+      to="/settings"
+      aria-label={name === null ? undefined : `Settings: ${name}`}
+      className="link max-w-32 shrink-0 truncate text-sm"
+    >
+      {name ?? "Settings"}
+    </Link>
+  )
+}
 
 export const SiteFooter = ({ className }: { readonly className?: string }) => (
   <footer className={cn("mx-auto w-full max-w-3xl px-4 py-8 text-muted-foreground text-sm sm:px-6", className)}>

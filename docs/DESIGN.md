@@ -15,7 +15,8 @@ Vocabulary: [`GLOSSARY.md`](../GLOSSARY.md). Decisions: [`docs/adr/`](adr/). Aut
 [`COURSE-FORMAT.md`](COURSE-FORMAT.md). Build order: [`PLAN.md`](PLAN.md). The typed sketch
 in `packages/` and `apps/` is the contract this document describes; `packages/domain`,
 `packages/content`, `packages/runner`, `packages/tech-rust` and `apps/compiler` are implemented, and
-so are `packages/app`, `packages/infra` and `apps/web` except accounts (phases 6 and 7).
+so are `packages/app`, `packages/infra` and `apps/web` except single sign-on and the admin pages
+(phase 7).
 
 ## Usage first
 
@@ -60,8 +61,8 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | --- | --- | --- |
 | `packages/brand` | shared | The product name, page title, cookie and header names. The only place the name is spelled. |
 | `packages/domain` | domain | Ids, code and check types, the Doc tree, the course model and bundle schema, the step-kind contract and registry, the three kinds, progress rules, the execution contract, `Principal`, the `Technology` interface. Pure: Effect and Schema only, no I/O. |
-| `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
-| `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile-service client, rate-limit tables, the catalog loader, validated configuration. |
+| `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`, `AccountsOwner`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
+| `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile-service client, rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
 | `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
 | `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading) and its browser facet (`./client`: CodeMirror mode, runtime). |
@@ -79,7 +80,8 @@ tech-rust <- apps/web/src/{technologies,technologies.client}.ts   (the client fa
              packages/content/test/support.ts (fixture courses are Rust courses)
 content <- apps/web/scripts/content.ts   (the content CLI's composition root)
 app <- { infra, apps/web }
-infra <- apps/web/src/server/runtime.ts   (the only importer of infra)
+infra <- apps/web/src/server/runtime.ts, apps/web/scripts/accounts.ts   (the composition roots of
+         the app and of the owner's command)
 compiler-protocol <- { infra, content, apps/compiler }
 ```
 
@@ -88,7 +90,9 @@ name, so renaming the product touches `packages/brand`, the repository and the i
 The layer test (`tools/layers.ts` holds this graph as data) reads every `package.json` and every
 import with the TypeScript parser, and fails when an edge outside the graph appears. It also
 lists the outside modules that brand, domain, app, compiler-protocol, runner and tech-rust may
-import; the domain and application layers may import `effect` and nothing else.
+import; the domain and application layers may import `effect` and nothing else. The four files of
+the application that handle passwords, tokens and codes may also import `effect/crypto` and
+`effect/encoding`, which are interfaces and arithmetic: infra provides what runs them.
 
 ## Layering
 
@@ -450,16 +454,21 @@ The engine is `@replit/codemirror-vim` 6.4.0, the maintained Vim layer for CodeM
 CodeMirror 6 Vim layer is maintained. `apps/web/src/editor/vim.ts` and the files in `vim/` hold what
 the engine lacks or does otherwise.
 
-- **Toggle.** A "Vim" switch in every editor's toolbar, off for new learners. It is stored per
-  learner (`learner_settings`), follows them across devices, and applies to every editor on the page
-  at once by reconfiguring a Compartment: no remount, so the buffer, cursor, scroll position and undo
-  history stay. An editor here is an exercise file, read-only ones included, or an editable code
-  block. A block that is only there to read has no Vim. If the server does not take the setting, the
-  toolbar says so and the setting holds for the page.
+- **Setting.** "Vim mode" in the settings (`/settings`), off for new learners. The editors' toolbars
+  have no switch. It is stored per learner (`learner_settings`), follows them across devices, and
+  applies at once to every editor in every page the browser has open: a `BroadcastChannel` tells the
+  other pages (`vim-setting.ts`), and each reconfigures a Compartment. Nothing is mounted again, so
+  the buffer, cursor, scroll position and undo history stay. An editor here is an exercise file,
+  read-only ones included, or an editable code block. A block that is only there to read has no Vim.
+  If the server does not take the setting, the settings page says so and offers to save it again, and
+  the open pages keep it.
+- **Keys.** The settings list the keys of the mode that is on. `:help` (`:h`) shows the same list in a
+  dialog over the exercise, and closing it goes back to the code.
 - **Loading.** The Vim code is a chunk of its own, 139 kB (42 kB with Brotli), imported only when the
   setting is on (`vim-mode.tsx` has the only import). When the page opens with Vim on, the code is
   shown as plain text until Vim is there, so `dd` never arrives as text. If the download fails or
   takes over 15 seconds, one toolbar says so and offers to try again, and the standard keys work.
+  That is all a toolbar ever says about Vim.
 - **No configuration.** No vimrc. `:map` and `:set` work but last only for the page.
 
 | Wanted | How |
@@ -517,8 +526,8 @@ them, and the ones that move or change something are off while Vim's keys are co
 - **Leaving the editor.** `Escape` then `Tab` (or `Shift-Tab`) moves focus out, CodeMirror's
   tab-focus escape. In Vim mode `Escape` in insert mode returns to normal mode; in normal mode
   `Escape` passes through and arms the escape, so from insert mode it is `Escape`, `Escape`,
-  `Tab`. The editor's accessible description says so, and so does "Keys" in the toolbar, which lists
-  the keys of the mode that is on.
+  `Tab`. The editor's accessible description says so, and so does the list of keys in the settings. In
+  standard mode a line in the editor says it too while the focus is there.
 - **Search.** With Vim on, `/` is the only search. CodeMirror's panel does not open.
 - **Going to a line.** A click on an error's place, or new text from outside, ends in normal mode.
   Choosing a file with the mouse puts the learner in it; with the arrow keys they stay on the tabs.
@@ -599,8 +608,13 @@ Vim on.
 - CSRF: every non-GET needs `Sec-Fetch-Site: same-origin` (or, when absent, `Origin` equal to
   `PUBLIC_ORIGIN`) and the custom header from `packages/brand`. The client adds the header to
   every server-function call.
-- Public without sign-in: the course page, the credits page and `/licenses/*.txt`. Everything
-  else needs a session (or, before phase 6, the development learner).
+- Public without sign-in: the course page, the credits page, `/licenses/*.txt`, and the ways in:
+  signing in, signing out, and the setup, invite and reset pages. Everything else needs a session (or
+  the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read as a
+  browser would read it, and one that leaves this site or is no page becomes `/`.
+- Every call also names the learner its page was made for (a second header from `packages/brand`). If
+  another learner has signed in since in the same browser, the call is refused as signed out, so one
+  learner's tab never writes into the account of the next.
 - Logging: method, route id, status, duration and request id. Never raw URLs, query strings,
   cookies, bodies, tokens or codes. Secrets are `Redacted` in types, so a stray log prints
   `<redacted>`.
@@ -609,50 +623,83 @@ Vim on.
 
 Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
 
-- Accounts are invite-only, with roles `admin` and `user`. First start with no admin logs a
-  one-time setup URL. Admins create invite links (with a role) and password reset links. One-time
-  links are stored hashed, expire (invite 7 days, reset 1 hour, setup 24 hours), are consumed
-  by one `UPDATE … RETURNING`, and carry the token in the URL fragment so it never reaches
-  server logs, proxies or `Referer`; the page posts it.
-- Password sign-in: argon2id; a name that fails the username rule is refused before any
-  limiter or query; per-network limit (IPv6 grouped by /64); per-account backoff (5 free
-  failures, then 1 s doubling to 15 min, applied to unknown names too and charged before the
-  hash check); a dummy hash verify for unknown names; TOTP when enabled (5 wrong codes per
-  account per hour; a code is accepted once, by compare-and-set on the last accepted step).
-- OIDC: authorization code with PKCE, state and nonce kept in a sealed `__Host-` cookie for
+- Accounts are invite-only, with roles `admin` and `user`. A start with no admin logs a one-time
+  setup URL; every such start makes a new one and ends the one before. Invites (with a role) and
+  password resets are one-time links too. Links are stored hashed, expire (invite 7 days, reset 1
+  hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
+  fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
+  ends the account's earlier one, and a password change ends them all.
+- Until the admin pages of phase 7, the links come from the server's owner: `pnpm accounts`
+  (`apps/web/scripts/accounts.ts`) runs the same service and store code on the server's database,
+  also while the app runs, and prints a link once. It can also disable and enable an account, and
+  turn off TOTP for somebody who has lost their authenticator.
+- Password sign-in, in this order: a name that fails the username rule is refused before any limiter
+  or query; the network's budget (30 at once, then 2 a minute; one IPv4 address or one IPv6 /64); the
+  account's backoff (5 free failures, then 1 s doubling to 15 min, forgotten after a day), applied to
+  unknown names too and charged before the hash check; one argon2id hash, of a password nobody knows
+  when there is no such account; TOTP when enabled (5 wrong codes per account per hour; a code is
+  accepted once, by compare-and-set on the last accepted step). The session opens only if the account
+  is still the one that was checked: same password, same TOTP, not disabled. Every refusal reads the
+  same.
+- argon2id with 64 MiB, 3 passes and 1 lane, about 0.2 s of a CPU, from Node's OpenSSL. At most 2
+  hashes run and 32 wait; after that the answer is "try again shortly". A hash is not interrupted when
+  its visitor leaves, or leaving would free a slot that is still busy. Passwords are 10 to 256
+  characters, compared after Unicode NFKC.
+- TOTP is RFC 6238 with SHA-1, 6 digits and 30 seconds, one step either way. The secret is sealed with
+  AES-256-GCM under `SECRET_KEY` and bound to its account, so it opens in no other row. The QR code
+  is drawn in the browser as one SVG path, which the CSP allows. Turning TOTP on or off takes a code.
+- A reset does not turn TOTP off: whoever has the link but not the authenticator sets a password and
+  is then asked for a code. Without TOTP a reset signs in.
+- OIDC (phase 7): authorization code with PKCE, state and nonce kept in a sealed `__Host-` cookie for
   10 minutes; the ID token verified against the issuer's keys. Identities are keyed by
-  (issuer, subject) and linked only from the account page or by accepting an invite through
+  (issuer, subject) and linked only from the settings page or by accepting an invite through
   OIDC. Never by email.
 - Sessions: 32 random bytes in a `__Host-` cookie (Secure, HttpOnly, SameSite=Lax), stored as
-  SHA-256, 30 days, with the sign-in method. Linking keeps the method, so only a real SSO
-  sign-in yields an SSO session. With `ADMIN_REQUIRE_SSO` (default true, forced in
-  production), admin capability needs an SSO session, and admins link or unlink identities
-  only from one.
+  SHA-256, 30 days, with the sign-in method. Signing in always makes a new one and ends the one the
+  browser brought. Linking keeps the method, so only a real SSO sign-in yields an SSO session. With
+  `ADMIN_REQUIRE_SSO` (default true, forced in production), admin capability needs an SSO session,
+  and admins link or unlink identities only from one.
 - A password change ends the account's other sessions; a reset ends all of them; disabling a
-  user ends all of them. Each is one transaction with the change.
+  user ends all of them. Each is one transaction with the change. A password change has a backoff of
+  its own, so a stolen session is no place to guess the password.
+- A session that ends during an exercise costs nothing: a line on top of the page says so without
+  taking the focus, the code stays in the browser's crash buffer, which is kept per learner, and
+  signing in leads back to the same step. Signing in and out load a new page, so nothing one learner
+  loaded stays in memory for the next.
 - Recheck: `Auth.authorize(token, capability)` runs on every server-function call after the
   body is decoded. It is a short read and never holds a write transaction, so a slow compile
   never holds SQLite's write lock.
-- Rate-limit tables are bounded LRU maps in one process; keys over 64 bytes are stored as
-  their SHA-256. Client addresses come from `TRUSTED_PROXIES` and `TRUSTED_PROXY_HOPS`; the
-  socket address otherwise.
-- Two services: `Auth` (`authorize`, `whoami`), which every transport needs, and `Accounts`
-  (sign-in, invites, resets, TOTP, OIDC, admin), which only account pages use.
+- Rate-limit tables are bounded LRU maps in one process, 10,000 keys each, one table per limit, so a
+  flood of one sort of key never makes another forgotten; keys over 64 bytes are stored as their
+  SHA-256. Client addresses come from `TRUSTED_PROXIES` and `TRUSTED_PROXY_HOPS`; the socket address
+  otherwise.
+- The audit log holds the action, who, about whom, the network (/24 or /64) and a closed set of
+  details, for a year. A name that no account has is not written down: it may be a password typed in
+  the wrong field.
+- The services: `Auth` (`authorize`, `whoami`), which every transport needs; `Accounts` (sign-in,
+  links, password, TOTP, sessions), which only the account pages use; `AccountsOwner`, which only the
+  command uses. `SingleSignOn` and `Administration` are the contracts of phase 7. They have no Layer,
+  so code that used them would not compile.
+- `/settings` is the learner's one page about themselves: the editor and, with accounts, sessions,
+  password and TOTP. Its form, field, notice, section and dialog are shared components.
 
-### Before accounts: the development learner
+### Without accounts: the development learner
 
-The lesson page comes before accounts (PLAN.md phase 4). Until phase 6, `AUTH_MODE=dev-learner`
+For work on lessons and the editor, `AUTH_MODE=dev-learner`
 selects `DevLearnerAuthLive` (`packages/app/src/auth-dev.ts`): every request is one fixed
 learner, `dev-learner`, with or without a cookie, granted `learn` and `compile` only, never
 `account` or `admin`. Its user row is created on first use, so progress, drafts and settings
-use the real tables. `Accounts` is not provided in this mode and no account page exists.
+use the real tables. `Accounts` is not provided in this mode, no account page exists, and the settings
+show the editor alone. `pnpm dev:stack` uses this mode unless told otherwise. To go on with its
+progress in a real account, give it a password: `pnpm accounts reset dev-learner`.
 
 It cannot reach production. The configuration rejects `AUTH_MODE=dev-learner` with
 `APP_ENV=production` before any Layer is built, and the Layer itself fails when given the
 production environment. `AUTH_MODE` defaults to `accounts`, so a missing variable never opens
-the app. Every service already takes `Authorized<C>`, so phase 6 replaces one Layer in the
-composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and changes no service.
-Nothing is deployed until phases 6 and 7 are done.
+the app. Every service takes `Authorized<C>`, so the two modes differ in one Layer of the
+composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and in no service. Nothing is
+deployed until phase 7 is done: production requires single sign-on, and until it is built every
+production configuration is refused.
 
 ## Licences and credits
 
@@ -690,7 +737,8 @@ set; this is how the platform meets it.
 
 SQLite under `DATA_DIR`, WAL, `foreign_keys=ON`, `STRICT` tables, epoch-millisecond times.
 Migrations are numbered Effect programs run at boot in a transaction; they are additive
-within a release. Full DDL: `packages/infra/src/migrations/0001_init.ts`.
+within a release. Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
+indexes that let expired sessions and links be deleted whenever a new one is made.
 
 | Table | Key | Holds |
 | --- | --- | --- |
@@ -704,7 +752,7 @@ within a release. Full DDL: `packages/infra/src/migrations/0001_init.ts`.
 | `check_tickets` | id | user, course, step, fingerprint, issued at; pruned after 24 h on insert |
 | `check_attempts` | id | passed and total per check run, one per ticket; last 20 per learner and step |
 | `compile_jobs` | id | user, cache key, artifact, purpose, step, outcome, cached, duration; no source; pruned after 90 days |
-| `audit_events` | id | auth and admin events: action, actor, subject, network prefix, detail without secrets |
+| `audit_events` | id | auth and admin events: action, actor, subject, network prefix, detail without secrets; pruned after a year |
 
 Content is not in the database, so there are no foreign keys from progress to content.
 Roll-ups iterate the course index, never the rows, so orphaned rows cannot inflate totals.
@@ -720,16 +768,16 @@ with its name. Production refuses insecure combinations instead of warning.
 | --- | --- | --- |
 | `APP_ENV` | `production` | `production` or `development` |
 | `HOST`, `PORT` | `127.0.0.1`, 3000 | the address to listen on |
-| `AUTH_MODE` | `accounts` | `accounts` or `dev-learner`; `dev-learner` is refused in production, and `accounts` everywhere until phase 6 builds it |
+| `AUTH_MODE` | `accounts` | `accounts` or `dev-learner`; `dev-learner` is refused in production. `accounts` needs an `https://` origin or localhost, because browsers keep its cookie nowhere else |
 | `PUBLIC_ORIGIN` | required | the address in the browser; requests for another host are refused; `https://` in production |
 | `DATA_DIR` | `/data` | SQLite and artifact cache |
 | `CATALOG_DIR` | `/app/catalog` | course bundles, baked into the image |
 | `LICENSES_DIR`, `CLIENT_DIR` | `/app/LICENSES`, `/app/client` | licence texts and the browser half of the build; the app does not start without the texts |
 | `SECRET_KEY` | required | 32 bytes, base64; seals TOTP secrets and the OIDC state cookie |
 | `ADMIN_REQUIRE_SSO` | `true` | must be true in production |
-| `PASSWORD_LOGIN` | `true` | |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_LABEL` | unset | all or none; required in production |
-| `TRUSTED_PROXIES`, `TRUSTED_PROXY_HOPS` | empty, 1 | |
+| `PASSWORD_LOGIN` | `true` | `false` is refused until phase 7, because nobody could sign in |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_LABEL` | unset | all or none; required in production, and refused everywhere until phase 7 builds single sign-on |
+| `TRUSTED_PROXIES`, `TRUSTED_PROXY_HOPS` | empty, 1 | addresses and networks whose `X-Forwarded-For` counts, and how many such proxies there are at most (1 to 8). Behind a proxy that is not listed, all visitors share one sign-in budget |
 | `COMPILER_URL`, `COMPILER_TOKEN`, `COMPILER_CA_FILE` | required | `https://` and a CA file in production |
 | `COMPILE_CONCURRENCY`, `COMPILE_QUEUE`, `COMPILE_TIMEOUT_MS` | 2, 16, 20000 | |
 | `ARTIFACT_CACHE_BYTES` | 1 GiB | at least 64 MiB |
@@ -741,12 +789,13 @@ with its name. Production refuses insecure combinations instead of warning.
 | Domain | kind laws (apply idempotent and order-independent), the status table, Outdated, fingerprint stability (prose edits leave it unchanged; golden digests), registry exhaustiveness, `Principal.canAdmin` matrix | vitest and `@effect/vitest`, Schema-derived arbitraries |
 | Technology | fence parsing on every info string upstream uses; check planning golden output; grading table | unit |
 | Content | compiler error paths on fixture courses; practice rules (each error and warning); licence rules (missing or partial header, missing change notice, unmarked original code, lesson neither adapted nor original); lock rules; on the real courses `validate`, `check-lock`, `notice --check`, `upstream`, `verify` | CI with the compiler image |
+| Accounts | the rules above on SQLite with a test clock; races between threads with a connection each, on one database file (one link, one name, one code, disabling, two password changes); one hash of the same cost for known and unknown names; nothing secret in rows, logs or errors; RFC 6238 vectors; the QR code pinned after an outside decoder read it | vitest, `packages/infra/test/accounts*.test.ts` |
 | Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, OIDC against a fake issuer (no email linking), backoff | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
 | Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard | real keys in Playwright's Chromium, `pnpm check:browser` |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler | `pnpm check:sandbox`, a CI job with Docker; nsjail needs a privileged one (phase 8) |
-| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. From phase 6 the same flow starts with invite and sign-up | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, one of each per test file; also the raw traffic, accessibility rules, shutdown and refused boots |
+| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
@@ -760,7 +809,7 @@ CI jobs of their own, because they need Docker and Chromium.
   root, tmpfs `/tmp`, volume `/data`, all capabilities dropped, `no-new-privileges`, health
   check `/healthz`, `stop_grace_period: 30s`) behind the existing reverse proxy. Course
   bundles, `LICENSES/`, NOTICE and the generated third-party notices are baked into the image.
-- Nothing is deployed before phases 6 and 7 (accounts and single sign-on) are complete.
+- Nothing is deployed before phase 7 (single sign-on) is complete.
 - Compile VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
@@ -868,6 +917,18 @@ really does:
 - A compile that a limit stopped is an answer of its own (`CompileStopped`), because "your code does not
   compile" was not true.
 
+Phase 6 built accounts. "Accounts and auth" above says what they do; this is what changed:
+
+- `Accounts` became three contracts more: `AccountsOwner` for the owner's command, and `SingleSignOn`
+  and `Administration` for phase 7. One service with half its methods missing would have had to fail
+  at run time.
+- A reset link no longer signs in an account with TOTP. The sketch let the link stand in for the code.
+- Store methods that act on something read earlier compare it again in the statement that writes: a
+  sign-in takes 0.2 s of hashing, and the account can change meanwhile.
+- Accepting a link can also say that the username is taken. Only somebody with a working link hears it.
+- Node's OpenSSL has argon2id, so there is no native package for it.
+- The Vim switch and the "Keys" button moved from the editors' toolbars to the settings.
+
 ## Tradeoffs accepted
 
 - We accept self-attested exercise completion in exchange for never running learner code on
@@ -880,6 +941,9 @@ really does:
   routing.
 - We accept in-memory rate limits and in-flight maps (one app instance) in exchange for no
   extra infrastructure on an invite-only platform.
+- We accept that somebody who knows a username can keep its password sign-in waiting, 15 minutes at
+  most, in exchange for guesses that stay slow from any number of networks. Open sessions go on.
+- We accept that a full limiter table forgets its oldest key in exchange for bounded memory.
 - We accept a release per content change in exchange for reviewed, verified content and a
   runtime with no content parser.
 - We accept an extra compile for exercises with output checks (usually a cache hit from the
@@ -910,12 +974,11 @@ really does:
 
 - Can nsjail run without `CAP_SYS_ADMIN` in the compiler container on the chosen VM image? The
   CI escape suite decides; ADR 0002 records the result.
-- Is argon2id available through Node's crypto on the pinned Node 24 for `effect`'s KDF API, or
-  does infra need a native binding?
+- Somebody who has lost their authenticator needs the owner's command. Are recovery codes wanted?
 - The two 34-minute lessons (PLAN.md, "Known exceptions"): keep, or split their exercises?
 - What is the effect of TanStack Start's release cadence on maintenance? The bridge confines it;
   the dependency update workflow (phase 1) makes it visible.
 
 ## Next implementation step
 
-Phase 6 of [PLAN.md](PLAN.md): accounts.
+Phase 7 of [PLAN.md](PLAN.md): single sign-on and the admin pages.

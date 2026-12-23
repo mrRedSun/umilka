@@ -48,70 +48,121 @@ export class Technologies extends Context.Service<
 >()("app/Technologies") {}
 
 // ---------------------------------------------------------------------------------------------
-// Accounts (users, identities, sessions, one-time links; phase 6, no adapter yet). One port: auth invariants span tables
-// (e.g. "password change ends other sessions" is one transaction inside the adapter).
+// Accounts (users, sessions, one-time links). One port, because the rules span tables: a password
+// change and the end of the other sessions are one transaction, inside the adapter. Every method
+// that acts on something read earlier says what it saw, and does nothing when that has changed.
+// Linked identities join in phase 7.
 
 export interface UserRow {
   readonly id: UserId
   readonly username: string
   readonly displayName: string
+  /** Null: this account has no password, so none can be right. */
   readonly passwordHash: string | null
-  readonly totp: {
-    readonly secret: Redacted.Redacted<Uint8Array>
-    readonly enabled: boolean
-    readonly lastStep: number
-  } | null
+  /** Null: none. Not enabled: a secret was offered and no code from it confirmed yet. */
+  readonly totp: { readonly enabled: boolean; readonly sealedSecret: Uint8Array } | null
   readonly role: Role
   readonly disabled: boolean
 }
 
-export interface SessionRow {
+export interface NewSession {
   readonly tokenHash: Digest
-  readonly userId: UserId
   readonly method: SessionMethod
   readonly expiresAt: number
+  /** The session this browser had before. It ends. */
+  readonly replaces: Digest | null
 }
 
+/** `invite` and `setup` make an account; `setup` makes the first admin. `reset` sets a password. */
 export type LinkPurpose = "invite" | "reset" | "setup"
 
-export interface LinkRow {
+export interface NewLink {
   readonly tokenHash: Digest
   readonly purpose: LinkPurpose
+  /** The account a reset link is for. */
   readonly userId: UserId | null
+  /** The role an invite or setup link gives. */
   readonly role: Role | null
+  readonly createdBy: UserId | null
   readonly expiresAt: number
-  readonly usedAt: number | null
 }
 
 export class AccountStore extends Context.Service<
   AccountStore,
   {
-    readonly userById: (id: UserId) => Effect.Effect<Option.Option<UserRow>>
     readonly userByUsername: (username: string) => Effect.Effect<Option.Option<UserRow>>
-    readonly userByIdentity: (provider: string, subject: string) => Effect.Effect<Option.Option<UserRow>>
-    readonly createUser: (u: Omit<UserRow, "id">) => Effect.Effect<UserRow, UsernameTaken>
-    readonly linkIdentity: (userId: UserId, provider: string, subject: string) => Effect.Effect<void, IdentityTaken>
-    readonly unlinkIdentity: (userId: UserId, provider: string, subject: string) => Effect.Effect<void>
-    /** Sets the hash and deletes every session of the user except `keep` (null = all). Atomic. */
-    readonly setPassword: (userId: UserId, hash: string, keep: Digest | null) => Effect.Effect<void>
-    /** Compare-and-set on lastStep so a TOTP code is accepted at most once. */
-    readonly acceptTotpStep: (userId: UserId, step: number) => Effect.Effect<boolean>
-    readonly setTotp: (userId: UserId, totp: UserRow["totp"]) => Effect.Effect<void>
+    readonly userById: (id: UserId) => Effect.Effect<Option.Option<UserRow>>
+    /** The account behind an unexpired session, unless it is disabled. One short read. */
+    readonly bySession: (
+      tokenHash: Digest,
+    ) => Effect.Effect<
+      Option.Option<Pick<UserRow, "id" | "username" | "displayName" | "role"> & { method: SessionMethod }>
+    >
+
+    /**
+     * Opens a session for an account whose password was checked against `seen`. False, and no
+     * session, when it has since been disabled, or its password or TOTP has changed.
+     */
+    readonly openSession: (session: NewSession, seen: UserRow) => Effect.Effect<boolean>
+    /** Whose session it was. */
+    readonly endSession: (tokenHash: Digest) => Effect.Effect<Option.Option<UserId>>
+    readonly endOtherSessions: (userId: UserId, keep: Digest) => Effect.Effect<void>
+    readonly otherSessions: (userId: UserId, keep: Digest) => Effect.Effect<number>
+
+    /** A new setup link ends the ones before it, and so does a new reset link of the same account. */
+    readonly createLink: (link: NewLink) => Effect.Effect<void>
+    /** Whether the link can still be used, and for which account. Does not use it. */
+    readonly findLink: (
+      tokenHash: Digest,
+      purpose: LinkPurpose,
+    ) => Effect.Effect<Option.Option<{ readonly username: string | null }>>
+    /**
+     * Uses an invite or setup link (one UPDATE ... RETURNING), makes the account with the link's role
+     * and opens its session, all or nothing: a taken name leaves the link as it was. A setup link
+     * works only while there is no admin.
+     */
+    readonly createAccount: (
+      link: { readonly tokenHash: Digest; readonly purpose: "invite" | "setup" },
+      account: Pick<UserRow, "username" | "displayName"> & { readonly passwordHash: string },
+      session: NewSession,
+    ) => Effect.Effect<UserId, LinkInvalid | UsernameTaken>
+    /**
+     * Uses a reset link, sets the password and ends every session of the account, all or nothing.
+     * Opens `session` unless the account has TOTP on: a link alone does not replace the code.
+     */
+    readonly resetPassword: (
+      tokenHash: Digest,
+      passwordHash: string,
+      session: NewSession,
+    ) => Effect.Effect<{ readonly userId: UserId; readonly signedIn: boolean }, LinkInvalid>
+    /** Also ends every other session and any reset link. False when the password or the session is no longer what it was. */
+    readonly changePassword: (seen: UserRow, passwordHash: string, keep: Digest) => Effect.Effect<boolean>
+
+    /** Keeps a secret that is not in use yet. False when TOTP is on: that one must be turned off first. */
+    readonly offerTotp: (userId: UserId, secret: Redacted.Redacted<Uint8Array>) => Effect.Effect<boolean>
+    readonly totpSecret: (seen: UserRow) => Effect.Effect<Option.Option<Redacted.Redacted<Uint8Array>>>
+    /**
+     * Accepts a code's time step once: it must be later than the last one accepted, for the secret in
+     * `seen`. What else happens with it is one statement with that. False when nothing did.
+     */
+    readonly acceptTotpStep: (
+      seen: UserRow,
+      step: number,
+      then: "sign-in" | "turn-on" | "turn-off",
+    ) => Effect.Effect<boolean>
+    /** Without a code: for the server's owner. */
+    readonly removeTotp: (userId: UserId) => Effect.Effect<void>
+
+    /** Disabling ends every session of the account. */
     readonly setDisabled: (userId: UserId, disabled: boolean) => Effect.Effect<void>
-    readonly createSession: (s: SessionRow) => Effect.Effect<void>
-    readonly sessionByHash: (hash: Digest) => Effect.Effect<Option.Option<SessionRow>>
-    readonly deleteSession: (hash: Digest) => Effect.Effect<void>
-    readonly createLink: (l: LinkRow) => Effect.Effect<void>
-    /** Marks used and returns it iff unused and unexpired. Atomic (single UPDATE ... RETURNING). */
-    readonly consumeLink: (hash: Digest, purpose: LinkPurpose, now: number) => Effect.Effect<Option.Option<LinkRow>>
-    readonly countAdmins: Effect.Effect<number>
+    /** Disabled ones count, so disabling the last admin does not open the setup. */
+    readonly hasAdmin: Effect.Effect<boolean>
   }
 >()("app/AccountStore") {}
 
 /**
- * The one account operation that exists before accounts do: the development learner's row, which
- * progress, drafts and settings point at. Separate from AccountStore so that phase 6 adds an
- * adapter instead of finishing a half-written one.
+ * The development learner's row, which progress, drafts and settings point at. All that mode needs
+ * of accounts.
  */
 export class LearnerDirectory extends Context.Service<
   LearnerDirectory,
@@ -121,8 +172,10 @@ export class LearnerDirectory extends Context.Service<
   }
 >()("app/LearnerDirectory") {}
 
+/** Only a person holding a link that works is ever told this. */
 export class UsernameTaken extends Schema.TaggedError<UsernameTaken>()("UsernameTaken", {}) {}
-export class IdentityTaken extends Schema.TaggedError<IdentityTaken>()("IdentityTaken", {}) {}
+/** Never made, used, expired or for something else: all the same. */
+export class LinkInvalid extends Schema.TaggedError<LinkInvalid>()("LinkInvalid", {}) {}
 
 // ---------------------------------------------------------------------------------------------
 // Learning (progress records, drafts, check tickets, check attempts, editor settings)
@@ -293,18 +346,30 @@ export type AuditAction =
   | "invite-accepted"
   | "reset-created"
   | "user-disabled"
+  | "user-enabled"
   | "setup-completed"
+
+/** Words from this list only, so no token, password, code or typed name can end up in the log. */
+export interface AuditDetail {
+  readonly role?: Role
+  readonly method?: SessionMethod
+  /** What was wrong with a sign-in. `changed`: the account changed while it was being checked. */
+  readonly reason?: "password" | "code" | "changed"
+  /** `owner`: at the server's command line. */
+  readonly by?: "owner"
+  readonly sessions?: "others" | "all"
+}
 
 export class AuditLog extends Context.Service<
   AuditLog,
   {
-    /** `detail` must never contain tokens, passwords, codes, or query strings (type: no free-form strings). */
     readonly record: (e: {
       readonly action: AuditAction
       readonly actor: UserId | null
       readonly subject: UserId | null
-      readonly network: string // client IP truncated to /24 or /64
-      readonly detail: Readonly<Record<string, string | number | boolean>>
+      /** The client's /24 or /64, or "local". */
+      readonly network: string
+      readonly detail: AuditDetail
     }) => Effect.Effect<void>
   }
 >()("app/AuditLog") {}
@@ -316,14 +381,40 @@ export interface TokenBucket {
 }
 
 /**
- * Bounded in-memory limiter tables (LRU-capped), single app instance. The caller brings the
- * policy; the adapter only counts. Sign-in backoff joins in phase 6.
+ * `free` attempts, then a wait after each: `firstMs`, doubling up to `maxMs`. Without an attempt for
+ * `forgetMs`, it starts over.
+ */
+export interface Backoff {
+  readonly free: number
+  readonly firstMs: number
+  readonly maxMs: number
+  readonly forgetMs: number
+}
+
+export type AttemptTable = "sign-in" | "password-change" | "totp"
+
+/**
+ * Bounded in-memory tables, for a single app instance. Each table holds its own keys and drops the
+ * one that was used least recently. The caller brings the policy; the adapter only counts.
  */
 export class RateLimits extends Context.Service<
   RateLimits,
   {
     /** Fails when the key is over budget, saying how long to wait. */
-    readonly take: (bucket: "compile-user", key: string, policy: TokenBucket) => Effect.Effect<void, RateLimited>
+    readonly take: (
+      table: "compile-user" | "sign-in-network",
+      key: string,
+      policy: TokenBucket,
+    ) => Effect.Effect<void, RateLimited>
+    /**
+     * Charges one attempt before anything is checked, so attempts at the same time cannot all see the
+     * old count. Fails, without a charge, while the key has to wait.
+     */
+    readonly attempt: (table: AttemptTable, key: string, policy: Backoff) => Effect.Effect<void, RateLimited>
+    /** The attempt was right: only wrong ones count. */
+    readonly refund: (table: AttemptTable, key: string) => Effect.Effect<void>
+    /** Starts over. */
+    readonly clear: (table: AttemptTable, key: string) => Effect.Effect<void>
   }
 >()("app/RateLimits") {}
 

@@ -49,7 +49,7 @@ export const CodeEditor = ({
   latest.current = file
   const { path } = file
 
-  const { vim, settled } = useVimMode()
+  const { vim, settled, help: showKeys } = useVimMode()
   const keys = example ? null : vim
   // The editor waits for Vim's code when the learner has it on: `dd` must not arrive as text.
   const ready = kit !== null && (settled || example)
@@ -57,7 +57,7 @@ export const CodeEditor = ({
   wantedKeys.current = keys
   const keysInUse = useRef<typeof keys>(null)
   const keymode = (module: typeof keys) =>
-    module?.vimMode({ name: label, save: session.save, memory: session.memoryOf(path) }) ?? null
+    module?.vimMode({ name: label, save: session.save, memory: session.memoryOf(path), help: showKeys }) ?? null
   const latestKeymode = useRef(keymode)
   latestKeymode.current = keymode
 

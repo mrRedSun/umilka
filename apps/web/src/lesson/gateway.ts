@@ -26,7 +26,7 @@ const refusal = (
       return unreachable("This step has changed. Reload the page.")
     case "Forbidden":
     case "Unauthenticated":
-      return unreachable("You are signed out. Reload the page.")
+      return unreachable("You are signed out. Sign in, then try again.")
   }
 }
 
