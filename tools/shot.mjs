@@ -1,0 +1,15 @@
+// node tools/shot.mjs <url> <out.png> [width] [height] [scale] [dark|light] [js to run first] [wait ms]
+import { createRequire } from "node:module"
+const require = createRequire(import.meta.url)
+const { chromium } = require(process.env.PLAYWRIGHT_CORE)
+const [url, out, w = 1440, h = 900, s = 1, theme = "light", js = "", wait = 500] = process.argv.slice(2)
+const b = await chromium.launch({ timeout: 20000 })
+const p = await b.newPage({ viewport: { width: +w, height: +h }, deviceScaleFactor: +s, colorScheme: theme })
+p.on("console", (m) => ["error", "warning"].includes(m.type()) && console.log("console:", m.text()))
+p.on("pageerror", (e) => console.log("pageerror:", e.message))
+await p.goto(url)
+await p.waitForTimeout(300)
+if (js) await p.evaluate(js)
+await p.waitForTimeout(+wait)
+await p.screenshot({ path: out })
+await b.close()
