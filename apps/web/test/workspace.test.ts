@@ -106,6 +106,50 @@ describe("saving", () => {
     }),
   )
 
+  it.effect("ends a flush only when its files have an answer, also when an edit takes the place of its plan", () =>
+    Effect.gen(function* () {
+      const browser = makeBrowser()
+      const answers = [yield* Deferred.make<void>(), yield* Deferred.make<void>()] as const
+      browser.answerWith((count) => Effect.andThen(Deferred.await(answers[count === 1 ? 0 : 1]), saved(count)))
+      const workspace = yield* browser.open(null)
+      const flush = Effect.forkChild(workspace.flush, { startImmediately: true })
+      const ended = (fiber: Fiber.Fiber<void>) => fiber.pollUnsafe() !== undefined
+      workspace.edit(files("one"))
+      const first = yield* flush
+      yield* TestClock.adjust(0)
+      workspace.edit(files("two"))
+      const second = yield* flush
+      workspace.edit(files("three"))
+      yield* TestClock.adjust("5 seconds")
+      expect([ended(first), ended(second)]).toEqual([false, false])
+
+      yield* Deferred.succeed(answers[0], undefined)
+      // At once: somebody waits, so the second after the last edit does not count.
+      yield* TestClock.adjust(0)
+      expect(browser.sent).toEqual(["one", "three"])
+      expect([ended(first), ended(second)]).toEqual([true, false])
+
+      yield* Deferred.succeed(answers[1], undefined)
+      yield* TestClock.adjust(0)
+      expect([ended(second), workspace.unsaved()]).toEqual([true, false])
+    }),
+  )
+
+  it.effect("ends a flush when the answer is a refusal or does not come, and a pause does not hold it up", () =>
+    Effect.gen(function* () {
+      const browser = makeBrowser()
+      browser.answerWith((count) => (count < 3 ? lost : refused))
+      const workspace = yield* browser.open(null)
+      workspace.edit(files("a"))
+      yield* workspace.flush
+      expect([browser.sent.length, save(workspace)]).toEqual([1, "Retrying"])
+      yield* workspace.flush
+      expect([browser.sent.length, save(workspace)]).toEqual([2, "Retrying"])
+      yield* workspace.flush
+      expect([browser.sent.length, save(workspace)]).toEqual([3, "Refused"])
+    }),
+  )
+
   it.effect("tries again after a lost request, ever more slowly", () =>
     Effect.gen(function* () {
       const browser = makeBrowser()
@@ -354,15 +398,16 @@ describe("a draft that is loaded again while the exercise is open", () => {
       const workspace = yield* browser.open(null)
       workspace.edit(files("mine"))
       const flushed = yield* Effect.forkChild(workspace.flush, { startImmediately: true })
-      const offered = yield* Effect.forkChild(workspace.offer(draft("mine", 2_000)), { startImmediately: true })
+      yield* TestClock.adjust(0)
       workspace.edit(files("mine, and more"))
+      const offered = yield* Effect.forkChild(workspace.offer(draft("mine", 2_000)), { startImmediately: true })
       yield* TestClock.adjust(0)
       expect(text(workspace)).toBe("mine, and more")
       yield* Deferred.succeed(answer, undefined)
       yield* Fiber.join(flushed)
       yield* Fiber.join(offered)
       expect(workspace.snapshot()).toMatchObject({ files: files("mine, and more"), backup: null, replaced: 0 })
-      expect(workspace.unsaved()).toBe(true)
+      expect(browser.sent).toEqual(["mine", "mine, and more"])
     }),
   )
 
@@ -398,6 +443,31 @@ it.effect("saves nothing more once its scope is closed", () =>
     yield* Scope.close(scope, Exit.void)
     yield* TestClock.adjust("1 hour")
     expect(browser.sent).toEqual(["a"])
+    // Nobody waits for ever for what does not come.
+    yield* workspace.flush
+  }),
+)
+
+it.effect("lets a save end when its scope is closed, but not one that still waits for its turn", () =>
+  Effect.gen(function* () {
+    const browser = makeBrowser()
+    const answer = yield* Deferred.make<void>()
+    browser.answerWith(() => Effect.andThen(Deferred.await(answer), saved(1)))
+    const scope = yield* Scope.make()
+    const workspace = yield* Effect.provideService(browser.open(null), Scope.Scope, scope)
+    workspace.edit(files("one"))
+    yield* TestClock.adjust("1 second")
+    workspace.edit(files("two"))
+    const waits = yield* Effect.forkChild(workspace.flush, { startImmediately: true })
+    yield* TestClock.adjust(0)
+    const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void), { startImmediately: true })
+    yield* Fiber.join(waits)
+    yield* Deferred.succeed(answer, undefined)
+    yield* Fiber.join(closing)
+    yield* TestClock.adjust("1 hour")
+    expect(browser.sent).toEqual(["one"])
+    // The next desk finds the rest in the crash buffer.
+    expect(text(yield* browser.open(draft("one", 1)))).toBe("two")
   }),
 )
 

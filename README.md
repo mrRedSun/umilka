@@ -62,6 +62,7 @@ pnpm check:e2e       # the built app, the sandbox and Chromium together; needs b
 pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
 pnpm timings         # Run and Check, from the page to the graded result
+node tools/measure-lesson.ts   # after pnpm build: size of the browser's scripts, all and for a lesson
 ```
 
 On one machine, run `check:sandbox` and `check:e2e` one after the other. Each file of `check:sandbox`

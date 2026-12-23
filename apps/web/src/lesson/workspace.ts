@@ -87,7 +87,7 @@ export interface Workspace {
   readonly restore: () => void
   /** The server's draft was loaded again. It counts when another tab or device saved it after this page did. */
   readonly offer: (draft: Draft) => Effect.Effect<void>
-  /** Saves now when there is something to save. Ends when the server has answered. */
+  /** Saves now when there is something to save. Ends when these files, or newer ones, have an answer. */
   readonly flush: Effect.Effect<void>
   /** Whether closing the page now would leave work that only this browser has. */
   readonly unsaved: () => boolean
@@ -140,52 +140,65 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
     if (kept !== state.buffered) set({ buffered: kept })
   }
 
+  /** Everybody who waits for an answer about the files as they were at this version. */
+  let waiting: ReadonlyArray<{ readonly version: number; readonly answered: Deferred.Deferred<void> }> = []
+  let closed = false
+  const answer = (upTo: number) => {
+    const done = waiting.filter(({ version }) => version <= upTo)
+    waiting = waiting.filter(({ version }) => version > upTo)
+    for (const { answered } of done) Deferred.doneUnsafe(answered, Effect.void)
+  }
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      closed = true
+      answer(version)
+    }),
+  )
+
+  const settle = (sent: number, state: SaveState) => {
+    if (sent === version) set({ save: state })
+    answer(sent)
+  }
+  // It reads the files when its turn has come, so what waited is never old.
   const saveOnce = Effect.suspend(() => {
-    if (version === savedVersion || version === refusedVersion) return Effect.void
     const sent = version
+    if (sent === savedVersion || sent === refusedVersion) return Effect.sync(() => answer(sent))
     const { files } = state
-    return save(files).pipe(
-      Effect.tap(({ savedAt }) =>
+    return Effect.matchEffect(save(files), {
+      onSuccess: ({ savedAt }) =>
         Effect.sync(() => {
           base = savedAt
           savedVersion = sent
           unanswered = null
           // Changes made meanwhile are still unsaved, and have a plan of their own.
           remember()
-          if (sent === version) set({ save: { _tag: "Saved" } })
+          settle(sent, { _tag: "Saved" })
         }),
-      ),
-      Effect.tapError((problem) =>
-        Effect.sync(() => {
-          if (problem._tag === "Refused") refusedVersion = sent
-          else unanswered = files
-          if (sent === version) set({ save: problem._tag === "Refused" ? problem : { _tag: "Retrying" } })
+      onFailure: (problem) =>
+        Effect.suspend(() => {
+          if (problem._tag === "Refused") {
+            refusedVersion = sent
+            settle(sent, problem)
+            return Effect.void
+          }
+          unanswered = files
+          settle(sent, { _tag: "Retrying" })
+          return Effect.fail(problem)
         }),
-      ),
-    )
-    // Only the pauses can be cut short. A save that is under way ends, or a later one could overtake it.
-  }).pipe(oneAtATime.withPermits(1), Effect.uninterruptible)
+    })
+    // A save that is under way ends, or a later one could overtake it. The wait for its turn can be cut short.
+  }).pipe(Effect.uninterruptible, oneAtATime.withPermits(1))
 
-  const saveAfter = (pause: Duration.Duration, answered?: Deferred.Deferred<void>) => {
-    const tell = answered === undefined ? Effect.void : Deferred.succeed(answered, undefined)
-    plan(
-      saveOnce.pipe(
-        Effect.ensuring(tell),
-        Effect.retry({ schedule: everMoreSlowly, while: ({ _tag }) => _tag === "Lost" }),
-        Effect.ignore,
-        Effect.delay(pause),
-        // Also when another plan took its place before it began.
-        Effect.ensuring(tell),
-      ),
-    )
-  }
+  const saveAfter = (pause: Duration.Duration) =>
+    plan(saveOnce.pipe(Effect.retry(everMoreSlowly), Effect.ignore, Effect.delay(pause)))
 
   const change = (next: Partial<Snapshot>) => {
     version += 1
     changedAt = clock.currentTimeMillisUnsafe()
     set({ ...next, save: { _tag: "Unsaved" } })
     remember()
-    saveAfter(untilTypingStops)
+    // Whoever waits for an answer does not wait for the learner to stop typing.
+    saveAfter(waiting.length > 0 ? Duration.zero : untilTypingStops)
   }
 
   /** Takes the server's draft, or keeps what is here. Nothing that only one side has is lost by it. */
@@ -214,6 +227,7 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
       set({ files: theirs, backup: files, save: { _tag: "Saved" }, replaced: state.replaced + 1 })
     }
     remember()
+    if (version === savedVersion) answer(version)
   }
 
   if (unsent !== null) {
@@ -238,11 +252,12 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
     },
     // After a save that is under way: its answer says whether the draft is our own.
     offer: (draft) => oneAtATime.withPermits(1)(Effect.sync(() => take(draft))),
-    flush: Effect.gen(function* () {
-      if (version === savedVersion || version === refusedVersion) return
-      const answered = yield* Deferred.make<void>()
-      saveAfter(Duration.zero, answered)
-      yield* Deferred.await(answered)
+    flush: Effect.suspend(() => {
+      if (closed || version === savedVersion) return Effect.void
+      const answered = Deferred.makeUnsafe<void>()
+      waiting = [...waiting, { version, answered }]
+      saveAfter(Duration.zero)
+      return Deferred.await(answered)
     }),
     unsaved: () => version !== savedVersion,
   }

@@ -34,16 +34,15 @@ export const useLesson = (page: LessonPage): Lesson => {
   /** A page loaded again already has the server's answers, so these belong to one page. */
   const [answers, setAnswers] = useState({ page, steps: nothingYet })
   const steps = answers.page === page ? answers.steps : nothingYet
-  /** One entry for each piece of evidence on its way. A failure takes back what was shown by ending the call. */
-  const [hoped, setHoped] = useState<ReadonlyArray<{ readonly stepId: StepId }>>([])
+  /** The steps whose evidence is on its way. A failure takes back what was shown, an answer replaces it. */
+  const [hoped, setHoped] = useState<ReadonlySet<StepId>>(new Set())
 
   const record = useCallback(
     async (stepId: StepId, evidence: unknown): Promise<Recorded> => {
-      // The learner can go on to another step meanwhile, so each call takes back only its own.
-      const mine = { stepId }
-      setHoped((before) => [...before, mine])
+      setHoped((steps) => new Set(steps).add(stepId))
       const result = await call(recordEvidence, RecordEvidence, { courseId: page.course.id, stepId, evidence })
-      setHoped((before) => before.filter((each) => each !== mine))
+      // Only its own: the learner may have gone on, and another step may be on its way.
+      setHoped((steps) => new Set([...steps].filter((id) => id !== stepId)))
       if (result.ok) {
         const { status, feedback } = result.value
         setAnswers((before) => {
@@ -72,9 +71,7 @@ export const useLesson = (page: LessonPage): Lesson => {
   return {
     page,
     statusOf: (slot) =>
-      (hoped.some(({ stepId }) => stepId === slot.view.id) ? foreseen(slot.view) : null) ??
-      steps.get(slot.view.id)?.status ??
-      slot.status,
+      (hoped.has(slot.view.id) ? foreseen(slot.view) : null) ?? steps.get(slot.view.id)?.status ?? slot.status,
     recallOf: (slot) => [...slot.recall, ...(steps.get(slot.view.id)?.feedback ?? [])],
     record,
   }
