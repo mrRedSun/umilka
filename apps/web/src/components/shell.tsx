@@ -7,8 +7,8 @@ import { ThemeToggle } from "./theme-toggle.tsx"
 
 export const SiteHeader = ({ children }: { readonly children?: ReactNode }) => (
   <header className="flex h-(--header) items-center gap-4 border-border border-b px-4 sm:px-6">
-    <Link to="/" className="shrink-0 font-semibold">
-      <Logo />
+    <Link to="/" className="shrink-0">
+      <Logo compact={children !== undefined} />
     </Link>
     <div className="min-w-0 flex-1 truncate text-muted-foreground text-sm">{children}</div>
     <ThemeToggle />

@@ -7,7 +7,7 @@ const name = "umilka"
 
 export const brand = {
   name,
-  /** Page title and header text. */
+  /** Page title, and the accessible name of the logo. */
   title: "umilka",
   /** Session cookie. `__Host-` requires Secure, Path=/ and no Domain. */
   sessionCookie: `__Host-${name}_session`,
