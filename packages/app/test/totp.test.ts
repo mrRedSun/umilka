@@ -36,7 +36,8 @@ describe("TOTP", () => {
       const find = (typed: string) => totpStepOf(Redacted.make(key), typed, now)
       for (const step of [at - 1, at, at + 1])
         expect(yield* find(yield* totpCode(key, step))).toEqual(Option.some(step))
-      for (const step of [at - 2, at + 2]) expect(yield* find(yield* totpCode(key, step))).toEqual(Option.none())
+      for (const step of [-20, -10, -3, -2, 2, 3, 10, 20].map((away) => at + away))
+        expect(yield* find(yield* totpCode(key, step))).toEqual(Option.none())
       const code = yield* totpCode(key, at)
       expect(yield* find(` ${code.slice(0, 3)} ${code.slice(3)} `)).toEqual(Option.some(at))
       for (const wrong of ["", code.slice(1), `${code}0`, `0${code}`, "abcdef", "١٢٣٤٥٦"]) {

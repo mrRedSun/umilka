@@ -6,9 +6,9 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
-Status: phases 1 to 5 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
-a developer's machine, for one development learner. Accounts come in phases 6 and 7, and nothing is
-deployed before that.
+Status: phases 1 to 6 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
+a developer's machine, for one development learner or with accounts. Single sign-on and the admin
+pages come in phase 7, and nothing is deployed before that.
 
 ## Documents
 
@@ -39,7 +39,7 @@ pnpm install
 pnpm dev:stack    # builds and starts everything, then open http://localhost:3000; Ctrl-C stops it
 ```
 
-There is no sign-in yet: whoever can open the page is the development learner and can use the
+There is no sign-in in this mode: whoever can open the page is the development learner and can use the
 compiler, whose development jail is for your own code only. So it listens on 127.0.0.1. To reach it
 from another device on a network you trust, name both addresses:
 
@@ -73,9 +73,33 @@ After editing a course, run `pnpm content lock` and `pnpm content notice`, then 
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
 needs the network, so CI runs it as its own job.
 
+### Accounts
+
+```sh
+AUTH_MODE=accounts pnpm dev:stack    # prints a link that makes the first account, an admin
+```
+
+Open it on `localhost`. At any other address accounts need https, because browsers keep the session
+cookie nowhere else. In a second terminal, while the app runs:
+
+```sh
+pnpm accounts invite                  # a link that makes one account, for 7 days; --admin for an admin
+pnpm accounts reset <username>        # a link that sets a new password, for 1 hour
+pnpm accounts remove-totp <username>  # for somebody who has lost their authenticator app
+pnpm accounts disable <username>      # signs them out everywhere; enable lets them in again
+```
+
+Each link is shown once and works once. The command uses the database in `data/dev`; `DATA_DIR` and
+`PUBLIC_ORIGIN` name another one. `data/dev/secret-key` seals the secrets of authenticator apps:
+without it nobody who uses one can sign in, so it belongs in a backup, apart from the database.
+
+The development learner's progress stays in the same database. `pnpm accounts reset dev-learner` gives
+that learner a password, so you can go on as them.
+
 ### Vim mode
 
-Every editor has a "Vim" switch, and "Keys" beside it lists what is worth knowing. It behaves like
+"Vim mode" is in the settings, behind the link at the top right of every page, with a list of the keys
+worth knowing. `:help` shows the list while you write. It behaves like
 Neovim without a configuration; [docs/DESIGN.md](docs/DESIGN.md#vim-mode) lists the differences.
 Yanks reach the system clipboard on https and on localhost. On plain http at another address the
 browser has no clipboard, so they stay inside the page.

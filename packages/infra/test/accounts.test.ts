@@ -10,7 +10,7 @@ import {
   passwordBackoff,
   sessionLifetimeMs,
 } from "@workspace/app"
-import { Cause, Effect, Layer, Logger, Option, Redacted } from "effect"
+import { Cause, Effect, Fiber, Latch, Layer, Logger, Option, Redacted } from "effect"
 import { Kdf } from "effect/crypto"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -35,6 +35,21 @@ import {
   tokenOf,
   withTotp,
 } from "./accounts-support.ts"
+
+/** The real thing, and what a test wants to happen before each hash. */
+const kdfWith = (before: (inputs: string) => Effect.Effect<void>) =>
+  Layer.effect(
+    Kdf.Kdf,
+    Effect.map(Kdf.Kdf, (kdf) =>
+      Kdf.Kdf.of({
+        derive: (algorithm, bytes, options) =>
+          Effect.andThen(
+            before(JSON.stringify([algorithm, options.salt.length, options.length])),
+            kdf.derive(algorithm, bytes, options),
+          ),
+      }),
+    ),
+  ).pipe(Layer.provide(KdfLive))
 
 type World = Layer.Success<ReturnType<typeof makeAccounts>>
 const start = Date.UTC(2026, 11, 23, 12)
@@ -180,17 +195,7 @@ describe("signing in", () => {
   it.effect("does the same work for a name that exists and one that does not", () => {
     // Not a stopwatch: the hashes made, with their costs, are what takes the time.
     const work: Array<string> = []
-    const Counting = Layer.effect(
-      Kdf.Kdf,
-      Effect.map(Kdf.Kdf, (kdf) =>
-        Kdf.Kdf.of({
-          derive: (algorithm, bytes, options) => {
-            work.push(JSON.stringify([algorithm, options.salt.length, options.length]))
-            return kdf.derive(algorithm, bytes, options)
-          },
-        }),
-      ),
-    ).pipe(Layer.provide(KdfLive))
+    const kdf = kdfWith((inputs) => Effect.sync(() => void work.push(inputs)))
     return Effect.gen(function* () {
       yield* join("ada")
       yield* join("gone")
@@ -210,7 +215,38 @@ describe("signing in", () => {
       expect(yield* did("gone")).toEqual(known)
       // And none for a name that cannot exist, which everyone may know.
       expect((yield* did("not a name!")).work).toEqual([])
-    }).pipe(Effect.provide(makeAccounts({ kdf: Counting })))
+      // Nor for a guess that has to wait: the limit is there to save them.
+      for (let i = 0; i < passwordBackoff.free; i++) yield* Effect.flip(signIn("ada", { password: "wrong password" }))
+      expect(yield* did("ada")).toEqual({ work: [], audited: [] })
+    }).pipe(Effect.provide(makeAccounts({ kdf })))
+  })
+
+  it.live("hashes two passwords at once, and one goes on when its visitor leaves", () => {
+    let running = 0
+    let most = 0
+    const slow = Latch.makeUnsafe(true)
+    const kdf = kdfWith(() =>
+      Effect.gen(function* () {
+        running += 1
+        most = Math.max(most, running)
+        yield* slow.await
+        running -= 1
+      }),
+    )
+    return Effect.gen(function* () {
+      yield* slow.close
+      most = 0
+      const visitors = yield* Effect.forEach([1, 2, 3, 4], (i) => Effect.forkChild(Effect.exit(signIn(`name${i}`))))
+      yield* Effect.sleep(20)
+      expect(running).toBe(2)
+      for (const visitor of visitors) yield* Effect.forkChild(Fiber.interrupt(visitor))
+      const late = yield* Effect.forkChild(Effect.exit(signIn("late")))
+      yield* Effect.sleep(20)
+      expect(most).toBe(2)
+      yield* slow.open
+      yield* Fiber.join(late)
+      expect(most).toBe(2)
+    }).pipe(Effect.provide(makeAccounts({ kdf })))
   })
 })
 
