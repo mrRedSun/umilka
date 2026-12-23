@@ -4,6 +4,9 @@
  * on Ctrl-C stops all of it. Progress stays in data/dev between runs.
  *
  *   AUTH_MODE=accounts   real accounts instead of the development learner
+ *   SSO=test             with accounts: single sign-on with the test OpenID provider, which signs
+ *                        in anybody as whatever name they type. OIDC_* for a real one
+ *   ADMIN_REQUIRE_SSO=false  admin work without single sign-on
  *   PORT=3000            the port
  *   HOST=127.0.0.1       the address to listen on
  *   PUBLIC_ORIGIN        the address in the browser; needed when HOST is 0.0.0.0
@@ -13,6 +16,7 @@ import { randomBytes } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { promisify } from "node:util"
+import { startIssuer } from "../packages/infra/test/issuer.ts"
 
 const root = join(import.meta.dirname, "..")
 const composeFile = join(root, "deploy", "dev", "compose.yaml")
@@ -210,6 +214,20 @@ if (import.meta.main) {
   try {
     const { HOST: host = "127.0.0.1", PORT = "3000", PUBLIC_ORIGIN, AUTH_MODE = "dev-learner" } = process.env
     const adminRequireSso = process.env.ADMIN_REQUIRE_SSO !== "false"
+    const { OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_LABEL = "SSO", SSO } = process.env
+    // Only here, and only when asked: it is a provider for tests and trusts whoever types a name.
+    const testIssuer = SSO === "test" && AUTH_MODE === "accounts" ? await startIssuer() : null
+    const oidc =
+      testIssuer !== null
+        ? {
+            issuer: testIssuer.url,
+            clientId: testIssuer.clientId,
+            clientSecret: testIssuer.clientSecret,
+            label: "Test ID",
+          }
+        : OIDC_ISSUER !== undefined && OIDC_CLIENT_ID !== undefined && OIDC_CLIENT_SECRET !== undefined
+          ? { issuer: OIDC_ISSUER, clientId: OIDC_CLIENT_ID, clientSecret: OIDC_CLIENT_SECRET, label: OIDC_LABEL }
+          : undefined
     if (AUTH_MODE !== "dev-learner" && AUTH_MODE !== "accounts") {
       throw new Error("AUTH_MODE is dev-learner or accounts")
     }
@@ -228,6 +246,7 @@ if (import.meta.main) {
     const app = await startApp({
       ...{ host, port, publicOrigin, catalogDir, compiler: sandbox, dataDir: devDataDir, authMode: AUTH_MODE },
       adminRequireSso,
+      ...(oidc === undefined ? {} : { oidc }),
       onLog: (line) => {
         setup = setupLink(line) ?? setup
         say(line)
@@ -239,6 +258,8 @@ if (import.meta.main) {
     say(`\nOpen ${app.origin}\nPress Ctrl-C to stop everything. Progress is kept in data/dev.\n`)
     if (setup !== null) say(`There is no admin yet. Make the first account here, within a day:\n${setup}\n`)
     if (AUTH_MODE === "accounts") say("Invite somebody with: pnpm accounts invite\n")
+    if (testIssuer !== null)
+      say(`Single sign-on: the test provider at ${testIssuer.url} signs in anybody as any name.\n`)
     let stopping = false
     const stop = async () => {
       if (stopping) return
@@ -246,6 +267,7 @@ if (import.meta.main) {
       say("Stopping.")
       await app.stop()
       await sandbox.stop()
+      await testIssuer?.stop()
       say("Stopped.")
       process.exit(0)
     }

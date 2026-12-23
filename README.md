@@ -6,9 +6,9 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
-Status: phases 1 to 6 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
-a developer's machine, for one development learner or with accounts. The admin pages of phase 7 are
-built; single sign-on is next, and nothing is deployed before that.
+Status: phases 1 to 7 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
+a developer's machine, for one development learner or with accounts. With phase 7, single sign-on and the admin
+pages, the production auth model is complete; phase 8 is the first deployment.
 
 ## Documents
 
@@ -92,6 +92,19 @@ pnpm accounts disable <username>      # signs them out everywhere; enable lets t
 An admin does the same on `/admin`, except turning off TOTP, once signed in with single sign-on.
 `ADMIN_REQUIRE_SSO=false pnpm dev:stack` lets an admin who signed in with a password use it too, in
 development only.
+
+### Single sign-on
+
+```sh
+AUTH_MODE=accounts SSO=test pnpm dev:stack    # with the test OpenID provider: anybody, as any name
+```
+
+The setup link then offers to make the first admin with "Test ID", which is what admin work needs.
+For a real provider, such as Authelia or Keycloak, set `OIDC_ISSUER` (exactly as the provider writes
+`iss`), `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and optionally `OIDC_LABEL`, and register
+`<PUBLIC_ORIGIN>/auth/sso` as the redirect URI, with `client_secret_basic` and the `openid` scope.
+Identities are linked on the settings page or by accepting an invite with single sign-on; never by
+email.
 
 Each link is shown once and works once. The command uses the database in `data/dev`; `DATA_DIR` and
 `PUBLIC_ORIGIN` name another one. `data/dev/secret-key` seals the secrets of authenticator apps:

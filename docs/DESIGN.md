@@ -717,10 +717,26 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   is drawn in the browser as one SVG path, which the CSP allows. Turning TOTP on or off takes a code.
 - A reset does not turn TOTP off: whoever has the link but not the authenticator sets a password and
   is then asked for a code. Without TOTP a reset signs in.
-- OIDC (phase 7): authorization code with PKCE, state and nonce kept in a sealed `__Host-` cookie for
-  10 minutes; the ID token verified against the issuer's keys. Identities are keyed by
-  (issuer, subject) and linked only from the settings page or by accepting an invite through
-  OIDC. Never by email.
+- Single sign-on is OpenID Connect's authorization code flow with PKCE (`packages/app/src/sso.ts`,
+  `packages/infra/src/oidc.ts`). `BeginSso` (or `BeginSsoLink`, for the account that is signed in)
+  sets the sealed `__Host-` state cookie and sends the browser to the provider; the provider sends it
+  back to `GET /auth/sso`, the redirect URI to register, which always takes the cookie away and
+  redirects to a page that says how it went. The cookie holds the state, the nonce, the PKCE verifier
+  and what the visit is for, AES-256-GCM under `SECRET_KEY`, for 10 minutes; a code works once at the
+  provider. The provider's endpoints come from its discovery document, whose `issuer` must be
+  `OIDC_ISSUER` exactly, and its keys from its JWKS, each kept an hour; a token that names a key we do
+  not have makes us ask for the keys again, at most once a minute. The code is redeemed with
+  `client_secret_basic`, and the ID token counts only when it verifies with one of those keys by
+  RS256, PS256, ES256 or EdDSA (never `none`, never a shared secret), `iss` is `OIDC_ISSUER` as text,
+  `aud` is the client or holds it with `azp` naming it, `exp` and `iat` hold with a minute's skew,
+  and its `nonce` is the one we sent. Only `openid` is asked for.
+- Identities are keyed by (issuer, subject) and linked only from the settings page, or by accepting
+  an invite or the setup link through single sign-on, which makes an account with no password. Never
+  by email: an identity no account has signs nobody in. The last way into an account (its password,
+  or its only identity) cannot be unlinked. With `ADMIN_REQUIRE_SSO`, an admin links or unlinks only
+  from a session that began with single sign-on, so a password session never becomes an SSO one; the
+  first admin gets theirs by setting the server up through single sign-on, or by accepting an admin
+  invite with it.
 - Sessions: 32 random bytes in a `__Host-` cookie (Secure, HttpOnly, SameSite=Lax), stored as
   SHA-256, 30 days, with the sign-in method. Signing in always makes a new one and ends the one the
   browser brought. Linking keeps the method, so only a real SSO sign-in yields an SSO session. With
@@ -746,8 +762,8 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
 - The services: `Auth` (`authorize`, `whoami`), which every transport needs; `Accounts` (sign-in,
   links, password, TOTP, sessions), which only the account pages use; `AccountsOwner`, which only the
   command uses; `Administration` (the list of accounts, invites, reset links, disabling), which only
-  the admin page uses. `SingleSignOn` is the contract of the rest of phase 7. It has no Layer, so
-  code that used it would not compile.
+  the admin page uses; `SingleSignOn` (begin, complete, identities, unlink), which exists only where a
+  provider is configured.
 - `/settings` is the learner's one page about themselves: the editor and, with accounts, sessions,
   password and TOTP. Its form, field, notice, section and dialog are shared components.
 
@@ -765,9 +781,7 @@ It cannot reach production. The configuration rejects `AUTH_MODE=dev-learner` wi
 `APP_ENV=production` before any Layer is built, and the Layer itself fails when given the
 production environment. `AUTH_MODE` defaults to `accounts`, so a missing variable never opens
 the app. Every service takes `Authorized<C>`, so the two modes differ in one Layer of the
-composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and in no service. Nothing is
-deployed until phase 7 is done: production requires single sign-on, and until it is built every
-production configuration is refused.
+composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and in no service. Production requires single sign-on.
 
 ## Licences and credits
 
@@ -843,8 +857,8 @@ with its name. Production refuses insecure combinations instead of warning.
 | `LICENSES_DIR`, `CLIENT_DIR` | `/app/LICENSES`, `/app/client` | licence texts and the browser half of the build; the app does not start without the texts |
 | `SECRET_KEY` | required | 32 bytes, base64; seals TOTP secrets and the OIDC state cookie |
 | `ADMIN_REQUIRE_SSO` | `true` | must be true in production |
-| `PASSWORD_LOGIN` | `true` | `false` is refused until phase 7, because nobody could sign in |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_LABEL` | unset | all or none; required in production, and refused everywhere until phase 7 builds single sign-on |
+| `PASSWORD_LOGIN` | `true` | `false` is not built yet and is refused: passwords are always one way in |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_LABEL` | unset, `SSO` for the label | all or none; required in production, with an `https://` issuer. The issuer is kept exactly as the provider writes `iss`, trailing slash and all. Register `<PUBLIC_ORIGIN>/auth/sso` as the redirect URI, with `client_secret_basic` and the `openid` scope |
 | `TRUSTED_PROXIES`, `TRUSTED_PROXY_HOPS` | empty, 1 | addresses and networks whose `X-Forwarded-For` counts, and how many such proxies there are at most (1 to 8). Behind a proxy that is not listed, all visitors share one sign-in budget |
 | `COMPILER_URL`, `COMPILER_TOKEN`, `COMPILER_CA_FILE` | required | `https://` and a CA file in production |
 | `COMPILE_CONCURRENCY`, `COMPILE_QUEUE`, `COMPILE_TIMEOUT_MS` | 2, 16, 20000 | |
