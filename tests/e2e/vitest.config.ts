@@ -8,6 +8,8 @@ export default defineConfig({
     globalSetup: ["setup.ts"],
     testTimeout: 60_000,
     hookTimeout: 90_000,
+    // The default second is too short for a compile on a busy two-core runner.
+    expect: { poll: { timeout: 15_000 } },
     // Every file has a stack of its own.
     maxWorkers: 3,
   },
