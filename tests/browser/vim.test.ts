@@ -61,7 +61,7 @@ describe("undo", () => {
     await poll(async () => (await looks()).popup).toBe(true)
     // The popup ignores keys for a moment, so that nobody accepts by accident.
     await pause(100)
-    await keys("<CR> = 1<Esc>")
+    await keys("<Down><CR> = 1<Esc>")
     expect(await shown()).toBe("counter\ncounter = ¦1\nend")
     await keys("j0.")
     expect((await looks()).text).toBe("counter\ncounter = 1\ncounter = 1end")
@@ -362,6 +362,24 @@ describe("completion", () => {
     await poll(async () => (await looks()).popup).toBe(true)
     await keys("<Esc>")
     expect(await looks()).toMatchObject({ mode: "-- NORMAL --", popup: false, text: "counter\nco\nend" })
+  })
+
+  it("leaves Enter alone until a word was chosen", async () => {
+    await open("counter\n¦\nend")
+    await keys("icou")
+    await poll(async () => (await looks()).popup).toBe(true)
+    await pause(100)
+    await keys("<CR>x<Esc>")
+    expect((await looks()).text).toBe("counter\ncou\nx\nend")
+  })
+
+  it("takes the first word with Tab", async () => {
+    await open("counter\n¦\nend")
+    await keys("icou")
+    await poll(async () => (await looks()).popup).toBe(true)
+    await pause(100)
+    await keys("<Tab>")
+    expect((await looks()).text).toBe("counter\ncounter\nend")
   })
 
   it("moves with Ctrl-P and accepts with Tab", async () => {

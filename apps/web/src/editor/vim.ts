@@ -6,12 +6,17 @@
  * undo steps, folds, line numbers, the jump list, the clipboard, the status line and `:w`. The
  * engine keeps its registers, macros and search history for the whole page, so editors share them.
  */
-import { completionStatus, moveCompletionSelection, startCompletion } from "@codemirror/autocomplete"
+import {
+  completionStatus,
+  moveCompletionSelection,
+  selectedCompletion,
+  startCompletion,
+} from "@codemirror/autocomplete"
 import { indentUnit } from "@codemirror/language"
 import { EditorSelection, type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { CodeMirror, type CodeMirrorV, getCM, Vim, vim } from "@replit/codemirror-vim"
-import { commanding } from "./editor.ts"
+import { commanding, completion } from "./editor.ts"
 import { defineCommands } from "./vim/commands.ts"
 import { defineFoldCommands, foldedCode, foldsOpened, keepOutOfFolds, lookAtFolds } from "./vim/folds.ts"
 import { jumpLists } from "./vim/jumps.ts"
@@ -303,9 +308,15 @@ const commandsAreNotText: Extension = [
 /** Neovim's completion keys. Chromium keeps Ctrl-N for itself, except on a Mac. */
 const whileInserting = (command: (view: EditorView) => boolean) => (view: EditorView) =>
   !commanding.has(view) && (completionStatus(view.state) === "active" ? command(view) : startCompletion(view))
-/** To the next stop, as `expandtab` with `softtabstop=4` does. The standard Tab indents the line. */
+/**
+ * With the popup open, Tab takes the first word when none was chosen. Otherwise it goes to the next
+ * stop, as `expandtab` with `softtabstop=4` does. The standard Tab indents the line. */
 const insertTab = (view: EditorView): boolean => {
-  if (commanding.has(view) || completionStatus(view.state) === "active" || view.state.readOnly) return false
+  if (commanding.has(view) || view.state.readOnly) return false
+  if (completionStatus(view.state) === "active") {
+    if (selectedCompletion(view.state) === null) moveCompletionSelection(true)(view)
+    return false
+  }
   const unit = view.state.facet(indentUnit).length
   view.dispatch(
     view.state.changeByRange(({ from, to }) => {
@@ -328,15 +339,17 @@ export const vimMode = (host: VimHost): Extension => {
   return [
     // Before every key of the editor's own: CodeMirror runs all of those together.
     Prec.highest([
+      vimTheme,
       vim(),
       plugin,
-      vimTheme,
       EditorView.editorAttributes.of({ class: "cm-vim" }),
       commandsAreNotText,
       insertKeys,
     ]),
     showPanel.of((view) => ({ dom: view.plugin(plugin)?.status.dom ?? document.createElement("div") })),
     undoSteps,
+    // Enter is a new line until the learner has chosen a word: 'completeopt' with noselect.
+    completion(false),
     foldedCode,
   ]
 }

@@ -6,8 +6,8 @@
  *   1. actions        Mod-Enter = Run, Mod-Shift-Enter = Check, in every mode, Vim included, and in
  *                     the panels: they listen on the whole editor before anything in it does
  *   2. keymode        a Compartment: the standard keys, or Vim mode (vim.ts, loaded only when it is on)
- *   3. completion     autocompletion; its keys act only while the popup is open
- *   4. defaults       history, default keymap, search, bracket matching, the technology's language
+ *   3. completion     autocompletion, part of the keymode; its keys act only while the popup is open
+ *   4. defaults       history (part of the keymode too), default keymap, search, bracket matching, the technology's language
  *   5. required       EditorState.allowMultipleSelections.of(true), or Vim's visual block insert
  *                     edits one line only; EditorView.cspNonce, or the CSP blocks CodeMirror's
  *                     <style> element
@@ -78,8 +78,12 @@ const inVim = StateField.define<boolean>({
 })
 const vimIsOn = StateEffect.define<boolean>()
 
+/** Words from the buffer, as they are typed. */
+export const completion = (selectOnOpen: boolean): Extension =>
+  autocompletion({ override: null, activateOnTyping: true, selectOnOpen })
+
 /** What Vim mode has its own idea of. */
-const standardKeymode: Extension = [history(), highlightSelectionMatches()]
+const standardKeymode: Extension = [history(), highlightSelectionMatches(), completion(true)]
 
 const switchTo = (state: EditorState, mode: Keymode) => {
   const { main, ranges } = state.selection
@@ -177,7 +181,6 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       actionKeys(options.actions),
       inVim,
       keymode.of(standardKeymode),
-      autocompletion({ override: null, activateOnTyping: true }),
       EditorState.languageData.of(() => [{ autocomplete: wordsWhileTyping }]),
       keymap.of([
         ...whenNot((view) => view.state.field(inVim), searchKeymap),

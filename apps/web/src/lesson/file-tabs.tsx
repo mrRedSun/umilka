@@ -12,7 +12,8 @@ export const FileTabs = ({
   readonly files: ReadonlyArray<FilePath>
   readonly active: FilePath
   readonly readonly: ReadonlyArray<FilePath>
-  readonly onSelect: (path: FilePath) => void
+  /** `clicked` with a mouse or a finger, not chosen with a key. */
+  readonly onSelect: (path: FilePath, clicked: boolean) => void
 }) => {
   if (files.length < 2) return null
   const move = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -21,7 +22,7 @@ export const FileTabs = ({
     event.preventDefault()
     const index = (files.indexOf(active) + step + files.length) % files.length
     const next = files[index]
-    if (next !== undefined) onSelect(next)
+    if (next !== undefined) onSelect(next, false)
     const tab = event.currentTarget.children[index]
     if (tab instanceof HTMLElement) tab.focus()
   }
@@ -39,7 +40,7 @@ export const FileTabs = ({
           role="tab"
           aria-selected={path === active}
           tabIndex={path === active ? 0 : -1}
-          onClick={() => onSelect(path)}
+          onClick={({ detail }) => onSelect(path, detail > 0)}
           className={cn(
             "-mb-px h-10 shrink-0 border-transparent border-b-2 px-3 font-mono text-muted-foreground text-sm -outline-offset-2",
             path === active && "border-primary text-foreground",

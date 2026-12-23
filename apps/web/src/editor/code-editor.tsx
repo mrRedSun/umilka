@@ -7,9 +7,11 @@ import { useTechnology } from "../lesson/technology.tsx"
 import { cn } from "../lib/cn.ts"
 import { hiddenLinesLabel, plainRows } from "./hidden-lines.ts"
 import type { EditorSession } from "./session.ts"
+import { useVimMode } from "./vim-mode.tsx"
 
 export interface CodeEditorHandle {
   readonly goToLine: (line: number) => void
+  readonly focus: () => void
 }
 
 const noDiagnostics: ReadonlyArray<Diagnostic> = []
@@ -18,6 +20,7 @@ export const CodeEditor = ({
   file,
   session,
   readOnly,
+  example = false,
   label,
   diagnostics = noDiagnostics,
   revision = 0,
@@ -28,6 +31,8 @@ export const CodeEditor = ({
   readonly file: Pick<CodeFile, "path" | "source" | "hidden">
   readonly session: EditorSession
   readonly readOnly: boolean
+  /** Code to read, not an editor: Vim has no business in it. */
+  readonly example?: boolean
   readonly label: string
   readonly diagnostics?: ReadonlyArray<Diagnostic>
   /** Grows when `file.source` was replaced from outside and has to be loaded again. */
@@ -44,9 +49,21 @@ export const CodeEditor = ({
   latest.current = file
   const { path } = file
 
+  const { vim, settled } = useVimMode()
+  const keys = example ? null : vim
+  // The editor waits for Vim's code when the learner has it on: `dd` must not arrive as text.
+  const ready = kit !== null && (settled || example)
+  const wantedKeys = useRef(keys)
+  wantedKeys.current = keys
+  const keysInUse = useRef<typeof keys>(null)
+  const keymode = (module: typeof keys) =>
+    module?.vimMode({ name: label, save: session.save, memory: session.memoryOf(path) }) ?? null
+  const latestKeymode = useRef(keymode)
+  latestKeymode.current = keymode
+
   // Before the browser paints, or the box is empty for a moment and the page jumps.
   useLayoutEffect(() => {
-    if (kit === null || host.current === null) return
+    if (kit === null || !ready || host.current === null) return
     const { editor, language, EditorView } = kit
     const state =
       session.states.get(path) ??
@@ -59,14 +76,25 @@ export const CodeEditor = ({
         actions: () => session.actions,
         onChange: (text) => session.onChange(path, text),
       })
-    const mounted = new EditorView({ state, parent: host.current })
+    keysInUse.current = wantedKeys.current
+    const mode = latestKeymode.current(wantedKeys.current)
+    const mounted = new EditorView({ state: editor.withKeymode(state, mode), parent: host.current })
     view.current = mounted
+    if (session.takesFocus) mounted.focus()
+    session.takesFocus = false
     return () => {
       session.states.set(path, mounted.state)
       mounted.destroy()
       view.current = null
     }
-  }, [kit, session, path, label, readOnly, nonce, help])
+  }, [kit, ready, session, path, label, readOnly, nonce, help])
+
+  // In place, so text, cursor, undo and scroll position stay.
+  useLayoutEffect(() => {
+    if (kit === null || view.current === null || keysInUse.current === keys) return
+    keysInUse.current = keys
+    kit.editor.setKeymode(view.current, latestKeymode.current(keys))
+  }, [kit, keys])
 
   // Declared after the effect that mounts the view, so it finds one.
   useEffect(() => {
@@ -87,16 +115,21 @@ export const CodeEditor = ({
 
   useImperativeHandle(handle, () => ({
     goToLine: (line) => {
-      if (kit !== null && view.current !== null) kit.editor.goToLine(view.current, line)
+      if (kit === null || view.current === null) return
+      keysInUse.current?.toNormalMode(view.current)
+      kit.editor.goToLine(view.current, line)
     },
+    focus: () => view.current?.focus(),
   }))
 
   return (
     <div className={cn("group relative min-h-0 overflow-hidden bg-code", className)}>
       <p id={help} className="sr-only">
-        {readOnly ? "Read only." : "Tab indents. To leave the editor, press Escape, then Tab."}
+        {readOnly && "Read only."}
+        {!readOnly && keys === null && "Tab indents. To leave the editor, press Escape, then Tab."}
+        {!readOnly && keys !== null && "Vim keys. To leave the editor from insert mode, press Escape twice, then Tab."}
       </p>
-      {!readOnly && (
+      {!readOnly && keys === null && (
         <p
           aria-hidden="true"
           className="pointer-events-none invisible absolute right-3 bottom-1 z-10 bg-code pl-2 text-muted-foreground text-xs sm:group-focus-within:visible"
@@ -104,7 +137,7 @@ export const CodeEditor = ({
           Escape, then Tab, leaves the editor
         </p>
       )}
-      {kit === null ? <PlainCode file={file} label={label} /> : <div ref={host} className="h-full" />}
+      {!ready ? <PlainCode file={file} label={label} /> : <div ref={host} className="h-full" />}
     </div>
   )
 }

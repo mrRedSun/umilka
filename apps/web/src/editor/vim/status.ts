@@ -95,7 +95,9 @@ export class StatusLine {
     // The editor that a macro began in may be gone when it ends.
     if (!state.vim) return
     const { isRecording, latestRegister } = Vim.getVimGlobalState_().macroModeState
-    const mode = `-- ${modeOf(this.#cm)} --`
+    const name = modeOf(this.#cm)
+    const mode = `-- ${name} --`
+    this.#mode.dataset.mode = name
     // Written only when it changes, or a screen reader would say it again.
     if (this.#mode.textContent !== mode) this.#mode.textContent = mode
     this.#recording.textContent = isRecording ? `recording @${latestRegister}` : ""

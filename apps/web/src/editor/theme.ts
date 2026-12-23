@@ -16,7 +16,10 @@ const view = EditorView.theme({
   ".cm-gutter-lint": { width: "0.75rem" },
   ".cm-gutter-lint .cm-gutterElement": { padding: "0" },
   ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "transparent" },
-  "&.cm-focused .cm-activeLine, &.cm-focused .cm-activeLineGutter": { backgroundColor: "var(--code-active)" },
+  // Seen through, because the selection is drawn behind it.
+  "&.cm-focused .cm-activeLine, &.cm-focused .cm-activeLineGutter": {
+    backgroundColor: "color-mix(in srgb, var(--foreground) 5%, transparent)",
+  },
   ".cm-cursor": { borderLeftColor: "var(--foreground)", borderLeftWidth: "2px" },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
     backgroundColor: "var(--code-selection)",

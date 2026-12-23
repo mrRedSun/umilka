@@ -35,7 +35,8 @@ export const vimTheme = Prec.highest(
       lineHeight: "1.5rem",
     },
     ".cm-vimSaid": { display: "flex", flex: "1", minWidth: "0", gap: "0 1rem", flexWrap: "wrap" },
-    ".cm-vimMode-name": { whiteSpace: "nowrap" },
+    ".cm-vimMode-name": { whiteSpace: "nowrap", fontWeight: "600" },
+    '.cm-vimMode-name[data-mode="NORMAL"]': { fontWeight: "400" },
     ".cm-vimRecording": { whiteSpace: "nowrap" },
     ".cm-vimRecording:empty, .cm-vimMessage:empty": { display: "none" },
     ".cm-vimMessage": { color: "var(--muted-foreground)", overflowWrap: "anywhere" },
@@ -57,6 +58,6 @@ export const vimTheme = Prec.highest(
       font: "inherit",
     },
     // "(Vim regexp: set nopcre)", a switch nobody asked for.
-    ".cm-vimPrompt div > span + span": { display: "none" },
+    ".cm-vimPrompt > span, .cm-vimPrompt div > span + span": { display: "none" },
   }),
 )
