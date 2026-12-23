@@ -6,7 +6,7 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Course, CourseBundle, FilePath, SourceFiles, type Step } from "@workspace/domain"
+import { type Course, CourseBundle, FilePath, type Lesson, SourceFiles, type Step } from "@workspace/domain"
 import { Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
@@ -21,12 +21,16 @@ const asset = "0123456789abcdef.svg"
 const write = (change: (step: Step) => Step) => {
   const bundle = Schema.decodeUnknownSync(Bundle)(readFileSync(join(catalogDir, "rust-fundamentals.json"), "utf8"))
   const [firstModule, ...modules] = bundle.course.modules
+  // The first sample lesson, wherever it is in the module.
+  const edit = (lesson: Lesson): Lesson => {
+    if (lesson.id !== "types-and-values") return lesson
+    const [firstStep, ...steps] = lesson.steps
+    return { ...lesson, steps: [change(firstStep), ...steps.map(change)] }
+  }
   const [firstLesson, ...lessons] = firstModule.lessons
-  const [firstStep, ...steps] = firstLesson.steps
-  const lesson = { ...firstLesson, steps: [change(firstStep), ...steps.map(change)] as const }
   const course: Course = {
     ...bundle.course,
-    modules: [{ ...firstModule, lessons: [lesson, ...lessons] }, ...modules],
+    modules: [{ ...firstModule, lessons: [edit(firstLesson), ...lessons.map(edit)] }, ...modules],
   }
   writeFileSync(file, Schema.encodeSync(Bundle)({ ...bundle, course }))
 }
