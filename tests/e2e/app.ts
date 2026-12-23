@@ -46,7 +46,7 @@ export interface TestApp {
 }
 
 /** Every test starts with a learner who has done nothing. */
-export const useApp = (): TestApp => {
+export const useApp = (catalog = catalogDir): TestApp => {
   let stack: Stack | undefined
   let browser: Browser | undefined
   let visits: Array<Visit> = []
@@ -63,7 +63,7 @@ export const useApp = (): TestApp => {
     const project = `umilka-dev-test-${randomBytes(4).toString("hex")}`
     const [started, launched] = await Promise.all([
       startStack({
-        ...{ host: "127.0.0.1", port, publicOrigin: `http://localhost:${port}`, dataDir, catalogDir, project },
+        ...{ host: "127.0.0.1", port, publicOrigin: `http://localhost:${port}`, dataDir, catalogDir: catalog, project },
         onLog: (line) => logs.push(line),
       }),
       chromium.launch(),
