@@ -13,7 +13,7 @@ const spin = readFileSync(new URL("../sandbox/probes/const_eval_spin.rs", import
 const serverCalls = "**/_serverFn/**"
 
 describe("as the development learner", () => {
-  const app = useApp()
+  const app = useApp({ settings: { COMPILE_CONCURRENCY: "1" } })
 
   /** Holds every call whose body has `word` until it is let go or lost. */
   const hold = async (page: Page, word: string) => {
@@ -99,18 +99,30 @@ describe("as the development learner", () => {
 
   it.each(["Stop", "leaving the page"])("ends the compile on the server too: %s", async (how) => {
     const { page } = await app.visit(step("values", "two-lines"))
-    const { write, run, stop, status } = exercise(page)
-    // Compiles until its limit of 10 s.
+    const { write, run, stop, status, output } = exercise(page)
+    // Compiles until its limit of 10 s, and this server compiles one thing at a time.
     await write(spin)
     await page.getByText("Saved", { exact: true }).waitFor()
-    const before = served("CompileRun").length
     await run.click()
     await expect.poll(() => status.innerText()).toBe("Compiling.")
     await page.waitForTimeout(500)
     if (how === "Stop") await stop.click()
-    else await page.getByRole("link", { name: "Rust fundamentals" }).click()
-    await expect.poll(() => served("CompileRun").length, { timeout: 5_000 }).toBe(before + 1)
-    expect(served("CompileRun").at(-1)).toBeLessThan(4_000)
+    else {
+      await page.getByRole("link", { name: "Rust fundamentals" }).click()
+      await page
+        .getByRole("link", { name: "Continue", exact: true })
+        .or(page.getByRole("link", { name: "Start", exact: true }))
+        .click()
+      await page
+        .getByRole("link", { name: /^Print two lines/ })
+        .last()
+        .click()
+    }
+    await write(`fn main() { println!("after ${how}"); }`)
+    const started = performance.now()
+    await run.click()
+    await output.getByText(`after ${how}`).waitFor()
+    expect(performance.now() - started).toBeLessThan(4_000)
   })
 
   it("asks again when the learner comes back to the lesson", async () => {
