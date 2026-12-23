@@ -1,14 +1,15 @@
 /**
  * A learner's files for one exercise: what is in the editor, what the server has, and the crash
- * buffer between them. Plain TypeScript with its effects passed in, so tests can lose networks
- * and close tabs.
+ * buffer between them. An Effect program with its effects passed in, so tests can lose networks,
+ * close tabs and move the clock. What the page shows of it is an atom.
  *
  * Every change goes to the crash buffer in browser storage at once, and to the server one second
  * after typing stops, or immediately before a Run or a Check.
  */
 import type { Draft } from "@workspace/app"
 import { type SourceFiles, SourceFiles as SourceFilesSchema } from "@workspace/domain"
-import { Option, Schema } from "effect"
+import { Clock, Deferred, Duration, Effect, FiberHandle, Option, Schedule, Schema, Semaphore } from "effect"
+import { Atom, AtomRegistry } from "effect/reactivity"
 
 /** The files as they were before something replaced them, for "Restore my code". */
 const Backup = Schema.NullOr(SourceFilesSchema)
@@ -32,12 +33,11 @@ export interface BufferStore {
   readonly write: (text: string) => void
 }
 
-export type SaveResult =
-  | { readonly _tag: "Saved"; readonly savedAt: number }
-  /** The server will not take these files, whatever we do. `detail` says why. */
-  | { readonly _tag: "Refused"; readonly detail: string }
-  /** No answer. Worth trying again. */
-  | { readonly _tag: "Failed" }
+/** Everything but a refusal is worth trying again. */
+export type SaveProblem = { readonly _tag: "ExecutionRefused"; readonly detail: string } | { readonly _tag: string }
+
+const isRefusal = (problem: SaveProblem): problem is Extract<SaveProblem, { detail: string }> =>
+  problem._tag === "ExecutionRefused"
 
 export type SaveState =
   | { readonly _tag: "Saved" }
@@ -51,8 +51,7 @@ export interface WorkspaceOptions {
   /** Drops files the exercise lost and puts readonly ones back (domain: exerciseWorkspace). */
   readonly reconcile: (saved: SourceFiles) => SourceFiles
   readonly buffer: BufferStore
-  readonly save: (files: SourceFiles) => Promise<SaveResult>
-  readonly now: () => number
+  readonly save: (files: SourceFiles) => Effect.Effect<Pick<Draft, "savedAt">, SaveProblem>
 }
 
 export interface Snapshot {
@@ -63,8 +62,11 @@ export interface Snapshot {
   readonly replaced: number
 }
 
-const debounceMs = 1_000
-const retryMs = [2_000, 5_000, 15_000, 30_000]
+const untilTypingStops = Duration.seconds(1)
+const pauses = [2, 5, 15, 30].map(Duration.seconds)
+const everMoreSlowly = Schedule.forever.pipe(
+  Schedule.modifyDelay(({ output }) => Effect.succeed(pauses[Math.min(output, pauses.length - 1)] ?? Duration.zero)),
+)
 
 const decodeBuffer = Schema.decodeUnknownOption(Buffered)
 const encodeBuffer = Schema.encodeSync(Buffered)
@@ -79,126 +81,126 @@ export const newest = (draft: Draft | null, buffered: Buffered | null): "draft" 
   return buffered.at > draft.savedAt ? "buffer" : "draft"
 }
 
-export class Workspace {
-  readonly #options: WorkspaceOptions
-  readonly #listeners = new Set<() => void>()
-  #snapshot: Snapshot
-  #base: number | null
-  #timer: ReturnType<typeof setTimeout> | undefined
-  #saving: Promise<void> | null = null
-  /** Counts changes, so a save knows whether anything happened while it was under way. */
-  #version = 0
-  #savedVersion = 0
-  #failures = 0
-
-  constructor(options: WorkspaceOptions) {
-    this.#options = options
-    const { draft, starter, reconcile, buffer } = options
-    const buffered = Option.getOrNull(decodeBuffer(buffer.read()))
-    const from = newest(draft, buffered)
-    this.#base = draft?.savedAt ?? null
-    const files =
-      from === "buffer" && buffered !== null
-        ? reconcile(buffered.files)
-        : from === "draft" && draft !== null
-          ? reconcile(draft.files)
-          : starter
-    this.#snapshot = { files, backup: buffered?.backup ?? null, save: { _tag: "Saved" }, replaced: 0 }
-    if (from === "buffer") {
-      this.#version = 1
-      this.#set({ save: { _tag: "Unsaved" } })
-      this.#schedule(0)
-    }
-  }
-
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.#listeners.add(listener)
-    return () => this.#listeners.delete(listener)
-  }
-  readonly snapshot = (): Snapshot => this.#snapshot
-
+export interface Workspace {
+  readonly state: Atom.Atom<Snapshot>
+  readonly snapshot: () => Snapshot
   /** The learner typed. */
-  edit(files: SourceFiles): void {
-    this.#change({ files })
-  }
-
+  readonly edit: (files: SourceFiles) => void
   /** Something other than typing puts new files in the editor. What was there can come back. */
-  replace(files: SourceFiles): void {
-    this.#change({ files, backup: this.#snapshot.files, replaced: this.#snapshot.replaced + 1 })
-  }
-
-  restore(): void {
-    const { backup, replaced } = this.#snapshot
-    if (backup !== null) this.#change({ files: this.#options.reconcile(backup), backup: null, replaced: replaced + 1 })
-  }
-
-  /** Saves now when there is something to save. Resolves when the server has answered. */
-  async flush(): Promise<void> {
-    clearTimeout(this.#timer)
-    while (this.#saving !== null) await this.#saving
-    if (this.#version !== this.#savedVersion) await this.#save()
-  }
-
+  readonly replace: (files: SourceFiles) => void
+  readonly restore: () => void
+  /** Saves now when there is something to save. Ends when the server has answered. */
+  readonly flush: Effect.Effect<void>
   /** Whether closing the page now would leave work that only this browser has. */
-  get unsaved(): boolean {
-    return this.#version !== this.#savedVersion
-  }
-
-  #set(change: Partial<Snapshot>): void {
-    this.#snapshot = { ...this.#snapshot, ...change }
-    for (const listener of this.#listeners) listener()
-  }
-
-  #change(change: Partial<Snapshot>): void {
-    this.#version += 1
-    this.#failures = 0
-    this.#set({ ...change, save: { _tag: "Unsaved" } })
-    this.#remember(false)
-    this.#schedule(debounceMs)
-  }
-
-  #remember(saved: boolean): void {
-    const { files, backup } = this.#snapshot
-    const { buffer, now } = this.#options
-    buffer.write(encodeBuffer({ files, backup, at: now(), base: this.#base, saved }))
-  }
-
-  #schedule(ms: number): void {
-    clearTimeout(this.#timer)
-    this.#timer = setTimeout(() => void this.flush(), ms)
-  }
-
-  /** One save at a time, so an old one can never land after a new one. */
-  #save(): Promise<void> {
-    const saving = this.#send().finally(() => {
-      if (this.#saving === saving) this.#saving = null
-    })
-    this.#saving = saving
-    return saving
-  }
-
-  async #send(): Promise<void> {
-    const version = this.#version
-    const result = await this.#options.save(this.#snapshot.files)
-    switch (result._tag) {
-      case "Saved":
-        this.#base = result.savedAt
-        this.#savedVersion = version
-        this.#failures = 0
-        // Changes made meanwhile are still unsaved, and their timer is running.
-        this.#remember(version === this.#version)
-        if (version === this.#version) this.#set({ save: { _tag: "Saved" } })
-        return
-      case "Refused":
-        // The next change may fix it. Asking again with the same files would not.
-        if (version === this.#version) this.#set({ save: result })
-        return
-      case "Failed": {
-        if (version === this.#version) this.#set({ save: { _tag: "Retrying" } })
-        const wait = retryMs[Math.min(this.#failures, retryMs.length - 1)] ?? 0
-        this.#failures += 1
-        this.#schedule(wait)
-      }
-    }
-  }
+  readonly unsaved: () => boolean
 }
+
+/** It saves for as long as its scope is open. */
+export const makeWorkspace = Effect.fnUntraced(function* ({
+  draft,
+  starter,
+  reconcile,
+  buffer,
+  save,
+}: WorkspaceOptions) {
+  const registry = yield* AtomRegistry.AtomRegistry
+  const clock = yield* Clock.Clock
+  /** One plan to save at a time: a new one takes the place of the one before. */
+  const plan = yield* FiberHandle.makeRuntime<never>()
+  /** One save at a time, so an old one can never land after a new one. */
+  const oneAtATime = yield* Semaphore.make(1)
+
+  const buffered = Option.getOrNull(decodeBuffer(buffer.read()))
+  const from = newest(draft, buffered)
+  const files =
+    from === "buffer" && buffered !== null
+      ? reconcile(buffered.files)
+      : from === "draft" && draft !== null
+        ? reconcile(draft.files)
+        : starter
+  const state = Atom.keepAlive(
+    Atom.make<Snapshot>({ files, backup: buffered?.backup ?? null, save: { _tag: "Saved" }, replaced: 0 }),
+  )
+  const snapshot = () => registry.get(state)
+  const set = (change: Partial<Snapshot>) => registry.set(state, { ...snapshot(), ...change })
+
+  let base = draft?.savedAt ?? null
+  /** Counts changes, so a save knows whether anything happened while it was under way. */
+  let version = 0
+  let savedVersion = 0
+
+  const remember = (saved: boolean) => {
+    const { files, backup } = snapshot()
+    buffer.write(encodeBuffer({ files, backup, at: clock.currentTimeMillisUnsafe(), base, saved }))
+  }
+
+  const saveOnce = Effect.suspend(() => {
+    if (version === savedVersion) return Effect.void
+    const sent = version
+    return save(snapshot().files).pipe(
+      Effect.tap(({ savedAt }) =>
+        Effect.sync(() => {
+          base = savedAt
+          savedVersion = sent
+          // Changes made meanwhile are still unsaved, and have a plan of their own.
+          remember(sent === version)
+          if (sent === version) set({ save: { _tag: "Saved" } })
+        }),
+      ),
+      Effect.tapError((problem) =>
+        Effect.sync(() => {
+          if (sent !== version) return
+          set({ save: isRefusal(problem) ? { _tag: "Refused", detail: problem.detail } : { _tag: "Retrying" } })
+        }),
+      ),
+    )
+    // Only the pauses can be cut short. A save that is under way ends, or a later one could overtake it.
+  }).pipe(oneAtATime.withPermits(1), Effect.uninterruptible)
+
+  const saveAfter = (pause: Duration.Duration, answered?: Deferred.Deferred<void>) => {
+    const tell = answered === undefined ? Effect.void : Deferred.succeed(answered, undefined)
+    plan(
+      saveOnce.pipe(
+        Effect.ensuring(tell),
+        // The next change may fix a refusal. Asking again with the same files would not.
+        Effect.retry({ schedule: everMoreSlowly, while: (problem) => !isRefusal(problem) }),
+        Effect.ignore,
+        Effect.delay(pause),
+        // Also when another plan took its place before it began.
+        Effect.ensuring(tell),
+      ),
+    )
+  }
+
+  const change = (next: Partial<Snapshot>) => {
+    version += 1
+    set({ ...next, save: { _tag: "Unsaved" } })
+    remember(false)
+    saveAfter(untilTypingStops)
+  }
+
+  if (from === "buffer") {
+    version = 1
+    set({ save: { _tag: "Unsaved" } })
+    saveAfter(Duration.zero)
+  }
+
+  const workspace: Workspace = {
+    state,
+    snapshot,
+    edit: (files) => change({ files }),
+    replace: (files) => change({ files, backup: snapshot().files, replaced: snapshot().replaced + 1 }),
+    restore: () => {
+      const { backup, replaced } = snapshot()
+      if (backup !== null) change({ files: reconcile(backup), backup: null, replaced: replaced + 1 })
+    },
+    flush: Effect.gen(function* () {
+      if (version === savedVersion) return
+      const answered = yield* Deferred.make<void>()
+      saveAfter(Duration.zero, answered)
+      yield* Deferred.await(answered)
+    }),
+    unsaved: () => version !== savedVersion,
+  }
+  return workspace
+})
