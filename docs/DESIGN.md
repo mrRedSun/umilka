@@ -14,9 +14,8 @@ are stored on the server; credit the upstream course and comply with every licen
 Vocabulary: [`GLOSSARY.md`](../GLOSSARY.md). Decisions: [`docs/adr/`](adr/). Author spec:
 [`COURSE-FORMAT.md`](COURSE-FORMAT.md). Build order: [`PLAN.md`](PLAN.md). The typed sketch
 in `packages/` and `apps/` is the contract this document describes; `packages/domain`,
-`packages/content`, `packages/runner`, `packages/tech-rust` and `apps/compiler` are implemented, and
-so are `packages/app`, `packages/infra` and `apps/web` except single sign-on and the admin pages
-(phase 7).
+`packages/content`, `packages/runner`, `packages/tech-rust`, `packages/app`, `packages/infra`,
+`apps/web` and `apps/compiler` are implemented.
 
 ## Usage first
 
@@ -654,7 +653,8 @@ Vim on.
   does not compress pages; the reverse proxy may.
 - CSP on pages: `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'nonce-…';
   img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none';
-  frame-ancestors 'none'; form-action 'self' <OIDC issuer>`. No `unsafe-eval`, no
+  frame-ancestors 'none'; form-action 'self'`. The way to the identity provider is a navigation by
+  script, so no form needs its address. No `unsafe-eval`, no
   `wasm-unsafe-eval`. The nonce is per request and passed to Start's hydration script.
 - The worker script has its own CSP: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'`. Every
   built file carries it; it means something only on a worker's script. Anything else that is not a
@@ -670,12 +670,17 @@ Vim on.
   `PUBLIC_ORIGIN`) and the custom header from `packages/brand`. The client adds the header to
   every server-function call.
 - Public without sign-in: the course page, the credits page, `/licenses/*.txt`, and the ways in:
-  signing in, signing out, and the setup, invite and reset pages. Everything else needs a session (or
+  signing in, signing out, the setup, invite and reset pages, and `/api/oidc/callback`, where the
+  identity provider sends a visitor back to. Everything else needs a session (or
   the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read as a
   browser would read it, and one that leaves this site or is no page becomes `/`.
 - Every call also names the learner its page was made for (a second header from `packages/brand`). If
   another learner has signed in since in the same browser, the call is refused as signed out, so one
-  learner's tab never writes into the account of the next.
+  learner's tab never writes into the account of the next. A public page answers such a call as it
+  answers somebody who is not signed in.
+- Every submit ends: a call has a time limit (30 s; 3 minutes for a compile), a form has one of its own
+  (60 s) and frees its button however the call ended, and leaving for another page says so when that
+  page does not come.
 - Logging: method, route id, status, duration and request id. Never raw URLs, query strings,
   cookies, bodies, tokens or codes. Secrets are `Redacted` in types, so a stray log prints
   `<redacted>`.
@@ -690,10 +695,16 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Until the admin pages of phase 7, the links come from the server's owner: `pnpm accounts`
-  (`apps/web/scripts/accounts.ts`) runs the same service and store code on the server's database,
-  also while the app runs, and prints a link once. It can also disable and enable an account, and
-  turn off TOTP for somebody who has lost their authenticator.
+- Admins work at `/admin`: users (disable, enable, a reset link, TOTP off), invites (make one with a
+  role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
+  once. Their data and actions are in `apps/web/src/admin`, apart from the markup.
+- Disabling a user ends their sessions and deletes the unused invites they made. No admin action may
+  leave the site without an admin who can get in: disabling or unlinking the last one is refused, in
+  the transaction that would do it. "Can get in" follows the configuration: where admins need single
+  sign-on, only an admin with an identity at the configured issuer counts.
+- The server's owner has `pnpm accounts` (`apps/web/scripts/accounts.ts`), which runs the same service
+  and store code on the server's database, also while the app runs. It has no such limits, and is the
+  way back when no admin can get in: `pnpm accounts invite --admin`.
 - Password sign-in, in this order: a name that fails the username rule is refused before any limiter
   or query; the network's budget (30 at once, then 2 a minute; one IPv4 address or one IPv6 /64); the
   account's backoff (5 free failures, then 1 s doubling to 15 min, forgotten after a day), applied to
@@ -711,15 +722,27 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   is drawn in the browser as one SVG path, which the CSP allows. Turning TOTP on or off takes a code.
 - A reset does not turn TOTP off: whoever has the link but not the authenticator sets a password and
   is then asked for a code. Without TOTP a reset signs in.
-- OIDC (phase 7): authorization code with PKCE, state and nonce kept in a sealed `__Host-` cookie for
-  10 minutes; the ID token verified against the issuer's keys. Identities are keyed by
-  (issuer, subject) and linked only from the settings page or by accepting an invite through
-  OIDC. Never by email.
+- Single sign-on is OpenID Connect: authorization code with PKCE (S256), by `openid-client`
+  (`packages/infra/src/oidc.ts`). The ID token's signature is checked against the issuer's published
+  keys, though it comes over TLS, and so are issuer, audience, expiry and nonce. State, nonce, PKCE
+  verifier and what the visitor wanted are in a `__Host-` cookie for 10 minutes, sealed under
+  `SECRET_KEY`, so the server keeps nothing. The cookie is spent on the way back, whatever comes of it.
+- The app asks for the scope `openid` and reads the claim `sub`, nothing else. Identities are keyed by
+  (issuer, subject), one of each issuer for an account, and linked only from the settings or by
+  accepting an invite through single sign-on. Never by email. Name and username are the visitor's own
+  choice in the invite form. Somebody with no account hears the same as somebody whose is disabled.
+- The app starts while the issuer is down. It asks for the issuer's metadata at the first sign-on and
+  keeps it for an hour, or until something fails, so new keys are found at the next try.
+- A single sign-on does not ask for our TOTP code: a second factor is the provider's to ask for.
+- Unlinking ends the account's other sessions that began with single sign-on. The last way into an
+  account cannot be unlinked. Identities of an issuer that is no longer configured stay listed.
+- With `PASSWORD_LOGIN=false` nothing about passwords exists: no form, no reset link, no TOTP.
 - Sessions: 32 random bytes in a `__Host-` cookie (Secure, HttpOnly, SameSite=Lax), stored as
   SHA-256, 30 days, with the sign-in method. Signing in always makes a new one and ends the one the
   browser brought. Linking keeps the method, so only a real SSO sign-in yields an SSO session. With
   `ADMIN_REQUIRE_SSO` (default true, forced in production), admin capability needs an SSO session,
-  and admins link or unlink identities only from one.
+  admins link or unlink identities only from one, and an admin's account cannot begin with a password:
+  the setup link and invites for admins lead to the identity provider.
 - A password change ends the account's other sessions; a reset ends all of them; disabling a
   user ends all of them. Each is one transaction with the change. A password change has a backoff of
   its own, so a stolen session is no place to guess the password.
@@ -738,11 +761,11 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   details, for a year. A name that no account has is not written down: it may be a password typed in
   the wrong field.
 - The services: `Auth` (`authorize`, `whoami`), which every transport needs; `Accounts` (sign-in,
-  links, password, TOTP, sessions), which only the account pages use; `AccountsOwner`, which only the
-  command uses. `SingleSignOn` and `Administration` are the contracts of phase 7. They have no Layer,
-  so code that used them would not compile.
+  links, password, TOTP, sessions), which only the account pages use; `SingleSignOn`, which exists only
+  when an issuer is configured; `Administration`, whose methods take an `Authorized<"admin">`; and
+  `AccountsOwner`, which only the command uses.
 - `/settings` is the learner's one page about themselves: the editor and, with accounts, sessions,
-  password and TOTP. Its form, field, notice, section and dialog are shared components.
+  linked identities, password and TOTP. Its form, field, notice, section and dialog are shared components.
 
 ### Without accounts: the development learner
 
@@ -758,9 +781,22 @@ It cannot reach production. The configuration rejects `AUTH_MODE=dev-learner` wi
 `APP_ENV=production` before any Layer is built, and the Layer itself fails when given the
 production environment. `AUTH_MODE` defaults to `accounts`, so a missing variable never opens
 the app. Every service takes `Authorized<C>`, so the two modes differ in one Layer of the
-composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and in no service. Nothing is
-deployed until phase 7 is done: production requires single sign-on, and until it is built every
-production configuration is refused.
+composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and in no service.
+
+### Registering the app at a provider
+
+| What | Value |
+| --- | --- |
+| Redirect URI | `<PUBLIC_ORIGIN>/api/oidc/callback`, exactly, and no other |
+| Client | confidential, authenticated with `client_secret_basic` |
+| Flow | response type `code`, grant type `authorization_code`, response mode `query` |
+| PKCE | required, `S256` |
+| Scope | `openid` |
+| Claims | `sub`, which must never change for a person, in the ID token |
+| ID token | signed with a key the issuer publishes (RS256 or ES256, say), not encrypted, not `none` or HS256 |
+
+`OIDC_ISSUER` is the issuer as its own metadata names it. A second factor for admins is a rule at the
+provider. A certificate of a private CA is trusted through Node's `NODE_EXTRA_CA_CERTS`.
 
 ## Licences and credits
 
@@ -799,7 +835,8 @@ set; this is how the platform meets it.
 SQLite under `DATA_DIR`, WAL, `foreign_keys=ON`, `STRICT` tables, epoch-millisecond times.
 Migrations are numbered Effect programs run at boot in a transaction; they are additive
 within a release. Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
-indexes that let expired sessions and links be deleted whenever a new one is made.
+indexes that let expired sessions and links be deleted whenever a new one is made, and
+`0003_single_sign_on.ts` the rule of one identity of each issuer for an account.
 
 | Table | Key | Holds |
 | --- | --- | --- |
@@ -835,9 +872,10 @@ with its name. Production refuses insecure combinations instead of warning.
 | `CATALOG_DIR` | `/app/catalog` | course bundles, baked into the image |
 | `LICENSES_DIR`, `CLIENT_DIR` | `/app/LICENSES`, `/app/client` | licence texts and the browser half of the build; the app does not start without the texts |
 | `SECRET_KEY` | required | 32 bytes, base64; seals TOTP secrets and the OIDC state cookie |
-| `ADMIN_REQUIRE_SSO` | `true` | must be true in production |
-| `PASSWORD_LOGIN` | `true` | `false` is refused until phase 7, because nobody could sign in |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_LABEL` | unset | all or none; required in production, and refused everywhere until phase 7 builds single sign-on |
+| `ADMIN_REQUIRE_SSO` | `true` | must be true in production; true is refused without an issuer, because no admin could do anything |
+| `PASSWORD_LOGIN` | `true` | `false` needs an issuer |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | unset | all or none; required in production, refused with `dev-learner`. The issuer is `https://`, or on this machine in development |
+| `OIDC_LABEL` | `SSO` | what the buttons call it: "Sign in with ..." |
 | `TRUSTED_PROXIES`, `TRUSTED_PROXY_HOPS` | empty, 1 | addresses and networks whose `X-Forwarded-For` counts, and how many such proxies there are at most (1 to 8). Behind a proxy that is not listed, all visitors share one sign-in budget |
 | `COMPILER_URL`, `COMPILER_TOKEN`, `COMPILER_CA_FILE` | required | `https://` and a CA file in production |
 | `COMPILE_CONCURRENCY`, `COMPILE_QUEUE`, `COMPILE_TIMEOUT_MS` | 2, 16, 20000 | |
@@ -850,13 +888,14 @@ with its name. Production refuses insecure combinations instead of warning.
 | Domain | kind laws (apply idempotent and order-independent), the status table, Outdated, fingerprint stability (prose edits leave it unchanged; golden digests), registry exhaustiveness, `Principal.canAdmin` matrix | vitest and `@effect/vitest`, Schema-derived arbitraries |
 | Technology | fence parsing on every info string upstream uses; check planning golden output; grading table | unit |
 | Content | compiler error paths on fixture courses; practice rules (each error and warning); licence rules (missing or partial header, missing change notice, unmarked original code, lesson neither adapted nor original); lock rules; on the real courses `validate`, `check-lock`, `notice --check`, `upstream`, `verify` | CI with the compiler image |
-| Accounts | the rules above on SQLite with a test clock; races between threads with a connection each, on one database file (one link, one name, one code, disabling, two password changes); one hash of the same cost for known and unknown names; nothing secret in rows, logs or errors; RFC 6238 vectors; the QR code pinned after an outside decoder read it | vitest, `packages/infra/test/accounts*.test.ts` |
-| Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, OIDC against a fake issuer (no email linking), backoff | `@effect/vitest` |
+| Accounts | the rules above on SQLite with a test clock; races between threads with a connection each, on one database file (one link, one name, one code, disabling, two password changes, linking, unlinking, the last admin); one hash of the same cost for known and unknown names; nothing secret in rows, logs or errors; RFC 6238 vectors; the QR code pinned after an outside decoder read it | vitest, `packages/infra/test/accounts*.test.ts` |
+| Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, backoff |
+| Single sign-on | against an issuer of our own (`packages/infra/test/issuer.ts`): the good flow; wrong state, nonce, audience, issuer and signature, an expired token, a code used twice, new keys, an issuer that is down, silent or wrong; then linking, unlinking and invites on SQLite | vitest, `packages/infra/test/{oidc,single-sign-on,administration}.test.ts` | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
 | Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, `pnpm check:browser` |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler | `pnpm check:sandbox`, a CI job with Docker; nsjail needs a privileged one (phase 8) |
-| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
+| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
@@ -870,7 +909,6 @@ CI jobs of their own, because they need Docker and Chromium.
   root, tmpfs `/tmp`, volume `/data`, all capabilities dropped, `no-new-privileges`, health
   check `/healthz`, `stop_grace_period: 30s`) behind the existing reverse proxy. Course
   bundles, `LICENSES/`, NOTICE and the generated third-party notices are baked into the image.
-- Nothing is deployed before phase 7 (single sign-on) is complete.
 - Compile VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
@@ -990,6 +1028,19 @@ Phase 6 built accounts. "Accounts and auth" above says what they do; this is wha
 - Node's OpenSSL has argon2id, so there is no native package for it.
 - The Vim switch and the "Keys" button moved from the editors' toolbars to the settings.
 
+Phase 7 built single sign-on and the admin pages. "Accounts and auth" above says what they do; this is
+what changed:
+
+- `form-action` in the CSP does not name the issuer: the server function answers with the address, and
+  the page goes there itself.
+- The sketch tied an identity to a user and nothing more. One issuer now has one identity for an
+  account, so "unlink" and "the last way in" have one meaning.
+- An admin's invite cannot be accepted with a password where admins need single sign-on. It would have
+  made an admin who can do nothing.
+- `ADMIN_REQUIRE_SSO=true`, the default, is refused without an issuer in development too.
+- `openid-client` trusts TLS for a token that comes straight from the issuer. We check the signature all
+  the same, because a private CA or a proxy may stand between.
+
 ## Tradeoffs accepted
 
 - We accept self-attested exercise completion in exchange for never running learner code on
@@ -1044,4 +1095,7 @@ Phase 6 built accounts. "Accounts and auth" above says what they do; this is wha
 
 ## Next implementation step
 
-Phase 7 of [PLAN.md](PLAN.md): single sign-on and the admin pages.
+Open work is in the issues: the interface overhaul
+([#14](https://github.com/mrRedSun/umilka/issues/14)), the production deployment, phase 8
+([#16](https://github.com/mrRedSun/umilka/issues/16)), and the Rust course, phase 9
+([#23](https://github.com/mrRedSun/umilka/issues/23)). [PLAN.md](PLAN.md) has the phases.
