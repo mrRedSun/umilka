@@ -532,6 +532,7 @@ leaves the real editor on screen. No frames or timers run when nothing moves.
 | Folds | lines below move the last 28 px, opened lines fade in | 130 ms |
 | Selection | its edges move with the cursor | within 180 ms |
 | Popup, prompt, messages | 4 px and a fade. What leaves is a copy that keyboard and screen reader cannot reach | 110 ms in, 80 ms out |
+| The keys, on `:help` | the same, in `styles.css`: the dialog belongs to the page. The code has the focus at once | 110 ms in, 80 ms out |
 
 Rules for changes:
 

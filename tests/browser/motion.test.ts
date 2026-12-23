@@ -583,7 +583,7 @@ describe("folds, selection and panels", () => {
         return [scrollDOM.getBoundingClientRect().height, contentDOM.getBoundingClientRect().top]
       })
     const before = await place()
-    for (const key of [":", "nonsense<CR>", "/", "x", "<Esc>", "ocou", "<Esc>"]) {
+    for (const key of [":", "nonsense<CR>", ":help<CR>", "/", "x", "<Esc>", "ocou", "<Esc>"]) {
       await keys(key)
       expect(await place()).toEqual(before)
       await pause(150)

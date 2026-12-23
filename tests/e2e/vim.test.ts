@@ -244,6 +244,48 @@ describe("the keys", () => {
     expect(await page.locator(".cm-activeLine").innerText()).toBe('  println!("Hello, world!");')
   })
 
+  it.each([
+    ["no-preference", ["display", "opacity", "overlay", "translate"]],
+    ["reduce", ["display", "opacity", "overlay"]],
+  ] as const)("come and go in place, with motion: %s", async (reducedMotion, moved) => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    await page.emulateMedia({ reducedMotion })
+    await turnOn(page)
+    await exercise(page).editor.click()
+    const watched = await page.evaluateHandle(() => {
+      const ran = {
+        in: new Set<string>(),
+        out: new Set<string>(),
+        places: new Set<string>(),
+        shifts: new Set<string>(),
+      }
+      document.addEventListener("transitionrun", ({ target, propertyName, pseudoElement }) => {
+        if (!(target instanceof HTMLDialogElement) || pseudoElement !== "") return
+        ran[target.open ? "in" : "out"].add(propertyName)
+        const { offsetLeft, offsetTop } = target
+        ran.places.add(`${offsetLeft} ${offsetTop}`)
+        ran.shifts.add(getComputedStyle(target).translate)
+      })
+      return ran
+    })
+    const dialog = page.getByRole("dialog", { name: "Keys in Vim mode" })
+    await press(page, ":help<CR>")
+    await dialog.waitFor()
+    await expect.poll(() => dialog.evaluate((element) => getComputedStyle(element).opacity)).toBe("1")
+    await page.keyboard.press("Escape")
+    // The code has the focus before the dialog has faded.
+    expect(await focusedIn(page, ".cm-content")).toBe(true)
+    await dialog.waitFor({ state: "hidden" })
+    const seen = await watched.evaluate((ran) => ({
+      ...{ in: [...ran.in], out: [...ran.out], places: ran.places.size, shifts: [...ran.shifts] },
+    }))
+    expect(seen.out.sort()).toEqual(moved)
+    expect(seen.in).toContain("opacity")
+    expect(seen.in.includes("translate")).toBe(reducedMotion === "no-preference")
+    expect(seen.places).toBe(1)
+    if (reducedMotion === "reduce") expect(seen.shifts).toEqual(["none"])
+  })
+
   it("are in the settings for the mode that is on", async () => {
     const { page } = await app.visit(step("values", "two-lines"))
     await exercise(page).editor.waitFor()
