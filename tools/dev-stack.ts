@@ -17,7 +17,17 @@ const root = join(import.meta.dirname, "..")
 const composeFile = join(root, "deploy", "dev", "compose.yaml")
 const run = promisify(execFile)
 
-export interface StackOptions {
+/** Where the app finds a compile sandbox. */
+export interface CompilerAddress {
+  readonly url: string
+  readonly token: string
+}
+
+export interface Sandbox extends CompilerAddress {
+  readonly stop: () => Promise<void>
+}
+
+export interface AppOptions {
   readonly host: string
   readonly port: number
   readonly publicOrigin: string
@@ -25,19 +35,17 @@ export interface StackOptions {
   readonly dataDir: string
   /** The built courses (`build`). */
   readonly catalogDir: string
-  /** Compose project, so a test's sandbox and a developer's never meet. */
-  readonly project: string
+  readonly compiler: CompilerAddress
   /** Gets every line the app logs. */
   readonly onLog: (line: string) => void
 }
 
-export interface Stack {
+export interface App {
   readonly origin: string
   /** Stops the app cleanly and starts it again, on the same data unless `reset`. */
-  readonly restartApp: (options?: { readonly reset: boolean }) => Promise<void>
-  /** Stops the app alone. Resolves to its exit code. */
-  readonly stopApp: () => Promise<number | null>
-  readonly stop: () => Promise<void>
+  readonly restart: (options?: { readonly reset: boolean }) => Promise<void>
+  /** Resolves to its exit code. */
+  readonly stop: () => Promise<number | null>
 }
 
 const composeArgs = (project: string) => ["compose", "-f", composeFile, "-p", project]
@@ -60,18 +68,34 @@ const exited = (child: ChildProcess): Promise<number | null> =>
     ? Promise.resolve(child.exitCode)
     : new Promise((resolve) => child.once("exit", resolve))
 
-export const startStack = async (options: StackOptions): Promise<Stack> => {
-  const { host, port, publicOrigin, dataDir, catalogDir, project, onLog } = options
-  mkdirSync(dataDir, { recursive: true })
+/**
+ * `project` is the compose project, so a test's sandbox and a developer's never meet. Starting and
+ * stopping one adds and removes a Docker network, and Chromium drops the requests it has under way
+ * whenever that happens on its machine. So start it before a browser and stop it after.
+ */
+export const startSandbox = async (project: string, slots = 2): Promise<Sandbox> => {
   const token = randomBytes(32).toString("hex")
   // Port 0: Docker picks a free one, on 127.0.0.1 only.
-  const env = { ...process.env, COMPILER_TOKEN: token, COMPILER_PORT: "0" }
+  const env = { ...process.env, COMPILER_TOKEN: token, COMPILER_PORT: "0", COMPILER_SLOTS: String(slots) }
   const compose = async (...args: ReadonlyArray<string>) =>
     (await run("docker", [...composeArgs(project), ...args], { env })).stdout.trim()
-  const stopSandbox = () => compose("down", "--volumes", "--timeout", "5")
+  const stop = async () => {
+    await compose("down", "--volumes", "--timeout", "5")
+  }
+  try {
+    await compose("up", "--no-build", "--detach", "--wait")
+    return { url: `http://${await compose("port", "compiler", "8080")}`, token, stop }
+  } catch (cause) {
+    await stop()
+    throw cause
+  }
+}
 
+export const startApp = async (options: AppOptions): Promise<App> => {
+  const { host, port, publicOrigin, dataDir, catalogDir, compiler, onLog } = options
   let app: ChildProcess | null = null
-  const startApp = async (compilerUrl: string) => {
+  const start = async () => {
+    mkdirSync(dataDir, { recursive: true })
     const child = spawn("node", ["apps/web/server/main.ts"], {
       cwd: root,
       // Its own process group: Ctrl-C reaches this script, which stops the app in order.
@@ -89,8 +113,8 @@ export const startStack = async (options: StackOptions): Promise<Stack> => {
         LICENSES_DIR: join(root, "LICENSES"),
         CLIENT_DIR: join(root, "apps", "web", "dist", "client"),
         SECRET_KEY: randomBytes(32).toString("base64"),
-        COMPILER_URL: compilerUrl,
-        COMPILER_TOKEN: token,
+        COMPILER_URL: compiler.url,
+        COMPILER_TOKEN: compiler.token,
       },
     })
     app = child
@@ -110,7 +134,7 @@ export const startStack = async (options: StackOptions): Promise<Stack> => {
     }
     throw new Error("the app did not answer within 10 seconds")
   }
-  const stopApp = async () => {
+  const stop = async () => {
     if (app === null) return null
     const child = app
     app = null
@@ -119,27 +143,19 @@ export const startStack = async (options: StackOptions): Promise<Stack> => {
   }
 
   try {
-    await compose("up", "--no-build", "--detach", "--wait")
-    const compilerUrl = `http://${await compose("port", "compiler", "8080")}`
-    await startApp(compilerUrl)
-    return {
-      origin: publicOrigin,
-      stopApp,
-      restartApp: async ({ reset } = { reset: false }) => {
-        await stopApp()
-        if (reset) rmSync(dataDir, { recursive: true, force: true })
-        mkdirSync(dataDir, { recursive: true })
-        await startApp(compilerUrl)
-      },
-      stop: async () => {
-        await stopApp()
-        await stopSandbox()
-      },
-    }
+    await start()
   } catch (cause) {
-    await stopApp()
-    await stopSandbox()
+    await stop()
     throw cause
+  }
+  return {
+    origin: publicOrigin,
+    stop,
+    restart: async ({ reset } = { reset: false }) => {
+      await stop()
+      if (reset) rmSync(dataDir, { recursive: true, force: true })
+      await start()
+    },
   }
 }
 
@@ -166,17 +182,22 @@ if (import.meta.main) {
     say("Building the courses, the app and the compile sandbox. The first time takes a few minutes.")
     const catalogDir = join(root, "data", "catalog")
     await build(catalogDir)
-    const stack = await startStack({
-      ...{ host, port, publicOrigin, catalogDir, project: "umilka-dev", dataDir: join(root, "data", "dev") },
+    const sandbox = await startSandbox("umilka-dev")
+    const app = await startApp({
+      ...{ host, port, publicOrigin, catalogDir, compiler: sandbox, dataDir: join(root, "data", "dev") },
       onLog: say,
+    }).catch(async (cause: unknown) => {
+      await sandbox.stop()
+      throw cause
     })
-    say(`\nOpen ${stack.origin}\nPress Ctrl-C to stop everything. Progress is kept in data/dev.\n`)
+    say(`\nOpen ${app.origin}\nPress Ctrl-C to stop everything. Progress is kept in data/dev.\n`)
     let stopping = false
     const stop = async () => {
       if (stopping) return
       stopping = true
       say("Stopping.")
-      await stack.stop()
+      await app.stop()
+      await sandbox.stop()
       say("Stopped.")
       process.exit(0)
     }

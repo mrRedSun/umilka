@@ -95,7 +95,7 @@ const leaked = (traffic: ReadonlyArray<Exchange>) =>
 /** As sent, without a browser's own headers. */
 const raw = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
   new Promise<{ status: number; headers: Record<string, unknown>; body: string }>((resolve, reject) => {
-    const { host, port } = new URL(app.stack().origin)
+    const { host, port } = new URL(app.server().origin)
     const { method = "GET", headers = {}, body } = options
     const sent = request({ host: "127.0.0.1", port, path, method, headers: { host, ...headers } }, (response) => {
       let text = ""
@@ -117,7 +117,7 @@ describe("secrets", () => {
 
   it("stay on the server through every page, a failing check and one that does not compile", async () => {
     const { page, traffic } = await app.visit("/")
-    const { origin } = app.stack()
+    const { origin } = app.server()
     for (const path of ["/courses/rust-fundamentals", ...Object.values(lessons), "/credits"])
       await page.goto(`${origin}${path}`)
     // Also when the page asks for the lesson itself instead of being rendered with it. The button
@@ -164,7 +164,7 @@ describe("secrets", () => {
     await page.getByText("Hint 1").waitFor()
     expect(await kinds()).toEqual(["fibonacci: hint 1"])
 
-    await page.goto(`${app.stack().origin}${step("arithmetic", "fibonacci-overflow")}`)
+    await page.goto(`${app.server().origin}${step("arithmetic", "fibonacci-overflow")}`)
     await page.getByRole("radio", { name: "47" }).check()
     await page.getByRole("button", { name: "Check" }).click()
     await page.getByText("Not quite").waitFor()
@@ -243,7 +243,7 @@ describe("stopping", () => {
     await page.waitForTimeout(500)
 
     const started = performance.now()
-    expect(await app.stack().stopApp()).toBe(0)
+    expect(await app.server().stop()).toBe(0)
     const took = performance.now() - started
     // Longer than nothing, so the compile was under way. Shorter than Docker's patience of 10 s.
     expect(took).toBeGreaterThan(4_000)

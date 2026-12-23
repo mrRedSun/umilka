@@ -64,6 +64,11 @@ pnpm fixtures        # rebuild the runner's probe program after editing probes.r
 pnpm timings         # Run and Check, from the page to the graded result
 ```
 
+On one machine, run `check:sandbox` and `check:e2e` one after the other. Each file of `check:sandbox`
+adds and removes a Docker network, and Chromium drops its open requests whenever that happens
+(`net::ERR_NETWORK_CHANGED`). `check:e2e` starts one sandbox before its first browser and stops it
+after the last. CI gives each suite a machine of its own.
+
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
 needs the network, so CI runs it as its own job.

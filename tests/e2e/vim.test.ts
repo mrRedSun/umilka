@@ -66,7 +66,7 @@ describe("the setting", () => {
     page.on("request", (request) => {
       if (chunk.test(request.url())) downloads.push(request.url())
     })
-    await page.goto(`${app.stack().origin}${step("arithmetic", "arithmetic")}`)
+    await page.goto(`${app.server().origin}${step("arithmetic", "arithmetic")}`)
     const editors = page.locator(".cm-content[contenteditable=true]")
     await editors.first().waitFor()
     await page.waitForLoadState("networkidle")

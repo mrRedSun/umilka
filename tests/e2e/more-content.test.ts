@@ -160,7 +160,7 @@ describe("content that changed", () => {
       return { ...step, checks: { ...step.checks, items: [{ ...first, wallMs: first.wallMs + 1 }, ...rest] } }
     })
     try {
-      await app.stack().restartApp()
+      await app.server().restart()
       await page.reload()
       await page.getByText("This step has changed since you finished it.").waitFor()
       await page.getByText("5 left").waitFor()

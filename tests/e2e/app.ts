@@ -2,14 +2,13 @@
  * The real app for one test file, and pages that remember everything that went over the wire and
  * everything the browser complained about.
  */
-import { randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright"
-import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest"
-import { type Stack, startStack } from "../../tools/dev-stack.ts"
+import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest"
+import { type App, startApp } from "../../tools/dev-stack.ts"
 
 /** In this checkout, so two of them can be tested at once. */
 export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
@@ -40,7 +39,7 @@ export interface Visit {
 }
 
 export interface TestApp {
-  readonly stack: () => Stack
+  readonly server: () => App
   readonly logs: ReadonlyArray<string>
   /** A new browser profile: no storage, no cache. */
   readonly visit: (path: string, options?: BrowserContextOptions) => Promise<Visit>
@@ -48,37 +47,37 @@ export interface TestApp {
 
 /** Every test starts with a learner who has done nothing. */
 export const useApp = (catalog = catalogDir): TestApp => {
-  let stack: Stack | undefined
+  let server: App | undefined
   let browser: Browser | undefined
   let visits: Array<Visit> = []
   let used = false
   const logs: Array<string> = []
   const dataDir = mkdtempSync(join(tmpdir(), "umilka-e2e-"))
   const running = () => {
-    if (stack === undefined) throw new Error("the stack is not running")
-    return stack
+    if (server === undefined) throw new Error("the app is not running")
+    return server
   }
 
   beforeAll(async () => {
     const port = await freePort()
-    const project = `umilka-dev-test-${randomBytes(4).toString("hex")}`
     const [started, launched] = await Promise.all([
-      startStack({
-        ...{ host: "127.0.0.1", port, publicOrigin: `http://localhost:${port}`, dataDir, catalogDir: catalog, project },
+      startApp({
+        ...{ host: "127.0.0.1", port, publicOrigin: `http://localhost:${port}`, dataDir, catalogDir: catalog },
+        compiler: inject("compiler"),
         onLog: (line) => logs.push(line),
       }),
       chromium.launch(),
     ])
-    stack = started
+    server = started
     browser = launched
   })
   afterAll(async () => {
     await browser?.close()
-    await stack?.stop()
+    await server?.stop()
     rmSync(dataDir, { recursive: true, force: true })
   })
   beforeEach(async () => {
-    if (used) await running().restartApp({ reset: true })
+    if (used) await running().restart({ reset: true })
     used = true
   })
   afterEach(async () => {
@@ -89,7 +88,7 @@ export const useApp = (catalog = catalogDir): TestApp => {
   })
 
   return {
-    stack: running,
+    server: running,
     logs,
     visit: async (path, options = {}) => {
       if (browser === undefined) throw new Error("the browser is not running")
