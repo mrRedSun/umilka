@@ -110,8 +110,8 @@ describe("as the development learner", () => {
     else {
       await page.getByRole("link", { name: "Rust fundamentals" }).click()
       await page
-        .getByRole("link", { name: "Continue" })
-        .or(page.getByRole("link", { name: "Start" }))
+        .getByRole("link", { name: "Continue", exact: true })
+        .or(page.getByRole("link", { name: "Start", exact: true }))
         .click()
       await page
         .getByRole("link", { name: /^Print two lines/ })
