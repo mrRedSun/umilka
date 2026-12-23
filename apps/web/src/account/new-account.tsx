@@ -62,7 +62,13 @@ export const NewAccount = ({ link, purpose }: { readonly link: WorkingLink; read
         )
       }
     >
-      <Field name="name" label="Your name" autoComplete="name" autoCapitalize="words" hint="Only you see it." />
+      <Field
+        name="name"
+        label="Your name"
+        autoComplete="name"
+        autoCapitalize="words"
+        hint="Only you and the admins of this site see it."
+      />
       <Field
         name="username"
         label="Username"

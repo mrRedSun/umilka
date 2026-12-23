@@ -7,6 +7,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { client, startIssuer } from "../../packages/infra/test/issuer.ts"
 import { carry, cookieOf, forms, heading, linkFrom, local, seed, setupLink, withDatabase } from "./accounts.ts"
 import { step, useApp } from "./app.ts"
+import { accessibilityProblems } from "./axe.ts"
 
 const issuer = await startIssuer()
 afterAll(() => issuer.stop())
@@ -120,6 +121,7 @@ describe("with single sign-on and passwords", () => {
   it("sends an admin who came in with a password through single sign-on first", async () => {
     const { page } = await open("/admin/invites", linked("ada", "person-1", { role: "admin" }))
     await heading(page, "Sign in once more")
+    expect(await accessibilityProblems(page)).toEqual([])
     await forms(page).press("Sign in with Example ID")
     await heading(page, "Users")
   })
