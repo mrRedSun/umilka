@@ -44,13 +44,26 @@ describe("the server does not start", () => {
   })
 
   it.each([
-    ["without a session mode", { AUTH_MODE: "accounts" }, "accounts are not built yet"],
+    [
+      "with accounts where no browser keeps the cookie",
+      { AUTH_MODE: "accounts", PUBLIC_ORIGIN: "http://192.0.2.7" },
+      "https",
+    ],
     ["without courses", { CATALOG_DIR: dataDir }, "CATALOG_DIR"],
     ["without the licence texts", { LICENSES_DIR: dataDir }, "LICENSES_DIR"],
   ])("%s", async (_name, change, message) => {
     const { code, stderr } = await start(change)
     expect(code).toBe(1)
     expect(stderr).toContain(message)
+  })
+
+  it("as production with accounts and no single sign-on", async () => {
+    const { code, stderr } = await start({
+      ...{ APP_ENV: "production", AUTH_MODE: "accounts", PUBLIC_ORIGIN: "https://learn.example.org" },
+      ...{ COMPILER_URL: "https://compiler.example.org", COMPILER_CA_FILE: import.meta.filename },
+    })
+    expect(code).toBe(1)
+    expect(stderr).toBe("cannot start: OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required\n")
   })
 
   it("and never prints a secret when it refuses", async () => {

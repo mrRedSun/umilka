@@ -1,4 +1,5 @@
-import { Auth, Forbidden, Unauthenticated } from "@workspace/app"
+import { Auth, DevLearnerAuthLive, Forbidden, LearnerDirectory, Unauthenticated } from "@workspace/app"
+import { UserId } from "@workspace/domain"
 import { Deferred, Effect, Layer, ManagedRuntime, Option, Redacted, Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { decodeInput, handle, handlePublic } from "../src/server/bridge.ts"
@@ -28,6 +29,12 @@ const authLayer = (answer: "forbidden" | "nobody") =>
     whoami: () => Effect.succeed(Option.none()),
   })
 const nobody = ManagedRuntime.make(authLayer("nobody"))
+/** The one Auth that grants without a database. */
+const ada = ManagedRuntime.make(
+  DevLearnerAuthLive("development").pipe(
+    Layer.provide(Layer.succeed(LearnerDirectory, { ensure: () => Effect.succeed(UserId.make("0".repeat(26))) })),
+  ),
+)
 const forbidden = ManagedRuntime.make(authLayer("forbidden"))
 
 const request = (session: string | null = null) => ({
@@ -75,6 +82,14 @@ describe("handle", () => {
     expect(await handle(forbidden, Compile, run, { n: 1 }, request())).toMatchObject({ error: { need: "compile" } })
     expect(auths).toEqual(["learn cookie", "learn none", "compile none"])
     expect(run).not.toHaveBeenCalled()
+  })
+
+  it("answers a page only as the learner it was made for", async () => {
+    const run = vi.fn(() => Effect.succeed({ at: new Date(0) }))
+    const as = (learner: string | null) => handle(ada, Learn, run, { n: 1 }, { ...request("cookie"), learner })
+    expect(await as("bob")).toEqual({ ok: false, error: { _tag: "Unauthenticated" } })
+    expect(run).not.toHaveBeenCalled()
+    for (const learner of ["dev-learner", null]) expect(await as(learner)).toMatchObject({ ok: true })
   })
 
   it("lets a visitor through a public contract as nobody", async () => {
