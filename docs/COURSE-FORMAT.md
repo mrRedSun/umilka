@@ -258,6 +258,9 @@ exercise fingerprint except through `expect`, `panic_message` and `wall_ms`.
 - Each check runs in its own fresh instance. A check that panics fails alone.
 - A failing assertion names your file and line, such as `checks/base_cases.rs:6:5`. The learner
   sees that for a visible check, so put the message that helps in the `assert_eq!`.
+- Write the learner's value first: `assert_eq!(fib(0), 0, "fib(0)")`. The page shows the first value
+  as "Your code gave" and the second as "Expected".
+- A hidden check's title is for you and for `content verify`. Learners see "a hidden check".
 - `checks/` and names starting with `__harness` are reserved: starter and solution files cannot
   use them. An exercise has at most 16 checks.
 

@@ -13,6 +13,12 @@ Test fixtures
 packages/content/test/fixtures/upstream holds unmodified pages of Comprehensive Rust, recorded
 to test \`content upstream\` offline. Its README names their source, commit and licences.
 
+Fonts
+-----
+
+The app serves IBM Plex Sans and IBM Plex Mono, copyright (c) 2017 IBM Corp. with Reserved Font
+Name "Plex", unmodified, under the SIL Open Font License 1.1 (LICENSES/OFL-1.1.txt).
+
 Software
 --------
 

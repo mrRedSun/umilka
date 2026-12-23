@@ -34,7 +34,7 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
    `packages/runner` with the Node executor; `content verify`. Tests: runner fixtures, the escape
    suite against the dev jail, `verify` on the sample lessons. Shippable: CI proves every
    solution passes, every starter fails, and every quiz answer agrees with rustc.
-4. **The lesson page, with the development learner.** Migrations for the learning tables,
+4. **The lesson page, with the development learner (done; its CI job has not run yet).** Migrations for the learning tables,
    `DevLearnerAuthLive` behind `AUTH_MODE=dev-learner`, the catalog loader, `Learning` and
    `Execution`, the bridge with CSRF and security headers, the lesson page with the three
    renderers, the CodeMirror editor in standard mode, the browser executor and worker,

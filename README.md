@@ -6,9 +6,9 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
-Status: phases 1 to 3 of the [plan](docs/PLAN.md) are done: the domain, the content compiler, and
-the compile service with the browser and Node runners. `packages/app`, `packages/infra` and
-`apps/web` are still a typed sketch with unimplemented bodies. There is no app to run yet.
+Status: phases 1 to 4 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
+a developer's machine, for one development learner. Accounts come in phases 6 and 7, and nothing is
+deployed before that.
 
 ## Documents
 
@@ -32,8 +32,25 @@ Stack: TypeScript, Effect v4, TanStack Start (React SSR), shadcn/ui on Tailwind,
 
 Requires Node 24 and pnpm 12.
 
+Try it, with Docker running:
+
 ```sh
 pnpm install
+pnpm dev:stack    # builds and starts everything, then open http://localhost:3000; Ctrl-C stops it
+```
+
+There is no sign-in yet: whoever can open the page is the development learner and can use the
+compiler, whose development jail is for your own code only. So it listens on 127.0.0.1. To reach it
+from another device on a network you trust, name both addresses:
+
+```sh
+HOST=0.0.0.0 PUBLIC_ORIGIN=http://192.0.2.7:3000 pnpm dev:stack    # this machine's own address
+```
+
+`PORT` changes the port. Progress is kept in `data/dev`; delete that directory to start over. The
+app's settings are in [docs/DESIGN.md](docs/DESIGN.md#configuration).
+
+```sh
 pnpm check     # everything CI runs: format, lint, types, tests, licences, advisories, web build
 pnpm format    # fix formatting and import order
 pnpm test      # tests only, the layer test included
@@ -41,6 +58,7 @@ pnpm routes    # regenerate the route tree after adding routes
 pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, upstream, build, new
 
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
+pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
 pnpm check:browser   # browser executor; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
 pnpm timings         # Run and Check, from the page to the graded result
