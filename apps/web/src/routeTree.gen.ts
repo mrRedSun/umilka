@@ -16,6 +16,10 @@ import { Route as ResetRouteImport } from "./routes/reset"
 import { Route as SettingsRouteImport } from "./routes/settings"
 import { Route as SetupRouteImport } from "./routes/setup"
 import { Route as SignInRouteImport } from "./routes/sign-in"
+import { Route as AdminIndexRouteImport } from "./routes/admin/index"
+import { Route as AdminAuditRouteImport } from "./routes/admin/audit"
+import { Route as AdminInvitesRouteImport } from "./routes/admin/invites"
+import { Route as AdminUsersRouteImport } from "./routes/admin/users"
 import { Route as CoursesCourseIdRouteImport } from "./routes/courses/$courseId"
 import { Route as LicensesNameRouteImport } from "./routes/licenses.$name"
 import { Route as ApiArtifactsArtifactIdRouteImport } from "./routes/api/artifacts.$artifactId"
@@ -58,6 +62,26 @@ const SignInRoute = SignInRouteImport.update({
   path: "/sign-in",
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminIndexRoute = AdminIndexRouteImport.update({
+  id: "/admin/",
+  path: "/admin/",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminAuditRoute = AdminAuditRouteImport.update({
+  id: "/admin/audit",
+  path: "/admin/audit",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminInvitesRoute = AdminInvitesRouteImport.update({
+  id: "/admin/invites",
+  path: "/admin/invites",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminUsersRoute = AdminUsersRouteImport.update({
+  id: "/admin/users",
+  path: "/admin/users",
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CoursesCourseIdRoute = CoursesCourseIdRouteImport.update({
   id: "/courses/$courseId",
   path: "/courses/$courseId",
@@ -97,8 +121,12 @@ export interface FileRoutesByFullPath {
   "/settings": typeof SettingsRoute
   "/setup": typeof SetupRoute
   "/sign-in": typeof SignInRoute
+  "/admin/audit": typeof AdminAuditRoute
+  "/admin/invites": typeof AdminInvitesRoute
+  "/admin/users": typeof AdminUsersRoute
   "/courses/$courseId": typeof CoursesCourseIdRoute
   "/licenses/$name": typeof LicensesNameRoute
+  "/admin/": typeof AdminIndexRoute
   "/api/artifacts/$artifactId": typeof ApiArtifactsArtifactIdRoute
   "/api/diagrams/$asset": typeof ApiDiagramsAssetRoute
   "/api/oidc/callback": typeof ApiOidcCallbackRoute
@@ -112,8 +140,12 @@ export interface FileRoutesByTo {
   "/settings": typeof SettingsRoute
   "/setup": typeof SetupRoute
   "/sign-in": typeof SignInRoute
+  "/admin/audit": typeof AdminAuditRoute
+  "/admin/invites": typeof AdminInvitesRoute
+  "/admin/users": typeof AdminUsersRoute
   "/courses/$courseId": typeof CoursesCourseIdRoute
   "/licenses/$name": typeof LicensesNameRoute
+  "/admin": typeof AdminIndexRoute
   "/api/artifacts/$artifactId": typeof ApiArtifactsArtifactIdRoute
   "/api/diagrams/$asset": typeof ApiDiagramsAssetRoute
   "/api/oidc/callback": typeof ApiOidcCallbackRoute
@@ -128,8 +160,12 @@ export interface FileRoutesById {
   "/settings": typeof SettingsRoute
   "/setup": typeof SetupRoute
   "/sign-in": typeof SignInRoute
+  "/admin/audit": typeof AdminAuditRoute
+  "/admin/invites": typeof AdminInvitesRoute
+  "/admin/users": typeof AdminUsersRoute
   "/courses/$courseId": typeof CoursesCourseIdRoute
   "/licenses/$name": typeof LicensesNameRoute
+  "/admin/": typeof AdminIndexRoute
   "/api/artifacts/$artifactId": typeof ApiArtifactsArtifactIdRoute
   "/api/diagrams/$asset": typeof ApiDiagramsAssetRoute
   "/api/oidc/callback": typeof ApiOidcCallbackRoute
@@ -145,8 +181,12 @@ export interface FileRouteTypes {
     | "/settings"
     | "/setup"
     | "/sign-in"
+    | "/admin/audit"
+    | "/admin/invites"
+    | "/admin/users"
     | "/courses/$courseId"
     | "/licenses/$name"
+    | "/admin/"
     | "/api/artifacts/$artifactId"
     | "/api/diagrams/$asset"
     | "/api/oidc/callback"
@@ -160,8 +200,12 @@ export interface FileRouteTypes {
     | "/settings"
     | "/setup"
     | "/sign-in"
+    | "/admin/audit"
+    | "/admin/invites"
+    | "/admin/users"
     | "/courses/$courseId"
     | "/licenses/$name"
+    | "/admin"
     | "/api/artifacts/$artifactId"
     | "/api/diagrams/$asset"
     | "/api/oidc/callback"
@@ -175,8 +219,12 @@ export interface FileRouteTypes {
     | "/settings"
     | "/setup"
     | "/sign-in"
+    | "/admin/audit"
+    | "/admin/invites"
+    | "/admin/users"
     | "/courses/$courseId"
     | "/licenses/$name"
+    | "/admin/"
     | "/api/artifacts/$artifactId"
     | "/api/diagrams/$asset"
     | "/api/oidc/callback"
@@ -191,8 +239,12 @@ export interface RootRouteChildren {
   SettingsRoute: typeof SettingsRoute
   SetupRoute: typeof SetupRoute
   SignInRoute: typeof SignInRoute
+  AdminAuditRoute: typeof AdminAuditRoute
+  AdminInvitesRoute: typeof AdminInvitesRoute
+  AdminUsersRoute: typeof AdminUsersRoute
   CoursesCourseIdRoute: typeof CoursesCourseIdRoute
   LicensesNameRoute: typeof LicensesNameRoute
+  AdminIndexRoute: typeof AdminIndexRoute
   ApiArtifactsArtifactIdRoute: typeof ApiArtifactsArtifactIdRoute
   ApiDiagramsAssetRoute: typeof ApiDiagramsAssetRoute
   ApiOidcCallbackRoute: typeof ApiOidcCallbackRoute
@@ -250,6 +302,34 @@ declare module "@tanstack/react-router" {
       preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
+    "/admin/": {
+      id: "/admin/"
+      path: "/admin"
+      fullPath: "/admin/"
+      preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/admin/audit": {
+      id: "/admin/audit"
+      path: "/admin/audit"
+      fullPath: "/admin/audit"
+      preLoaderRoute: typeof AdminAuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/admin/invites": {
+      id: "/admin/invites"
+      path: "/admin/invites"
+      fullPath: "/admin/invites"
+      preLoaderRoute: typeof AdminInvitesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/admin/users": {
+      id: "/admin/users"
+      path: "/admin/users"
+      fullPath: "/admin/users"
+      preLoaderRoute: typeof AdminUsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     "/courses/$courseId": {
       id: "/courses/$courseId"
       path: "/courses/$courseId"
@@ -303,8 +383,12 @@ const rootRouteChildren: RootRouteChildren = {
   SettingsRoute: SettingsRoute,
   SetupRoute: SetupRoute,
   SignInRoute: SignInRoute,
+  AdminAuditRoute: AdminAuditRoute,
+  AdminInvitesRoute: AdminInvitesRoute,
+  AdminUsersRoute: AdminUsersRoute,
   CoursesCourseIdRoute: CoursesCourseIdRoute,
   LicensesNameRoute: LicensesNameRoute,
+  AdminIndexRoute: AdminIndexRoute,
   ApiArtifactsArtifactIdRoute: ApiArtifactsArtifactIdRoute,
   ApiDiagramsAssetRoute: ApiDiagramsAssetRoute,
   ApiOidcCallbackRoute: ApiOidcCallbackRoute,

@@ -1,0 +1,41 @@
+/** The audit log's own words, for people. */
+import type { AuditAction, AuditSummary } from "@workspace/app"
+
+const actions: Readonly<Record<AuditAction, string>> = {
+  "sign-in": "Signed in",
+  "sign-in-failed": "Sign-in refused",
+  "sign-out": "Signed out",
+  "password-changed": "Password changed",
+  "password-reset": "Password set with a reset link",
+  "totp-enabled": "Two-step sign-in turned on",
+  "totp-disabled": "Two-step sign-in turned off",
+  "identity-linked": "Single sign-on linked",
+  "identity-unlinked": "Single sign-on unlinked",
+  "invite-created": "Invite made",
+  "invite-accepted": "Account made from an invite",
+  "invite-revoked": "Invite revoked",
+  "reset-created": "Reset link made",
+  "user-disabled": "Account disabled",
+  "user-enabled": "Account enabled",
+  "setup-completed": "First account made",
+}
+
+const details: Readonly<Record<string, string>> = {
+  "method password": "with a password",
+  "method oidc": "with single sign-on",
+  "role admin": "for an admin",
+  "role user": "for a learner",
+  "reason password": "wrong name or password",
+  "reason code": "wrong code",
+  "reason changed": "the account changed meanwhile",
+  "reason identity": "not a linked account",
+  "by owner": "on the server's command line",
+  "sessions others": "other sessions ended",
+  "sessions all": "all sessions ended",
+}
+
+export const actionWords = (action: string): string => (actions as Readonly<Record<string, string>>)[action] ?? action
+export const detailWords = ({ detail }: AuditSummary): string =>
+  Object.entries(detail)
+    .map(([key, value]) => details[`${key} ${value}`] ?? `${key} ${value}`)
+    .join(", ")

@@ -29,13 +29,20 @@ const Profile = () => {
   // The development learner has no name that says anything.
   const name = accounts ? learner.displayName : null
   return (
-    <Link
-      to="/settings"
-      aria-label={name === null ? undefined : `Settings: ${name}`}
-      className="link max-w-32 shrink-0 truncate text-sm"
-    >
-      {name ?? "Settings"}
-    </Link>
+    <>
+      {learner.admin !== "no" && (
+        <Link to="/admin" className="link shrink-0 text-sm">
+          Admin
+        </Link>
+      )}
+      <Link
+        to="/settings"
+        aria-label={name === null ? undefined : `Settings: ${name}`}
+        className="link max-w-32 shrink-0 truncate text-sm"
+      >
+        {name ?? "Settings"}
+      </Link>
+    </>
   )
 }
 
@@ -57,14 +64,18 @@ export const SkipLink = () => (
   </a>
 )
 
-/** A page that is one column of text. */
-export const Page = ({ children }: { readonly children: ReactNode }) => (
+/** A page that is one column of text, or as wide as the window for tables. */
+export const Page = ({ children, wide = false }: { readonly children: ReactNode; readonly wide?: boolean }) => (
   <>
     <SiteHeader />
-    <main id="main" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 pt-10 pb-6 outline-none sm:px-6">
+    <main
+      id="main"
+      tabIndex={-1}
+      className={cn("mx-auto w-full px-4 pt-10 pb-6 outline-none sm:px-6", !wide && "max-w-3xl")}
+    >
       {children}
     </main>
-    <SiteFooter />
+    <SiteFooter {...(wide ? { className: "max-w-none" } : {})} />
   </>
 )
 
