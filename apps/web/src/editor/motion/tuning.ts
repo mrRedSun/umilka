@@ -1,6 +1,6 @@
 /**
  * Every duration, speed and distance of the editor's motion. A spring's rate says how fast it goes
- * home: from 24 px, a rate of 70 is there within 85 ms; from 800 px, a rate of 58 within 170 ms.
+ * home: from 24 px, a rate of 70 is there within 85 ms; from 800 px, a rate of 60 within 165 ms.
  */
 export const tuning = {
   /** Springs, per second. */
@@ -8,8 +8,8 @@ export const tuning = {
     /** The cursor and the selection's edge over a short way: in one piece. */
     short: 70,
     /** Over a longer way the side that goes first is faster than the side that follows: the smear. */
-    lead: 95,
-    trail: 58,
+    lead: 88,
+    trail: 60,
     /** Text that scrolls, and the cursor with it. */
     scroll: 52,
   },

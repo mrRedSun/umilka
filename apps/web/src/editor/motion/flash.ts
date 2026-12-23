@@ -36,7 +36,9 @@ export class Flash {
       const end = Math.min(to, doc.length)
       // A line's last newline would light the start of the next one.
       const last = doc.sliceString(end - 1, end) === "\n" ? end - 1 : end
-      return last > from ? RectangleMarker.forRange(view, "cm-motionFlash", EditorSelection.range(from, last)) : []
+      // Lines put below begin with the newline of the line before, which would light its empty end.
+      const first = doc.sliceString(from, from + 1) === "\n" ? from + 1 : from
+      return last > first ? RectangleMarker.forRange(view, "cm-motionFlash", EditorSelection.range(first, last)) : []
     })
     this.dom.replaceChildren()
     const { holdMs, fadeMs } = tuning.flash

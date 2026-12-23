@@ -36,7 +36,7 @@ export class Selection {
     const found = this.#scroller.querySelectorAll<HTMLElement>(":scope > .cm-selectionLayer > .cm-selectionBackground")
     if (found.length === 0 && this.#pieces.length === 0) return
     const before = this.#pieces
-    const still = calm || by !== "move" || docChanged || found.length > tuning.many
+    const jumps = calm || by !== "move" || docChanged || found.length > tuning.many
     const now = clock()
     // A new selection opens from the cursor.
     const old = before.length > 0 ? around(before.map(({ box }) => box)) : cursor
@@ -46,7 +46,9 @@ export class Selection {
       const box = boxOf(element)
       const same = before.length === found.length ? before[i] : undefined
       const motion = same?.motion ?? null
-      if (still || old === null) return { element, box, motion: null }
+      const stays = same?.box.every((x, edge) => x === box[edge]) ?? false
+      if (stays && !calm) return { element, box, motion }
+      if (jumps || old === null) return { element, box, motion: null }
       const [left, top, right, bottom] = box
       const from: Box =
         same?.box ??
@@ -59,7 +61,6 @@ export class Selection {
               clamp(bottom, old[1], old[3]),
             ])
       const by = from.map((x, edge) => x - (box[edge] ?? 0))
-      if (by.every((x) => x === 0)) return { element, box, motion }
       return { element, box, motion: disturbed(motion, by, rates, now) }
     })
 

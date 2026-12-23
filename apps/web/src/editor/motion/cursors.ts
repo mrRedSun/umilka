@@ -126,23 +126,32 @@ class Drawn {
   }
 }
 
-/** Corners that go first are fast and those that follow slow, the more so the longer the way. */
-const ratesFor = (way: ReadonlyArray<number>, isScroll: boolean): ReadonlyArray<number> => {
+/** Which side of the block a corner is on: left or right, up or down. */
+const sides = [
+  [-1, -1],
+  [1, -1],
+  [1, 1],
+  [-1, 1],
+] as const
+
+/**
+ * The corner that is furthest ahead is the fastest and the one furthest behind the slowest, the more
+ * so the longer the way. On a slant the other two are in between, so the block keeps its width.
+ */
+const ratesFor = (way: ReadonlyArray<number>, scrolled: number): ReadonlyArray<number> => {
   const { rate, short, long } = tuning
-  if (isScroll) return way.map(() => rate.scroll)
+  // With the text. A line or two at the edge of the screen is no reason to be slow.
+  if (Math.abs(scrolled) > short) return way.map(() => rate.scroll)
   const mean = (odd: number) => way.reduce((all, x, i) => (i % 2 === odd ? all + x / 4 : all), 0)
   // The offset points back to where it comes from.
   const [x, y] = [-mean(0), -mean(1)]
   const far = Math.min(Math.max((Math.hypot(x, y) - short) / (long - short), 0), 1)
-  const side = [
-    [-1, -1],
-    [1, -1],
-    [1, 1],
-    [-1, 1],
-  ].map(([dx = 0, dy = 0]) => Math.sign(Math.abs(x) > Math.abs(y) ? dx * x : dy * y))
-  return way.map((_, i) => {
-    const goal = (side[Math.floor(i / 2)] ?? 0) > 0 ? rate.lead : rate.trail
-    return rate.short + (goal - rate.short) * far
+  if (far === 0) return way.map(() => rate.short)
+  return sides.flatMap(([right, down]) => {
+    const ahead = (right * x + down * y) / (Math.abs(x) + Math.abs(y))
+    const goal = rate.trail + ((rate.lead - rate.trail) * (ahead + 1)) / 2
+    const its = rate.short + (goal - rate.short) * far
+    return [its, its]
   })
 }
 
@@ -207,7 +216,6 @@ export class Cursors {
         cause,
       )
       const way = sum(by, offsetNow(motion, now, 8))
-      const isScroll = cause.scrolled.y !== 0
       if (drawn === undefined) {
         drawn = new Drawn()
         this.#drawn[i] = drawn
@@ -215,7 +223,7 @@ export class Cursors {
       }
       drawn.go(
         cursor,
-        disturbed(motion, by, ratesFor(way, isScroll), now),
+        disturbed(motion, by, ratesFor(way, cause.scrolled.y), now),
         cause.scrolling,
         this.#letters(from, cursor, cause),
       )

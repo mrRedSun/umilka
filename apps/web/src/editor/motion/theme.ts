@@ -4,6 +4,7 @@ import { tuning } from "./tuning.ts"
 
 const { panel, matchMs, ease } = tuning
 const arrives = { animation: `cm-motionArrive ${panel.arriveMs}ms ${ease}` }
+const focusedCursor = ".cm-content:focus ~ .cm-vimCursorLayer > .cm-fat-cursor"
 
 export const motionTheme = EditorView.theme({
   "@keyframes cm-motionArrive": { from: { opacity: "0", translate: `0 ${panel.px}px` } },
@@ -23,7 +24,7 @@ export const motionTheme = EditorView.theme({
   ".cm-motionCursor > span": { position: "absolute" },
   ".cm-motionRing": { outline: "2px solid var(--primary)", borderRadius: "1px", opacity: "0" },
   ".cm-motionFlashes": { zIndex: "-1", pointerEvents: "none" },
-  ".cm-motionFlash": { backgroundColor: "color-mix(in srgb, var(--primary) 32%, transparent)", opacity: "0" },
+  ".cm-motionFlash": { backgroundColor: "color-mix(in srgb, var(--primary) 26%, transparent)", opacity: "0" },
 
   ".cm-searchMatch": { animation: `cm-motionMatch ${matchMs}ms ease-out` },
   ".cm-tooltip-autocomplete": arrives,
@@ -61,17 +62,18 @@ export const motionTheme = EditorView.theme({
     },
   },
   // There the browser paints every background in the page's own colour, and a block would be nothing.
+  // Within a media query a theme has no `&`, so the focus is asked of the text, a sibling.
   "@media (forced-colors: active)": {
-    "&.cm-focused .cm-fat-cursor, .cm-motionCursor": {
+    [`${focusedCursor}, .cm-scroller .cm-motionCursor`]: {
       forcedColorAdjust: "none",
       background: "CanvasText",
       color: "Canvas !important",
     },
-    '&.cm-focused .cm-fat-cursor[style*="color: transparent"], &.cm-focused.cm-onFold .cm-fat-cursor': {
+    [`${focusedCursor}[style*="color: transparent"], ${focusedCursor}:is(.cm-onFold *)`]: {
       background: "transparent",
       boxShadow: "inset 0 -3px 0 CanvasText",
       color: "transparent !important",
     },
-    ".cm-motionFlash": { backgroundColor: "Highlight" },
+    ".cm-motionFlash": { forcedColorAdjust: "none", backgroundColor: "Highlight" },
   },
 })
