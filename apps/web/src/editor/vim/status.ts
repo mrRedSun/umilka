@@ -55,6 +55,8 @@ export class StatusLine {
   readonly #prompt = element("cm-vimPrompt")
   /** The prompt that is open. */
   #dialog: HTMLElement | null = null
+  /** Ends what still leaves: nothing new comes up behind it. */
+  #clear = () => {}
   readonly #said = element("cm-vimSaid", this.#mode, this.#recording, this.#message)
   readonly dom = element("cm-vimStatus", this.#prompt, this.#said, this.#pending)
 
@@ -89,7 +91,8 @@ export class StatusLine {
   }
 
   say(message: string | null): void {
-    if (this.#message.textContent !== "" && this.#message.textContent !== message) leave(this.#message)
+    this.#clear()
+    if (message === null && this.#message.textContent !== "") this.#clear = leave(this.#message)
     this.#message.textContent = message
     this.#message.classList.toggle("cm-vimMessage-long", message?.includes("\n") ?? false)
   }
@@ -110,7 +113,8 @@ export class StatusLine {
     // The engine forgets that a register was named as soon as it has the name.
     const register = inputState.registerName === undefined ? "" : `"${inputState.registerName}`
     this.#pending.textContent = prompting || (insertMode && status.length < 2) ? "" : register + status
-    if (!prompting && this.#dialog !== null) leave(this.#dialog, this.#prompt)
+    if (prompting) this.#clear()
+    else if (this.#dialog !== null) this.#clear = leave(this.#dialog, this.#prompt)
     this.#dialog = state.dialog ?? null
     this.dom.classList.toggle("cm-vimPrompting", prompting)
   }

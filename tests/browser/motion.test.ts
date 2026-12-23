@@ -595,6 +595,26 @@ describe("folds, selection and panels", () => {
     ).toBe(0)
   })
 
+  it("ends the copy of a message at once when another one comes", async () => {
+    await open("¦one", { height: 200, readOnly: true })
+    const copies = () => page().evaluate(() => document.querySelectorAll(".cm-motionGone").length)
+    // Each key clears the message, and says it again.
+    await keys("x")
+    await page().evaluate(() => {
+      window.watching = false
+      new MutationObserver(() => {
+        const said = document.querySelector(".cm-vimMessage")?.textContent !== ""
+        if (said && document.querySelector(".cm-motionGone") !== null) window.watching = true
+      }).observe(api.view("main.rs").dom, { childList: true, subtree: true, characterData: true })
+    })
+    await keys("xixix")
+    expect((await looks()).message).toBe("This file is read only.")
+    expect(await copies()).toBe(0)
+    expect(await page().evaluate(() => window.watching)).toBe(false)
+    await keys("l")
+    await pollFor(copies).toBe(0)
+  })
+
   it("gives the leaving popup a copy that nobody can reach", async () => {
     await open("counter\n¦\nend", { height: 300 })
     await keys("icou")

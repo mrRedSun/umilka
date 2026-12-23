@@ -19,16 +19,18 @@ const fade = (element: HTMLElement, className: string, parent: HTMLElement, styl
   parent.append(ghost)
   const { leaveMs, px } = tuning.panel
   const away = isCalm() ? { opacity: 0 } : { opacity: 0, translate: `0 ${px}px` }
-  ghost.animate([{ opacity: 1 }, away], { duration: leaveMs, easing: "ease-in" }).onfinish = () => ghost.remove()
+  const end = () => ghost.remove()
+  ghost.animate([{ opacity: 1 }, away], { duration: leaveMs, easing: "ease-in" }).onfinish = end
+  return end
 }
 
-/** Call it just before what is at `place` empties or hides. */
-export const leave = (element: HTMLElement, place = element): void => {
+/** Call it just before what is at `place` empties or hides. Returns what ends it, for when something new comes. */
+export const leave = (element: HTMLElement, place = element): (() => void) => {
   const parent = place.offsetParent
-  if (!(parent instanceof HTMLElement) || place.offsetHeight === 0 || document.hidden) return
+  if (!(parent instanceof HTMLElement) || place.offsetHeight === 0 || document.hidden) return () => {}
   const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = place
   const [left, top, width, height] = [offsetLeft, offsetTop, offsetWidth, offsetHeight].map((x) => `${x}px`)
-  fade(element, "cm-motionGone", parent, { left, top, width, height } as Partial<CSSStyleDeclaration>)
+  return fade(element, "cm-motionGone", parent, { left, top, width, height } as Partial<CSSStyleDeclaration>)
 }
 
 const isPopup = (node: Node): node is HTMLElement =>
