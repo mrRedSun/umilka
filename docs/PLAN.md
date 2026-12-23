@@ -71,7 +71,7 @@ phase 8 is [#16](https://github.com/mrRedSun/umilka/issues/16), phase 9 is
 ### To test on a real VM (phase 8)
 
 CI answers items 1 to 11 for Ubuntu 24.04 (`pnpm check:nsjail`); each has its result below. The VM's
-own image, its firewall and items 12 and 13 are open
+own image, its firewall and items 12 and 13 are not checked yet
 ([#18](https://github.com/mrRedSun/umilka/issues/18)). No release until every item passes there.
 
 1. nsjail starts a job without `CAP_SYS_ADMIN` on the chosen VM image, with rootless cgroup v2
@@ -94,7 +94,7 @@ own image, its firewall and items 12 and 13 are open
    compile time. **CI: passes** (`content`, `nsjail`).
 8. No network inside the jail, loopback included, and the VM's egress is denied, DNS
    included, checked from the VM and from inside a jail. **CI: passes for the jail and its
-   container.** The VM's egress is open.
+   container.** The VM's egress is not checked yet.
 9. Only `/dev/null` exists: `include_bytes!("/dev/zero")` fails with "not found" instead of eating
    memory. **CI: passes** (`escape-files`). The compiler does not need `/dev/urandom` either.
 10. The job directory is gone after a success, a failure, a limit kill and a service SIGTERM,
