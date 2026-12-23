@@ -57,22 +57,22 @@ const states: ReadonlyArray<readonly [name: string, open: () => Promise<{ page: 
     },
   ],
   [
-    "the account, with TOTP being turned on",
+    "the settings, with TOTP being turned on",
     async () => {
       const visit = await app.visit("/credits")
       await carry(visit.page, await signedIn())
-      await visit.page.goto(`${app.server().origin}/account`)
+      await visit.page.goto(`${app.server().origin}/settings`)
       await forms(visit.page).press("Turn on")
       await visit.page.getByRole("img", { name: /QR code/ }).waitFor()
       return visit
     },
   ],
   [
-    "the account, signed out meanwhile",
+    "the settings, signed out meanwhile",
     async () => {
       const visit = await app.visit("/credits")
       await carry(visit.page, await signedIn())
-      await visit.page.goto(`${app.server().origin}/account`)
+      await visit.page.goto(`${app.server().origin}/settings`)
       withDatabase(app, (db) => db.exec("DELETE FROM sessions"))
       await forms(visit.page).press("Turn on")
       await visit.page.getByRole("link", { name: "Sign in to go on" }).waitFor()
@@ -132,7 +132,7 @@ describe("the forms", () => {
     expect(await hints(reset.page)).toEqual(["username text username", "password password new-password"])
     const account = await app.visit("/credits")
     await carry(account.page, token)
-    await account.page.goto(`${app.server().origin}/account`)
+    await account.page.goto(`${app.server().origin}/settings`)
     expect(await hints(account.page)).toEqual([
       "username text username",
       "current password current-password",
@@ -146,7 +146,7 @@ describe("the forms", () => {
     const other = await app.visit("/sign-in")
     await forms(other.page).signIn("ada")
     await other.page.getByRole("heading", { name: "Your courses" }).waitFor()
-    await page.goto(`${app.server().origin}/account`)
+    await page.goto(`${app.server().origin}/settings`)
     await page.getByText("In this browser and 1 other.").waitFor()
     const change = async (current: string) => {
       await page.getByLabel("Current password", { exact: true }).fill(current)

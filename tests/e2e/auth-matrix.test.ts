@@ -25,6 +25,7 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   GetLesson: { ...course, lessonId: "types-and-values" },
   RecordEvidence: { ...course, stepId: "hello-world", evidence: { _tag: "Continue" } },
   SaveDraft: { ...exercise, files },
+  GetEditorSettings: {},
   SaveEditorSettings: { vimMode: true },
   CompileRun: { technology: "rust", files, mode: "program" },
   PrepareCheck: { ...exercise, files },
@@ -59,7 +60,7 @@ const pages: Readonly<Record<string, readonly [path: string, signedOut: 200 | 30
     "/setup": ["/setup", 200, 200],
     "/invite": ["/invite", 200, 200],
     "/reset": ["/reset", 200, 200],
-    "/account": ["/account", 307, 200],
+    "/settings": ["/settings", 307, 200],
     "/api/artifacts/$artifactId": [`/api/artifacts/${"0".repeat(64)}`, 404, 404],
     "/api/diagrams/$asset": ["/api/diagrams/none.svg", 404, 404],
     "/licenses/$name": ["/licenses/OFL-1.1.txt", 200, 200],
@@ -202,9 +203,13 @@ describe("with the development learner", () => {
       expect(body.includes('"Unauthenticated"'), name).toBe(false)
       if (about !== null) expect(body, name).toContain(`"${about}"`)
     }
-    for (const path of ["/sign-in", "/setup", "/invite", "/reset", "/account"]) {
+    for (const path of ["/sign-in", "/setup", "/invite", "/reset"]) {
       expect((await raw(app, path)).status, path).toBe(404)
     }
     expect((await raw(app, "/")).body).not.toContain("/sign-in")
+    const settings = await raw(app, "/settings")
+    expect(settings.status).toBe(200)
+    expect(settings.body).toContain("Vim mode")
+    expect(settings.body).not.toContain("Password")
   })
 })

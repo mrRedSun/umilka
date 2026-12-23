@@ -146,6 +146,18 @@ export const lessons = {
 
 export const step = (lesson: keyof typeof lessons, id: string) => `${lessons[lesson]}?step=${id}`
 
+/** Turns Vim mode on or off as a learner does: in the settings, in another tab of the same browser. */
+export const setVim = async (page: Page, on: boolean): Promise<void> => {
+  const settings = await page.context().newPage()
+  await settings.goto(new URL("/settings", page.url()).href)
+  const vim = settings.getByRole("switch", { name: "Vim mode" })
+  expect(await vim.getAttribute("aria-checked")).toBe(String(!on))
+  const saved = settings.waitForResponse((response) => response.request().postData()?.includes("vimMode") ?? false)
+  await vim.click()
+  expect((await saved).status()).toBe(200)
+  await settings.close()
+}
+
 /** An exercise as a learner sees it. */
 export const exercise = (page: Page) => {
   const code = page.getByRole("region", { name: "Your code" })

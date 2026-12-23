@@ -10,7 +10,7 @@ import { type Course, CourseBundle, FilePath, SourceFiles, type Step } from "@wo
 import { Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
-import { catalogDir, exercise, step, useApp } from "./app.ts"
+import { catalogDir, exercise, setVim, step, useApp } from "./app.ts"
 import { right } from "./programs.ts"
 
 const catalog = mkdtempSync(join(tmpdir(), "umilka-e2e-more-"))
@@ -97,7 +97,7 @@ describe("Vim in an exercise with several files", () => {
     const mode = page.locator(".cm-vimMode-name")
     const tab = (name: string) => page.getByRole("tab", { name })
     await editor.waitFor()
-    await page.getByRole("switch", { name: "Vim" }).click()
+    await setVim(page, true)
     await mode.waitFor()
     await editor.click()
     await press(page, "ggjma0iX")

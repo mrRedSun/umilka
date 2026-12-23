@@ -48,7 +48,7 @@ describe("from an empty server", () => {
     await work.next.waitFor()
 
     // TOTP, by typing the key into an authenticator.
-    await page.getByRole("link", { name: /^Your account/ }).click()
+    await page.getByRole("link", { name: /^Settings/ }).click()
     await press("Turn on")
     await page.getByRole("img", { name: "QR code for your authenticator app" }).waitFor()
     const key = await page.locator("code").innerText()
@@ -166,7 +166,7 @@ describe("a session that ends in the middle of an exercise", () => {
     expect(drafts()).toHaveLength(1)
     await notice(page).getByRole("link").click()
     // Bob is signed in, so the page opens as his: without ada's code.
-    await page.getByRole("link", { name: "Your account: bob the learner" }).waitFor()
+    await page.getByRole("link", { name: "Settings: bob the learner" }).waitFor()
     await work.editor.waitFor()
     expect(await work.editor.innerText()).not.toContain("from ada")
     expect(drafts()).toEqual([{ username: "ada", files_json: JSON.stringify({ "main.rs": typed }) }])
