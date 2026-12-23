@@ -1,4 +1,4 @@
-/** What a learner types into the exercises of the first module. */
+/** What a learner types into the exercises of the course. */
 const lines = (...text: ReadonlyArray<string>) => `${text.join("\n")}\n`
 
 export const fib = (body: string, signature = "fn fib(n: u32) -> u32") =>
@@ -108,6 +108,117 @@ export const right = {
     "}",
     'fn main() { println!("Length: {}", collatz_length(11)); }',
   ),
+  "nth-element": lines(
+    "fn nth(values: [i8; 5], n: usize) -> i8 { values[n - 1] }",
+    'fn main() { let a = [5, 4, 3, 2, 1]; println!("first: {}, last: {}", nth(a, 1), nth(a, 5)); }',
+  ),
+  "min-and-max": lines(
+    "fn min_max(values: [i32; 4]) -> (i32, i32) {",
+    "    let (mut min, mut max) = (values[0], values[0]);",
+    "    for v in values { if v < min { min = v; } if v > max { max = v; } }",
+    "    (min, max)",
+    "}",
+    'fn main() { let r = min_max([3, 9, 1, 5]); println!("min: {}, max: {}", r.0, r.1); }',
+  ),
+  "sum-array": lines(
+    "fn sum(values: [i32; 6]) -> i32 { let mut t = 0; for v in values { t += v; } t }",
+    'fn main() { println!("sum: {}", sum([1, 2, 3, 4, 5, 6])); }',
+  ),
+  "box-volume": lines(
+    "fn volume(sides: (u32, u32, u32)) -> u32 { let (w, h, d) = sides; w * h * d }",
+    'fn main() { println!("volume: {}", volume((2, 3, 4))); }',
+  ),
+  transpose: lines(
+    "fn transpose(m: [[i32; 3]; 3]) -> [[i32; 3]; 3] {",
+    "    let mut r = [[0; 3]; 3];",
+    "    for i in 0..3 { for j in 0..3 { r[j][i] = m[i][j]; } }",
+    "    r",
+    "}",
+    "fn main() {",
+    "    let m = [[101, 102, 103], [201, 202, 203], [301, 302, 303]];",
+    '    println!("Original:");',
+    '    for row in m { println!("{row:?}"); }',
+    '    println!("\\nTransposed:");',
+    '    for row in transpose(m) { println!("{row:?}"); }',
+    "}",
+  ),
+  "through-a-shared-reference": lines(
+    "fn main() {",
+    "    let mut letter = 'A';",
+    "    let r = &letter;",
+    '    println!("before: {r}");',
+    "    letter = 'B';",
+    '    println!("after: {letter}");',
+    "}",
+  ),
+  increment: lines(
+    "fn increment(value: &mut i32) { *value += 1; }",
+    'fn main() { let mut c = 0; increment(&mut c); increment(&mut c); println!("count: {c}"); }',
+  ),
+  "middle-slice": lines(
+    "fn middle(values: &[i32]) -> &[i32] { &values[1..values.len() - 1] }",
+    'fn main() { println!("middle: {:?}", middle(&[10, 20, 30, 40, 50, 60])); }',
+  ),
+  "first-word": lines(
+    "fn first_word(text: &str) -> &str {",
+    "    match text.find(' ') { Some(i) => &text[..i], None => text }",
+    "}",
+    'fn main() { println!("first word: {}", first_word("Hello World")); }',
+  ),
+  outlived: lines("fn main() {", "    let x = 10;", "    let x_ref = &x;", '    println!("x: {x_ref}");', "}"),
+  geometry: lines(
+    "fn magnitude(v: &[f64; 3]) -> f64 { (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt() }",
+    "fn normalize(v: &mut [f64; 3]) { let m = magnitude(v); for x in v { *x /= m; } }",
+    'fn main() { let mut v = [1.0, 2.0, 9.0]; normalize(&mut v); println!("{}", magnitude(&v)); }',
+  ),
+  "add-a-field": lines(
+    "struct Person { name: String, age: u8, language: String }",
+    "fn main() {",
+    '    let p = Person { name: String::from("Peter"), age: 27, language: String::from("Rust") };',
+    '    println!("{} is {} years old and writes {}", p.name, p.age, p.language);',
+    "}",
+  ),
+  "meters-squared": lines(
+    "struct Meters(i32);",
+    "struct MetersSquared(i32);",
+    "fn area(w: &Meters, h: &Meters) -> MetersSquared { MetersSquared(w.0 * h.0) }",
+    'fn main() { println!("area: {} square meters", area(&Meters(10), &Meters(20)).0); }',
+  ),
+  "traffic-light": lines(
+    "enum Light { Red, Yellow, Green }",
+    "fn seconds(light: Light) -> u32 { match light { Light::Red => 30, Light::Yellow => 3, Light::Green => 25 } }",
+    'fn main() { println!("{} {} {}", seconds(Light::Red), seconds(Light::Yellow), seconds(Light::Green)); }',
+  ),
+  "named-constants": lines(
+    "const SECONDS_PER_MINUTE: u32 = 60;",
+    "const MINUTES_PER_HOUR: u32 = 60;",
+    "fn main() {",
+    '    println!("90 minutes is {} seconds", 90 * SECONDS_PER_MINUTE);',
+    '    println!("2 hours is {} seconds", 2 * MINUTES_PER_HOUR * SECONDS_PER_MINUTE);',
+    "}",
+  ),
+  "no-mutable-static": lines(
+    "fn visit(visits: &mut u32) { *visits += 1; }",
+    'fn main() { let mut v = 0; visit(&mut v); visit(&mut v); println!("visits: {v}"); }',
+  ),
+  "elevator-events": lines(
+    "#[derive(Debug)] enum Direction { Up, Down }",
+    "#[derive(Debug)] enum Button { LobbyCall(Direction, i32), CarFloor(i32) }",
+    "#[derive(Debug)] enum Event { ButtonPressed(Button), CarArrived(i32), CarDoorOpened, CarDoorClosed }",
+    "fn car_arrived(floor: i32) -> Event { Event::CarArrived(floor) }",
+    "fn car_door_opened() -> Event { Event::CarDoorOpened }",
+    "fn car_door_closed() -> Event { Event::CarDoorClosed }",
+    "fn lobby_call_button_pressed(floor: i32, dir: Direction) -> Event { Event::ButtonPressed(Button::LobbyCall(dir, floor)) }",
+    "fn car_floor_button_pressed(floor: i32) -> Event { Event::ButtonPressed(Button::CarFloor(floor)) }",
+    "fn main() {",
+    '    println!("A ground floor passenger has pressed the up button: {:?}", lobby_call_button_pressed(0, Direction::Up));',
+    '    println!("The car has arrived on the ground floor: {:?}", car_arrived(0));',
+    '    println!("The car door opened: {:?}", car_door_opened());',
+    '    println!("A passenger has pressed the 3rd floor button: {:?}", car_floor_button_pressed(3));',
+    '    println!("The car door closed: {:?}", car_door_closed());',
+    '    println!("The car has arrived on the 3rd floor: {:?}", car_arrived(3));',
+    "}",
+  ),
 }
 
 /** The right options of each quiz, question by question. */
@@ -125,4 +236,8 @@ export const answers = {
   ],
   "blocks-if-match-quiz": [["1 20"], ["No"], ["No"]],
   "loops-quiz": [["10"], ["No"], ["loop"]],
+  "arrays-and-tuples-quiz": [["No"], ["[0, 7, 0, 0]"], ["x 7"]],
+  "references-quiz": [["No"], ["12"], ["Point x at another i32"]],
+  "slices-and-strings-quiz": [["[40, 50, 60]"], ["Yes"], ["It panics"]],
+  "validity-quiz": [["Yes"], ["[10, 20, 30]"], ["A reference always points at a value that is still alive"]],
 } as const

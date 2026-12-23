@@ -1,4 +1,4 @@
-/** The whole first module from the first step to the last: by keyboard alone, on a phone, and unwatched layout. */
+/** The whole course from the first step to the last: by keyboard alone, on a phone, and unwatched layout. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { exercise, useApp } from "./app.ts"
@@ -39,7 +39,7 @@ describe("the whole course", () => {
     await page.keyboard.press("Enter")
 
     const done: Array<string> = []
-    for (let i = 0; i < 36; i++) {
+    for (let i = 0; i < 71; i++) {
       await expect.poll(() => currentStep(page)).not.toBe(done.at(-1) ?? "")
       const id = await currentStep(page)
       // The address changes first, the page a moment later.
@@ -78,11 +78,11 @@ describe("the whole course", () => {
       }
       await page.keyboard.press("Enter")
     }
-    await page.getByText("All 36 steps done.").waitFor()
-    // The five lessons after the first open on their first step without naming it in the address,
-    // so those five count as one: 31 named steps and "".
-    expect(new Set(done).size).toBe(32)
-  }, 240_000)
+    await page.getByText("All 71 steps done.").waitFor()
+    // The twelve lessons after the first open on their first step without naming it in the address,
+    // so those twelve count as one: 59 named steps and "".
+    expect(new Set(done).size).toBe(60)
+  }, 480_000)
 
   it("fits a phone, and shows what a button did", async () => {
     const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }

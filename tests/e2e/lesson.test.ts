@@ -243,7 +243,7 @@ describe("progress", () => {
     await app.server().restart()
     await page.goto(app.server().origin)
     // The course goes on with its first open step, in the lesson before this one.
-    await page.getByText("2 of 36 steps done. Next: How code runs here, in Hello, Rust.").waitFor()
+    await page.getByText("2 of 71 steps done. Next: How code runs here, in Hello, Rust.").waitFor()
     await page.getByRole("link", { name: "Rust fundamentals" }).click()
     await page.getByText("18 minutes, 2 exercises, 2 of 6 steps done").waitFor()
     await page.getByRole("link", { name: "Continue" }).click()
