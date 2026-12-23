@@ -28,13 +28,26 @@ interface Frame {
 declare global {
   interface Window {
     seen: Array<Frame>
+    keyTime: PropertyDescriptor
     watching: boolean
   }
 }
 
 const { page, open, keys, looks, shown } = useEditor()
-// The app's font is monospaced, and the characters on the cursor's way count on it.
-beforeEach(() => page().evaluate(() => document.body.style.setProperty("--font-mono", "monospace")))
+/** On a busy machine keys wait for their turn, and motion rightly gives way. This way every key says it is new. */
+const keysAreNew = () =>
+  page().evaluate(() => {
+    window.keyTime ??= Object.getOwnPropertyDescriptor(Event.prototype, "timeStamp") as PropertyDescriptor
+    Object.defineProperty(Event.prototype, "timeStamp", { configurable: true, get: () => performance.now() })
+  })
+/** Keys say again when they were pressed. */
+const keysMayWait = () => page().evaluate(() => Object.defineProperty(Event.prototype, "timeStamp", window.keyTime))
+
+beforeEach(async () => {
+  // The app's font is monospaced, and the characters on the cursor's way count on it.
+  await page().evaluate(() => document.body.style.setProperty("--font-mono", "monospace"))
+  await keysAreNew()
+})
 
 const lines = (count: number) =>
   Array.from({ length: count }, (_, i) => `    let value_${i} = first + ${i};`).join("\n")
@@ -656,15 +669,19 @@ describe("restraint", () => {
   it("gives way when keys have to wait, and comes back", async () => {
     await open(`¦${lines(200)}`, { height: 300 })
     await pause(300)
-    const seen = await during(async () => {
-      const busy = page().evaluate(() => {
+    await keysMayWait()
+    // Begun by the first key, before the editor hears of it: work begun from here could come too late for it.
+    await page().evaluate(() => {
+      const work = () => {
         const until = performance.now() + 200
         while (performance.now() < until);
-      })
-      await Promise.all([busy, keys("jjj<C-d>")])
+      }
+      window.addEventListener("keydown", work, { capture: true, once: true })
     })
+    const seen = await during(() => keys("jjj<C-d>"))
     expect(seen.filter(isMoving)).toEqual([])
     expect(await atRest()).toEqual(onTheRealOne)
+    await keysAreNew()
     await pause(500)
     expect((await during(() => keys("j"))).some(isMoving)).toBe(true)
   })
