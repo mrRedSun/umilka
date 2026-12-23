@@ -1,0 +1,62 @@
+id: slices-and-strings-quiz
+kind: quiz
+title: Slices and strings
+questions:
+  - id: slice-range
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Copyright 2024 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/references/slices.md): a slice that starts at index
+      # // 3 and goes to the end.
+      fn main() {
+          let a: [i32; 6] = [10, 20, 30, 40, 50, 60];
+          let s: &[i32] = &a[3..];
+          println!("{s:?}");
+      }
+    options:
+      - id: a
+        text: "[40, 50, 60]"
+      - id: b
+        text: "[30, 40, 50, 60]"
+        feedback: Index 3 is the fourth element, 40.
+      - id: c
+        text: "[10, 20, 30]"
+        feedback: "`3..` starts at 3 and goes to the end. `..3` would be the first three."
+    answer: a
+    explanation: "`&a[3..]` starts at index 3, the fourth element, and goes to the end."
+  - id: string-is-not-str
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Original to this course.
+      fn shout(text: &str) {
+          println!("{text}!");
+      }
+
+      fn main() {
+          let greeting = String::from("hello");
+          shout(&greeting);
+          shout("bye");
+      }
+    answer: true
+    explanation: |
+      `&greeting` borrows the `String` as a `&str`, and `"bye"` is a `&str` already. A function
+      that takes `&str` works with both.
+  - id: byte-range
+    type: single-choice
+    prompt: "`let word = \"héllo\";` What does `&word[0..2]` do?"
+    options:
+      - id: a
+        text: It panics
+      - id: b
+        text: It gives "hé"
+        feedback: The range counts bytes. "é" takes two bytes, so 0..2 ends in the middle of it.
+      - id: c
+        text: It gives "h"
+        feedback: Rust does not round the range to whole characters; it refuses a range that splits one.
+    answer: a
+    explanation: |
+      "h" is one byte and "é" is two, so byte 2 is in the middle of "é". Slicing there panics,
+      because a `&str` must always be valid UTF-8.
