@@ -469,6 +469,10 @@ describe("highlights", () => {
     ["yanked", "one ¦two three\nfour", "yiw", ["two"]],
     ["lines yanked", "¦one\ntwo\nthree", "yj", ["one", "two"]],
     ["yanked in visual mode", "¦one two", "vey", ["one"]],
+    ["yanked by :y", "one\n¦two\nthree", ":y<CR>", ["two"]],
+    ["yanked by :2,5y", "¦one\ntwo\nthree\nfour\nfive\nsix", ":2,5y<CR>", ["two", "three", "four", "five"]],
+    ["yanked by :'<,'>y", "one\n¦two\nthree\nfour", "Vj:y<CR>", ["two", "three"]],
+    ["yanked by :y on the last line", "one\n¦two", ":y<CR>", ["two"]],
     ["pasted", "¦one\ntwo", "yy", null],
   ] as const)("light up what was %s, then nothing", async (_name, text, command, expected) => {
     await open(text, { height: 200 })
@@ -482,6 +486,13 @@ describe("highlights", () => {
     } else await pollFor(lit).toEqual(expected)
     await pollFor(async () => (await lit()).length).toBe(0)
     await pollFor(running).toBe(0)
+  })
+
+  it("yank with :y what yy yanks", async () => {
+    await open("one\n¦two\nthree", { height: 200 })
+    await keys(":1,2y<CR>")
+    await keys("Gp")
+    expect(await shown()).toBe("one\ntwo\nthree\n¦one\ntwo")
   })
 
   it("light up what undo and redo brought", async () => {
