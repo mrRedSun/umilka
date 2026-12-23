@@ -1,0 +1,6 @@
+---
+title: main prints a point and compares two
+visibility: visible
+---
+Point { x: 1, y: 2 }
+same: true

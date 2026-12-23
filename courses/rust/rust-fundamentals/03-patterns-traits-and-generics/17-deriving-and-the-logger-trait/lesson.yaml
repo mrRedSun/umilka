@@ -1,0 +1,27 @@
+id: deriving-and-the-logger-trait
+title: Deriving and the logger trait
+minutes: 24
+objectives:
+  - Derive standard traits such as `Debug`, `Clone`, `Default` and `PartialEq`
+  - Wrap one implementation of a trait in another that adds behaviour
+adaptedFrom:
+  - path: src/methods-and-traits/deriving.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [deriving, deriving-quiz]
+    changes: >-
+      Instructor notes became prose and a details block; the derived `Debug` output became a quiz
+      question.
+  - path: src/methods-and-traits/exercise.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [logger-trait]
+    changes: >-
+      The inner logger keeps its messages in a `Vec<String>`, so that `main` and the checks can
+      see what was logged, and `log` takes `&mut self` for that; added checks and hints.
+  - path: src/methods-and-traits/solution.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [logger-trait]
+    changes: Added notes shown with the solution.
+# Original to this course: derive-to-compare, and the second and third questions of deriving-quiz.

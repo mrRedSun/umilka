@@ -1,0 +1,19 @@
+Design a small logging utility with a trait `Logger` that has a `log` method. Code that logs its
+progress can then take any `Logger`: in tests it might keep the messages, in production send them
+to a log server.
+
+`MemoryLogger`, given below, keeps every message in a `Vec<String>`, so that `main` and the checks
+can see what was logged. (That is why `log` takes `&mut self`: logging changes the logger.) But it
+keeps all messages, whatever their verbosity.
+
+Write a `VerbosityFilter` that implements `Logger` too, and passes a message on to its `inner`
+logger only when its verbosity is at most `max_verbosity`.
+
+This is a common pattern: a struct wraps an implementation of a trait, implements the same trait,
+and adds behaviour. A later lesson makes the wrapper work with any inner logger.
+
+The program should print:
+
+```text
+verbosity=2: Uhoh
+```
