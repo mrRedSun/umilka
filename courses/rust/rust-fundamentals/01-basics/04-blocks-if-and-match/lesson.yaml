@@ -1,0 +1,31 @@
+id: blocks-if-and-match
+title: Blocks, if and match
+minutes: 22
+objectives:
+  - Use the value of a block, and say where a variable's scope ends
+  - Use `if` as an expression that gives a value
+  - Choose between values with `match`, and cover every case
+adaptedFrom:
+  - path: src/control-flow-basics/blocks-and-scopes.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [blocks-and-scopes]
+    changes: >-
+      Instructor notes on `dbg!`, the semicolon and scope became prose; added where `dbg!` output
+      shows here, and a short example of shadowing.
+  - path: src/control-flow-basics/if.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [if-expressions, blocks-if-match-quiz]
+    changes: >-
+      Instructor notes became prose; the suggestion to add `;` after `"small"` became a quiz
+      question.
+  - path: src/control-flow-basics/match.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [match-expressions, number-to-word, blocks-if-match-quiz]
+    changes: >-
+      Instructor notes shortened into prose; the first example became an exercise that returns the
+      word from a function; exhaustiveness became a quiz question.
+# Original to this course: shadowed-total, absolute-value, and the first question of
+# blocks-if-match-quiz.

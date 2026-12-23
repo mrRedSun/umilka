@@ -1,0 +1,68 @@
+id: blocks-if-match-quiz
+kind: quiz
+title: Values of blocks, if and match
+questions:
+  - id: shadowed-in-block
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let x = 1;
+          let y = {
+              let x = 2;
+              x * 10
+          };
+          println!("{x} {y}");
+      }
+    options:
+      - id: a
+        text: "1 20"
+      - id: b
+        text: "2 20"
+        feedback: The inner `x` is gone when its block ends. The outer `x` was never changed.
+      - id: c
+        text: "1 10"
+        feedback: Inside the block, the inner `x`, which is 2, shadows the outer one.
+    answer: a
+    explanation: |
+      The block's last expression, `x * 10`, uses the inner `x`, so `y` is 20. After the block
+      the outer `x`, still 1, is the only `x` left.
+  - id: semicolon-in-if
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Copyright 2024 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/control-flow-basics/if.md): a `;` after `"small"`, as
+      # // the instructor notes suggest.
+      fn main() {
+          let x = 10;
+          let size = if x < 20 { "small"; } else { "large" };
+          println!("number size: {}", size);
+      }
+    answer: false
+    explanation: |
+      With the `;`, the first block's value is `()`, while the second block's value is a string.
+      Both blocks of an `if` expression must have the same type, so the compiler reports
+      mismatched types.
+  - id: missing-arm
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Copyright 2024 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/control-flow-basics/match.md): the arms cover two
+      # // numbers and nothing else.
+      fn main() {
+          let val = 3;
+          let word = match val {
+              1 => "one",
+              2 => "two",
+          };
+          println!("{word}");
+      }
+    answer: false
+    explanation: |
+      A `match` must cover every possible value. `val` is an `i32`, and the arms cover only 1
+      and 2, so the compiler refuses it. An arm `_ => "many"` at the end would fix it.
