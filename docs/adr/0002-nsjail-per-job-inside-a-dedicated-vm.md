@@ -19,7 +19,14 @@ Two containers from one image, as in dev. `compiler` holds the token and answers
 - **The jail proves itself or does not start.** Before its socket opens, and at every health check, it starts a probe where the compiler would be, reads from outside what the kernel says about it, makes one forbidden system call, and compiles a program. A missing wall is named in the log and nothing starts. The jail's kind is part of every socket path, so a service that wants nsjail gets no answer from a dev jail.
 - **nsjail is pinned to commit `d86985bdfbf28669d56418ca09d99d994df70885`** (2026-12-09), not to release 3.6 (2026-03-18). The commits between them make nsjail stop where it used to continue after a failed step.
 
-nsjail adds about 30 ms per job. Measured with `pnpm jail:cost`, from request to reply, 40 rounds of the Fibonacci solution in each jail in turn, on 16 CPUs (AMD Ryzen 7 5700G): a program takes 134 ms at the median and 177 ms at worst with nsjail, 102 ms and 135 ms in the dev jail; a test build 150 ms and 267 ms against 121 ms and 307 ms.
+nsjail adds about 30 ms per job. Measured with `pnpm jail:cost`, from request to reply: the Fibonacci solution, 40 rounds in each jail in turn, median and worst.
+
+| Machine | Build | dev jail | nsjail | nsjail adds |
+| --- | --- | --- | --- | --- |
+| 16 CPUs, AMD Ryzen 7 5700G | program | 102 ms, 135 ms | 134 ms, 177 ms | 32 ms |
+| | tests | 121 ms, 307 ms | 150 ms, 267 ms | 29 ms |
+| CI runner, 2 CPUs, AMD EPYC 9V74 | program | 118 ms, 224 ms | 149 ms, 325 ms | 31 ms |
+| | tests | 100 ms, 185 ms | 123 ms, 212 ms | 23 ms |
 
 ## Consequences
 
