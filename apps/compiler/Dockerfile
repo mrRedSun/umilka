@@ -59,7 +59,7 @@ RUN set -eu; for library in ld-linux-x86-64.so.2 libc.so.6 libdl.so.2 libgcc_s.s
   do cp -L "/lib/x86_64-linux-gnu/$library" /opt/jail/lib/; done
 
 # --- The service, bundled.
-FROM node:24.19.0-trixie-slim@sha256:ab3eebe934147fee049b5eb83c570f68c849a13c930bdfa482de99fcdfa3b3de AS service
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS service
 WORKDIR /repo
 RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
