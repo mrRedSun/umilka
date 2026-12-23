@@ -1,20 +1,15 @@
-/** A lesson's data with what the learner did since it was loaded, and the way to report more. */
-import { useRouter } from "@tanstack/react-router"
-import type { LessonPage, StepSlot } from "@workspace/app"
-import type { StepId, StepStatus } from "@workspace/domain"
-import { useCallback, useState } from "react"
-import { call } from "../server/call.ts"
-import { RecordEvidence } from "../server/contracts.ts"
-import { recordEvidence } from "../server/functions.ts"
+/** A lesson's data and what the learner does to it. Query's cache has the one copy of it. */
+import { useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query"
+import type { LessonPage, RecordResult, StepSlot } from "@workspace/app"
+import type { CourseId, LessonId, StepId, StepStatus } from "@workspace/domain"
+import { useCallback } from "react"
+import { contractMutation, contractQuery, outcome } from "../lib/query.ts"
+import { GetLesson, RecordEvidence } from "../server/contracts.ts"
+import { getLesson, recordEvidence } from "../server/functions.ts"
 import type { StepHostProps } from "../steps/index.tsx"
+import { foreseen } from "../steps/types.ts"
 
 type Recorded = Awaited<ReturnType<StepHostProps["record"]>>
-
-/** What the learner did to one step since the page was loaded. */
-interface Since {
-  readonly status: StepStatus
-  readonly feedback: ReadonlyArray<unknown>
-}
 
 export interface Lesson {
   readonly page: LessonPage
@@ -24,48 +19,60 @@ export interface Lesson {
   readonly record: (stepId: StepId, evidence: unknown) => Promise<Recorded>
 }
 
-const nothingYet: ReadonlyMap<StepId, Since> = new Map()
+export interface LessonAddress {
+  readonly courseId: CourseId
+  readonly lessonId: LessonId
+}
+
+export const lessonQuery = (address: LessonAddress) => contractQuery(getLesson, GetLesson, address)
 
 const failed = (message: string): Recorded => ({ ok: false, message })
 
-export const useLesson = (page: LessonPage): Lesson => {
-  const router = useRouter()
-  /** A page loaded again already has the server's answers, so these belong to one page. */
-  const [answers, setAnswers] = useState({ page, steps: nothingYet })
-  const steps = answers.page === page ? answers.steps : nothingYet
+const withAnswer = (page: LessonPage, stepId: StepId, { status, feedback }: RecordResult): LessonPage => ({
+  ...page,
+  steps: page.steps.map((slot) =>
+    slot.view.id === stepId ? { ...slot, status, recall: [...slot.recall, feedback] } : slot,
+  ),
+})
+
+export const useLesson = (address: LessonAddress): Lesson => {
+  const { courseId } = address
+  const lesson = lessonQuery(address)
+  const client = useQueryClient()
+  const { data: page } = useSuspenseQuery(lesson)
+  const sending = useMutation({
+    ...contractMutation(recordEvidence, RecordEvidence),
+    onSuccess: (answer, { stepId }) =>
+      client.setQueryData(lesson.queryKey, (before) => before && withAnswer(before, stepId, answer)),
+  })
+  const { mutateAsync, error, isPending, variables } = sending
+  /** Shown until the server has answered. A failure takes it back by ending the call. */
+  const hoped = isPending ? variables.stepId : null
 
   const record = useCallback(
     async (stepId: StepId, evidence: unknown): Promise<Recorded> => {
-      const result = await call(recordEvidence, RecordEvidence, { courseId: page.course.id, stepId, evidence })
-      if (result.ok) {
-        const { status, feedback } = result.value
-        setAnswers((before) => {
-          const known = before.page === page ? before.steps : nothingYet
-          const given = [...(known.get(stepId)?.feedback ?? []), feedback]
-          return { page, steps: new Map(known).set(stepId, { status, feedback: given }) }
-        })
-        return { ok: true, status, feedback }
-      }
-      const { error } = result
-      if (error._tag === "EvidenceRejected" && error.reason !== "no-ticket") {
+      const result = await outcome({ mutateAsync, error }, { courseId, stepId, evidence })
+      if (result.ok) return { ok: true, ...result.value }
+      const { error: reason } = result
+      if (reason._tag === "EvidenceRejected" && reason.reason !== "no-ticket") {
         // The content changed while the page was open.
-        await router.invalidate()
+        await client.invalidateQueries({ queryKey: lesson.queryKey })
         return failed("This step has just changed, so it was loaded again. Your code is kept. Try once more.")
       }
-      if (error._tag === "CallFailed" && error.status === null) {
+      if (reason._tag === "CallFailed" && reason.status === null) {
         return failed("Your progress was not saved: the server cannot be reached. Try again.")
       }
-      if (error._tag === "Unauthenticated") {
+      if (reason._tag === "Unauthenticated") {
         return failed("Your progress was not saved: you are signed out. Sign in, then do this again.")
       }
       return failed("Your progress was not saved. Try again.")
     },
-    [page, router],
+    [mutateAsync, error, courseId, client, lesson.queryKey],
   )
   return {
     page,
-    statusOf: (slot) => steps.get(slot.view.id)?.status ?? slot.status,
-    recallOf: (slot) => [...slot.recall, ...(steps.get(slot.view.id)?.feedback ?? [])],
+    statusOf: (slot) => (slot.view.id === hoped ? foreseen(slot.view) : null) ?? slot.status,
+    recallOf: (slot) => slot.recall,
     record,
   }
 }
