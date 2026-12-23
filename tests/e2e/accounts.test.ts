@@ -46,9 +46,9 @@ describe("from an empty server", () => {
     await page.getByText("That name is taken.").waitFor()
     await newAccount("Bob", "bob")
     await heading(page, "Your courses").waitFor()
-    // The used link is out of the browser's history.
-    await page.goBack().catch(() => null)
-    expect(page.url()).not.toContain("#")
+    // The used link is out of the browser's history: before this page there is only the empty tab.
+    await page.goBack()
+    expect(page.url()).toBe("about:blank")
     const first = await cookieOf(page)
     expect(first).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/", domain: "localhost" })
     expect((first?.expires ?? 0) * 1000 - Date.now()).toBeGreaterThan(29.9 * 86_400_000)
@@ -235,10 +235,14 @@ describe("signing in", () => {
 
   it("says the same about a wrong password and a name nobody has, then asks to wait", async () => {
     seed(app, "ada")
-    const { page } = await app.visit("/sign-in")
+    const { page } = await app.visit("/credits")
     const said: Array<string> = []
     const alert = page.getByRole("alert")
     for (const name of ["ada", "nobody"]) {
+      // A new page, or the second name would find the words that were for the first.
+      await page.goto(`${app.server().origin}/sign-in`)
+      await forms(page).signIn(name, "wrong password")
+      await page.getByText("That username and password do not match.").waitFor()
       // The first wait is a second and each is twice the last, so a slow machine only needs more tries.
       for (let i = 0; i < 12 && !(await alert.innerText()).startsWith("Too many tries"); i++) {
         await forms(page).signIn(name, `wrong password ${i}`)
@@ -257,13 +261,15 @@ describe("signing in", () => {
     await page.goto(`${app.server().origin}/sign-in`)
     await forms(page).field("Username").fill("ada")
     await page.locator("input[name=password]").fill(password)
+    const asked: Array<string> = []
+    page.on("request", (request) => {
+      if (request.isNavigationRequest()) asked.push(`${request.method()} ${request.url()}`)
+    })
+    // The button does nothing yet, so this sends nothing. Were the form sent, its method keeps the
+    // password out of the address, and the server refuses it.
     await page.keyboard.press("Enter")
-    await page.evaluate(() => null).catch(() => null)
-    expect(page.url()).not.toContain("password")
-    // The button does nothing yet, so the browser did not send it. If one does, this keeps it out too.
-    const sent = page.waitForRequest((request) => request.isNavigationRequest())
     await page.locator("form").evaluate((form: HTMLFormElement) => form.submit())
-    expect(new URL((await sent).url()).search).toBe("")
-    complaints.splice(0)
+    await expect.poll(() => complaints.splice(0).join()).toContain("403")
+    expect(asked).toEqual([`POST ${app.server().origin}/sign-in`])
   })
 })
