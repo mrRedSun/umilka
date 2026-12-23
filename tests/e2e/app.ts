@@ -105,7 +105,12 @@ export const useApp = (catalog = catalogDir): TestApp => {
         })
       })
       page.on("console", (message) => {
-        if (["error", "warning"].includes(message.type())) complaints.push(message.text())
+        if (!["error", "warning"].includes(message.type())) return
+        // Other test files start and stop stacks of their own at the same time, and every Docker
+        // network that comes or goes makes Chromium drop requests in flight with this error. It is
+        // the runner's doing, not the app's; a test that needs the request still fails on its own.
+        if (message.text().includes("net::ERR_NETWORK_CHANGED")) return
+        complaints.push(message.text())
       })
       page.on("pageerror", (error) => complaints.push(`uncaught: ${error.message}`))
       page.on("response", (response) => {
