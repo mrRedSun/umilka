@@ -71,7 +71,9 @@ services:
     mem_limit: 768m
     memswap_limit: 768m
     pids_limit: 96
-    cpus: 4
+    # At most 4 CPUs, as a quota: Docker refuses `cpus: 4` on a machine that has fewer.
+    cpu_period: 100000
+    cpu_quota: 400000
     tmpfs:
       - /job:rw,nosuid,nodev,noexec,size=64m,mode=0700,uid=65534,gid=65534
     healthcheck: *healthcheck
