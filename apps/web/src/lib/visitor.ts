@@ -5,9 +5,11 @@ export interface Visitor {
   readonly learner: { readonly username: string; readonly displayName: string } | null
   /** False with the development learner, who has no account to look after. */
   readonly accounts: boolean
+  /** Where there is single sign-on: what its button says. */
+  readonly sso: { readonly label: string } | null
 }
 
-const nobody: Visitor = { learner: null, accounts: false }
+const nobody: Visitor = { learner: null, accounts: false, sso: null }
 const root = getRouteApi("__root__")
 
 export const useVisitor = (): Visitor => {

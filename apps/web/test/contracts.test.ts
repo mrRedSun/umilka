@@ -34,6 +34,7 @@ describe("contracts", () => {
         "InspectLink",
         "CreateAccount",
         "ResetPassword",
+        "BeginSso",
       ].sort(),
     )
   })

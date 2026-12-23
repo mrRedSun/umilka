@@ -2,7 +2,7 @@
 const somewhere = "http://site.invalid"
 
 /** Paths that are no page, or that would bring a visitor straight back here. */
-const notPages = /^\/(?:sign-in|setup|invite|reset|api|_serverFn|assets)(?:\/|$)/
+const notPages = /^\/(?:sign-in|setup|invite|reset|auth|api|_serverFn|assets)(?:\/|$)/
 
 export const returnPath = (asked: unknown): string => {
   if (typeof asked !== "string" || asked.length > 1_000 || !asked.startsWith("/")) return "/"

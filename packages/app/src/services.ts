@@ -293,6 +293,8 @@ export interface AccountOverview {
   readonly otherSessions: number
   /** The role, so the page can lead to the admin page. Whether this session may use it is the admin page's to say. */
   readonly admin: boolean
+  /** False for an account that signs in with single sign-on alone. */
+  readonly password: boolean
 }
 
 /** Sign-in, one-time links and a learner's own account. Absent in dev-learner mode. */

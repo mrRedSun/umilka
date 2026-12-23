@@ -21,6 +21,7 @@ import {
   type LearnerDirectory,
   type Learning,
   LearningLive,
+  SingleSignOnLive,
 } from "@workspace/app"
 import { brand } from "@workspace/brand"
 import {
@@ -33,13 +34,16 @@ import {
   CompileLogSql,
   CompilerRemote,
   databaseAnswers,
+  IdentityProviderHttp,
   LearnerDirectorySql,
   LearningStoreSql,
   PasswordsLive,
   parseProxies,
   RateLimitsMemory,
+  SealerLive,
   Settings,
   SettingsLive,
+  SignatureLive,
   type SiteFiles,
   SiteFilesFromDisk,
   sqlLayer,
@@ -80,10 +84,24 @@ const Ports = Layer.unwrap(
  */
 const AuthByMode = Layer.unwrap(
   Settings.use((settings) => {
+    /** Single sign-on where a provider is configured; otherwise no SingleSignOn service, as with Accounts. */
+    const Sso = Option.match(settings.oidc, {
+      onNone: () => Layer.empty,
+      onSome: ({ issuer, clientId, clientSecret, label }) =>
+        SingleSignOnLive({
+          publicOrigin: settings.publicOrigin,
+          label,
+          adminRequireSso: settings.adminRequireSso,
+        }).pipe(
+          Layer.provide(IdentityProviderHttp({ issuer, clientId, clientSecret }).pipe(Layer.provide(SignatureLive))),
+          Layer.provide(SealerLive(settings.secretKey)),
+        ),
+    })
     const WithAccounts = Layer.mergeAll(
       AuthLive(settings),
       AccountsLive({ publicOrigin: settings.publicOrigin, issuer: brand.title }),
       AdministrationLive({ publicOrigin: settings.publicOrigin }),
+      Sso,
     ).pipe(Layer.provide([AccountCryptoLive, PasswordsLive]))
     const auth: Layer.Layer<Auth, DevLearnerRefused, Layer.Services<typeof WithAccounts> | LearnerDirectory> =
       settings.authMode === "dev-learner" ? DevLearnerAuthLive(settings.env) : WithAccounts

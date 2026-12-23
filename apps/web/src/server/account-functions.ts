@@ -1,22 +1,27 @@
 /** Server functions of the account pages, one per contract, as in functions.ts. */
 import { createServerFn } from "@tanstack/react-start"
-import { Accounts, Auth, type SignInResult } from "@workspace/app"
+import { Accounts, Auth, type SignInResult, SingleSignOn } from "@workspace/app"
 import { Effect, Option } from "effect"
+import { returnPath } from "../lib/return-path.ts"
 import {
+  BeginSso,
+  BeginSsoLink,
   BeginTotp,
   ChangePassword,
   ConfirmTotp,
   CreateAccount,
   DisableTotp,
   GetAccount,
+  GetIdentities,
   GetVisitor,
   InspectLink,
   ResetPassword,
   SignIn,
   SignOut,
   SignOutOthers,
+  UnlinkIdentity,
 } from "./contracts.ts"
-import { type Door, decodeInput, serveAccount, serveDoor, serveVisitor } from "./rpc.server.ts"
+import { type Door, decodeInput, serveAccount, serveDoor, serveVisitor, singleSignOn } from "./rpc.server.ts"
 
 const enter = (result: SignInResult, { setSession }: Door) =>
   result._tag === "SignedIn"
@@ -33,6 +38,10 @@ export const getVisitor = createServerFn({ method: "POST" })
           Option.getOrNull,
         ),
         accounts: Effect.map(Effect.serviceOption(Accounts), Option.isSome),
+        sso: Effect.map(
+          Effect.serviceOption(SingleSignOn),
+          Option.match({ onNone: () => null, onSome: ({ label }) => ({ label }) }),
+        ),
       }),
     ),
   )
@@ -114,5 +123,52 @@ export const disableTotp = createServerFn({ method: "POST" })
   .handler(
     serveAccount(DisableTotp, ({ code }, auth, { accounts, client }) =>
       Effect.as(accounts.disableTotp(auth, code, client), null),
+    ),
+  )
+
+const toProvider = ({ redirect }: { readonly redirect: URL }) => ({ redirect: redirect.href })
+
+export const beginSso = createServerFn({ method: "POST" })
+  .validator(decodeInput(BeginSso))
+  .handler(
+    serveDoor(BeginSso, (input, { setSsoState }) =>
+      Effect.gen(function* () {
+        const sso = yield* singleSignOn
+        const start = yield* sso.begin(
+          input.intent === "sign-in"
+            ? { _tag: "SignIn", to: input.to === null ? null : returnPath(input.to) }
+            : { _tag: "Join", ...input },
+          null,
+        )
+        yield* setSsoState(start)
+        return toProvider(start)
+      }),
+    ),
+  )
+
+export const beginSsoLink = createServerFn({ method: "POST" })
+  .validator(decodeInput(BeginSsoLink))
+  .handler(
+    serveAccount(BeginSsoLink, (_input, auth, { setSsoState }) =>
+      Effect.gen(function* () {
+        const start = yield* (yield* singleSignOn).begin({ _tag: "Link" }, auth)
+        yield* setSsoState(start)
+        return toProvider(start)
+      }),
+    ),
+  )
+
+export const getIdentities = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetIdentities))
+  .handler(serveAccount(GetIdentities, (_input, auth) => Effect.flatMap(singleSignOn, (sso) => sso.identities(auth))))
+
+export const unlinkIdentity = createServerFn({ method: "POST" })
+  .validator(decodeInput(UnlinkIdentity))
+  .handler(
+    serveAccount(UnlinkIdentity, (input, auth, { client }) =>
+      Effect.as(
+        Effect.flatMap(singleSignOn, (sso) => sso.unlink(auth, input, client)),
+        null,
+      ),
     ),
   )

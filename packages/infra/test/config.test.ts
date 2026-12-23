@@ -11,7 +11,7 @@ const development = {
   COMPILER_URL: "http://127.0.0.1:8787",
   COMPILER_TOKEN: "t".repeat(32),
 }
-/** Complete but for single sign-on, which phase 7 builds. */
+/** Complete but for single sign-on. */
 const production = {
   ...development,
   APP_ENV: "production",
@@ -51,12 +51,24 @@ describe("appConfig", () => {
     expect(Result.getOrThrow(load({ ...development, AUTH_MODE: undefined })).authMode).toBe("accounts")
   })
 
-  it("does not start in production without single sign-on, nor with it before it is built", () => {
+  it("does not start in production without single sign-on at an https issuer", () => {
     const accounts = { ...production, AUTH_MODE: "accounts" }
     expect(refusal(accounts)).toBe("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required")
-    const notBuilt = "OIDC_ISSUER is set, and single sign-on is not built yet (docs/PLAN.md, phase 7)"
-    expect(refusal({ ...accounts, ...oidc })).toBe(notBuilt)
-    expect(refusal({ ...development, ...oidc })).toBe(notBuilt)
+    expect(refusal({ ...accounts, ...oidc })).toBe("accepted")
+    expect(refusal({ ...accounts, ...oidc, OIDC_ISSUER: "http://sso.example.org" })).toBe(
+      "OIDC_ISSUER must be https in production",
+    )
+    expect(refusal({ ...development, ...oidc, OIDC_ISSUER: "http://127.0.0.1:9091" })).toBe("accepted")
+    for (const wrong of ["sso.example.org", "https://sso.example.org/?x=1", "ftp://sso.example.org"]) {
+      expect(refusal({ ...development, ...oidc, OIDC_ISSUER: wrong })).toContain("OIDC_ISSUER is the provider's")
+    }
+  })
+
+  it("keeps the issuer exactly as it was given, because ID tokens are compared with it", () => {
+    for (const issuer of ["https://sso.example.org", "https://sso.example.org/", "https://sso.example.org/realms/x"]) {
+      const config = Result.getOrThrow(load({ ...production, AUTH_MODE: "accounts", ...oidc, OIDC_ISSUER: issuer }))
+      expect(config.oidc).toMatchObject({ _tag: "Some", value: { issuer, label: "SSO" } })
+    }
   })
 
   it.each([

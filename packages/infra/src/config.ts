@@ -3,9 +3,8 @@
  * key name. Insecure combinations are refused, never warned about (`refusals`):
  *   APP_ENV=production refuses AUTH_MODE=dev-learner, and requires PUBLIC_ORIGIN https,
  *   COMPILER_URL https with COMPILER_CA_FILE,
- *   ADMIN_REQUIRE_SSO=true and OIDC configured, and refuses a compiler whose health check
- *   reports the dev jail. Single sign-on is phase 7, so until then OIDC settings are refused too
- *   and production does not start.
+ *   ADMIN_REQUIRE_SSO=true and OIDC configured with an https issuer, and refuses a compiler whose
+ *   health check reports the dev jail.
  * Env names carry no product name, so renaming the product never touches deployments.
  */
 import { existsSync } from "node:fs"
@@ -42,7 +41,8 @@ const Variables = Config.all({
   adminRequireSso: Config.Boolean("ADMIN_REQUIRE_SSO").pipe(Config.withDefault(true)),
   passwordLogin: Config.Boolean("PASSWORD_LOGIN").pipe(Config.withDefault(true)),
   oidc: Config.all({
-    issuer: Config.URL("OIDC_ISSUER"),
+    /** As the provider writes `iss`: compared as text, so it is kept as it was given. */
+    issuer: Config.NonEmptyString("OIDC_ISSUER"),
     clientId: Config.String("OIDC_CLIENT_ID"),
     clientSecret: Config.Redacted("OIDC_CLIENT_SECRET"),
     label: Config.String("OIDC_LABEL").pipe(Config.withDefault("SSO")),
@@ -117,13 +117,17 @@ const refusals = (config: AppConfigShape): ReadonlyArray<string> => {
       )
     }
     if (!config.passwordLogin) {
-      problems.push(
-        "PASSWORD_LOGIN=false leaves no way to sign in until single sign-on is built (docs/PLAN.md, phase 7)",
-      )
+      problems.push("PASSWORD_LOGIN=false is not built yet: passwords are always one way to sign in")
     }
   }
-  if (Option.isSome(config.oidc)) {
-    problems.push("OIDC_ISSUER is set, and single sign-on is not built yet (docs/PLAN.md, phase 7)")
+  const issuer = Option.map(config.oidc, ({ issuer }) => URL.parse(issuer))
+  if (Option.isSome(issuer)) {
+    const url = issuer.value
+    if (url === null || !["https:", "http:"].includes(url.protocol) || url.search !== "" || url.hash !== "") {
+      problems.push("OIDC_ISSUER is the provider's issuer URL, such as https://auth.example.org, as it writes `iss`")
+    } else if (env === "production" && url.protocol !== "https:") {
+      problems.push("OIDC_ISSUER must be https in production")
+    }
   }
   if (env === "development") return problems
 

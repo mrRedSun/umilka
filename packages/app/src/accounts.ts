@@ -238,9 +238,17 @@ export const AccountsLive = (
 
         overview: (a, session) =>
           Effect.gen(function* () {
-            const { username, displayName, totp, role } = yield* own(a.userId)
+            const { username, displayName, totp, role, passwordHash } = yield* own(a.userId)
             const otherSessions = yield* store.otherSessions(a.userId, yield* tokens.hashOf(session))
-            return { username, displayName, totp: totp?.enabled ?? false, otherSessions, admin: role === "admin" }
+            const admin = role === "admin"
+            return {
+              username,
+              displayName,
+              totp: totp?.enabled ?? false,
+              otherSessions,
+              admin,
+              password: passwordHash !== null,
+            }
           }),
 
         changePassword: (a, { current, next }, session, client) =>

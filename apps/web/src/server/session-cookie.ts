@@ -9,3 +9,9 @@ export const sessionCookie = ({ token, expiresAt }: IssuedSession, now: number):
   `${brand.sessionCookie}=${Redacted.value(token)}; ${attributes}; Max-Age=${Math.floor((expiresAt - now) / 1000)}`
 
 export const noSessionCookie = `${brand.sessionCookie}=; ${attributes}; Max-Age=0`
+
+/** What single sign-on keeps in the browser on the way to the provider and back: sealed, 10 minutes, once. */
+export const ssoStateCookie = (value: Redacted.Redacted<string>, expiresAt: number, now: number): string =>
+  `${brand.oidcStateCookie}=${Redacted.value(value)}; ${attributes}; Max-Age=${Math.max(0, Math.floor((expiresAt - now) / 1000))}`
+
+export const noSsoStateCookie = `${brand.oidcStateCookie}=; ${attributes}; Max-Age=0`

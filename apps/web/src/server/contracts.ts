@@ -10,6 +10,7 @@ import {
   CourseSummary,
   Draft,
   Forbidden,
+  LastWayIn,
   LessonPage,
   LinkInvalid,
   NotFound,
@@ -18,7 +19,9 @@ import {
   RecordResult,
   SignInFailed,
   SourceCredit,
+  SsoUnavailable,
   TotpChanged,
+  Unauthenticated,
   UsernameTaken,
 } from "@workspace/app"
 import {
@@ -158,6 +161,8 @@ export const GetVisitor = contract({
     learner: Schema.NullOr(Public),
     /** False with the development learner: then no account page exists. */
     accounts: Schema.Boolean,
+    /** What the single sign-on button says, where there is single sign-on. */
+    sso: Schema.NullOr(Schema.Struct({ label: Schema.String })),
   }),
   errors: Schema.Never,
 })
@@ -233,6 +238,7 @@ export const GetAccount = contract({
     totp: Schema.Boolean,
     otherSessions: Schema.Int,
     admin: Schema.Boolean,
+    password: Schema.Boolean,
   }),
   errors: Schema.Union([Forbidden, NotFound]),
 })
@@ -324,4 +330,57 @@ export const SetDisabled = contract({
   input: Schema.Struct({ userId: UserId, disabled: Schema.Boolean }),
   success: Schema.Null,
   errors: Schema.Union([Forbidden, NotFound, OwnAccount]),
+})
+
+// ---------------------------------------------------------------------------------------------
+// Single sign-on. The browser goes to the provider with a sealed cookie this call sets, and comes back
+// to /auth/sso, which is a route, not a server function.
+
+const GoToProvider = Schema.Struct({ redirect: Schema.String })
+
+export const BeginSso = contract({
+  name: "BeginSso",
+  capability: "public",
+  input: Schema.Union([
+    Schema.Struct({
+      intent: Schema.Literal("sign-in"),
+      to: Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(1000)))),
+    }),
+    Schema.Struct({
+      intent: Schema.Literal("join"),
+      token: LinkToken,
+      purpose: Schema.Literals(["invite", "setup"]),
+      username: Username,
+      displayName: DisplayName,
+    }),
+  ]),
+  success: GoToProvider,
+  errors: Schema.Union([LinkInvalid, UsernameTaken, SsoUnavailable, NotFound]),
+})
+
+export const BeginSsoLink = contract({
+  name: "BeginSsoLink",
+  capability: "account",
+  input: Schema.Struct({}),
+  success: GoToProvider,
+  errors: Schema.Union([Forbidden, Unauthenticated, SsoUnavailable, NotFound]),
+})
+
+export const GetIdentities = contract({
+  name: "GetIdentities",
+  capability: "account",
+  input: Schema.Struct({}),
+  success: Schema.Array(Schema.Struct({ issuer: Schema.String, subject: Schema.String, linkedAt: Schema.Int })),
+  errors: Schema.Union([Forbidden, NotFound]),
+})
+
+export const UnlinkIdentity = contract({
+  name: "UnlinkIdentity",
+  capability: "account",
+  input: Schema.Struct({
+    issuer: Schema.String.pipe(Schema.check(Schema.isMaxLength(1000))),
+    subject: Schema.String.pipe(Schema.check(Schema.isMaxLength(255))),
+  }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, LastWayIn, NotFound]),
 })

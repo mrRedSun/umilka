@@ -3,21 +3,24 @@ import { createFileRoute, redirect } from "@tanstack/react-router"
 import { Redacted } from "effect"
 import { useState } from "react"
 import { enter } from "../account/enter.ts"
+import { type SsoSaid, SsoSignIn, ssoSearch, ssoWords } from "../account/sso.tsx"
 import { needAccounts } from "../account/visitor.ts"
 import { generalWords, wrongCode } from "../account/words.ts"
 import { Field, Form, type Problems } from "../components/form.tsx"
+import { Notice } from "../components/notice.tsx"
 import { Page } from "../components/shell.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { pageTitle } from "../lib/page-title.ts"
 import { returnPath } from "../lib/return-path.ts"
+import { useVisitor } from "../lib/visitor.ts"
 import { signIn } from "../server/account-functions.ts"
 import { call } from "../server/call.ts"
 import { SignIn } from "../server/contracts.ts"
 
 export const Route = createFileRoute("/sign-in")({
-  validateSearch: ({ to }: Record<string, unknown>): { to?: string } => {
+  validateSearch: ({ to, sso }: Record<string, unknown>): { to?: string; sso?: SsoSaid } => {
     const path = returnPath(to)
-    return path === "/" ? {} : { to: path }
+    return { ...(path === "/" ? {} : { to: path }), ...ssoSearch(sso) }
   },
   loaderDeps: ({ search }) => search,
   loader: async ({ deps }) => {
@@ -37,7 +40,8 @@ interface Given {
 }
 
 function SignInPage() {
-  const { to } = Route.useSearch()
+  const { to, sso: came } = Route.useSearch()
+  const { sso } = useVisitor()
   /** What was right, while the code is asked for. In memory only. */
   const [given, setGiven] = useState<Given | null>(null)
 
@@ -74,6 +78,13 @@ function SignInPage() {
   return (
     <Page>
       <h1 className="font-semibold text-3xl">Sign in</h1>
+      {sso !== null && came !== undefined && (
+        <Notice tone="problem" className="mt-4 max-w-md">
+          {ssoWords(came, sso.label)}
+        </Notice>
+      )}
+      {sso !== null && <SsoSignIn label={sso.label} to={to ?? null} />}
+      {sso !== null && <h2 className="mt-10 font-semibold text-xl">Or with your password</h2>}
       <Form
         key="password"
         submit="Sign in"

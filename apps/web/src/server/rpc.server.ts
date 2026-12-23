@@ -12,6 +12,8 @@ import {
   type Client,
   type IssuedSession,
   NotFound,
+  SingleSignOn,
+  type SsoStart,
 } from "@workspace/app"
 import { brand } from "@workspace/brand"
 import { Effect, Option, Redacted } from "effect"
@@ -21,7 +23,7 @@ import { clientOf } from "./client-address.ts"
 import type { Contract } from "./contracts.ts"
 import { nameCall } from "./request-names.ts"
 import { type AppServices, runtime } from "./runtime.ts"
-import { noSessionCookie, sessionCookie } from "./session-cookie.ts"
+import { noSessionCookie, sessionCookie, ssoStateCookie } from "./session-cookie.ts"
 
 export { decodeInput } from "./bridge.ts"
 
@@ -70,6 +72,8 @@ export interface Door {
   readonly client: Client
   /** Gives the browser this session, or takes the one it has. Sent only when the call succeeds. */
   readonly setSession: (session: IssuedSession | null) => Effect.Effect<void>
+  /** Gives the browser what it carries to the identity provider and back. Sent only when the call succeeds. */
+  readonly setSsoState: (start: SsoStart) => Effect.Effect<void>
 }
 
 /** With the development learner there are no accounts, and every one of these calls is a "not found". */
@@ -82,14 +86,20 @@ const throughTheDoor = async (
   { session }: CallRequest,
   answer: (door: Effect.Effect<Door, NotFound>) => Promise<WireEnvelope>,
 ): Promise<WireEnvelope> => {
-  let cookie: string | null = null
+  const cookies = new Map<string, string>()
   const client = { address: clientOf(getRequest()), session }
   const setSession = (issued: IssuedSession | null) =>
     Effect.sync(() => {
-      cookie = issued === null ? noSessionCookie : sessionCookie(issued, Date.now())
+      cookies.set("session", issued === null ? noSessionCookie : sessionCookie(issued, Date.now()))
     })
-  const envelope = await answer(Effect.map(accounts, (service) => ({ accounts: service, client, setSession })))
-  if (envelope.ok && cookie !== null) appendResponseHeader("Set-Cookie", cookie)
+  const setSsoState = ({ cookie, expiresAt }: SsoStart) =>
+    Effect.sync(() => {
+      cookies.set("sso", ssoStateCookie(cookie, expiresAt, Date.now()))
+    })
+  const envelope = await answer(
+    Effect.map(accounts, (service) => ({ accounts: service, client, setSession, setSsoState })),
+  )
+  if (envelope.ok) for (const cookie of cookies.values()) appendResponseHeader("Set-Cookie", cookie)
   return envelope
 }
 
@@ -114,7 +124,7 @@ export const serveAccount =
       input: I,
       auth: Authorized<"account">,
       door: Door & { readonly session: Redacted.Redacted<string> },
-    ) => Effect.Effect<A, E, AppServices>,
+    ) => Effect.Effect<A, E | NotFound, AppServices>,
   ): Handler<I> =>
   ({ data }) => {
     const request = currentCall(contract.name)
@@ -162,3 +172,9 @@ export const serveAdmin =
       request,
     )
   }
+
+/** Where there is no provider configured, every single sign-on call is a "not found". */
+export const singleSignOn = Effect.flatMap(
+  Effect.serviceOption(SingleSignOn),
+  Option.match({ onNone: () => Effect.fail(new NotFound({ what: "single sign-on" })), onSome: Effect.succeed }),
+)

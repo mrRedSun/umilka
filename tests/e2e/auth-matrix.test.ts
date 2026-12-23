@@ -47,6 +47,10 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   CreateInvite: { role: "user" },
   CreateReset: { userId: nobody },
   SetDisabled: { userId: nobody, disabled: false },
+  BeginSso: { intent: "sign-in", to: null },
+  BeginSsoLink: {},
+  GetIdentities: {},
+  UnlinkIdentity: { issuer: "https://sso.example.org", subject: "nobody" },
 }
 const isContract = (name: string): name is ContractName => name in inputs
 const all = Object.values(contracts).flatMap((contract) =>
@@ -56,23 +60,25 @@ const all = Object.values(contracts).flatMap((contract) =>
 )
 
 /** What a page does with a visitor who has no session. */
-const pages: Readonly<Record<string, readonly [path: string, signedOut: 200 | 307 | 404, signedIn: 200 | 307 | 404]>> =
-  {
-    "/": ["/", 307, 200],
-    "/credits": ["/credits", 200, 200],
-    "/courses/$courseId": ["/courses/rust-fundamentals", 200, 200],
-    "/learn/$courseId/$lessonId": ["/learn/rust-fundamentals/types-and-values", 307, 200],
-    "/sign-in": ["/sign-in", 200, 307],
-    "/setup": ["/setup", 200, 200],
-    "/invite": ["/invite", 200, 200],
-    "/reset": ["/reset", 200, 200],
-    "/settings": ["/settings", 307, 200],
-    // Signed in, it is there for admins only; the others find nothing.
-    "/admin": ["/admin", 307, 404],
-    "/api/artifacts/$artifactId": [`/api/artifacts/${"0".repeat(64)}`, 404, 404],
-    "/api/diagrams/$asset": ["/api/diagrams/none.svg", 404, 404],
-    "/licenses/$name": ["/licenses/OFL-1.1.txt", 200, 200],
-  }
+type Status = 200 | 303 | 307 | 404
+const pages: Readonly<Record<string, readonly [path: string, signedOut: Status, signedIn: Status]>> = {
+  "/": ["/", 307, 200],
+  "/credits": ["/credits", 200, 200],
+  "/courses/$courseId": ["/courses/rust-fundamentals", 200, 200],
+  "/learn/$courseId/$lessonId": ["/learn/rust-fundamentals/types-and-values", 307, 200],
+  "/sign-in": ["/sign-in", 200, 307],
+  "/setup": ["/setup", 200, 200],
+  "/invite": ["/invite", 200, 200],
+  "/reset": ["/reset", 200, 200],
+  "/settings": ["/settings", 307, 200],
+  // Signed in, it is there for admins only; the others find nothing.
+  "/admin": ["/admin", 307, 404],
+  // The provider's way back: without single sign-on, or without its cookie, back to the sign-in page.
+  "/auth/sso": ["/auth/sso?code=x&state=y", 303, 303],
+  "/api/artifacts/$artifactId": [`/api/artifacts/${"0".repeat(64)}`, 404, 404],
+  "/api/diagrams/$asset": ["/api/diagrams/none.svg", 404, 404],
+  "/licenses/$name": ["/licenses/OFL-1.1.txt", 200, 200],
+}
 
 const functions = serverFunctions()
 const nameOf = (contract: string) => `${contract.charAt(0).toLowerCase()}${contract.slice(1)}`
@@ -217,7 +223,7 @@ describe("with the development learner", () => {
       const about =
         capability === "account" || capability === "admin"
           ? "Forbidden"
-          : /^(SignIn|SignOut|InspectLink|CreateAccount|ResetPassword)$/.test(name)
+          : /^(SignIn|SignOut|InspectLink|CreateAccount|ResetPassword|BeginSso)$/.test(name)
             ? "NotFound"
             : null
       expect(body.includes('"Unauthenticated"'), name).toBe(false)
