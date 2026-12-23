@@ -11,35 +11,29 @@ import { parseUsername, type UserId } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Redacted } from "effect"
 import { type Digest, type Mac, Password, SecureRandom } from "effect/crypto"
 import { makeBoundedQueue } from "./admission.ts"
-import { auditedNetwork, limitedNetwork } from "./network.ts"
+import { type AccountsOptions, makeCommon, networkOf, noNetwork, type SignInRules } from "./common.ts"
+import { limitedNetwork } from "./network.ts"
 import {
-  AccountStore,
+  type AccountStore,
   type AuditAction,
   type AuditDetail,
-  AuditLog,
+  type AuditLog,
   type Backoff,
   LinkInvalid,
-  type LinkPurpose,
   RateLimited,
   RateLimits,
   type TokenBucket,
   type UserRow,
 } from "./ports.ts"
-import { Accounts, AccountsOwner, type Client, NotFound, SignInFailed, TotpChanged } from "./services.ts"
-import { makeTokens } from "./tokens.ts"
+import { Accounts, AccountsOwner, Forbidden, NotFound, SignInFailed, TotpChanged } from "./services.ts"
 import { otpauthUri, totpSecretBytes, totpStepOf } from "./totp.ts"
+
+type Ports = AccountStore | AuditLog | Digest.Digest | SecureRandom.SecureRandom
 
 const seconds = 1_000
 const minutes = 60 * seconds
 const hours = 60 * minutes
 const days = 24 * hours
-
-export const sessionLifetimeMs = 30 * days
-export const linkLifetimeMs: Readonly<Record<LinkPurpose, number>> = {
-  invite: 7 * days,
-  reset: 1 * hours,
-  setup: 24 * hours,
-}
 
 /** One client's sign-ins, whatever names it tries: 30 at once, then two a minute. */
 export const networkBudget: TokenBucket = { burst: 30, refillMs: 30 * seconds }
@@ -51,58 +45,17 @@ export const codeBackoff: Backoff = { free: 5, firstMs: 1 * hours, maxMs: 1 * ho
 /** Each hash takes 64 MiB and a CPU, so few run at once and few wait. */
 const hashing = { concurrency: 2, queue: 32, retryAfterMs: 2 * seconds }
 
-export interface AccountsOptions {
-  /** Where the links lead. */
-  readonly publicOrigin: URL
-}
-
-type Ports = AccountStore | AuditLog | Digest.Digest | SecureRandom.SecureRandom
-
-const noNetwork = "local"
-
-/** What the web app and the server's owner both do: make links, and write down what happened. */
-const makeCommon = ({ publicOrigin }: AccountsOptions) =>
-  Effect.gen(function* () {
-    const store = yield* AccountStore
-    const log = yield* AuditLog
-    const tokens = yield* makeTokens
-
-    const audit = (
-      action: AuditAction,
-      event: { readonly actor: UserId | null; readonly subject: UserId | null },
-      network: string,
-      detail: AuditDetail = {},
-    ) => log.record({ action, ...event, network, detail })
-
-    const createLink = (
-      purpose: LinkPurpose,
-      target: { readonly userId: UserId } | { readonly role: UserRow["role"] },
-      createdBy: UserId | null,
-    ) =>
-      Effect.gen(function* () {
-        const { token, hash } = yield* tokens.fresh
-        const now = yield* Clock.currentTimeMillis
-        yield* store.createLink({
-          ...{ userId: null, role: null, ...target },
-          ...{ tokenHash: hash, purpose, createdBy, expiresAt: now + linkLifetimeMs[purpose] },
-        })
-        // In the fragment, which browsers send to nobody. The page posts it.
-        return Redacted.make(new URL(`/${purpose}#${Redacted.value(token)}`, publicOrigin))
-      })
-
-    return { store, tokens, audit, createLink }
-  })
-
 export const AccountsLive = (
-  options: AccountsOptions & {
-    /** The name an authenticator app shows. */
-    readonly issuer: string
-  },
+  options: AccountsOptions &
+    SignInRules & {
+      /** The name an authenticator app shows. */
+      readonly issuer: string
+    },
 ): Layer.Layer<Accounts, never, Ports | RateLimits | Mac.Mac | Password.Password> =>
   Layer.effect(
     Accounts,
     Effect.gen(function* () {
-      const { store, tokens, audit, createLink } = yield* makeCommon(options)
+      const { store, tokens, audit, createLink, newSession } = yield* makeCommon(options)
       const limits = yield* RateLimits
       const passwords = yield* Password.Password
       const random = yield* SecureRandom.SecureRandom
@@ -124,17 +77,6 @@ export const AccountsLive = (
       const matches = (password: Redacted.Redacted<string>, stored: string | null) =>
         Effect.map(hashSlot(passwords.verify(normal(password), stored ?? nobody)), (right) => right && stored !== null)
 
-      const newSession = (client: Client) =>
-        Effect.gen(function* () {
-          const { token, hash } = yield* tokens.fresh
-          const expiresAt = (yield* Clock.currentTimeMillis) + sessionLifetimeMs
-          const replaces = Option.isSome(client.session) ? yield* tokens.hashOf(client.session.value) : null
-          return {
-            issued: { token, expiresAt },
-            stored: { tokenHash: hash, method: "password" as const, expiresAt, replaces },
-          }
-        })
-
       /** Charged before the code is looked at. False for a wrong code, and for a right one used before. */
       const useCode = (user: UserRow, code: string, then: "sign-in" | "turn-on" | "turn-off") =>
         Effect.gen(function* () {
@@ -154,11 +96,17 @@ export const AccountsLive = (
           store.userById(userId),
           Option.match({ onNone: () => Effect.die("an authorized account has no row"), onSome: Effect.succeed }),
         )
-      const network = (client: Client) => auditedNetwork(client.address)
+      /** Where nobody signs in with a password, nothing about one exists. */
+      const passwordsAreUsed = options.passwordLogin
+        ? Effect.void
+        : Effect.fail(new NotFound({ what: "password sign-in" }))
+      const needsSso = (role: UserRow["role"] | null) => role === "admin" && options.adminRequireSso
 
       return Accounts.of({
+        passwordLogin: options.passwordLogin,
         signIn: ({ username, password, totp }, client) =>
           Effect.gen(function* () {
+            yield* passwordsAreUsed
             const name = parseUsername(username)
             if (Option.isNone(name)) return yield* new SignInFailed()
             yield* limits.take("sign-in-network", limitedNetwork(client.address), networkBudget)
@@ -168,7 +116,7 @@ export const AccountsLive = (
             const right = yield* matches(password, user?.passwordHash ?? null)
             const fail = (reason: NonNullable<AuditDetail["reason"]>) =>
               Effect.andThen(
-                audit("sign-in-failed", { actor: null, subject: user?.id ?? null }, network(client), { reason }),
+                audit("sign-in-failed", { actor: null, subject: user?.id ?? null }, networkOf(client), { reason }),
                 Effect.fail(new SignInFailed()),
               )
             if (!right || user === null || user.disabled) return yield* fail("password")
@@ -177,10 +125,10 @@ export const AccountsLive = (
               if (!(yield* useCode(user, totp, "sign-in"))) return yield* fail("code")
             }
 
-            const { issued, stored } = yield* newSession(client)
+            const { issued, stored } = yield* newSession(client, "password")
             if (!(yield* store.openSession(stored, user))) return yield* fail("changed")
             yield* limits.clear("sign-in", name.value)
-            yield* audit("sign-in", { actor: user.id, subject: user.id }, network(client), { method: "password" })
+            yield* audit("sign-in", { actor: user.id, subject: user.id }, networkOf(client), { method: "password" })
             return { _tag: "SignedIn" as const, session: issued }
           }),
 
@@ -188,54 +136,60 @@ export const AccountsLive = (
           Effect.gen(function* () {
             const userId = yield* store.endSession(yield* tokens.hashOf(token))
             if (Option.isNone(userId)) return
-            yield* audit("sign-out", { actor: userId.value, subject: userId.value }, network(client))
+            yield* audit("sign-out", { actor: userId.value, subject: userId.value }, networkOf(client))
           }),
 
         inspectLink: (token, purpose) =>
           Effect.gen(function* () {
             const link = yield* store.findLink(yield* tokens.hashOf(token), purpose)
-            return Option.isSome(link) ? link.value : yield* new LinkInvalid()
+            if (Option.isNone(link)) return yield* new LinkInvalid()
+            const { username, role } = link.value
+            return { username, password: options.passwordLogin && !needsSso(role) }
           }),
 
         createAccount: ({ token, purpose, username, displayName, password }, client) =>
           Effect.gen(function* () {
+            yield* passwordsAreUsed
             const tokenHash = yield* tokens.hashOf(token)
             // Asked first, so a link that does not work costs no hash. Using it, below, is what decides.
-            if (Option.isNone(yield* store.findLink(tokenHash, purpose))) return yield* new LinkInvalid()
-            const { issued, stored } = yield* newSession(client)
+            const link = yield* store.findLink(tokenHash, purpose)
+            if (Option.isNone(link)) return yield* new LinkInvalid()
+            if (needsSso(link.value.role)) return yield* new Forbidden({ need: "admin-sso" })
+            const { issued, stored } = yield* newSession(client, "password")
             const passwordHash = yield* hash(password)
-            const userId = yield* store.createAccount(
-              { tokenHash, purpose },
-              { username, displayName, passwordHash },
-              stored,
-            )
+            const userId = yield* store
+              .createAccount({ tokenHash, purpose }, { username, displayName, passwordHash, identity: null }, stored)
+              .pipe(Effect.catchTag("IdentityTaken", Effect.die))
             const action = purpose === "setup" ? "setup-completed" : "invite-accepted"
-            yield* audit(action, { actor: userId, subject: userId }, network(client))
+            yield* audit(action, { actor: userId, subject: userId }, networkOf(client), { method: "password" })
             return issued
           }),
 
         resetPassword: ({ token, password }, client) =>
           Effect.gen(function* () {
+            yield* passwordsAreUsed
             const tokenHash = yield* tokens.hashOf(token)
             const link = yield* store.findLink(tokenHash, "reset")
             if (Option.isNone(link)) return yield* new LinkInvalid()
-            const { issued, stored } = yield* newSession(client)
+            const { issued, stored } = yield* newSession(client, "password")
             const { userId, signedIn } = yield* store.resetPassword(tokenHash, yield* hash(password), stored)
             // Whoever guessed at the old password no longer makes its owner wait.
             if (link.value.username !== null) yield* limits.clear("sign-in", link.value.username.toLowerCase())
-            yield* audit("password-reset", { actor: userId, subject: userId }, network(client), { sessions: "all" })
+            yield* audit("password-reset", { actor: userId, subject: userId }, networkOf(client), { sessions: "all" })
             return signedIn ? { _tag: "SignedIn" as const, session: issued } : { _tag: "TotpRequired" as const }
           }),
 
         overview: (a, session) =>
           Effect.gen(function* () {
-            const { username, displayName, totp } = yield* own(a.userId)
+            const { username, displayName, totp, passwordHash } = yield* own(a.userId)
             const otherSessions = yield* store.otherSessions(a.userId, yield* tokens.hashOf(session))
-            return { username, displayName, totp: totp?.enabled ?? false, otherSessions }
+            const password = options.passwordLogin && passwordHash !== null
+            return { username, displayName, totp: totp?.enabled ?? false, password, otherSessions }
           }),
 
         changePassword: (a, { current, next }, session, client) =>
           Effect.gen(function* () {
+            yield* passwordsAreUsed
             const user = yield* own(a.userId)
             // A stolen session must not become a place to guess the password.
             yield* limits.attempt("password-change", user.id, passwordBackoff)
@@ -243,7 +197,7 @@ export const AccountsLive = (
             const changed = yield* store.changePassword(user, yield* hash(next), yield* tokens.hashOf(session))
             if (!changed) return yield* new SignInFailed()
             yield* limits.clear("password-change", user.id)
-            yield* audit("password-changed", { actor: user.id, subject: user.id }, network(client), {
+            yield* audit("password-changed", { actor: user.id, subject: user.id }, networkOf(client), {
               sessions: "others",
             })
           }),
@@ -251,7 +205,7 @@ export const AccountsLive = (
         signOutOthers: (a, session, client) =>
           Effect.gen(function* () {
             yield* store.endOtherSessions(a.userId, yield* tokens.hashOf(session))
-            yield* audit("sign-out", { actor: a.userId, subject: a.userId }, network(client), { sessions: "others" })
+            yield* audit("sign-out", { actor: a.userId, subject: a.userId }, networkOf(client), { sessions: "others" })
           }),
 
         beginTotp: (a) =>
@@ -267,7 +221,7 @@ export const AccountsLive = (
             const user = yield* own(a.userId)
             if (user.totp === null || user.totp.enabled) return yield* new TotpChanged()
             if (!(yield* useCode(user, code, "turn-on"))) return yield* new SignInFailed()
-            yield* audit("totp-enabled", { actor: user.id, subject: user.id }, network(client))
+            yield* audit("totp-enabled", { actor: user.id, subject: user.id }, networkOf(client))
           }),
 
         disableTotp: (a, code, client) =>
@@ -275,12 +229,12 @@ export const AccountsLive = (
             const user = yield* own(a.userId)
             if (!user.totp?.enabled) return yield* new TotpChanged()
             if (!(yield* useCode(user, code, "turn-off"))) return yield* new SignInFailed()
-            yield* audit("totp-disabled", { actor: user.id, subject: user.id }, network(client))
+            yield* audit("totp-disabled", { actor: user.id, subject: user.id }, networkOf(client))
           }),
 
         bootstrap: Effect.gen(function* () {
           if (yield* store.hasAdmin) return Option.none()
-          return Option.some(yield* createLink("setup", { role: "admin" }, null))
+          return yield* createLink("setup", { role: "admin" }, null)
         }),
       })
     }),
@@ -300,13 +254,15 @@ export const AccountsOwnerLive = (options: AccountsOptions): Layer.Layer<Account
           const user = yield* store.userByUsername(name.value)
           return Option.isSome(user) ? user.value.id : yield* new NotFound({ what: "account" })
         })
+      /** Nobody's link, so nobody's leaving stops it. */
+      const link = (...[purpose, target]: [Parameters<typeof createLink>[0], Parameters<typeof createLink>[1]]) =>
+        Effect.map(createLink(purpose, target, null), Option.getOrThrow)
       return AccountsOwner.of({
-        invite: (role) =>
-          Effect.tap(createLink("invite", { role }, null), () => record("invite-created", null, { role })),
+        invite: (role) => Effect.tap(link("invite", { role }), () => record("invite-created", null, { role })),
         reset: (username) =>
           Effect.gen(function* () {
             const userId = yield* named(username)
-            const url = yield* createLink("reset", { userId }, null)
+            const url = yield* link("reset", { userId })
             yield* record("reset-created", userId)
             return url
           }),
@@ -319,7 +275,7 @@ export const AccountsOwnerLive = (options: AccountsOptions): Layer.Layer<Account
         setDisabled: (username, disabled) =>
           Effect.gen(function* () {
             const userId = yield* named(username)
-            yield* store.setDisabled(userId, disabled)
+            yield* store.setDisabled(userId, disabled, null)
             yield* record(disabled ? "user-disabled" : "user-enabled", userId)
           }),
       })

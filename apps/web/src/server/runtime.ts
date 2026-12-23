@@ -11,6 +11,7 @@
 import {
   Accounts,
   AccountsLive,
+  AdministrationLive,
   type Auth,
   AuthLive,
   DevLearnerAuthLive,
@@ -20,6 +21,7 @@ import {
   type LearnerDirectory,
   type Learning,
   LearningLive,
+  SingleSignOnLive,
 } from "@workspace/app"
 import { brand } from "@workspace/brand"
 import {
@@ -32,6 +34,7 @@ import {
   CompileLogSql,
   CompilerRemote,
   databaseAnswers,
+  IdentityProviderOidc,
   LearnerDirectorySql,
   LearningStoreSql,
   PasswordsLive,
@@ -46,6 +49,7 @@ import {
 } from "@workspace/infra"
 import { Effect, Layer, Logger, ManagedRuntime, Option, Redacted } from "effect"
 import { technologies } from "../technologies.ts"
+import { signOnCallback } from "./sign-on-path.ts"
 
 export { SiteFiles } from "@workspace/infra"
 
@@ -74,14 +78,26 @@ const Ports = Layer.unwrap(
 )
 
 /**
- * Accounts, or one development learner and no Accounts service at all: the calls that need it look for
+ * Accounts, with single sign-on when an issuer is configured, or one development learner and none of these
+ * services: the calls that need one look for
  * it and say "not found" (rpc.server.ts).
  */
 const AuthByMode = Layer.unwrap(
   Settings.use((settings) => {
+    const { publicOrigin, secretKey } = settings
+    const oidc = Option.getOrNull(settings.oidc)
+    const rules = { ...settings, provider: oidc?.issuer.href ?? null }
+    const SignOn =
+      oidc === null
+        ? Layer.empty
+        : SingleSignOnLive({ ...settings, label: settings.oidcLabel, secretKey }).pipe(
+            Layer.provide(IdentityProviderOidc({ ...oidc, redirectUri: new URL(signOnCallback, publicOrigin) })),
+          )
     const WithAccounts = Layer.mergeAll(
       AuthLive(settings),
-      AccountsLive({ publicOrigin: settings.publicOrigin, issuer: brand.title }),
+      AccountsLive({ ...rules, issuer: brand.title }),
+      AdministrationLive(rules),
+      SignOn,
     ).pipe(Layer.provide([AccountCryptoLive, PasswordsLive]))
     const auth: Layer.Layer<Auth, DevLearnerRefused, Layer.Services<typeof WithAccounts> | LearnerDirectory> =
       settings.authMode === "dev-learner" ? DevLearnerAuthLive(settings.env) : WithAccounts

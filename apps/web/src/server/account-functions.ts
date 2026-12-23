@@ -1,8 +1,12 @@
 /** Server functions of the account pages, one per contract, as in functions.ts. */
 import { createServerFn } from "@tanstack/react-start"
-import { Accounts, Auth, type SignInResult } from "@workspace/app"
-import { Effect, Option } from "effect"
+import { Accounts, Auth, type SignInResult, SingleSignOn } from "@workspace/app"
+import { Effect, Option, type Redacted } from "effect"
+import { returnPath } from "../lib/return-path.ts"
 import {
+  BeginAccount,
+  BeginLink,
+  BeginSignOn,
   BeginTotp,
   ChangePassword,
   ConfirmTotp,
@@ -15,6 +19,7 @@ import {
   SignIn,
   SignOut,
   SignOutOthers,
+  Unlink,
 } from "./contracts.ts"
 import { type Door, decodeInput, serveAccount, serveDoor, serveVisitor } from "./rpc.server.ts"
 
@@ -33,6 +38,13 @@ export const getVisitor = createServerFn({ method: "POST" })
           Option.getOrNull,
         ),
         accounts: Effect.map(Effect.serviceOption(Accounts), Option.isSome),
+        passwords: Effect.map(
+          Effect.serviceOption(Accounts),
+          Option.exists(({ passwordLogin }) => passwordLogin),
+        ),
+        signOn: Effect.map(Effect.serviceOption(SingleSignOn), (service) =>
+          Option.getOrNull(Option.map(service, ({ label }) => label)),
+        ),
       }),
     ),
   )
@@ -79,7 +91,17 @@ export const resetPassword = createServerFn({ method: "POST" })
 
 export const getAccount = createServerFn({ method: "POST" })
   .validator(decodeInput(GetAccount))
-  .handler(serveAccount(GetAccount, (_input, auth, { accounts, session }) => accounts.overview(auth, session)))
+  .handler(
+    serveAccount(GetAccount, (_input, auth, { accounts, signOn, session }) =>
+      Effect.gen(function* () {
+        const identities = Effect.flatMap(signOn, (service) => service.identities(auth))
+        return {
+          ...(yield* accounts.overview(auth, session)),
+          identities: yield* Effect.catchTag(identities, "NotFound", () => Effect.succeed([])),
+        }
+      }),
+    ),
+  )
 
 export const changePassword = createServerFn({ method: "POST" })
   .validator(decodeInput(ChangePassword))
@@ -114,5 +136,64 @@ export const disableTotp = createServerFn({ method: "POST" })
   .handler(
     serveAccount(DisableTotp, ({ code }, auth, { accounts, client }) =>
       Effect.as(accounts.disableTotp(auth, code, client), null),
+    ),
+  )
+
+/** The visitor leaves with a ticket that only this browser has. */
+const leave = <E>(
+  begun: Effect.Effect<{ readonly redirect: URL; readonly ticket: Redacted.Redacted<string> }, E>,
+  { setTicket }: Door,
+) =>
+  Effect.gen(function* () {
+    const { redirect, ticket } = yield* begun
+    yield* setTicket(ticket)
+    return { redirect: redirect.href }
+  })
+
+export const beginSignOn = createServerFn({ method: "POST" })
+  .validator(decodeInput(BeginSignOn))
+  .handler(
+    serveDoor(BeginSignOn, ({ to }, door) =>
+      Effect.gen(function* () {
+        const { begin } = yield* door.signOn
+        const intent = { _tag: "SignIn", to: returnPath(to) } as const
+        const refused = { Forbidden: Effect.die, LinkInvalid: Effect.die, UsernameTaken: Effect.die }
+        return yield* leave(begin(intent, null, door.client).pipe(Effect.catchTags(refused)), door)
+      }),
+    ),
+  )
+
+export const beginAccount = createServerFn({ method: "POST" })
+  .validator(decodeInput(BeginAccount))
+  .handler(
+    serveDoor(BeginAccount, (input, door) =>
+      Effect.gen(function* () {
+        const { begin } = yield* door.signOn
+        const begun = begin({ _tag: "CreateAccount", ...input }, null, door.client)
+        return yield* leave(Effect.catchTag(begun, "Forbidden", Effect.die), door)
+      }),
+    ),
+  )
+
+export const beginLink = createServerFn({ method: "POST" })
+  .validator(decodeInput(BeginLink))
+  .handler(
+    serveAccount(BeginLink, (_input, auth, door) =>
+      Effect.gen(function* () {
+        const { begin } = yield* door.signOn
+        const refused = { LinkInvalid: Effect.die, UsernameTaken: Effect.die }
+        return yield* leave(begin({ _tag: "Link" }, auth, door.client).pipe(Effect.catchTags(refused)), door)
+      }),
+    ),
+  )
+
+export const unlink = createServerFn({ method: "POST" })
+  .validator(decodeInput(Unlink))
+  .handler(
+    serveAccount(Unlink, (identity, auth, { signOn, session, client }) =>
+      Effect.as(
+        Effect.flatMap(signOn, (service) => service.unlink(auth, identity, session, client)),
+        null,
+      ),
     ),
   )

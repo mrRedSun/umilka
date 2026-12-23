@@ -41,6 +41,18 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   BeginTotp: {},
   ConfirmTotp: { code: "000000" },
   DisableTotp: { code: "000000" },
+  BeginSignOn: { to: "/" },
+  BeginAccount: { token: "t".repeat(43), purpose: "invite", username: "eve", displayName: "Eve" },
+  BeginLink: {},
+  Unlink: { provider: "https://sso.example.org/", subject: "nobody" },
+  GetUsers: { after: null },
+  GetInvites: {},
+  GetAuditLog: { before: null },
+  CreateInvite: { role: "user" },
+  RevokeInvite: { id: "0".repeat(64) },
+  CreateReset: { userId: "0".repeat(26) },
+  RemoveTotp: { userId: "0".repeat(26) },
+  SetDisabled: { userId: "0".repeat(26), disabled: true },
 }
 const isContract = (name: string): name is ContractName => name in inputs
 const all = Object.values(contracts).flatMap((contract) =>

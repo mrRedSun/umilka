@@ -8,167 +8,179 @@
 // You should NOT make any changes in this file as it will be overwritten.
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
-import { Route as rootRouteImport } from './routes/__root'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as CreditsRouteImport } from './routes/credits'
-import { Route as InviteRouteImport } from './routes/invite'
-import { Route as ResetRouteImport } from './routes/reset'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as SetupRouteImport } from './routes/setup'
-import { Route as SignInRouteImport } from './routes/sign-in'
-import { Route as CoursesCourseIdRouteImport } from './routes/courses/$courseId'
-import { Route as LicensesNameRouteImport } from './routes/licenses.$name'
-import { Route as ApiArtifactsArtifactIdRouteImport } from './routes/api/artifacts.$artifactId'
-import { Route as ApiDiagramsAssetRouteImport } from './routes/api/diagrams.$asset'
-import { Route as LearnCourseIdLessonIdRouteImport } from './routes/learn/$courseId/$lessonId'
+import { Route as rootRouteImport } from "./routes/__root"
+import { Route as IndexRouteImport } from "./routes/index"
+import { Route as CreditsRouteImport } from "./routes/credits"
+import { Route as InviteRouteImport } from "./routes/invite"
+import { Route as ResetRouteImport } from "./routes/reset"
+import { Route as SettingsRouteImport } from "./routes/settings"
+import { Route as SetupRouteImport } from "./routes/setup"
+import { Route as SignInRouteImport } from "./routes/sign-in"
+import { Route as CoursesCourseIdRouteImport } from "./routes/courses/$courseId"
+import { Route as LicensesNameRouteImport } from "./routes/licenses.$name"
+import { Route as ApiArtifactsArtifactIdRouteImport } from "./routes/api/artifacts.$artifactId"
+import { Route as ApiDiagramsAssetRouteImport } from "./routes/api/diagrams.$asset"
+import { Route as ApiOidcCallbackRouteImport } from "./routes/api/oidc.callback"
+import { Route as LearnCourseIdLessonIdRouteImport } from "./routes/learn/$courseId/$lessonId"
 
 const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+  id: "/",
+  path: "/",
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreditsRoute = CreditsRouteImport.update({
-  id: '/credits',
-  path: '/credits',
+  id: "/credits",
+  path: "/credits",
   getParentRoute: () => rootRouteImport,
 } as any)
 const InviteRoute = InviteRouteImport.update({
-  id: '/invite',
-  path: '/invite',
+  id: "/invite",
+  path: "/invite",
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetRoute = ResetRouteImport.update({
-  id: '/reset',
-  path: '/reset',
+  id: "/reset",
+  path: "/reset",
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
+  id: "/settings",
+  path: "/settings",
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
+  id: "/setup",
+  path: "/setup",
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
-  id: '/sign-in',
-  path: '/sign-in',
+  id: "/sign-in",
+  path: "/sign-in",
   getParentRoute: () => rootRouteImport,
 } as any)
 const CoursesCourseIdRoute = CoursesCourseIdRouteImport.update({
-  id: '/courses/$courseId',
-  path: '/courses/$courseId',
+  id: "/courses/$courseId",
+  path: "/courses/$courseId",
   getParentRoute: () => rootRouteImport,
 } as any)
 const LicensesNameRoute = LicensesNameRouteImport.update({
-  id: '/licenses/$name',
-  path: '/licenses/$name',
+  id: "/licenses/$name",
+  path: "/licenses/$name",
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiArtifactsArtifactIdRoute = ApiArtifactsArtifactIdRouteImport.update({
-  id: '/api/artifacts/$artifactId',
-  path: '/api/artifacts/$artifactId',
+  id: "/api/artifacts/$artifactId",
+  path: "/api/artifacts/$artifactId",
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiDiagramsAssetRoute = ApiDiagramsAssetRouteImport.update({
-  id: '/api/diagrams/$asset',
-  path: '/api/diagrams/$asset',
+  id: "/api/diagrams/$asset",
+  path: "/api/diagrams/$asset",
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiOidcCallbackRoute = ApiOidcCallbackRouteImport.update({
+  id: "/api/oidc/callback",
+  path: "/api/oidc/callback",
   getParentRoute: () => rootRouteImport,
 } as any)
 const LearnCourseIdLessonIdRoute = LearnCourseIdLessonIdRouteImport.update({
-  id: '/learn/$courseId/$lessonId',
-  path: '/learn/$courseId/$lessonId',
+  id: "/learn/$courseId/$lessonId",
+  path: "/learn/$courseId/$lessonId",
   getParentRoute: () => rootRouteImport,
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof IndexRoute
-  '/credits': typeof CreditsRoute
-  '/invite': typeof InviteRoute
-  '/reset': typeof ResetRoute
-  '/settings': typeof SettingsRoute
-  '/setup': typeof SetupRoute
-  '/sign-in': typeof SignInRoute
-  '/courses/$courseId': typeof CoursesCourseIdRoute
-  '/licenses/$name': typeof LicensesNameRoute
-  '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
-  '/api/diagrams/$asset': typeof ApiDiagramsAssetRoute
-  '/learn/$courseId/$lessonId': typeof LearnCourseIdLessonIdRoute
+  "/": typeof IndexRoute
+  "/credits": typeof CreditsRoute
+  "/invite": typeof InviteRoute
+  "/reset": typeof ResetRoute
+  "/settings": typeof SettingsRoute
+  "/setup": typeof SetupRoute
+  "/sign-in": typeof SignInRoute
+  "/courses/$courseId": typeof CoursesCourseIdRoute
+  "/licenses/$name": typeof LicensesNameRoute
+  "/api/artifacts/$artifactId": typeof ApiArtifactsArtifactIdRoute
+  "/api/diagrams/$asset": typeof ApiDiagramsAssetRoute
+  "/api/oidc/callback": typeof ApiOidcCallbackRoute
+  "/learn/$courseId/$lessonId": typeof LearnCourseIdLessonIdRoute
 }
 export interface FileRoutesByTo {
-  '/': typeof IndexRoute
-  '/credits': typeof CreditsRoute
-  '/invite': typeof InviteRoute
-  '/reset': typeof ResetRoute
-  '/settings': typeof SettingsRoute
-  '/setup': typeof SetupRoute
-  '/sign-in': typeof SignInRoute
-  '/courses/$courseId': typeof CoursesCourseIdRoute
-  '/licenses/$name': typeof LicensesNameRoute
-  '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
-  '/api/diagrams/$asset': typeof ApiDiagramsAssetRoute
-  '/learn/$courseId/$lessonId': typeof LearnCourseIdLessonIdRoute
+  "/": typeof IndexRoute
+  "/credits": typeof CreditsRoute
+  "/invite": typeof InviteRoute
+  "/reset": typeof ResetRoute
+  "/settings": typeof SettingsRoute
+  "/setup": typeof SetupRoute
+  "/sign-in": typeof SignInRoute
+  "/courses/$courseId": typeof CoursesCourseIdRoute
+  "/licenses/$name": typeof LicensesNameRoute
+  "/api/artifacts/$artifactId": typeof ApiArtifactsArtifactIdRoute
+  "/api/diagrams/$asset": typeof ApiDiagramsAssetRoute
+  "/api/oidc/callback": typeof ApiOidcCallbackRoute
+  "/learn/$courseId/$lessonId": typeof LearnCourseIdLessonIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/': typeof IndexRoute
-  '/credits': typeof CreditsRoute
-  '/invite': typeof InviteRoute
-  '/reset': typeof ResetRoute
-  '/settings': typeof SettingsRoute
-  '/setup': typeof SetupRoute
-  '/sign-in': typeof SignInRoute
-  '/courses/$courseId': typeof CoursesCourseIdRoute
-  '/licenses/$name': typeof LicensesNameRoute
-  '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
-  '/api/diagrams/$asset': typeof ApiDiagramsAssetRoute
-  '/learn/$courseId/$lessonId': typeof LearnCourseIdLessonIdRoute
+  "/": typeof IndexRoute
+  "/credits": typeof CreditsRoute
+  "/invite": typeof InviteRoute
+  "/reset": typeof ResetRoute
+  "/settings": typeof SettingsRoute
+  "/setup": typeof SetupRoute
+  "/sign-in": typeof SignInRoute
+  "/courses/$courseId": typeof CoursesCourseIdRoute
+  "/licenses/$name": typeof LicensesNameRoute
+  "/api/artifacts/$artifactId": typeof ApiArtifactsArtifactIdRoute
+  "/api/diagrams/$asset": typeof ApiDiagramsAssetRoute
+  "/api/oidc/callback": typeof ApiOidcCallbackRoute
+  "/learn/$courseId/$lessonId": typeof LearnCourseIdLessonIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/'
-    | '/credits'
-    | '/invite'
-    | '/reset'
-    | '/settings'
-    | '/setup'
-    | '/sign-in'
-    | '/courses/$courseId'
-    | '/licenses/$name'
-    | '/api/artifacts/$artifactId'
-    | '/api/diagrams/$asset'
-    | '/learn/$courseId/$lessonId'
+    | "/"
+    | "/credits"
+    | "/invite"
+    | "/reset"
+    | "/settings"
+    | "/setup"
+    | "/sign-in"
+    | "/courses/$courseId"
+    | "/licenses/$name"
+    | "/api/artifacts/$artifactId"
+    | "/api/diagrams/$asset"
+    | "/api/oidc/callback"
+    | "/learn/$courseId/$lessonId"
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/'
-    | '/credits'
-    | '/invite'
-    | '/reset'
-    | '/settings'
-    | '/setup'
-    | '/sign-in'
-    | '/courses/$courseId'
-    | '/licenses/$name'
-    | '/api/artifacts/$artifactId'
-    | '/api/diagrams/$asset'
-    | '/learn/$courseId/$lessonId'
+    | "/"
+    | "/credits"
+    | "/invite"
+    | "/reset"
+    | "/settings"
+    | "/setup"
+    | "/sign-in"
+    | "/courses/$courseId"
+    | "/licenses/$name"
+    | "/api/artifacts/$artifactId"
+    | "/api/diagrams/$asset"
+    | "/api/oidc/callback"
+    | "/learn/$courseId/$lessonId"
   id:
-    | '__root__'
-    | '/'
-    | '/credits'
-    | '/invite'
-    | '/reset'
-    | '/settings'
-    | '/setup'
-    | '/sign-in'
-    | '/courses/$courseId'
-    | '/licenses/$name'
-    | '/api/artifacts/$artifactId'
-    | '/api/diagrams/$asset'
-    | '/learn/$courseId/$lessonId'
+    | "__root__"
+    | "/"
+    | "/credits"
+    | "/invite"
+    | "/reset"
+    | "/settings"
+    | "/setup"
+    | "/sign-in"
+    | "/courses/$courseId"
+    | "/licenses/$name"
+    | "/api/artifacts/$artifactId"
+    | "/api/diagrams/$asset"
+    | "/api/oidc/callback"
+    | "/learn/$courseId/$lessonId"
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -183,92 +195,100 @@ export interface RootRouteChildren {
   LicensesNameRoute: typeof LicensesNameRoute
   ApiArtifactsArtifactIdRoute: typeof ApiArtifactsArtifactIdRoute
   ApiDiagramsAssetRoute: typeof ApiDiagramsAssetRoute
+  ApiOidcCallbackRoute: typeof ApiOidcCallbackRoute
   LearnCourseIdLessonIdRoute: typeof LearnCourseIdLessonIdRoute
 }
 
-declare module '@tanstack/react-router' {
+declare module "@tanstack/react-router" {
   interface FileRoutesByPath {
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
+    "/": {
+      id: "/"
+      path: "/"
+      fullPath: "/"
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/credits': {
-      id: '/credits'
-      path: '/credits'
-      fullPath: '/credits'
+    "/credits": {
+      id: "/credits"
+      path: "/credits"
+      fullPath: "/credits"
       preLoaderRoute: typeof CreditsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/invite': {
-      id: '/invite'
-      path: '/invite'
-      fullPath: '/invite'
+    "/invite": {
+      id: "/invite"
+      path: "/invite"
+      fullPath: "/invite"
       preLoaderRoute: typeof InviteRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/reset': {
-      id: '/reset'
-      path: '/reset'
-      fullPath: '/reset'
+    "/reset": {
+      id: "/reset"
+      path: "/reset"
+      fullPath: "/reset"
       preLoaderRoute: typeof ResetRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
+    "/settings": {
+      id: "/settings"
+      path: "/settings"
+      fullPath: "/settings"
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/setup': {
-      id: '/setup'
-      path: '/setup'
-      fullPath: '/setup'
+    "/setup": {
+      id: "/setup"
+      path: "/setup"
+      fullPath: "/setup"
       preLoaderRoute: typeof SetupRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/sign-in': {
-      id: '/sign-in'
-      path: '/sign-in'
-      fullPath: '/sign-in'
+    "/sign-in": {
+      id: "/sign-in"
+      path: "/sign-in"
+      fullPath: "/sign-in"
       preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/courses/$courseId': {
-      id: '/courses/$courseId'
-      path: '/courses/$courseId'
-      fullPath: '/courses/$courseId'
+    "/courses/$courseId": {
+      id: "/courses/$courseId"
+      path: "/courses/$courseId"
+      fullPath: "/courses/$courseId"
       preLoaderRoute: typeof CoursesCourseIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/licenses/$name': {
-      id: '/licenses/$name'
-      path: '/licenses/$name'
-      fullPath: '/licenses/$name'
+    "/licenses/$name": {
+      id: "/licenses/$name"
+      path: "/licenses/$name"
+      fullPath: "/licenses/$name"
       preLoaderRoute: typeof LicensesNameRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/artifacts/$artifactId': {
-      id: '/api/artifacts/$artifactId'
-      path: '/api/artifacts/$artifactId'
-      fullPath: '/api/artifacts/$artifactId'
+    "/api/artifacts/$artifactId": {
+      id: "/api/artifacts/$artifactId"
+      path: "/api/artifacts/$artifactId"
+      fullPath: "/api/artifacts/$artifactId"
       preLoaderRoute: typeof ApiArtifactsArtifactIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/diagrams/$asset': {
-      id: '/api/diagrams/$asset'
-      path: '/api/diagrams/$asset'
-      fullPath: '/api/diagrams/$asset'
+    "/api/diagrams/$asset": {
+      id: "/api/diagrams/$asset"
+      path: "/api/diagrams/$asset"
+      fullPath: "/api/diagrams/$asset"
       preLoaderRoute: typeof ApiDiagramsAssetRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/learn/$courseId/$lessonId': {
-      id: '/learn/$courseId/$lessonId'
-      path: '/learn/$courseId/$lessonId'
-      fullPath: '/learn/$courseId/$lessonId'
+    "/api/oidc/callback": {
+      id: "/api/oidc/callback"
+      path: "/api/oidc/callback"
+      fullPath: "/api/oidc/callback"
+      preLoaderRoute: typeof ApiOidcCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    "/learn/$courseId/$lessonId": {
+      id: "/learn/$courseId/$lessonId"
+      path: "/learn/$courseId/$lessonId"
+      fullPath: "/learn/$courseId/$lessonId"
       preLoaderRoute: typeof LearnCourseIdLessonIdRouteImport
       parentRoute: typeof rootRouteImport
     }
@@ -287,18 +307,9 @@ const rootRouteChildren: RootRouteChildren = {
   LicensesNameRoute: LicensesNameRoute,
   ApiArtifactsArtifactIdRoute: ApiArtifactsArtifactIdRoute,
   ApiDiagramsAssetRoute: ApiDiagramsAssetRoute,
+  ApiOidcCallbackRoute: ApiOidcCallbackRoute,
   LearnCourseIdLessonIdRoute: LearnCourseIdLessonIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
-
-import type { getRouter } from './router.tsx'
-import type { startInstance } from './start.ts'
-declare module '@tanstack/react-start' {
-  interface Register {
-    ssr: true
-    router: Awaited<ReturnType<typeof getRouter>>
-    config: Awaited<ReturnType<typeof startInstance.getOptions>>
-  }
-}

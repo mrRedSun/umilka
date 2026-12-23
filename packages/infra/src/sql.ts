@@ -4,9 +4,10 @@ import { Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 import init from "./migrations/0001_init.ts"
 import accounts from "./migrations/0002_accounts.ts"
+import singleSignOn from "./migrations/0003_single_sign_on.ts"
 
 /** Numbered in order. A released migration never changes; the next change is the next number. */
-export const migrations = { "0001_init": init, "0002_accounts": accounts }
+export const migrations = { "0001_init": init, "0002_accounts": accounts, "0003_single_sign_on": singleSignOn }
 
 const Migrated = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })
 

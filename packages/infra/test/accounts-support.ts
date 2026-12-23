@@ -4,9 +4,13 @@ import {
   AccountsLive,
   AccountsOwner,
   AccountsOwnerLive,
+  AdministrationLive,
   Auth,
   AuthLive,
   type Client,
+  IdentityProvider,
+  SignOnUnavailable,
+  SingleSignOnLive,
   totpCode,
   totpStepAt,
 } from "@workspace/app"
@@ -32,10 +36,32 @@ export const cheapPasswords = Password.layer({
   algorithm: Kdf.argon2id({ memory: 8, passes: 1, parallelism: 1 }),
 }).pipe(Layer.provide(AccountCryptoLive))
 
-export const makeAccounts = ({ filename = ":memory:", adminRequireSso = true, kdf = KdfLive } = {}) =>
-  Layer.mergeAll(
-    AccountsLive({ publicOrigin, issuer: "umilka" }),
+/** The provider of the tests that need one without asking it anything. */
+export const provider = "https://sso.example.org/"
+
+export const makeAccounts = ({
+  filename = ":memory:",
+  adminRequireSso = false,
+  passwordLogin = true,
+  kdf = KdfLive,
+  identityProvider = Layer.succeed(IdentityProvider, {
+    id: provider,
+    begin: () => Effect.fail(new SignOnUnavailable()),
+    finish: () => Effect.fail(new SignOnUnavailable()),
+  }),
+}: {
+  readonly filename?: string
+  readonly adminRequireSso?: boolean
+  readonly passwordLogin?: boolean
+  readonly kdf?: Layer.Layer<Kdf.Kdf>
+  readonly identityProvider?: Layer.Layer<IdentityProvider>
+} = {}) => {
+  const rules = { publicOrigin, adminRequireSso, passwordLogin, provider }
+  return Layer.mergeAll(
+    AccountsLive({ ...rules, issuer: "umilka" }),
     AccountsOwnerLive({ publicOrigin }),
+    AdministrationLive(rules),
+    SingleSignOnLive({ ...rules, label: "Example", secretKey }).pipe(Layer.provide(identityProvider)),
     AuthLive({ adminRequireSso }),
   ).pipe(
     Layer.provideMerge(
@@ -45,6 +71,7 @@ export const makeAccounts = ({ filename = ":memory:", adminRequireSso = true, kd
     Layer.provideMerge(AccountCryptoLive),
     Layer.provideMerge(sqlLayer(filename)),
   )
+}
 
 export const password = "correct horse battery"
 export const secret = Redacted.make

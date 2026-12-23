@@ -56,6 +56,7 @@ export const RateLimitsMemory: Layer.Layer<RateLimits> = Layer.sync(RateLimits, 
   const fullAt = {
     "compile-user": new BoundedTable<number>(),
     "sign-in-network": new BoundedTable<number>(),
+    "sign-on-network": new BoundedTable<number>(),
   }
   /** Tables of their own, so a flood of one sort of key cannot make another sort forgotten. */
   const attempts = {

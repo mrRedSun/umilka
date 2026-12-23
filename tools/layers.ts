@@ -21,8 +21,11 @@ export const layers: Readonly<Record<string, Layer>> = {
     outside: {
       effect: "anywhere",
       // Service interfaces for hashing and randomness, ports like our own: infra picks what runs them.
-      "effect/crypto": ["src/accounts.ts", "src/auth.ts", "src/tokens.ts", "src/totp.ts"],
-      "effect/encoding": ["src/tokens.ts"],
+      "effect/crypto": [
+        ...["src/accounts.ts", "src/administration.ts", "src/auth.ts", "src/single-sign-on.ts"],
+        ...["src/tokens.ts", "src/totp.ts"],
+      ],
+      "effect/encoding": ["src/single-sign-on.ts", "src/tokens.ts"],
     },
   },
   "@workspace/compiler-protocol": {
