@@ -11,6 +11,7 @@
 import {
   Accounts,
   AccountsLive,
+  AdministrationLive,
   type Auth,
   AuthLive,
   DevLearnerAuthLive,
@@ -82,6 +83,7 @@ const AuthByMode = Layer.unwrap(
     const WithAccounts = Layer.mergeAll(
       AuthLive(settings),
       AccountsLive({ publicOrigin: settings.publicOrigin, issuer: brand.title }),
+      AdministrationLive({ publicOrigin: settings.publicOrigin }),
     ).pipe(Layer.provide([AccountCryptoLive, PasswordsLive]))
     const auth: Layer.Layer<Auth, DevLearnerRefused, Layer.Services<typeof WithAccounts> | LearnerDirectory> =
       settings.authMode === "dev-learner" ? DevLearnerAuthLive(settings.env) : WithAccounts

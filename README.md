@@ -7,8 +7,8 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
 Status: phases 1 to 6 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
-a developer's machine, for one development learner or with accounts. Single sign-on and the admin
-pages come in phase 7, and nothing is deployed before that.
+a developer's machine, for one development learner or with accounts. The admin pages of phase 7 are
+built; single sign-on is next, and nothing is deployed before that.
 
 ## Documents
 
@@ -88,6 +88,10 @@ pnpm accounts reset <username>        # a link that sets a new password, for 1 h
 pnpm accounts remove-totp <username>  # for somebody who has lost their authenticator app
 pnpm accounts disable <username>      # signs them out everywhere; enable lets them in again
 ```
+
+An admin does the same on `/admin`, except turning off TOTP, once signed in with single sign-on.
+`ADMIN_REQUIRE_SSO=false pnpm dev:stack` lets an admin who signed in with a password use it too, in
+development only.
 
 Each link is shown once and works once. The command uses the database in `data/dev`; `DATA_DIR` and
 `PUBLIC_ORIGIN` name another one. `data/dev/secret-key` seals the secrets of authenticator apps:

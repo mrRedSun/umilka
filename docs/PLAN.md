@@ -51,7 +51,7 @@ anywhere until phase 7 (single sign-on) is complete.
    server's owner until there are admin pages. Tests: the auth matrix, TOTP replay, link races,
    backoff, session ending, and boot tests that production refuses `AUTH_MODE=dev-learner` and, until
    phase 7, every configuration. Shippable: an invite-only app in dev.
-7. **OIDC and admin.** OIDC sign-in, linking and invite acceptance against a fake issuer in
+7. **OIDC and admin (admin pages built; OIDC under way).** OIDC sign-in, linking and invite acceptance against a fake issuer in
    tests and Authelia in dev; admin pages for invites, reset links and disabling users; the
    admin-requires-SSO rule. Shippable: the production auth model, complete.
 8. **Production deployment.** The nsjail jail and its seccomp policy, the escape suite on a

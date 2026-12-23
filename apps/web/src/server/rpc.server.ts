@@ -4,7 +4,15 @@
  * code reaches this file. Every server function is declared at module top level, as in functions.ts.
  */
 import { appendResponseHeader, getCookie, getRequest } from "@tanstack/react-start/server"
-import { Accounts, type Authorized, type Capability, type Client, type IssuedSession, NotFound } from "@workspace/app"
+import {
+  Accounts,
+  Administration,
+  type Authorized,
+  type Capability,
+  type Client,
+  type IssuedSession,
+  NotFound,
+} from "@workspace/app"
 import { brand } from "@workspace/brand"
 import { Effect, Option, Redacted } from "effect"
 import { type CallRequest, handle, handlePublic } from "./bridge.ts"
@@ -123,5 +131,34 @@ export const serveAccount =
         data,
         request,
       ),
+    )
+  }
+
+/** With the development learner there is no Administration either. Nobody gets this far then: no one is an admin. */
+const administration = Effect.flatMap(
+  Effect.serviceOption(Administration),
+  Option.match({ onNone: () => Effect.fail(new NotFound({ what: "administration" })), onSome: Effect.succeed }),
+)
+
+/** The admin pages. What an admin does is written down with the network it came from. */
+export const serveAdmin =
+  <I, II, A, AE, E, EE>(
+    contract: Contract<"admin", I, II, A, AE, E | NotFound, EE>,
+    run: (
+      input: I,
+      auth: Authorized<"admin">,
+      office: { readonly administration: Administration["Service"]; readonly client: Client },
+    ) => Effect.Effect<A, E | NotFound, AppServices>,
+  ): Handler<I> =>
+  ({ data }) => {
+    const request = currentCall(contract.name)
+    const client = { address: clientOf(getRequest()), session: request.session }
+    return handle(
+      runtime,
+      contract,
+      (input, auth) =>
+        Effect.flatMap(administration, (service) => run(input, auth, { administration: service, client })),
+      data,
+      request,
     )
   }

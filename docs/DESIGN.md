@@ -690,10 +690,16 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Until the admin pages of phase 7, the links come from the server's owner: `pnpm accounts`
+- An admin makes the links on `/admin`, the admin page: invites with a role, and a reset link for
+  somebody else's account, each shown once to the admin who made it. The same page disables and
+  enables accounts, after asking; disabling ends every session of the account at once. An admin's own
+  account is not on offer there (`OwnAccount`): it is looked after on the settings page. Who did what,
+  and from which network, goes into the audit log. Somebody who is no admin finds no such page (404),
+  and an admin whose session did not begin with single sign-on, where that is required, is told so.
+- The server's owner can do the same without a session: `pnpm accounts`
   (`apps/web/scripts/accounts.ts`) runs the same service and store code on the server's database,
-  also while the app runs, and prints a link once. It can also disable and enable an account, and
-  turn off TOTP for somebody who has lost their authenticator.
+  also while the app runs, and prints a link once. It can also turn off TOTP for somebody who has
+  lost their authenticator, which the admin page cannot.
 - Password sign-in, in this order: a name that fails the username rule is refused before any limiter
   or query; the network's budget (30 at once, then 2 a minute; one IPv4 address or one IPv6 /64); the
   account's backoff (5 free failures, then 1 s doubling to 15 min, forgotten after a day), applied to
@@ -739,8 +745,9 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   the wrong field.
 - The services: `Auth` (`authorize`, `whoami`), which every transport needs; `Accounts` (sign-in,
   links, password, TOTP, sessions), which only the account pages use; `AccountsOwner`, which only the
-  command uses. `SingleSignOn` and `Administration` are the contracts of phase 7. They have no Layer,
-  so code that used them would not compile.
+  command uses; `Administration` (the list of accounts, invites, reset links, disabling), which only
+  the admin page uses. `SingleSignOn` is the contract of the rest of phase 7. It has no Layer, so
+  code that used it would not compile.
 - `/settings` is the learner's one page about themselves: the editor and, with accounts, sessions,
   password and TOTP. Its form, field, notice, section and dialog are shared components.
 

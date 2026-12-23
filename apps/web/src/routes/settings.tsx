@@ -1,5 +1,5 @@
 /** /settings: how the editor behaves and, with accounts, the learner's password, second step and sessions. */
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { Password, Sessions, TwoSteps } from "../account/sections.tsx"
 import { toSignIn } from "../account/visitor.ts"
 import { Notice } from "../components/notice.tsx"
@@ -51,6 +51,15 @@ function Settings() {
           <Sessions others={account.otherSessions} />
           <Password username={account.username} />
           <TwoSteps on={account.totp} />
+          {account.admin && (
+            <Section title="Administration">
+              <p className="mt-2">
+                <Link to="/admin" className="link">
+                  Invite people and look after accounts
+                </Link>
+              </p>
+            </Section>
+          )}
         </>
       )}
     </Page>

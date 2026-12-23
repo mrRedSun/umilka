@@ -17,6 +17,8 @@ type ContractName = {
 const course = { courseId: "rust-fundamentals" }
 const exercise = { ...course, stepId: "two-lines" }
 const files = { "main.rs": "fn main() {}\n" }
+/** No account has it, so an admin's call about it changes nothing. */
+const nobody = "01ARZ3NDEKTSV4RRFFQ69G9999"
 /** One input for each that its contract takes. A new contract does not compile without one. */
 const inputs: Readonly<Record<ContractName, unknown>> = {
   GetCourses: {},
@@ -41,6 +43,10 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   BeginTotp: {},
   ConfirmTotp: { code: "000000" },
   DisableTotp: { code: "000000" },
+  GetAccounts: {},
+  CreateInvite: { role: "user" },
+  CreateReset: { userId: nobody },
+  SetDisabled: { userId: nobody, disabled: false },
 }
 const isContract = (name: string): name is ContractName => name in inputs
 const all = Object.values(contracts).flatMap((contract) =>
@@ -61,6 +67,8 @@ const pages: Readonly<Record<string, readonly [path: string, signedOut: 200 | 30
     "/invite": ["/invite", 200, 200],
     "/reset": ["/reset", 200, 200],
     "/settings": ["/settings", 307, 200],
+    // Signed in, it is there for admins only; the others find nothing.
+    "/admin": ["/admin", 307, 404],
     "/api/artifacts/$artifactId": [`/api/artifacts/${"0".repeat(64)}`, 404, 404],
     "/api/diagrams/$asset": ["/api/diagrams/none.svg", 404, 404],
     "/licenses/$name": ["/licenses/OFL-1.1.txt", 200, 200],
@@ -103,25 +111,36 @@ describe("with accounts", () => {
       disabled: seed(app, "disabled", { disabled: true }),
       user: seed(app, "user"),
       "admin with a password": seed(app, "admin", { role: "admin" }),
+      "admin with single sign-on": seed(app, "sso-admin", { role: "admin", method: "oidc" }),
     }
     const wrong: Array<string> = []
     for (const [who, token] of Object.entries(visitors)) {
       const isIn = who === "user" || who.startsWith("admin")
+      // Admins need single sign-on unless the server says otherwise, and this one does not.
+      const mayAdmin = who === "admin with single sign-on"
       for (const { name, capability } of all) {
         // It ends the session the others need.
         if (name === "SignOut" && isIn) continue
         const answer = await ask(name, { ...own, ...cookie(token) })
-        if (answer !== (capability === "public" || isIn ? "answered" : "refused")) {
-          wrong.push(`${who}, ${name}: ${answer}`)
-        }
+        const expected =
+          capability === "public"
+            ? "answered"
+            : !isIn
+              ? "refused"
+              : capability === "admin" && !mayAdmin
+                ? "forbidden"
+                : "answered"
+        if (answer !== expected) wrong.push(`${who}, ${name}: ${answer}`)
       }
       for (const [pattern, [path, signedOut, signedIn]] of Object.entries(pages)) {
         const { status } = await raw(app, path, { headers: cookie(token) })
-        if (status !== (isIn ? signedIn : signedOut)) wrong.push(`${who}, ${pattern}: ${status}`)
+        // An admin without single sign-on is told how to get in.
+        const forAdmins = pattern === "/admin" && who.startsWith("admin") ? 200 : signedIn
+        if (status !== (isIn ? forAdmins : signedOut)) wrong.push(`${who}, ${pattern}: ${status}`)
       }
     }
     expect(wrong).toEqual([])
-    expect(withDatabase(app, (db) => db.prepare("SELECT count(*) AS n FROM users").get())).toEqual({ n: 4 })
+    expect(withDatabase(app, (db) => db.prepare("SELECT count(*) AS n FROM users").get())).toEqual({ n: 5 })
   })
 
   it("no call is taken from another site, from a form, or for another learner", async () => {
@@ -147,7 +166,8 @@ describe("with accounts", () => {
       const other = await ask(name, { ...own, ...session, "x-umilka-learner": "bob" })
       if (other !== "refused") wrong.push(`a page made for bob, ${name}: ${other}`)
       const same = await ask(name, { ...own, ...session, "x-umilka-learner": "ada" })
-      if (same !== "answered") wrong.push(`a page made for ada, ${name}: ${same}`)
+      if (same !== (capability === "admin" ? "forbidden" : "answered"))
+        wrong.push(`a page made for ada, ${name}: ${same}`)
     }
     expect(wrong).toEqual([])
   })
@@ -195,7 +215,7 @@ describe("with the development learner", () => {
       const { status, body } = await raw(app, path, { method: "POST", headers: own, body: bodyOf(inputs[name]) })
       expect(status, name).toBe(200)
       const about =
-        capability === "account"
+        capability === "account" || capability === "admin"
           ? "Forbidden"
           : /^(SignIn|SignOut|InspectLink|CreateAccount|ResetPassword)$/.test(name)
             ? "NotFound"
@@ -203,7 +223,7 @@ describe("with the development learner", () => {
       expect(body.includes('"Unauthenticated"'), name).toBe(false)
       if (about !== null) expect(body, name).toContain(`"${about}"`)
     }
-    for (const path of ["/sign-in", "/setup", "/invite", "/reset"]) {
+    for (const path of ["/sign-in", "/setup", "/invite", "/reset", "/admin"]) {
       expect((await raw(app, path)).status, path).toBe(404)
     }
     expect((await raw(app, "/")).body).not.toContain("/sign-in")

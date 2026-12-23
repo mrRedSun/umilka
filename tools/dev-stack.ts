@@ -38,6 +38,8 @@ export interface AppOptions {
   readonly catalogDir: string
   readonly compiler: CompilerAddress
   readonly authMode?: "dev-learner" | "accounts"
+  /** False lets an admin who signed in with a password use the admin page. Development only. */
+  readonly adminRequireSso?: boolean
   /** Gets every line the app logs. */
   readonly onLog: (line: string) => void
 }
@@ -102,6 +104,7 @@ export const startSandbox = async (project: string, slots = 2): Promise<Sandbox>
 
 export const startApp = async (options: AppOptions): Promise<App> => {
   const { host, port, publicOrigin, dataDir, catalogDir, compiler, authMode = "dev-learner", onLog } = options
+  const { adminRequireSso = true } = options
   let app: ChildProcess | null = null
   const start = async () => {
     mkdirSync(dataDir, { recursive: true })
@@ -114,6 +117,7 @@ export const startApp = async (options: AppOptions): Promise<App> => {
         PATH: process.env.PATH,
         APP_ENV: "development",
         AUTH_MODE: authMode,
+        ADMIN_REQUIRE_SSO: String(adminRequireSso),
         HOST: host,
         PORT: String(port),
         PUBLIC_ORIGIN: publicOrigin,
@@ -190,6 +194,7 @@ if (import.meta.main) {
   const say = (text: string) => process.stdout.write(`${text}\n`)
   try {
     const { HOST: host = "127.0.0.1", PORT = "3000", PUBLIC_ORIGIN, AUTH_MODE = "dev-learner" } = process.env
+    const adminRequireSso = process.env.ADMIN_REQUIRE_SSO !== "false"
     if (AUTH_MODE !== "dev-learner" && AUTH_MODE !== "accounts") {
       throw new Error("AUTH_MODE is dev-learner or accounts")
     }
@@ -207,6 +212,7 @@ if (import.meta.main) {
     let setup: string | null = null
     const app = await startApp({
       ...{ host, port, publicOrigin, catalogDir, compiler: sandbox, dataDir: devDataDir, authMode: AUTH_MODE },
+      adminRequireSso,
       onLog: (line) => {
         setup = setupLink(line) ?? setup
         say(line)

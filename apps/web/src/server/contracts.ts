@@ -13,6 +13,7 @@ import {
   LessonPage,
   LinkInvalid,
   NotFound,
+  OwnAccount,
   RateLimited,
   RecordResult,
   SignInFailed,
@@ -36,6 +37,7 @@ import {
   passwordLength,
   SourceFiles,
   StepId,
+  UserId,
   Username,
 } from "@workspace/domain"
 import { Schema } from "effect"
@@ -230,6 +232,7 @@ export const GetAccount = contract({
     displayName: Schema.String,
     totp: Schema.Boolean,
     otherSessions: Schema.Int,
+    admin: Schema.Boolean,
   }),
   errors: Schema.Union([Forbidden, NotFound]),
 })
@@ -272,4 +275,53 @@ export const DisableTotp = contract({
   input: Schema.Struct({ code: Code }),
   success: Schema.Null,
   errors: Schema.Union([Forbidden, SignInFailed, RateLimited, TotpChanged, NotFound]),
+})
+
+// ---------------------------------------------------------------------------------------------
+// Administration. A link is shown once, to the admin who made it, and kept nowhere but as a hash.
+
+const Role = Schema.Literals(["admin", "user"])
+const OneTimeLink = Schema.Struct({ url: Schema.RedactedFromValue(Schema.String) })
+
+export const GetAccounts = contract({
+  name: "GetAccounts",
+  capability: "admin",
+  input: Schema.Struct({}),
+  success: Schema.Array(
+    Schema.Struct({
+      id: UserId,
+      username: Schema.String,
+      displayName: Schema.String,
+      role: Role,
+      disabled: Schema.Boolean,
+      totp: Schema.Boolean,
+      createdAt: Schema.Int,
+      you: Schema.Boolean,
+    }),
+  ),
+  errors: Schema.Union([Forbidden, NotFound]),
+})
+
+export const CreateInvite = contract({
+  name: "CreateInvite",
+  capability: "admin",
+  input: Schema.Struct({ role: Role }),
+  success: OneTimeLink,
+  errors: Schema.Union([Forbidden, NotFound]),
+})
+
+export const CreateReset = contract({
+  name: "CreateReset",
+  capability: "admin",
+  input: Schema.Struct({ userId: UserId }),
+  success: OneTimeLink,
+  errors: Schema.Union([Forbidden, NotFound, OwnAccount]),
+})
+
+export const SetDisabled = contract({
+  name: "SetDisabled",
+  capability: "admin",
+  input: Schema.Struct({ userId: UserId, disabled: Schema.Boolean }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, NotFound, OwnAccount]),
 })
