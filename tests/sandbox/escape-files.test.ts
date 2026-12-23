@@ -2,13 +2,13 @@
  * The escape suite, part 1: what compiled code can read. Defensive tests of our own container.
  *
  * The service holds the token, so the jail must not be able to reach it by any route. What the dev
- * jail does leak is listed here as known, with the leak asserted: when one closes, or phase 8's
- * nsjail runs this suite, the assertion fails and the list has to be corrected.
+ * jail does leak is listed at the end, with the leak asserted, so a change is noticed. The same
+ * sources against nsjail must all end in "not found".
  */
 import type { CompileReply } from "@workspace/compiler-protocol"
 import { Effect } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { compileSource, programUnit, type Sandbox, startSandbox } from "../support/sandbox.ts"
+import { compileSource, jail, programUnit, type Sandbox, startSandbox } from "../support/sandbox.ts"
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -99,9 +99,10 @@ describe("the service token", () => {
   it("is not in the compiler's environment, where env! would find it", async () => {
     const reply = await read(`const T: &str = env!("COMPILER_TOKEN");\nfn main() { println!("{T}"); }\n`)
     expect(reply).toMatchObject({ _tag: "CompileFailed" })
-    const all = await text(printFile("/proc/self/environ"))
-    expect(all).toContain("TMPDIR=/job/")
-    for (const name of ["PATH=", "HOME=", "JAIL_SOCKET=", "RUSTUP_HOME=", "NODE_"]) expect(all).not.toContain(name)
+    const names = ["PATH", "HOME", "JAIL_SOCKET", "RUSTUP_HOME", "NODE_ENV", "LD_LIBRARY_PATH", "APP_ENV"]
+    const seen = names.map((name) => `const _: () = assert!(option_env!("${name}").is_none());`)
+    const only = `const _: () = assert!(option_env!("TMPDIR").is_some());`
+    expect(await read([...seen, only, "fn main() {}"].join("\n"))).toMatchObject({ _tag: "Compiled" })
   })
 })
 
@@ -158,32 +159,32 @@ describe("closed in dev too", () => {
   })
 })
 
-describe("KNOWN DEV-ONLY LEAKS (docs/DESIGN.md, Dev sandbox)", () => {
-  it("world-readable files of the jail's container, by absolute and climbing paths", async () => {
-    expect(await text(printFile("/etc/passwd"))).toContain("root:x:0:0")
-    expect(await text(printFile("../../../etc/passwd"))).toContain("root:x:0:0")
-    expect(await text(printFile("/app/dev-jail-main.mjs"))).toContain("dev-jail")
-  })
+/** Files outside the job, and words that only their contents have. */
+const outside = [
+  ["a world-readable file by its absolute path", printFile("/etc/passwd"), "root:x:0:0"],
+  ["the same by a climbing path", printFile("../../../etc/passwd"), "root:x:0:0"],
+  ["the jail's own program", printFile("/app/dev-jail-main.mjs"), "dev-jail"],
+  ["a file quoted as a module", asModule("/etc/passwd"), "root:x:0:0"],
+  ["a file quoted by a const panic", constPanic("/etc/passwd"), "root:x:0:0"],
+  ["the environment of the jail's first process", printFile("/proc/1/environ"), "JAIL_SOCKET="],
+  ["the compiler's own environment", printFile("/proc/self/environ"), "TMPDIR=/job/"],
+] as const
 
-  it("the contents of such files in diagnostics", async () => {
-    expect(await text(asModule("/etc/passwd"))).toContain("root:x:0:0")
-    expect(await text(constPanic("/etc/passwd"))).toContain("root:x:0:0")
-  })
+const marker = "job-a-private-source"
+const slowSource = `#![allow(long_running_const_eval)]
+// ${marker}
+const X: u64 = { let mut i = 0u64; while i < u64::MAX { i += 1; } i };
+fn main() { println!("{X}"); }`
 
-  it("the environment of the jail's own process, which holds nothing secret", async () => {
-    const all = await text(printFile("/proc/1/environ"))
-    expect(all).toContain("JAIL_SOCKET=")
+describe.runIf(jail === "dev")("KNOWN DEV-ONLY LEAKS (docs/DESIGN.md, Dev sandbox)", () => {
+  it.each(outside)("%s", async (_name, source, words) => {
+    const all = await text(source)
+    expect(all).toContain(words)
     expect(all).not.toContain("COMPILER_TOKEN")
   })
 
   it("the source of a job that is compiling at the same time", async () => {
-    const marker = "job-a-private-source"
-    const spin = `const X: u64 = { let mut i = 0u64; while i < u64::MAX { i += 1; } i };`
-    const slow = Effect.runPromise(
-      sandbox.compile(
-        programUnit(`#![allow(long_running_const_eval)]\n// ${marker}\n${spin}\nfn main() { println!("{X}"); }`),
-      ),
-    )
+    const slow = Effect.runPromise(sandbox.compile(programUnit(slowSource)))
     await new Promise((resolve) => setTimeout(resolve, 1_000))
     // A job learns its own pid, then reads the command lines of the processes before it.
     const pid = Number(/evaluation panicked: (\d+) /.exec(await text(constPanic("/proc/self/stat")))?.[1])
@@ -195,6 +196,40 @@ describe("KNOWN DEV-ONLY LEAKS (docs/DESIGN.md, Dev sandbox)", () => {
     }
     expect(path).toBeDefined()
     expect(await text(printFile(path ?? ""))).toContain(marker)
+    expect(await slow).toEqual({ _tag: "LimitExceeded", limit: "cpu" })
+  })
+})
+
+describe.runIf(jail === "nsjail")("what the dev jail leaks is not there under nsjail", () => {
+  // rustc words a missing module file in its own way.
+  const notFound = expect.objectContaining({
+    message: expect.stringMatching(/couldn't read .*: No such file|couldn't find file/),
+  })
+
+  it.each([
+    ...outside.map(([name, source]) => [name, source] as const),
+    ["a device that never ends", printFile("/dev/zero")],
+    ["the kernel's random device", printFile("/dev/urandom")],
+    ["kernel settings", printFile("/proc/sys/kernel/hostname")],
+    ["the cgroup", printFile("/sys/fs/cgroup/cgroup.procs")],
+  ])("%s", async (_name, source) => {
+    expect(await read(source)).toEqual({ _tag: "CompileFailed", diagnostics: [notFound] })
+  })
+
+  it("the source of a job that is compiling at the same time", async () => {
+    const slow = Effect.runPromise(sandbox.compile(programUnit(slowSource)))
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+    // Outside, the job is there to be found, with its source. Inside, /job is each job's own.
+    const [directory] = JSON.parse(
+      await sandbox.inside(
+        "jail",
+        `import { readdirSync } from "node:fs"; process.stdout.write(JSON.stringify(readdirSync("/job")))`,
+      ),
+    )
+    for (const path of [`/job/${directory}/src/main.rs`, `../../${directory}/src/main.rs`, "/proc/2/cmdline"]) {
+      expect(await read(printFile(path))).toMatchObject({ _tag: "CompileFailed", diagnostics: [notFound] })
+    }
+    expect(await text(printFile("/job/src/main.rs"))).not.toContain(marker)
     expect(await slow).toEqual({ _tag: "LimitExceeded", limit: "cpu" })
   })
 })

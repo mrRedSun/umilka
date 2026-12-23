@@ -1,6 +1,7 @@
 /**
- * The real compile sandbox for tests: the dev compose file, under a project name of its own, so
- * test files run side by side and one file's memory bomb never meets another file's compile.
+ * The real compile sandbox for tests: a compose file under a project name of its own, so test files
+ * run side by side and one file's memory bomb never meets another file's compile. TEST_JAIL picks the
+ * jail: `dev` (deploy/dev, the default) or `nsjail` (deploy/compiler, what production runs).
  */
 import { execFile } from "node:child_process"
 import { randomBytes } from "node:crypto"
@@ -13,32 +14,46 @@ import { rust } from "@workspace/tech-rust"
 import { Effect, Redacted, Result, Schema } from "effect"
 
 const run = promisify(execFile)
-const composeFile = fileURLToPath(new URL("../../deploy/dev/compose.yaml", import.meta.url))
+const file = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url))
+
+const { TEST_JAIL = "dev", COMPILER_IMAGE = "umilka-dev/compiler:local" } = process.env
+if (TEST_JAIL !== "dev" && TEST_JAIL !== "nsjail") throw new Error("TEST_JAIL is dev or nsjail")
+/** The jail this run tests. */
+export const jail: "dev" | "nsjail" = TEST_JAIL
+
+/** Every container, network and volume of these tests. Each jail's run finds its own leftovers only. */
+export const projectPrefix = `umilka-${jail}-test-`
+
+const devFile = file("deploy/dev/compose.yaml")
+const composeFile = jail === "dev" ? devFile : file("deploy/compiler/compose.yaml")
 
 export const docker = async (args: ReadonlyArray<string>, env: Record<string, string> = {}): Promise<string> => {
   const { stdout } = await run("docker", [...args], {
-    env: { ...process.env, ...env },
+    env: { ...process.env, COMPILER_IMAGE, ...env },
     maxBuffer: 64 * 1024 * 1024,
   })
   return stdout.trim()
 }
 
-/** Once per run, before any stack starts. */
+/** Once per run, before any stack starts. Both jails are in the one image. */
 export const buildImage = () =>
-  docker(["compose", "-f", composeFile, "build", "--quiet"], { COMPILER_TOKEN: "unused while building" })
+  docker(["compose", "-f", devFile, "build", "--quiet"], { COMPILER_TOKEN: "unused while building" })
 
 export interface Sandbox extends CompileClient {
   readonly url: string
   readonly token: string
   readonly project: string
   readonly compose: (...args: ReadonlyArray<string>) => Promise<string>
-  /** Runs a script inside a container, as the container's own user. There is no shell in there. */
+  /** Runs a script inside a container, as the user its process runs as. There is no shell in there. */
   readonly inside: (service: string, script: string) => Promise<string>
   readonly stop: () => Promise<void>
 }
 
+/** Who the processes of a container are. The nsjail container starts as root and does not stay it. */
+const userOf = (service: string) => (service === "jail" ? "65534:65534" : "10001:10001")
+
 export const startSandbox = async (): Promise<Sandbox> => {
-  const project = `umilka-dev-test-${randomBytes(4).toString("hex")}`
+  const project = `${projectPrefix}${randomBytes(4).toString("hex")}`
   const token = randomBytes(32).toString("hex")
   const env = { COMPILER_PORT: "0", COMPILER_TOKEN: token }
   const compose = (...args: ReadonlyArray<string>) =>
@@ -51,13 +66,33 @@ export const startSandbox = async (): Promise<Sandbox> => {
     const url = `http://${await compose("port", "compiler", "8080")}`
     const client = await Effect.runPromise(makeCompileClient({ url, token: Redacted.make(token) }))
     const inside = (service: string, script: string) =>
-      compose("exec", "-T", service, "/nodejs/bin/node", "--input-type=module", "-e", script)
+      compose("exec", "-T", "--user", userOf(service), service, "/nodejs/bin/node", "--input-type=module", "-e", script)
     return { ...client, url, token, project, compose, inside, stop }
   } catch (cause) {
+    // A jail that refuses to start says why in its log, which goes away with it.
+    const logs = await compose("logs", "--no-log-prefix").catch(() => "no logs")
     await stop()
-    throw cause
+    throw new Error(`the sandbox did not start:\n${logs}`, { cause })
   }
 }
+
+/** How a probe in the compiler's place ended (apps/compiler/launcher/jail-probe.rs). nsjail only. */
+export interface ProbeEnd {
+  readonly code: number | null
+  readonly signal: string | null
+  readonly said: string
+  readonly refused: { readonly memory: number; readonly pids: number }
+  /** What a compiler that ended like this would be reported as. */
+  readonly limit?: string | null
+}
+
+export const runProbe = async (sandbox: Sandbox, ...args: ReadonlyArray<string | number>): Promise<ProbeEnd> =>
+  JSON.parse(
+    await sandbox.compose(
+      ...["exec", "-T", "--user", userOf("jail"), "jail"],
+      ...["/nodejs/bin/node", "/app/nsjail-probe.mjs", ...args.map(String)],
+    ),
+  )
 
 export const sourceFiles = (files: Readonly<Record<string, string>>): SourceFiles =>
   Schema.decodeUnknownSync(SourceFiles)(files)
