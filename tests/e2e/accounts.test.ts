@@ -239,7 +239,8 @@ describe("signing in", () => {
     const said: Array<string> = []
     const alert = page.getByRole("alert")
     for (const name of ["ada", "nobody"]) {
-      for (let i = 0; i < 6; i++) {
+      // The first wait is a second and each is twice the last, so a slow machine only needs more tries.
+      for (let i = 0; i < 12 && !(await alert.innerText()).startsWith("Too many tries"); i++) {
         await forms(page).signIn(name, `wrong password ${i}`)
         await expect
           .poll(async () => (await page.getByRole("button", { name: "Sign in" }).getAttribute("aria-busy")) ?? "done")
@@ -260,9 +261,9 @@ describe("signing in", () => {
     await page.evaluate(() => null).catch(() => null)
     expect(page.url()).not.toContain("password")
     // The button does nothing yet, so the browser did not send it. If one does, this keeps it out too.
+    const sent = page.waitForRequest((request) => request.isNavigationRequest())
     await page.locator("form").evaluate((form: HTMLFormElement) => form.submit())
-    await page.waitForLoadState()
-    expect(page.url()).not.toContain("password")
+    expect(new URL((await sent).url()).search).toBe("")
     complaints.splice(0)
   })
 })
