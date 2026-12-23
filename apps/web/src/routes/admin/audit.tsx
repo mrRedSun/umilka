@@ -12,7 +12,7 @@ export const Route = createFileRoute("/admin/audit")({
     typeof before === "number" && Number.isSafeInteger(before) ? { before } : {},
   beforeLoad: needAdmin,
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => loadAudit(deps.before),
+  loader: ({ deps, abortController }) => loadAudit(deps.before, { abortController }),
   staleTime: 0,
   gcTime: 0,
   head: () => ({ meta: [{ title: pageTitle("Audit log") }] }),
