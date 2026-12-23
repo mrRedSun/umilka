@@ -1,4 +1,5 @@
 /** shadcn/ui's Button, with the three weights this app needs. */
+import { useHydrated } from "@tanstack/react-router"
 import { cva, type VariantProps } from "class-variance-authority"
 import type { ComponentProps } from "react"
 import { cn } from "../../lib/cn.ts"
@@ -29,12 +30,17 @@ type ButtonProps = Omit<ComponentProps<"button">, "disabled"> &
     readonly inactive?: boolean
   }
 
-export const Button = ({ className, variant, size, inactive = false, onClick, type, ...props }: ButtonProps) => (
-  <button
-    type={type ?? "button"}
-    className={cn(buttonVariants({ variant, size }), className)}
-    aria-disabled={inactive || undefined}
-    onClick={inactive ? (event) => event.preventDefault() : onClick}
-    {...props}
-  />
-)
+export const Button = ({ className, variant, size, inactive = false, onClick, type, ...props }: ButtonProps) => {
+  // Before React has taken over the server's page a click would be lost, or send a form by itself.
+  const live = useHydrated()
+  const waiting = inactive || !live
+  return (
+    <button
+      type={live ? (type ?? "button") : "button"}
+      className={cn(buttonVariants({ variant, size }), className)}
+      aria-disabled={waiting || undefined}
+      onClick={waiting ? (event) => event.preventDefault() : onClick}
+      {...props}
+    />
+  )
+}

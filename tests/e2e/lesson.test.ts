@@ -254,6 +254,34 @@ describe("progress", () => {
   })
 })
 
+describe("a slow connection", () => {
+  it("shows buttons as not ready until they work, so no click is lost", async () => {
+    const { page } = await app.visit("/credits")
+    let release = () => {}
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    await page.route("**/assets/*.js", async (route) => {
+      await held
+      await route.continue()
+    })
+    for (const [path, name] of [
+      [step("arithmetic", "fibonacci"), "Show a hint (1 of 2)"],
+      [step("values", "values-quiz"), "Check"],
+      [step("values", "hello-world"), "Continue"],
+    ] as const) {
+      await page.goto(`${app.stack().origin}${path}`, { waitUntil: "commit" })
+      const button = page.getByRole("button", { name, exact: true })
+      expect(await button.getAttribute("aria-disabled")).toBe("true")
+      await button.click({ force: true })
+      expect(page.url()).toBe(`${app.stack().origin}${path}`)
+    }
+    release()
+    await page.getByRole("button", { name: "Continue" }).click()
+    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+  })
+})
+
 describe("the lesson footer", () => {
   it("credits adapted steps to their pages and original ones to nobody", async () => {
     const { page } = await app.visit(step("values", "two-lines"))
