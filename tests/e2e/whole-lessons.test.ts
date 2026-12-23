@@ -43,7 +43,7 @@ describe("the whole course", () => {
       await expect.poll(() => currentStep(page)).not.toBe(done.at(-1) ?? "")
       const id = await currentStep(page)
       // The address changes first, the page a moment later.
-      await page.locator(`[aria-current="step"][href*="step=${id}"]`).waitFor()
+      await page.locator(`[aria-current][href*="step=${id}"]`).first().waitFor()
       done.push(id)
       if (isExercise(id)) {
         await page.locator(".cm-content").first().waitFor()
