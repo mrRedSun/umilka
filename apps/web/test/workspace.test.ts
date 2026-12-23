@@ -471,6 +471,26 @@ it.effect("lets a save end when its scope is closed, but not one that still wait
   }),
 )
 
+it.effect("leaves the crash buffer to the next desk once its scope is closed", () =>
+  Effect.gen(function* () {
+    const browser = makeBrowser()
+    const answer = yield* Deferred.make<void>()
+    // Only the old desk's save arrives, so nothing the new one does repairs the buffer.
+    browser.answerWith((count) => (count === 1 ? Effect.andThen(Deferred.await(answer), saved(1)) : lost))
+    const scope = yield* Scope.make()
+    const old = yield* Effect.provideService(browser.open(null), Scope.Scope, scope)
+    old.edit(files("old desk"))
+    yield* TestClock.adjust("1 second")
+    const closing = yield* Effect.forkChild(Scope.close(scope, Exit.void), { startImmediately: true })
+    const next = yield* browser.open(null)
+    next.edit(files("new desk"))
+    yield* Deferred.succeed(answer, undefined)
+    yield* Fiber.join(closing)
+    // The tab closes before the new desk has saved.
+    expect(text(yield* browser.open(null))).toBe("new desk")
+  }),
+)
+
 describe("replacing", () => {
   it.effect("keeps the learner's code until it is back, also over a reload", () =>
     Effect.gen(function* () {

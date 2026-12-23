@@ -133,7 +133,10 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
   /** What was sent and never answered. The server may have it all the same. */
   let unanswered: SourceFiles | null = null
 
+  let closed = false
   const remember = () => {
+    // The buffer belongs to whoever opened it after this.
+    if (closed) return
     const { files, backup } = state
     const saved = version === savedVersion
     const kept = buffer.write(encodeBuffer({ files, backup, rivals, at: changedAt, base, saved }))
@@ -142,7 +145,6 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
 
   /** Everybody who waits for an answer about the files as they were at this version. */
   let waiting: ReadonlyArray<{ readonly version: number; readonly answered: Deferred.Deferred<void> }> = []
-  let closed = false
   const answer = (upTo: number) => {
     const done = waiting.filter(({ version }) => version <= upTo)
     waiting = waiting.filter(({ version }) => version > upTo)
@@ -155,8 +157,8 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
     }),
   )
 
-  const settle = (sent: number, state: SaveState) => {
-    if (sent === version) set({ save: state })
+  const settle = (sent: number, outcome: SaveState) => {
+    if (sent === version) set({ save: outcome })
     answer(sent)
   }
   // It reads the files when its turn has come, so what waited is never old.
