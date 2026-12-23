@@ -75,10 +75,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The broken jails start side by side and keep every core busy, which moves a CPU bomb to the
-        # wall clock's limit. So they have a machine of their own.
-        # The cost of a job is measured alone, for the same reason. It only prints.
-        run: ["check:nsjail --exclude broken-jail.test.ts", "check:nsjail broken-jail", "jail:cost"]
+        # Side by side, because each takes minutes. jail:cost only prints, and needs a quiet machine.
+        run: ["check:nsjail --project bombs --project sandbox", "check:nsjail --project broken-jail", "jail:cost"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

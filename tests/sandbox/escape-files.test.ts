@@ -196,7 +196,8 @@ describe.runIf(jail === "dev")("KNOWN DEV-ONLY LEAKS (docs/DESIGN.md, Dev sandbo
     }
     expect(path).toBeDefined()
     expect(await text(printFile(path ?? ""))).toContain(marker)
-    expect(await slow).toEqual({ _tag: "LimitExceeded", limit: "cpu" })
+    // CPU, or the wall clock when the machine is busy: escape-bombs.test.ts has the kinds.
+    expect(await slow).toMatchObject({ _tag: "LimitExceeded" })
   })
 })
 
