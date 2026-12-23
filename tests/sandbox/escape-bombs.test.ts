@@ -44,12 +44,14 @@ describe("resource bombs", () => {
 
   it("nothing is left in the job directory, and the containers never restarted", async () => {
     const script = `import { readdirSync } from "node:fs"; process.stdout.write(JSON.stringify(readdirSync("/job")))`
-    expect(await sandbox.inside("jail", script)).toBe("[]")
+    // The jail tests itself with jobs of its own every 30 seconds, and may be at it now. What a bomb left stays.
+    const patience = { timeout: 15_000 }
+    await expect.poll(() => sandbox.inside("jail", script), patience).toBe("[]")
     if (jail === "nsjail") {
       const cgroups = `import { readdirSync } from "node:fs"
         const entries = readdirSync("/sys/fs/cgroup/jail", { withFileTypes: true })
         process.stdout.write(entries.filter((entry) => entry.isDirectory()).map(({ name }) => name).join())`
-      expect(await sandbox.inside("jail", cgroups)).toBe("host")
+      await expect.poll(() => sandbox.inside("jail", cgroups), patience).toBe("host")
     }
     const state = JSON.parse(`[${(await sandbox.compose("ps", "--format", "json")).split("\n").join(",")}]`)
     expect(state).toHaveLength(2)

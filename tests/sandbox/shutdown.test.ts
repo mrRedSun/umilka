@@ -69,7 +69,8 @@ describe("shutdown during a compile", () => {
     })
     // It comes back without the service being restarted: the stale socket is no obstacle.
     await sandbox.compose("up", "--detach", "--wait", "--no-build", "jail")
-    expect(await jobs(sandbox)).toEqual(none)
+    // It may be testing itself again (escape-bombs.test.ts).
+    await expect.poll(() => jobs(sandbox as Sandbox), { timeout: 15_000 }).toEqual(none)
     expect(await compileSource(sandbox, "fn main() {}")).toMatchObject({ _tag: "Compiled" })
   })
 })
