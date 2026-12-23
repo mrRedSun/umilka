@@ -53,7 +53,7 @@ pnpm check:e2e                                # state.test.ts and leaving.test.t
 | Code | Owner |
 | --- | --- |
 | Lesson, course, home, account, admin data | the route's loader, with the router's signal passed to `call()` |
-| Progress in the lesson | the loaded page, the server's answers laid over it, and the one step that is on its way |
+| Progress in the lesson | the loaded page, the server's answers laid over it, and the steps that are on their way |
 | Draft saving | moves to Effect: `makeWorkspace` in `lesson/workspace.ts` |
 | Run, Check and Stop | is Effect already (`lesson/use-execution.ts`) and stays as it is |
 | Loading Vim | stays plain: one import with a time limit, tried again only when the learner asks |
@@ -82,12 +82,16 @@ loader: async ({ params, location, abortController: { signal } }) => {
 
 ### A change with retry
 
-`ask` is `call` as an Effect. `ask` and the program that uses it are in `spike/state-plain`.
+`ask` is `call` as an Effect. `ask` and the whole program are in `spike/state-plain`.
 
 ```ts
-const saveOnce = save(files).pipe(oneAtATime.withPermits(1), Effect.uninterruptible)
+// It reads the files when its turn has come, so what waited is never old.
+const saveOnce = Effect.suspend(() => save(snapshot().files)).pipe(
+  Effect.uninterruptible,
+  oneAtATime.withPermits(1),
+)
 
-// Running a new plan ends the pause of the one before, but never a save that is under way.
+// Running a new plan ends the pause or the wait of the one before, but never a save that is under way.
 plan(
   saveOnce.pipe(
     Effect.retry({ schedule: everMoreSlowly, while: (problem) => !isRefusal(problem) }),
@@ -101,18 +105,19 @@ plan(
 Only where the server can say one thing. Continue on an explainer completes it. A quiz or an exercise is graded by the server, so its status waits for the answer.
 
 ```tsx
-const [hoped, setHoped] = useState<StepId | null>(null)
+const [hoped, setHoped] = useState<ReadonlySet<StepId>>(new Set())
 
 const record = async (stepId: StepId, evidence: unknown) => {
-  setHoped(stepId)
+  setHoped((steps) => new Set(steps).add(stepId))
   const result = await call(recordEvidence, RecordEvidence, { courseId, stepId, evidence })
-  setHoped(null) // A failure takes back what was shown. After an answer the answer says it.
+  // Only its own: another step may be on its way. A failure takes back what was shown, an answer replaces it.
+  setHoped((steps) => new Set([...steps].filter((id) => id !== stepId)))
   if (result.ok) keepAnswer(stepId, result.value)
   return result
 }
 
 const statusOf = (slot: StepSlot) =>
-  (slot.view.id === hoped ? foreseen(slot.view) : null) ?? answers.get(slot.view.id)?.status ?? slot.status
+  (hoped.has(slot.view.id) ? foreseen(slot.view) : null) ?? answers.get(slot.view.id)?.status ?? slot.status
 ```
 
 ## Consequences
