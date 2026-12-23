@@ -76,7 +76,8 @@ export const SsoSignIn = ({ label, to }: { readonly label: string; readonly to: 
   }
   return (
     <div className="mt-6">
-      <Button variant="primary" inactive={busy} aria-busy={busy || undefined} onClick={() => void start()}>
+      {/* Outline: the password form below has the page's one primary button. */}
+      <Button inactive={busy} aria-busy={busy || undefined} onClick={() => void start()}>
         Sign in with {label}
       </Button>
       {problem !== null && (
