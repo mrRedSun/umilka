@@ -77,12 +77,14 @@ const verifyEdited = async (name: string, edits: Readonly<Record<string, (text: 
 }
 
 describe("content verify", () => {
+  // This compiles and runs every program in the committed courses, so it takes longer as they grow:
+  // about 38 seconds in CI for 71 steps, and more than 40 for 106.
   it("accepts the committed courses", async () => {
     expect(await verify(repository)).toEqual({
       code: 0,
       output: expect.stringMatching(/^ok: all author code behaves as the content says/),
     })
-  })
+  }, 180_000)
 
   it("accepts the iterative Fibonacci that notes.md tells the learner to try", async () => {
     const iterative = (text: string) =>
