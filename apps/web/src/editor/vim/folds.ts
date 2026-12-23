@@ -13,7 +13,7 @@ import {
   unfoldCode,
   unfoldEffect,
 } from "@codemirror/language"
-import { EditorState, type Extension, RangeSet, StateEffect, StateField } from "@codemirror/state"
+import { type Text as Doc, EditorState, type Extension, RangeSet, StateEffect, StateField } from "@codemirror/state"
 import { EditorView, GutterMarker, lineNumberMarkers } from "@codemirror/view"
 import { type CodeMirrorV, type Pos, Vim } from "@replit/codemirror-vim"
 import { lineCount } from "./lines.ts"
@@ -31,8 +31,20 @@ const foldsOf = (state: EditorState): ReadonlyArray<Fold> => {
   return folds
 }
 
-/** The number of the first line of every row on screen, in order. */
-const rowsOf = (state: EditorState): ReadonlyArray<number> => {
+interface Rows {
+  readonly folded: ReturnType<typeof foldedRanges>
+  /** The number of the first line of every row on screen, in order. */
+  readonly rows: ReadonlyArray<number>
+  /** Where those lines begin. */
+  readonly starts: ReadonlyArray<number>
+}
+/** Every `j` asks twice, and most keys change neither the text nor the folds. */
+const known = new WeakMap<Doc, Rows>()
+
+const rowsOf = (state: EditorState): Rows => {
+  const folded = foldedRanges(state)
+  const before = known.get(state.doc)
+  if (before?.folded === folded) return before
   const folds = foldsOf(state)
   const rows: Array<number> = []
   for (let number = 1; number <= lineCount(state.doc); number++) {
@@ -42,7 +54,9 @@ const rowsOf = (state: EditorState): ReadonlyArray<number> => {
       if (from <= line.to && to > line.to) number = state.doc.lineAt(to).number
     }
   }
-  return rows
+  const found = { folded, rows, starts: rows.map((first) => state.doc.line(first).from) }
+  known.set(state.doc, found)
+  return found
 }
 
 const rowAt = (rows: ReadonlyArray<number>, line: number): number => rows.findLastIndex((first) => first <= line)
@@ -54,7 +68,7 @@ const defineLineMotion = () =>
     const keepsColumn = ["moveByLines", "moveByDisplayLines", "moveByScroll", "moveToColumn", "moveToEol"]
     if (!keepsColumn.some((name) => vim.lastMotion === this[name])) vim.lastHPos = head.ch
 
-    const rows = rowsOf(state)
+    const { rows } = rowsOf(state)
     const row = rowAt(rows, head.line + 1)
     const count = args.repeat + (args.repeatOffset ?? 0)
     const target = Math.min(Math.max(row + (args.forward ? count : -count), 0), rows.length - 1)
@@ -140,11 +154,11 @@ class LineNumber extends GutterMarker {
 }
 
 const relativeNumbers = lineNumberMarkers.compute(["selection", "doc", foldState], (state) => {
-  const rows = rowsOf(state)
+  const { rows, starts } = rowsOf(state)
   const { number } = state.doc.lineAt(state.selection.main.head)
   const current = rowAt(rows, number)
-  const numbers = rows.map((first, row) =>
-    new LineNumber(String(row === current ? number : Math.abs(row - current))).range(state.doc.line(first).from),
+  const numbers = starts.map((start, row) =>
+    new LineNumber(String(row === current ? number : Math.abs(row - current))).range(start),
   )
   const { length, lines } = state.doc
   return RangeSet.of(lines > lineCount(state.doc) ? [...numbers, new LineNumber("~").range(length)] : numbers)

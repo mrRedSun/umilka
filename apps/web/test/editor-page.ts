@@ -134,6 +134,7 @@ const api = {
     toNormalMode(get(id).view)
     editor.goToLine(get(id).view, line)
   },
+  view: (id: string) => get(id).view,
   /** Something outside the editor puts other text in it. */
   replace: (id: string, text: string) => {
     const { view } = get(id)

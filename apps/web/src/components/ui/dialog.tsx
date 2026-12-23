@@ -4,6 +4,7 @@
  * elements that our content security policy blocks.)
  */
 import { type ReactNode, useEffect, useId, useRef } from "react"
+import { cn } from "../../lib/cn.ts"
 import { Button } from "./button.tsx"
 
 export const Dialog = ({
@@ -33,7 +34,10 @@ export const Dialog = ({
       aria-labelledby={`${id}-title`}
       aria-describedby={question === undefined ? undefined : `${id}-text`}
       onClose={onClose}
-      className="m-auto w-full max-w-md rounded-md border border-border bg-background p-6 text-foreground"
+      className={cn(
+        "m-auto w-full max-w-md rounded-md border border-border bg-background p-6 text-foreground",
+        question === undefined && "note",
+      )}
     >
       <h2 id={`${id}-title`} className="font-semibold text-lg">
         {title}

@@ -44,6 +44,7 @@ import {
 } from "@codemirror/view"
 import type { CodeFile, Diagnostic } from "@workspace/domain"
 import { hiddenLinesLabel, hiddenRanges } from "./hidden-lines.ts"
+import { motion } from "./motion/motion.ts"
 import { editorTheme, foldedLines } from "./theme.ts"
 
 /** What the keys reach. Read at the moment of the key press, so an editor never holds old ones. */
@@ -198,6 +199,7 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       foldedLines,
       lintGutter(),
       drawSelection(),
+      motion,
       rectangularSelection(),
       indentOnInput(),
       indentUnit.of("    "),

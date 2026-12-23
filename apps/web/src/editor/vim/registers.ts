@@ -4,6 +4,7 @@
  * clipboard at all: then everything goes on working inside the editors, and nobody is told off.
  */
 import { type CodeMirrorV, Vim } from "@replit/codemirror-vim"
+import { lightChanges } from "../motion/motion.ts"
 
 type Register = ReturnType<ReturnType<typeof Vim.getRegisterController>["getRegister"]>
 
@@ -27,10 +28,14 @@ const read = async (register: Register): Promise<string> => {
   }
 }
 
-export const shareClipboard = (say: (cm: CodeMirrorV, message: string) => void): void => {
+export const shareClipboard = (
+  say: (cm: CodeMirrorV, message: string) => void,
+  yanked: (text: string) => void,
+): void => {
   const registers = Vim.getRegisterController()
   const push = registers.pushText.bind(registers)
   registers.pushText = (name, operator, text, linewise, blockwise) => {
+    if (operator === "yank") yanked(text)
     if (name === "+") {
       // The library would call the clipboard itself, and fail where there is none.
       const whole = linewise === true && !text.endsWith("\n") ? `${text}\n` : text
@@ -62,7 +67,7 @@ export const shareClipboard = (say: (cm: CodeMirrorV, message: string) => void):
     const register = registers.getRegister(args.registerName)
     const paste = (text: string, from: Register) => {
       const { visualMode } = vim
-      this.continuePaste(cm, args, vim, text, from)
+      lightChanges(cm.cm6, () => this.continuePaste(cm, args, vim, text, from))
       // `P` ends on the last character it put, not after it.
       const within = !args.after && !visualMode && !from.linewise && !from.blockwise && !text.includes("\n")
       if (within && text !== "") cm.setCursor(cm.getCursor().line, cm.getCursor().ch - 1)
