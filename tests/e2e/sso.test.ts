@@ -8,6 +8,7 @@ import { client, startIssuer } from "../../packages/infra/test/issuer.ts"
 import { carry, cookieOf, forms, heading, linkFrom, local, seed, setupLink, withDatabase } from "./accounts.ts"
 import { step, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
+import { bodyOf, own, raw, serverFunctions } from "./raw.ts"
 
 const issuer = await startIssuer()
 afterAll(() => issuer.stop())
@@ -163,6 +164,27 @@ describe("with single sign-on and passwords", () => {
     await again.goto((await callback).url())
     await again.getByText("That took too long, or another attempt began after it.").waitFor()
     expect(await cookieOf(again)).toBeUndefined()
+  })
+
+  it("goes to a page of this site, whatever a page asked for", async () => {
+    linked("ada", "person-1")
+    const begin = await raw(app, serverFunctions().get("beginSignOn") ?? "", {
+      ...{ method: "POST", headers: own, body: bodyOf({ to: "//evil.example/x" }) },
+    })
+    const [left = ""] = [begin.headers["set-cookie"] ?? []].flat()
+    expect(left).toMatch(/^__Host-umilka_oidc=[^;]+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=600$/)
+    const address = /"(http:[^"]+\/authorize[^"]+)"/.exec(begin.body)?.[1] ?? ""
+    const away = await fetch(JSON.parse(`"${address}"`), { redirect: "manual" })
+    const { pathname, search } = new URL(away.headers.get("location") ?? "")
+    const { status, headers } = await raw(app, `${pathname}${search}`, {
+      headers: { cookie: left.split(";")[0] ?? "" },
+    })
+    expect([status, headers.location, headers["cache-control"]]).toEqual([303, "/", "no-store"])
+    // The ticket is spent and the session is there.
+    expect([headers["set-cookie"] ?? []].flat().map((line) => line.replace(/=[\w-]{20,};/, "=token;"))).toEqual([
+      "__Host-umilka_oidc=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0",
+      expect.stringMatching(/^__Host-umilka_session=token; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=\d+$/),
+    ])
   })
 
   it("says so when the issuer is down, and works once it is back", async () => {
