@@ -3,15 +3,17 @@
  * removes handler bodies from client bundles, and its import protection fails the build if client
  * code reaches this file. Every server function is declared at module top level, as in functions.ts.
  */
-import { getCookie, getRequest } from "@tanstack/react-start/server"
-import type { Authorized, Capability } from "@workspace/app"
+import { appendResponseHeader, getCookie, getRequest } from "@tanstack/react-start/server"
+import { Accounts, type Authorized, type Capability, type Client, type IssuedSession, NotFound } from "@workspace/app"
 import { brand } from "@workspace/brand"
-import { type Effect, Option, Redacted } from "effect"
+import { Effect, Option, Redacted } from "effect"
 import { type CallRequest, handle, handlePublic } from "./bridge.ts"
 import type { WireEnvelope } from "./call.ts"
+import { clientOf } from "./client-address.ts"
 import type { Contract } from "./contracts.ts"
 import { nameCall } from "./request-names.ts"
 import { type AppServices, runtime } from "./runtime.ts"
+import { noSessionCookie, sessionCookie } from "./session-cookie.ts"
 
 export { decodeInput } from "./bridge.ts"
 
@@ -20,6 +22,7 @@ const currentCall = (name: string): CallRequest => {
   nameCall(request, name)
   return {
     session: Option.map(Option.fromNullishOr(getCookie(brand.sessionCookie)), Redacted.make),
+    learner: request.headers.get(brand.learnerHeader),
     signal: request.signal,
   }
 }
@@ -41,3 +44,84 @@ export const servePublic =
   ): Handler<I> =>
   ({ data }) =>
     handlePublic(runtime, contract, run, data, currentCall(contract.name))
+
+/** Who is looking, for a page's header. Grants nothing. */
+export const serveVisitor =
+  <I, II, A, AE, E, EE>(
+    contract: Contract<"public", I, II, A, AE, E, EE>,
+    run: (input: I, session: CallRequest["session"]) => Effect.Effect<A, E, AppServices>,
+  ): Handler<I> =>
+  ({ data }) => {
+    const request = currentCall(contract.name)
+    return handlePublic(runtime, contract, (input) => run(input, request.session), data, request)
+  }
+
+/** What a call to do with accounts gets besides its input. */
+export interface Door {
+  readonly accounts: Accounts["Service"]
+  readonly client: Client
+  /** Gives the browser this session, or takes the one it has. Sent only when the call succeeds. */
+  readonly setSession: (session: IssuedSession | null) => Effect.Effect<void>
+}
+
+/** With the development learner there are no accounts, and every one of these calls is a "not found". */
+const accounts = Effect.flatMap(
+  Effect.serviceOption(Accounts),
+  Option.match({ onNone: () => Effect.fail(new NotFound({ what: "accounts" })), onSome: Effect.succeed }),
+)
+
+const throughTheDoor = async (
+  { session }: CallRequest,
+  answer: (door: Effect.Effect<Door, NotFound>) => Promise<WireEnvelope>,
+): Promise<WireEnvelope> => {
+  let cookie: string | null = null
+  const client = { address: clientOf(getRequest()), session }
+  const setSession = (issued: IssuedSession | null) =>
+    Effect.sync(() => {
+      cookie = issued === null ? noSessionCookie : sessionCookie(issued, Date.now())
+    })
+  const envelope = await answer(Effect.map(accounts, (service) => ({ accounts: service, client, setSession })))
+  if (envelope.ok && cookie !== null) appendResponseHeader("Set-Cookie", cookie)
+  return envelope
+}
+
+/** Sign-in and one-time links: open to everybody, because they are the way in. */
+export const serveDoor =
+  <I, II, A, AE, E, EE>(
+    contract: Contract<"public", I, II, A, AE, E | NotFound, EE>,
+    run: (input: I, door: Door) => Effect.Effect<A, E, AppServices>,
+  ): Handler<I> =>
+  ({ data }) => {
+    const request = currentCall(contract.name)
+    return throughTheDoor(request, (door) =>
+      handlePublic(runtime, contract, (input) => Effect.flatMap(door, (d) => run(input, d)), data, request),
+    )
+  }
+
+/** A learner's own account. `session` is the one the call was authorized with. */
+export const serveAccount =
+  <I, II, A, AE, E, EE>(
+    contract: Contract<"account", I, II, A, AE, E | NotFound, EE>,
+    run: (
+      input: I,
+      auth: Authorized<"account">,
+      door: Door & { readonly session: Redacted.Redacted<string> },
+    ) => Effect.Effect<A, E, AppServices>,
+  ): Handler<I> =>
+  ({ data }) => {
+    const request = currentCall(contract.name)
+    return throughTheDoor(request, (door) =>
+      handle(
+        runtime,
+        contract,
+        (input, auth) =>
+          Effect.gen(function* () {
+            const d = yield* door
+            if (Option.isNone(request.session)) return yield* Effect.die("authorized without a session")
+            return yield* run(input, auth, { ...d, session: request.session.value })
+          }),
+        data,
+        request,
+      ),
+    )
+  }

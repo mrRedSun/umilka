@@ -236,12 +236,12 @@ describe("progress", () => {
   it("survives a restart of the server, and the course page resumes at the right step", async () => {
     const { page } = await app.visit(step("values", "make-it-mutable"))
     await passMutable(page)
-    await page.goto(`${app.stack().origin}${step("values", "hello-world")}`)
+    await page.goto(`${app.server().origin}${step("values", "hello-world")}`)
     await page.getByRole("button", { name: "Continue" }).click()
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
 
-    await app.stack().restartApp()
-    await page.goto(app.stack().origin)
+    await app.server().restart()
+    await page.goto(app.server().origin)
     await page.getByText("2 of 12 steps done. Next: Print two lines, in Types and values.").waitFor()
     await page.getByRole("link", { name: "Rust fundamentals" }).click()
     await page.getByText("18 minutes, 2 exercises, 2 of 6 steps done").waitFor()
@@ -249,7 +249,7 @@ describe("progress", () => {
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
 
     // The lesson without a step opens the same one.
-    await page.goto(`${app.stack().origin}/learn/rust-fundamentals/types-and-values`)
+    await page.goto(`${app.server().origin}/learn/rust-fundamentals/types-and-values`)
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
   })
 
@@ -283,11 +283,11 @@ describe("a slow connection", () => {
       [step("values", "values-quiz"), "Check"],
       [step("values", "hello-world"), "Continue"],
     ] as const) {
-      await page.goto(`${app.stack().origin}${path}`, { waitUntil: "commit" })
+      await page.goto(`${app.server().origin}${path}`, { waitUntil: "commit" })
       const button = page.getByRole("button", { name, exact: true })
       expect(await button.getAttribute("aria-disabled")).toBe("true")
       await button.click({ force: true })
-      expect(page.url()).toBe(`${app.stack().origin}${path}`)
+      expect(page.url()).toBe(`${app.server().origin}${path}`)
     }
     release()
     await page.getByRole("button", { name: "Continue" }).click()

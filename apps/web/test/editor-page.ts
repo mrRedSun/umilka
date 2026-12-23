@@ -69,7 +69,8 @@ class TestEditor {
       this.calls.push("save")
       return saving === false ? null : saving
     }
-    return vimMode({ name, save: saving === false ? null : save, memory: this.memory })
+    const help = () => void this.calls.push("help")
+    return vimMode({ name, save: saving === false ? null : save, memory: this.memory, help })
   }
 
   /** Off the page and back, as when the learner looks at another file. */
@@ -133,6 +134,7 @@ const api = {
     toNormalMode(get(id).view)
     editor.goToLine(get(id).view, line)
   },
+  view: (id: string) => get(id).view,
   /** Something outside the editor puts other text in it. */
   replace: (id: string, text: string) => {
     const { view } = get(id)

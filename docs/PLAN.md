@@ -3,7 +3,7 @@
 Each phase ends with merged pull requests whose checks pass and whose result can be shown.
 The typed sketch in `packages/` and `apps/` is the contract; a phase that needs to change a
 signature says so in its pull request instead of working around it. Nothing is deployed
-anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
+anywhere until phase 7 (single sign-on) is complete.
 
 ## Phases
 
@@ -13,8 +13,7 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
    checks report locations, and what we say about the dev jail. Results:
    [what the proof found](DESIGN.md#what-the-proof-found). nsjail could not be tested there; see
    phase 8.
-1. **Foundations and the domain (done; the CI workflow has not run yet, because there is no
-   GitHub repository).** CI: format, lint, `tsc`, tests, the layer test, a
+1. **Foundations and the domain (done).** CI: format, lint, `tsc`, tests, the layer test, a
    dependency audit, and a dependency licence check (an allowlist of permissive licences;
    anything unknown or copyleft fails and needs a person's decision), all actions pinned to
    SHAs, with timeouts and concurrency groups, plus the dependency update workflow. Implement
@@ -23,18 +22,18 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
    as properties, the status table, fingerprint golden values, registry exhaustiveness.
    Shippable: a tested domain library. Left for later phases, typed and failing if called: the
    kinds' `authoring` decoders (phase 2) and `verify` (phase 3), both done since.
-2. **Content compiler and CLI (done; the CI workflow has not run yet).** `packages/content` (Markdown and directives to Doc, the step
+2. **Content compiler and CLI (done).** `packages/content` (Markdown and directives to Doc, the step
    normalizer, the Rust fence and check parsers, practice rules, licence rules, lock rules,
    NOTICE generation) and the `validate`, `lock`, `check-lock`, `notice`, `upstream` and
    `build` commands. Generate the first `course.lock.json` and NOTICE for the sample lessons.
    Tests: fixture courses for every error and warning. Shippable: CI validates `courses/`,
    including attribution against the pinned upstream commit.
-3. **Compiler service and runner (done; its CI jobs have not run yet).** `apps/compiler` with the dev jail and the
+3. **Compiler service and runner (done).** `apps/compiler` with the dev jail and the
    `rust-wasip1-v1` profile as the proof left it, its multi-stage image, the dev compose file;
    `packages/runner` with the Node executor; `content verify`. Tests: runner fixtures, the escape
    suite against the dev jail, `verify` on the sample lessons. Shippable: CI proves every
    solution passes, every starter fails, and every quiz answer agrees with rustc.
-4. **The lesson page, with the development learner (done; its CI job has not run yet).** Migrations for the learning tables,
+4. **The lesson page, with the development learner (done).** Migrations for the learning tables,
    `DevLearnerAuthLive` behind `AUTH_MODE=dev-learner`, the catalog loader, `Learning` and
    `Execution`, the bridge with CSRF and security headers, the lesson page with the three
    renderers, the CodeMirror editor in standard mode, the browser executor and worker,
@@ -46,11 +45,12 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
    Neovim-style defaults, undo in Vim's steps, folds, `:w`, clipboard on yank, the unload guard,
    focus escape. Tests: the key tables in real Chromium (docs/DESIGN.md) and an exercise solved by
    keyboard alone. Shippable: Vim mode on every editor. The logo came with it.
-6. **Accounts.** `AuthLive` replaces `DevLearnerAuthLive` (one Layer; no service changes),
+6. **Accounts (done).** `AuthLive` beside `DevLearnerAuthLive` (one Layer; no service changes),
    `AccountsLive`: setup link, invites, password and TOTP sign-in, sessions, reset links, rate
-   limits, account pages. Tests: the auth matrix, TOTP replay, link races, backoff, session
-   ending, and a boot test that production refuses `AUTH_MODE=dev-learner`. Shippable: an
-   invite-only app in dev.
+   limits, the account pages, the settings page with Vim mode in it, and `pnpm accounts` for the
+   server's owner until there are admin pages. Tests: the auth matrix, TOTP replay, link races,
+   backoff, session ending, and boot tests that production refuses `AUTH_MODE=dev-learner` and, until
+   phase 7, every configuration. Shippable: an invite-only app in dev.
 7. **OIDC and admin.** OIDC sign-in, linking and invite acceptance against a fake issuer in
    tests and Authelia in dev; admin pages for invites, reset links and disabling users; the
    admin-requires-SSO rule. Shippable: the production auth model, complete.

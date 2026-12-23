@@ -11,23 +11,32 @@ import {
   Draft,
   Forbidden,
   LessonPage,
+  LinkInvalid,
   NotFound,
+  RateLimited,
   RecordResult,
+  SignInFailed,
   SourceCredit,
+  TotpChanged,
+  UsernameTaken,
 } from "@workspace/app"
 import {
   CompileRunRequest,
   CompileRunResult,
   CourseId,
+  DisplayName,
   EditorSettings,
   EvidenceRejected,
   ExecutionRefused,
   LessonId,
   MalformedEvidence,
+  NewPassword,
   PrepareCheckRequest,
   PrepareCheckResult,
+  passwordLength,
   SourceFiles,
   StepId,
+  Username,
 } from "@workspace/domain"
 import { Schema } from "effect"
 
@@ -101,6 +110,14 @@ export const SaveDraft = contract({
   errors: Schema.Union([NotFound, Forbidden, ExecutionRefused]),
 })
 
+export const GetEditorSettings = contract({
+  name: "GetEditorSettings",
+  capability: "learn",
+  input: Schema.Struct({}),
+  success: EditorSettings,
+  errors: Forbidden,
+})
+
 export const SaveEditorSettings = contract({
   name: "SaveEditorSettings",
   capability: "learn",
@@ -123,4 +140,136 @@ export const PrepareCheck = contract({
   input: PrepareCheckRequest,
   success: PrepareCheckResult,
   errors: Schema.Union([Forbidden, ExecutionRefused, NotFound]),
+})
+
+// ---------------------------------------------------------------------------------------------
+// Accounts. Secrets are Redacted from here on, and long input is refused before anything reads it.
+
+const Public = Schema.Struct({ username: Schema.String, displayName: Schema.String })
+
+/** For the header of every page. */
+export const GetVisitor = contract({
+  name: "GetVisitor",
+  capability: "public",
+  input: Schema.Struct({}),
+  success: Schema.Struct({
+    learner: Schema.NullOr(Public),
+    /** False with the development learner: then no account page exists. */
+    accounts: Schema.Boolean,
+  }),
+  errors: Schema.Never,
+})
+
+const Secret = (longest: number) =>
+  Schema.RedactedFromValue(Schema.String.pipe(Schema.check(Schema.isMaxLength(longest))))
+const LinkToken = Secret(64)
+/** One somebody chose earlier: whether it is right is the server's to say, not the form's. */
+const GivenPassword = Secret(passwordLength.max)
+const ChosenPassword = Schema.RedactedFromValue(NewPassword)
+const Code = Schema.String.pipe(Schema.check(Schema.isMaxLength(16)))
+
+/** The session itself travels in a cookie that no script can read. */
+const SignInAnswer = Schema.Literals(["signed-in", "code-needed"])
+
+export const SignIn = contract({
+  name: "SignIn",
+  capability: "public",
+  input: Schema.Struct({
+    username: Schema.String.pipe(Schema.check(Schema.isMaxLength(256))),
+    password: GivenPassword,
+    totp: Schema.NullOr(Code),
+  }),
+  success: SignInAnswer,
+  errors: Schema.Union([SignInFailed, RateLimited, NotFound]),
+})
+
+export const SignOut = contract({
+  name: "SignOut",
+  capability: "public",
+  input: Schema.Struct({}),
+  success: Schema.Null,
+  errors: NotFound,
+})
+
+export const InspectLink = contract({
+  name: "InspectLink",
+  capability: "public",
+  input: Schema.Struct({ token: LinkToken, purpose: Schema.Literals(["invite", "setup", "reset"]) }),
+  success: Schema.Struct({ username: Schema.NullOr(Schema.String) }),
+  errors: Schema.Union([LinkInvalid, NotFound]),
+})
+
+export const CreateAccount = contract({
+  name: "CreateAccount",
+  capability: "public",
+  input: Schema.Struct({
+    token: LinkToken,
+    purpose: Schema.Literals(["invite", "setup"]),
+    username: Username,
+    displayName: DisplayName,
+    password: ChosenPassword,
+  }),
+  success: Schema.Null,
+  errors: Schema.Union([LinkInvalid, UsernameTaken, RateLimited, NotFound]),
+})
+
+export const ResetPassword = contract({
+  name: "ResetPassword",
+  capability: "public",
+  input: Schema.Struct({ token: LinkToken, password: ChosenPassword }),
+  success: SignInAnswer,
+  errors: Schema.Union([LinkInvalid, RateLimited, NotFound]),
+})
+
+export const GetAccount = contract({
+  name: "GetAccount",
+  capability: "account",
+  input: Schema.Struct({}),
+  success: Schema.Struct({
+    username: Schema.String,
+    displayName: Schema.String,
+    totp: Schema.Boolean,
+    otherSessions: Schema.Int,
+  }),
+  errors: Schema.Union([Forbidden, NotFound]),
+})
+
+export const ChangePassword = contract({
+  name: "ChangePassword",
+  capability: "account",
+  input: Schema.Struct({ current: GivenPassword, next: ChosenPassword }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, SignInFailed, RateLimited, NotFound]),
+})
+
+export const SignOutOthers = contract({
+  name: "SignOutOthers",
+  capability: "account",
+  input: Schema.Struct({}),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, NotFound]),
+})
+
+export const BeginTotp = contract({
+  name: "BeginTotp",
+  capability: "account",
+  input: Schema.Struct({}),
+  success: Schema.Struct({ otpauthUri: Schema.RedactedFromValue(Schema.String) }),
+  errors: Schema.Union([Forbidden, TotpChanged, NotFound]),
+})
+
+export const ConfirmTotp = contract({
+  name: "ConfirmTotp",
+  capability: "account",
+  input: Schema.Struct({ code: Code }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, SignInFailed, RateLimited, TotpChanged, NotFound]),
+})
+
+export const DisableTotp = contract({
+  name: "DisableTotp",
+  capability: "account",
+  input: Schema.Struct({ code: Code }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, SignInFailed, RateLimited, TotpChanged, NotFound]),
 })

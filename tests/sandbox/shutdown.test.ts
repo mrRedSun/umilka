@@ -45,7 +45,9 @@ describe("shutdown during a compile", () => {
     expect(performance.now() - started).toBeLessThan(5_000)
     expect(await exitCode(sandbox, "compiler")).toBe("exited 0")
     expect((await ended)._tag).toBe("Failure")
-    await expect.poll(() => jobs(sandbox as Sandbox)).toEqual({ directories: 0, compilers: 0 })
+    // The jail ends the job after the service is gone. Each look is a docker exec, so the usual second is one or
+    // two looks on a busy machine. The stop itself is timed above.
+    await expect.poll(() => jobs(sandbox as Sandbox), { timeout: 5_000 }).toEqual({ directories: 0, compilers: 0 })
     expect(await sandbox.compose("logs", "compiler")).toContain('"outcome":"Interrupted"')
   })
 

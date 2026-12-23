@@ -201,18 +201,49 @@ dialog::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
 
-/* Under its button where the browser can place it there, in the middle where it cannot. */
-.editor-help {
-  margin: auto;
+/*
+ * A dialog that only tells something, such as `:help`, comes and goes like the editor's popup: the
+ * numbers are those of `panel` in editor/motion/tuning.ts. The focus is back in the code at once.
+ */
+dialog.note {
+  /* A dialog that is closing is no longer modal, and would lose its place. */
+  position: fixed;
+  inset: 0;
+  max-height: calc(100% - 2rem);
+  overflow: auto;
 }
-.editor-help::backdrop {
-  background: transparent;
+dialog.note,
+dialog.note::backdrop {
+  opacity: 0;
+  transition-property: opacity, translate, display, overlay;
+  transition-duration: 80ms;
+  transition-timing-function: ease-in;
+  transition-behavior: allow-discrete;
 }
-@supports (position-area: bottom) {
-  .editor-help {
-    inset: auto;
-    margin: 0.25rem 0;
-    position-area: bottom span-left;
-    position-try-fallbacks: flip-block;
+dialog.note:not([open]) {
+  pointer-events: none;
+  translate: 0 4px;
+}
+dialog.note[open],
+dialog.note[open]::backdrop {
+  opacity: 1;
+  transition-duration: 110ms;
+  transition-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+@starting-style {
+  dialog.note[open],
+  dialog.note[open]::backdrop {
+    opacity: 0;
+  }
+  dialog.note[open] {
+    translate: 0 4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.note {
+    transition-property: opacity, display, overlay;
+  }
+  dialog.note:not([open]) {
+    translate: none;
   }
 }

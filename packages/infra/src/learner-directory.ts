@@ -1,4 +1,4 @@
-/** Finds or creates a learner's row in `users`. Account columns stay empty until phase 6. */
+/** Finds or creates the development learner's row in `users`. It has no password, so nobody can sign in as it. */
 import { LearnerDirectory } from "@workspace/app"
 import { UserId } from "@workspace/domain"
 import { Clock, Effect, Layer, Schema } from "effect"

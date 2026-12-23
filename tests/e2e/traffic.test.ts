@@ -3,13 +3,13 @@
  * content in the logs. The secrets are read from the built course, so new content is covered.
  */
 import { readFileSync } from "node:fs"
-import { request } from "node:http"
 import { join } from "node:path"
 import { CourseBundle, type Doc, type Step } from "@workspace/domain"
 import { Schema } from "effect"
 import { beforeAll, describe, expect, it } from "vitest"
 import { catalogDir, type Exchange, exercise, lessons, step, useApp } from "./app.ts"
 import { fib } from "./programs.ts"
+import { raw } from "./raw.ts"
 
 const app = useApp()
 
@@ -92,22 +92,6 @@ const leaked = (traffic: ReadonlyArray<Exchange>) =>
       .map(({ url }) => `${secret.step}: ${secret.what} "${secret.text}" in ${new URL(url).pathname}`),
   )
 
-/** As sent, without a browser's own headers. */
-const raw = (path: string, options: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
-  new Promise<{ status: number; headers: Record<string, unknown>; body: string }>((resolve, reject) => {
-    const { host, port } = new URL(app.stack().origin)
-    const { method = "GET", headers = {}, body } = options
-    const sent = request({ host: "127.0.0.1", port, path, method, headers: { host, ...headers } }, (response) => {
-      let text = ""
-      response.setEncoding("utf8").on("data", (chunk) => {
-        text += chunk
-      })
-      response.on("end", () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: text }))
-    })
-    sent.on("error", reject)
-    sent.end(body)
-  })
-
 describe("secrets", () => {
   it("are known to this test for every sort", () => {
     const kinds = new Set(secrets.map(({ what }) => what.split(" ")[0]))
@@ -117,7 +101,7 @@ describe("secrets", () => {
 
   it("stay on the server through every page, a failing check and one that does not compile", async () => {
     const { page, traffic } = await app.visit("/")
-    const { origin } = app.stack()
+    const { origin } = app.server()
     for (const path of ["/courses/rust-fundamentals", ...Object.values(lessons), "/credits"])
       await page.goto(`${origin}${path}`)
     // Also when the page asks for the lesson itself instead of being rendered with it. The button
@@ -164,7 +148,7 @@ describe("secrets", () => {
     await page.getByText("Hint 1").waitFor()
     expect(await kinds()).toEqual(["fibonacci: hint 1"])
 
-    await page.goto(`${app.stack().origin}${step("arithmetic", "fibonacci-overflow")}`)
+    await page.goto(`${app.server().origin}${step("arithmetic", "fibonacci-overflow")}`)
     await page.getByRole("radio", { name: "47" }).check()
     await page.getByRole("button", { name: "Check" }).click()
     await page.getByText("Not quite").waitFor()
@@ -186,36 +170,36 @@ describe("requests", () => {
 
     const own = { ...json, "x-umilka-request": "1", "sec-fetch-site": "same-origin" }
     const foreign = [json, { ...own, "x-umilka-request": "" }, { ...own, "sec-fetch-site": "cross-site" }]
-    for (const headers of foreign) expect((await raw(path, { ...post, headers })).status).toBe(403)
+    for (const headers of foreign) expect((await raw(app, path, { ...post, headers })).status).toBe(403)
     // With them it works, and a body that makes no sense is refused without a word about why.
-    expect((await raw(path, { method: "POST", headers: own, body })).status).toBe(200)
+    expect((await raw(app, path, { method: "POST", headers: own, body })).status).toBe(200)
     for (const bad of [body.replace("rust-fundamentals", "../etc"), '{"data":{}}', "{", ""]) {
-      const refused = await raw(path, { method: "POST", headers: own, body: bad })
+      const refused = await raw(app, path, { method: "POST", headers: own, body: bad })
       expect([refused.status, refused.body]).toEqual([400, "Bad request"])
     }
-    expect((await raw("/", { headers: { host: "evil.example" } })).status).toBe(421)
+    expect((await raw(app, "/", { headers: { host: "evil.example" } })).status).toBe(421)
   })
 
   it("for a program are answered to its learner only when it exists", async () => {
     for (const id of ["0".repeat(64), "nonsense", "..%2f..%2fapp.sqlite"]) {
-      expect((await raw(`/api/artifacts/${id}`)).status).toBe(404)
+      expect((await raw(app, `/api/artifacts/${id}`)).status).toBe(404)
     }
   })
 
   it("without a session reach the course page, the credits and the licences", async () => {
-    for (const path of ["/courses/rust-fundamentals", "/credits"]) expect((await raw(path)).status).toBe(200)
+    for (const path of ["/courses/rust-fundamentals", "/credits"]) expect((await raw(app, path)).status).toBe(200)
     for (const name of ["Apache-2.0", "CC-BY-4.0", "OFL-1.1"]) {
-      const { status, body, headers } = await raw(`/licenses/${name}.txt`)
+      const { status, body, headers } = await raw(app, `/licenses/${name}.txt`)
       expect([status, headers["content-type"]]).toEqual([200, "text/plain; charset=utf-8"])
       expect(body).toBe(readFileSync(join(import.meta.dirname, "../../LICENSES", `${name}.txt`), "utf8"))
     }
-    const packages = await raw("/licenses/browser-packages.txt")
+    const packages = await raw(app, "/licenses/browser-packages.txt")
     expect(packages.body).toContain("react-dom")
-    expect((await raw("/licenses/README.md")).status).toBe(404)
-    const missing = await raw("/nope")
+    expect((await raw(app, "/licenses/README.md")).status).toBe(404)
+    const missing = await raw(app, "/nope")
     expect(missing.status).toBe(404)
     expect(missing.body).toContain("There is nothing here")
-    expect((await raw("/healthz")).status).toBe(200)
+    expect((await raw(app, "/healthz")).status).toBe(200)
   })
 
   it("are logged by route, without anything a learner wrote", async () => {
@@ -243,7 +227,7 @@ describe("stopping", () => {
     await page.waitForTimeout(500)
 
     const started = performance.now()
-    expect(await app.stack().stopApp()).toBe(0)
+    expect(await app.server().stop()).toBe(0)
     const took = performance.now() - started
     // Longer than nothing, so the compile was under way. Shorter than Docker's patience of 10 s.
     expect(took).toBeGreaterThan(4_000)

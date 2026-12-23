@@ -11,6 +11,11 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as CreditsRouteImport } from './routes/credits'
+import { Route as InviteRouteImport } from './routes/invite'
+import { Route as ResetRouteImport } from './routes/reset'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as SetupRouteImport } from './routes/setup'
+import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as CoursesCourseIdRouteImport } from './routes/courses/$courseId'
 import { Route as LicensesNameRouteImport } from './routes/licenses.$name'
 import { Route as ApiArtifactsArtifactIdRouteImport } from './routes/api/artifacts.$artifactId'
@@ -25,6 +30,31 @@ const IndexRoute = IndexRouteImport.update({
 const CreditsRoute = CreditsRouteImport.update({
   id: '/credits',
   path: '/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteRoute = InviteRouteImport.update({
+  id: '/invite',
+  path: '/invite',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ResetRoute = ResetRouteImport.update({
+  id: '/reset',
+  path: '/reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SetupRoute = SetupRouteImport.update({
+  id: '/setup',
+  path: '/setup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SignInRoute = SignInRouteImport.update({
+  id: '/sign-in',
+  path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CoursesCourseIdRoute = CoursesCourseIdRouteImport.update({
@@ -56,6 +86,11 @@ const LearnCourseIdLessonIdRoute = LearnCourseIdLessonIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/credits': typeof CreditsRoute
+  '/invite': typeof InviteRoute
+  '/reset': typeof ResetRoute
+  '/settings': typeof SettingsRoute
+  '/setup': typeof SetupRoute
+  '/sign-in': typeof SignInRoute
   '/courses/$courseId': typeof CoursesCourseIdRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
@@ -65,6 +100,11 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/credits': typeof CreditsRoute
+  '/invite': typeof InviteRoute
+  '/reset': typeof ResetRoute
+  '/settings': typeof SettingsRoute
+  '/setup': typeof SetupRoute
+  '/sign-in': typeof SignInRoute
   '/courses/$courseId': typeof CoursesCourseIdRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
@@ -75,6 +115,11 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/credits': typeof CreditsRoute
+  '/invite': typeof InviteRoute
+  '/reset': typeof ResetRoute
+  '/settings': typeof SettingsRoute
+  '/setup': typeof SetupRoute
+  '/sign-in': typeof SignInRoute
   '/courses/$courseId': typeof CoursesCourseIdRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
@@ -86,6 +131,11 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/credits'
+    | '/invite'
+    | '/reset'
+    | '/settings'
+    | '/setup'
+    | '/sign-in'
     | '/courses/$courseId'
     | '/licenses/$name'
     | '/api/artifacts/$artifactId'
@@ -95,6 +145,11 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/credits'
+    | '/invite'
+    | '/reset'
+    | '/settings'
+    | '/setup'
+    | '/sign-in'
     | '/courses/$courseId'
     | '/licenses/$name'
     | '/api/artifacts/$artifactId'
@@ -104,6 +159,11 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/credits'
+    | '/invite'
+    | '/reset'
+    | '/settings'
+    | '/setup'
+    | '/sign-in'
     | '/courses/$courseId'
     | '/licenses/$name'
     | '/api/artifacts/$artifactId'
@@ -114,6 +174,11 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   CreditsRoute: typeof CreditsRoute
+  InviteRoute: typeof InviteRoute
+  ResetRoute: typeof ResetRoute
+  SettingsRoute: typeof SettingsRoute
+  SetupRoute: typeof SetupRoute
+  SignInRoute: typeof SignInRoute
   CoursesCourseIdRoute: typeof CoursesCourseIdRoute
   LicensesNameRoute: typeof LicensesNameRoute
   ApiArtifactsArtifactIdRoute: typeof ApiArtifactsArtifactIdRoute
@@ -135,6 +200,41 @@ declare module '@tanstack/react-router' {
       path: '/credits'
       fullPath: '/credits'
       preLoaderRoute: typeof CreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite': {
+      id: '/invite'
+      path: '/invite'
+      fullPath: '/invite'
+      preLoaderRoute: typeof InviteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/reset': {
+      id: '/reset'
+      path: '/reset'
+      fullPath: '/reset'
+      preLoaderRoute: typeof ResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/setup': {
+      id: '/setup'
+      path: '/setup'
+      fullPath: '/setup'
+      preLoaderRoute: typeof SetupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/sign-in': {
+      id: '/sign-in'
+      path: '/sign-in'
+      fullPath: '/sign-in'
+      preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/courses/$courseId': {
@@ -178,6 +278,11 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   CreditsRoute: CreditsRoute,
+  InviteRoute: InviteRoute,
+  ResetRoute: ResetRoute,
+  SettingsRoute: SettingsRoute,
+  SetupRoute: SetupRoute,
+  SignInRoute: SignInRoute,
   CoursesCourseIdRoute: CoursesCourseIdRoute,
   LicensesNameRoute: LicensesNameRoute,
   ApiArtifactsArtifactIdRoute: ApiArtifactsArtifactIdRoute,

@@ -104,7 +104,7 @@ describe("the whole course", () => {
       "/credits",
       "/learn/rust-fundamentals/types-and-values?step=values",
     ]) {
-      await page.goto(`${app.stack().origin}${path}`)
+      await page.goto(`${app.server().origin}${path}`)
       expect(await overflow(), path).toBe(0)
     }
   })

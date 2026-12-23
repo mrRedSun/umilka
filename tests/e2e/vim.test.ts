@@ -1,17 +1,16 @@
-/** Vim mode in the whole app: the switch, the setting, the download, and an exercise by keyboard alone. */
+/** Vim mode in the whole app: the setting, the download, the help, and an exercise by keyboard alone. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
-import { exercise, step, useApp } from "./app.ts"
+import { exercise, setVim, step, useApp } from "./app.ts"
 
 const app = useApp()
 
-const vimSwitch = (page: Page) => page.getByRole("switch", { name: "Vim" }).first()
+const vimSwitch = (page: Page) => page.getByRole("switch", { name: "Vim mode" })
 const mode = (page: Page) => page.locator(".cm-vimMode-name").first()
-const isOn = (page: Page) => vimSwitch(page).getAttribute("aria-checked")
 const chunk = /\/assets\/vim-[^/]*\.js$/
 const turnOn = async (page: Page) => {
-  await vimSwitch(page).click()
+  await setVim(page, true)
   await mode(page).waitFor()
 }
 /** The next stops of the Tab key, until one that fits. */
@@ -30,8 +29,12 @@ describe("an exercise with the keyboard alone", () => {
     const { page } = await app.visit(step("values", "two-lines"))
     const { editor, status, next } = exercise(page)
     await editor.waitFor()
+    await tabTo(page, "a[href='/settings']")
+    await page.keyboard.press("Enter")
+    await vimSwitch(page).waitFor()
     await tabTo(page, "[role=switch]")
     await page.keyboard.press("Space")
+    await page.goBack()
     await mode(page).waitFor()
     await tabTo(page, ".cm-content")
 
@@ -48,7 +51,6 @@ describe("an exercise with the keyboard alone", () => {
     await page.getByText(/^"main.rs" \d+L, \d+B written$/).waitFor()
     await page.reload()
     await mode(page).waitFor()
-    expect(await isOn(page)).toBe("true")
     expect(await mode(page).innerText()).toBe("-- NORMAL --")
     await expect.poll(() => editor.innerText()).toContain("// done")
 
@@ -60,58 +62,62 @@ describe("an exercise with the keyboard alone", () => {
 })
 
 describe("the setting", () => {
-  it("is off at first and downloads nothing, then applies to every editor in place", async () => {
+  it("is off at first and downloads nothing, then applies to every open editor in place", async () => {
     const downloads: Array<string> = []
     const { page } = await app.visit("/credits")
     page.on("request", (request) => {
       if (chunk.test(request.url())) downloads.push(request.url())
     })
-    await page.goto(`${app.stack().origin}${step("arithmetic", "arithmetic")}`)
+    await page.goto(`${app.server().origin}${step("arithmetic", "arithmetic")}`)
     const editors = page.locator(".cm-content[contenteditable=true]")
     await editors.first().waitFor()
     await page.waitForLoadState("networkidle")
-    expect(await isOn(page)).toBe("false")
     expect(downloads).toEqual([])
 
     await editors.first().click()
     await page.keyboard.type("x")
     const text = await editors.first().innerText()
-    await vimSwitch(page).click()
-    await mode(page).waitFor()
+    await turnOn(page)
     expect(downloads).toHaveLength(1)
     expect(await page.locator(".cm-vimStatus").count()).toBe(await editors.count())
-    // The mouse did not take the learner out of the editor, and nothing was mounted again.
+    // The learner is still in the editor, and nothing was mounted again.
     expect(await focusedIn(page, ".cm-content")).toBe(true)
     expect(await editors.first().innerText()).toBe(text)
     await page.keyboard.type("u")
     expect(await editors.first().innerText()).not.toBe(text)
 
-    await vimSwitch(page).click()
-    expect(await page.locator(".cm-vimStatus").count()).toBe(0)
+    await setVim(page, false)
+    await expect.poll(() => page.locator(".cm-vimStatus").count()).toBe(0)
   })
 
   it("follows the learner to another browser, and to the next lesson", async () => {
     const one = await app.visit(step("values", "two-lines"))
     await turnOn(one.page)
-    await one.page.waitForLoadState("networkidle")
     const other = await app.visit(step("arithmetic", "fibonacci"))
     await mode(other.page).waitFor()
-    expect(await isOn(other.page)).toBe("true")
-    await vimSwitch(other.page).click()
-    await other.page.waitForLoadState("networkidle")
+    await setVim(other.page, false)
     await one.page.reload()
     await exercise(one.page).editor.waitFor()
-    expect(await isOn(one.page)).toBe("false")
+    expect(await mode(one.page).count()).toBe(0)
   })
 
-  it("says so when the server does not take it, and holds for the page", async () => {
-    const visit = await app.visit(step("values", "two-lines"))
+  it("says so when the server does not take it, holds for the open pages, and can be saved again", async () => {
+    const visit = await app.visit("/settings")
     const { page } = visit
-    await exercise(page).editor.waitFor()
+    const lesson = await page.context().newPage()
+    await lesson.goto(`${app.server().origin}${step("values", "two-lines")}`)
+    await exercise(lesson).editor.waitFor()
     await page.route("**/_serverFn/**", (route) => route.abort())
-    await turnOn(page)
-    await page.getByText("Vim setting not saved.").waitFor()
+    await vimSwitch(page).click()
+    const words = page.getByText("This was not saved.")
+    await words.waitFor()
+    await mode(lesson).waitFor()
     expect(visit.complaints.splice(0).length).toBeGreaterThan(0)
+    await page.unroute("**/_serverFn/**")
+    await page.getByRole("button", { name: "Save it again" }).click()
+    await words.waitFor({ state: "detached" })
+    await page.reload()
+    expect(await vimSwitch(page).getAttribute("aria-checked")).toBe("true")
   })
 })
 
@@ -119,7 +125,6 @@ describe("the download", () => {
   it("is waited for when Vim is on, so no command arrives as text", async () => {
     const { page } = await app.visit(step("values", "two-lines"))
     await turnOn(page)
-    await page.waitForLoadState("networkidle")
     let release = () => {}
     const held = new Promise<void>((resolve) => {
       release = resolve
@@ -148,14 +153,11 @@ describe("the download", () => {
     const visit = await app.visit(step("arithmetic", "arithmetic"))
     const { page } = visit
     const editor = page.locator(".cm-content[contenteditable=true]").first()
-    if (before) {
-      await turnOn(page)
-      await page.waitForLoadState("networkidle")
-    }
+    if (before) await turnOn(page)
     await editor.waitFor()
     await page.route(chunk, (route) => route.abort())
     if (before) await page.reload()
-    else await vimSwitch(page).click()
+    else await setVim(page, true)
     const words = page.getByText("Vim did not load, so these are the standard keys.")
     await words.waitFor()
     expect(await words.count()).toBe(1)
@@ -215,22 +217,85 @@ describe("focus and mode", () => {
     expect(await page.getByRole("alertdialog").count()).toBe(0)
     expect(await ask.evaluate((element) => element === document.activeElement)).toBe(true)
   })
+})
 
-  it("shows the keys of the mode that is on", async () => {
+describe("the keys", () => {
+  it("are a dialog on :help, over the exercise, and the learner goes on where they were", async () => {
     const { page } = await app.visit(step("values", "two-lines"))
     const { editor } = exercise(page)
-    await editor.waitFor()
-    const open = () => page.getByRole("button", { name: "Keys" }).click()
-    await open()
-    await page.getByRole("dialog", { name: "Keys in the editor" }).getByText("Leave the editor").waitFor()
-    await page.keyboard.press("Escape")
     await turnOn(page)
-    await open()
-    await page.getByRole("dialog", { name: "Keys in Vim mode" }).getByText("Esc Esc Tab").waitFor()
+    await editor.click()
     const described = await editor.getAttribute("aria-describedby")
     expect(await page.locator(`[id="${described}"]`).innerText()).toBe(
       "Vim keys. To leave the editor from insert mode, press Escape twice, then Tab.",
     )
+    const dialog = page.getByRole("dialog", { name: "Keys in Vim mode" })
+    for (const command of [":h", ":help"]) {
+      await press(page, `ggj${command}<CR>`)
+      await dialog.getByText("Esc Esc Tab").waitFor()
+      expect(await focusedIn(page, "dialog")).toBe(true)
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "hidden" })
+      expect(await focusedIn(page, ".cm-content")).toBe(true)
+      expect(await mode(page).innerText()).toBe("-- NORMAL --")
+      await page.keyboard.type("x")
+    }
+    // Two characters of the line they were on, and nothing else.
+    expect(await page.locator(".cm-activeLine").innerText()).toBe('  println!("Hello, world!");')
+  })
+
+  it.each([
+    ["no-preference", ["display", "opacity", "overlay", "translate"]],
+    ["reduce", ["display", "opacity", "overlay"]],
+  ] as const)("come and go in place, with motion: %s", async (reducedMotion, moved) => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    await page.emulateMedia({ reducedMotion })
+    await turnOn(page)
+    await exercise(page).editor.click()
+    const watched = await page.evaluateHandle(() => {
+      const ran = {
+        in: new Set<string>(),
+        out: new Set<string>(),
+        places: new Set<string>(),
+        shifts: new Set<string>(),
+      }
+      document.addEventListener("transitionrun", ({ target, propertyName, pseudoElement }) => {
+        if (!(target instanceof HTMLDialogElement) || pseudoElement !== "") return
+        ran[target.open ? "in" : "out"].add(propertyName)
+        const { offsetLeft, offsetTop } = target
+        ran.places.add(`${offsetLeft} ${offsetTop}`)
+        ran.shifts.add(getComputedStyle(target).translate)
+      })
+      return ran
+    })
+    const dialog = page.getByRole("dialog", { name: "Keys in Vim mode" })
+    await press(page, ":help<CR>")
+    await dialog.waitFor()
+    await expect.poll(() => dialog.evaluate((element) => getComputedStyle(element).opacity)).toBe("1")
+    await page.keyboard.press("Escape")
+    // The code has the focus before the dialog has faded.
+    expect(await focusedIn(page, ".cm-content")).toBe(true)
+    await dialog.waitFor({ state: "hidden" })
+    const seen = await watched.evaluate((ran) => ({
+      ...{ in: [...ran.in], out: [...ran.out], places: ran.places.size, shifts: [...ran.shifts] },
+    }))
+    expect(seen.out.sort()).toEqual(moved)
+    expect(seen.in).toContain("opacity")
+    expect(seen.in.includes("translate")).toBe(reducedMotion === "no-preference")
+    expect(seen.places).toBe(1)
+    if (reducedMotion === "reduce") expect(seen.shifts).toEqual(["none"])
+  })
+
+  it("are in the settings for the mode that is on", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    await exercise(page).editor.waitFor()
+    expect(await page.getByRole("switch").count()).toBe(0)
+    await page.getByRole("link", { name: "Settings" }).click()
+    await page.getByRole("heading", { name: "Keys in the editor" }).waitFor()
+    await page.getByText("Leave the editor", { exact: true }).waitFor()
+    await vimSwitch(page).click()
+    await page.getByRole("heading", { name: "Keys in Vim mode" }).waitFor()
+    await page.getByText("Leave the editor, from insert mode").waitFor()
   })
 })
 

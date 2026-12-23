@@ -17,6 +17,7 @@ import { EditorSelection, type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { CodeMirror, type CodeMirrorV, getCM, Vim, vim } from "@replit/codemirror-vim"
 import { commanding, completion } from "./editor.ts"
+import { beforeScroll, lightSelection, modeChanged } from "./motion/motion.ts"
 import { defineCommands } from "./vim/commands.ts"
 import { defineFoldCommands, foldedCode, foldsOpened, keepOutOfFolds, lookAtFolds } from "./vim/folds.ts"
 import { jumpLists } from "./vim/jumps.ts"
@@ -40,6 +41,8 @@ export interface VimHost {
   /** Saves now. Resolves to null when the server has it, or to why it has not. Null when nothing is kept. */
   readonly save: (() => Promise<string | null>) | null
   readonly memory: VimMemory
+  /** Shows the keys, in a dialog that gives the focus back to where it was. */
+  readonly help: () => void
 }
 
 /** The editor the learner is in. Going to another one ends insert and visual mode here. */
@@ -103,6 +106,13 @@ class Editor {
       }) as CodeMirrorV["getOption"]
     }
 
+    const scrollTo = cm.scrollTo.bind(cm)
+    cm.scrollTo = (x, y) => {
+      beforeScroll(view)
+      scrollTo(x, y)
+    }
+
+    cm.on("vim-mode-change", () => modeChanged(view))
     for (const event of ["vim-mode-change", "dialog"]) cm.on(event, this.sync)
     // The second is for `:` commands, which end without a key in the editor.
     for (const event of ["vim-keypress", "vim-command-done"]) cm.on(event, this.#settle)
@@ -216,6 +226,12 @@ class Editor {
     }
   }
 
+  /** The engine yanks what it has selected. `:y` yanks lines without selecting them. */
+  light(yanked: string): void {
+    const selected = this.cm.getSelection()
+    if (selected !== "" && yanked.startsWith(selected.trimEnd())) lightSelection(this.#view)
+  }
+
   /** The learner goes on in another editor. */
   leave(): void {
     if (!this.#destroyed) this.normal()
@@ -242,6 +258,12 @@ class Editor {
     this.status.say(
       problem === null ? `"${name}" ${lineCount(doc)}L, ${bytes}B written` : `"${name}" is not written: ${problem}`,
     )
+  }
+
+  /** `:help`. The prompt it was typed in is about to go, so the focus goes back to the code first. */
+  readonly help = (): void => {
+    this.#view.focus()
+    this.#host.help()
   }
 
   destroy(): void {
@@ -271,7 +293,10 @@ const writes = {
 /** The engine is one for the page, so this happens once. */
 const configure = (): void => {
   defineCommands()
-  shareClipboard((cm, message) => editorOf(cm)?.status.say(message))
+  shareClipboard(
+    (cm, message) => editorOf(cm)?.status.say(message),
+    (text) => current?.light(text),
+  )
   Object.assign(Vim.getVimGlobalState_(), { jumpList: jumpLists() })
   defineFoldCommands()
 
@@ -291,6 +316,7 @@ const configure = (): void => {
   const write = (cm: CodeMirrorV) => void editorOf(cm)?.write()
   for (const [name, short] of Object.entries(writes)) Vim.defineEx(name, short, write)
   Vim.defineAction("write", write)
+  Vim.defineEx("help", "h", (cm) => editorOf(cm)?.help())
   Vim.mapCommand("ZZ", "action", "write", {}, { context: "normal" })
   Vim.mapCommand("ZQ", "action", "write", {}, { context: "normal" })
 }
