@@ -57,8 +57,8 @@ phase 8 is [#16](https://github.com/mrRedSun/umilka/issues/16), phase 9 is
    wrong, the auth matrix with single sign-on sessions and admins, races over the last admin, and boot
    tests of production configurations. A real provider is
    [#22](https://github.com/mrRedSun/umilka/issues/22). Shippable: the production auth model, complete.
-8. **Production deployment ([#16](https://github.com/mrRedSun/umilka/issues/16)).** The nsjail jail and its seccomp policy, the escape suite on a
-   privileged CI runner, the compile VM runbook (Proxmox VM, firewall, private CA, compose), app
+8. **Production deployment ([#16](https://github.com/mrRedSun/umilka/issues/16)).** The nsjail jail with its seccomp policy and the escape suite against it in CI are done
+   ([#17](https://github.com/mrRedSun/umilka/issues/17)). Left: the compile VM runbook (Proxmox VM, firewall, private CA, compose), app
    compose with backups, health checks, upgrade and rollback docs, images published to private
    GHCR by CI with version and SHA tags. Third-party notices for each image (Node, rustc and
    LLVM, the Rust standard library compiled into learners' programs, nsjail) generated in the
@@ -70,31 +70,38 @@ phase 8 is [#16](https://github.com/mrRedSun/umilka/issues/16), phase 9 is
 
 ### To test on a real VM (phase 8)
 
-The proof could not run nsjail in the dev container, so none of this is known yet. No release
-until every item passes.
+CI answers items 1 to 11 for Ubuntu 24.04 (`pnpm check:nsjail`); each has its result below. The VM's
+own image, its firewall and items 12 and 13 are open
+([#18](https://github.com/mrRedSun/umilka/issues/18)). No release until every item passes there.
 
 1. nsjail starts a job without `CAP_SYS_ADMIN` on the chosen VM image, with rootless cgroup v2
-   delegation. Record the answer in ADR 0002.
+   delegation. **CI: yes**, ADR 0002 says how. On the VM: the container becomes healthy.
 2. Every file-read probe the dev jail failed (`/etc/passwd`, `/proc/1/environ`,
    `/proc/self/environ`, `../` paths, `#[path]` targets, reads through a const panic) fails with
-   "not found", from an empty tmpfs root with `/proc` disabled.
+   "not found", from an empty tmpfs root with `/proc` disabled. **CI: passes** (`escape-files`).
 3. With two jobs running, neither sees the other's PID, `/proc` entries or `/job` directory.
+   **CI: passes** (`escape-files`, `nsjail`).
 4. The jail's environment is empty except for `TMPDIR`: every other `option_env!` is `None`,
-   and the bearer token never reaches it.
+   and the bearer token never reaches it. **CI: passes** (`escape-files`, `nsjail`).
 5. Each limit is enforced and reported as `LimitExceeded` with the right kind: memory 768 MiB,
-   CPU 10 s, wall 15 s, file size 16 MiB, tmpfs 64 MiB, diagnostics 256 KiB.
+   CPU 10 s, wall 15 s, file size 16 MiB, tmpfs 64 MiB, diagnostics 256 KiB. **CI: passes**
+   (`escape-bombs`, `nsjail`).
 6. `pids.max` 32 per job is enough for rustc and LLVM on every lesson program and test build,
-   with no spurious thread failures.
+   with no spurious thread failures. **Measured: 8 at most**, nsjail's own two included, over the 38
+   compiles of `content verify` with 2 lessons.
 7. The seccomp allowlist lets rustc and rust-lld finish every lesson build, and a disallowed
    syscall kills the job. This needs a helper binary: learner source cannot make syscalls at
-   compile time.
+   compile time. **CI: passes** (`content`, `nsjail`).
 8. No network inside the jail, loopback included, and the VM's egress is denied, DNS
-   included, checked from the VM and from inside a jail.
-9. Only `/dev/null` and `/dev/urandom` exist: `include_bytes!("/dev/zero")` fails with "not
-   found" instead of eating memory.
+   included, checked from the VM and from inside a jail. **CI: passes for the jail and its
+   container.** The VM's egress is open.
+9. Only `/dev/null` exists: `include_bytes!("/dev/zero")` fails with "not found" instead of eating
+   memory. **CI: passes** (`escape-files`). The compiler does not need `/dev/urandom` either.
 10. The job directory is gone after a success, a failure, a limit kill and a service SIGTERM,
-    and the tmpfs is empty between jobs.
-11. nsjail's startup cost per job, on top of the measured rustc times.
+    and the tmpfs is empty between jobs. **CI: passes** (`escape-bombs`, `nsjail`, `shutdown`), the
+    job's cgroup included.
+11. nsjail's startup cost per job, on top of the measured rustc times. **Measured**, in ADR 0002.
+    `pnpm jail:cost` repeats it on the VM.
 12. The Proxmox firewall: inbound only from the app host on the compiler port, outbound denied.
 13. `/v1/health` reports the jail kind, and the app refuses `dev` in production.
 

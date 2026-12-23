@@ -58,9 +58,11 @@ pnpm routes    # regenerate the route tree after adding routes
 pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, upstream, build, new
 
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
+pnpm check:nsjail    # the same against the production jail; needs Docker 28 and cgroup v2
 pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
 pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
+pnpm jail:cost       # what a compile job costs in each jail
 pnpm timings         # Run and Check, from the page to the graded result
 ```
 
