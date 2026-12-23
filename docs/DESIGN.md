@@ -537,6 +537,20 @@ Rules for changes:
 - More than 60 cursors or pieces of a selection jump.
 - Inside `@media`, CodeMirror's themes drop rules with `&` without a word.
 
+`node tests/support/editor-timings.ts [checkout]` presses real keys on a file of 2,000 lines with the CPU
+slowed four times. Medians of 3 to 10 runs, before and after the motion, side by side on a busy machine:
+
+| Keys | Key to paint | 95 % | Longest task |
+| --- | --- | --- | --- |
+| hold `j`, 90 at 30 a second | 957 → 244 ms | 2,225 → 763 ms | 134 → 92 ms |
+| hold `<C-d>`, 60 at 30 a second | 1,858 → 1,722 ms | 2,745 → 2,612 ms | 801 → 658 ms |
+| typing, 15 a second | 40 → 39 ms | 81 → 85 ms | 56 → 26 ms |
+| a macro of 200 steps | 16.3 → 14.5 s | | 16.2 → 14.4 s |
+
+Slowed like this, held keys queue up with and without motion. The gain is not the motion's: Vim's rows
+are now counted once for each text (`vim/folds.ts`). While motion plays, a held `j` costs about 5 ms more
+of the page's CPU time at full speed, which is why it stops when keys queue up.
+
 `measuring.ts` wraps CodeMirror's `measure`, which its types do not list: the editor must never take
 what is drawn for the truth. Without that method the plugin stops and the editor works without motion.
 The versions are pinned; the motion tests show whether an update still fits.
