@@ -1,6 +1,7 @@
 /** The rules of docs/DESIGN.md, "Accounts and auth". Races are in accounts-races.test.ts. */
 import { describe, expect, it } from "@effect/vitest"
 import {
+  AccountStore,
   Accounts,
   Auth,
   base32,
@@ -9,7 +10,9 @@ import {
   networkBudget,
   passwordBackoff,
   sessionLifetimeMs,
+  type UserRow,
 } from "@workspace/app"
+import { Digest } from "@workspace/domain"
 import { Cause, Effect, Fiber, Latch, Layer, Logger, Option, Redacted } from "effect"
 import { Kdf } from "effect/crypto"
 import { SqlClient } from "effect/sql"
@@ -452,6 +455,55 @@ describe("TOTP", () => {
       yield* owner((o) => o.removeTotp("ada"))
       expect(yield* outcome(signIn("ada"))).toBe("ok")
       expect(yield* outcome(owner((o) => o.removeTotp("nobody")))).toBe("NotFound")
+    }))
+})
+
+describe("a session opens only for the account that was checked", () => {
+  /** What the store is asked last, after the password and the code: here what comes between can be put. */
+  const open = (seen: UserRow) =>
+    AccountStore.use((store) =>
+      store.openSession(
+        {
+          tokenHash: Digest.make("5e".repeat(32)),
+          method: "password",
+          expiresAt: start + sessionLifetimeMs,
+          replaces: null,
+        },
+        seen,
+      ),
+    )
+  const seenNow = (username: string) =>
+    Effect.map(
+      AccountStore.use((store) => store.userByUsername(username)),
+      Option.getOrThrow,
+    )
+
+  test("not when its authenticator was replaced after the code", () =>
+    Effect.gen(function* () {
+      const token = yield* join("ada")
+      yield* withTotp(token)
+      const seen = yield* seenNow("ada")
+      yield* owner((o) => o.removeTotp("ada"))
+      yield* withTotp(token)
+      const before = yield* rows("sessions")
+      expect(yield* open(seen)).toBe(false)
+      expect(yield* rows("sessions")).toEqual(before)
+      expect(yield* open(yield* seenNow("ada"))).toBe(true)
+    }))
+
+  test("also when an authenticator was offered since, and not turned on", () =>
+    Effect.gen(function* () {
+      const token = yield* join("ada")
+      const seen = yield* seenNow("ada")
+      const a = yield* own(token)
+      yield* accounts((s) => s.beginTotp(a))
+      expect((yield* seenNow("ada")).totp?.enabled).toBe(false)
+      expect(yield* open(seen)).toBe(true)
+      // Offered before the sign-in and again during it.
+      const offered = yield* seenNow("ada")
+      yield* accounts((s) => s.beginTotp(a))
+      yield* SqlClient.SqlClient.use((sql) => sql`DELETE FROM sessions`)
+      expect(yield* open(offered)).toBe(true)
     }))
 })
 

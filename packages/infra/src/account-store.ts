@@ -118,6 +118,7 @@ export const AccountStoreSql = (
               FROM users
               WHERE id = ${seen.id} AND disabled = 0 AND password_hash = ${seen.passwordHash}
                 AND totp_enabled = ${seen.totp?.enabled ? 1 : 0}
+                AND (totp_enabled = 0 OR totp_secret = ${seen.totp?.sealedSecret ?? null})
               RETURNING user_id`
             if (opened.length === 0) return false
             yield* makeRoom(session, now)
