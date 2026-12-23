@@ -1,14 +1,14 @@
 /** What every page has: a way to the top, a way home, the theme, and the credits. */
 import { Link } from "@tanstack/react-router"
-import { brand } from "@workspace/brand"
 import type { ReactNode } from "react"
 import { cn } from "../lib/cn.ts"
+import { Logo } from "./logo.tsx"
 import { ThemeToggle } from "./theme-toggle.tsx"
 
 export const SiteHeader = ({ children }: { readonly children?: ReactNode }) => (
   <header className="flex h-(--header) items-center gap-4 border-border border-b px-4 sm:px-6">
     <Link to="/" className="shrink-0 font-semibold">
-      {brand.title}
+      <Logo />
     </Link>
     <div className="min-w-0 flex-1 truncate text-muted-foreground text-sm">{children}</div>
     <ThemeToggle />

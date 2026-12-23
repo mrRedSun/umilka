@@ -5,7 +5,7 @@
 import type { CheckId, Diagnostic, ExecOutcome, ViewOf } from "@workspace/domain"
 import type { CheckedResult } from "@workspace/runner"
 import { Check, X } from "lucide-react"
-import type { ReactNode } from "react"
+import type { ReactNode, Ref } from "react"
 import { WithCode } from "../components/with-code.tsx"
 import { cn } from "../lib/cn.ts"
 import { plural } from "../lib/plural.ts"
@@ -151,7 +151,7 @@ const gradeWords = {
 } as const
 
 const Pair = ({ expected, actual }: { readonly expected: string; readonly actual: string }) => (
-  <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+  <dl className="grid max-w-xl gap-x-6 gap-y-2 sm:grid-cols-2">
     {[
       ["Expected", expected],
       ["Your code gave", actual],
@@ -273,6 +273,7 @@ export const OutputPanel = ({
   checks = [],
   goTo,
   className,
+  panel,
 }: {
   readonly activity: Activity
   readonly idle: string
@@ -280,6 +281,7 @@ export const OutputPanel = ({
   readonly checks?: ReadonlyArray<CheckView>
   readonly goTo?: GoTo
   readonly className?: string
+  readonly panel?: Ref<HTMLElement>
 }) => {
   const ending = useEnding()
   const diagnostics = diagnosticsOf(activity, showWarnings)
@@ -349,6 +351,7 @@ export const OutputPanel = ({
   const { headline, body } = content()
   return (
     <section
+      ref={panel}
       aria-label="Output"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
       tabIndex={0}

@@ -71,17 +71,24 @@ const act = (action: ((() => void) | null) | undefined) => {
  * Typing over a selection. Left to the browser, Chromium would carry the first token's colour over
  * in a style attribute, which the content security policy blocks and reports. So the editor makes
  * the change itself, through the same input handlers (closing brackets, for one) as any typing.
+ *
+ * The range comes from the event, not from the editor's state: dictation tools and extensions
+ * select and insert in one go, before the state has heard of the selection.
  */
 const typeOverSelection = EditorView.domEventHandlers({
   beforeinput: (event, view) => {
     const { data, inputType } = event
+    const [target] = event.getTargetRanges()
+    if (inputType !== "insertText" || data === null || target === undefined) return false
+    if (target.collapsed || view.composing || view.state.readOnly) return false
+    const from = view.posAtDOM(target.startContainer, target.startOffset)
+    const to = view.posAtDOM(target.endContainer, target.endOffset)
     const { main } = view.state.selection
-    if (inputType !== "insertText" || data === null || main.empty || view.composing || view.state.readOnly) return false
+    if (main.from !== from || main.to !== to) view.dispatch({ selection: { anchor: from, head: to } })
+
     const insert = () =>
       view.state.update(view.state.replaceSelection(data), { userEvent: "input.type", scrollIntoView: true })
-    const handled = view.state
-      .facet(EditorView.inputHandler)
-      .some((handler) => handler(view, main.from, main.to, data, insert))
+    const handled = view.state.facet(EditorView.inputHandler).some((handler) => handler(view, from, to, data, insert))
     if (!handled) view.dispatch(insert())
     event.preventDefault()
     return true

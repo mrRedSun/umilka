@@ -5,6 +5,7 @@ import latinSans from "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-Regular-Lati
 import latinSemiBold from "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-SemiBold-Latin1.woff2?url"
 import { createRootRoute, HeadContent, Link, Outlet, Scripts, useRouter } from "@tanstack/react-router"
 import type { ReactNode } from "react"
+import { favicon } from "../components/logo.tsx"
 import { Message, SkipLink } from "../components/shell.tsx"
 import { themeScript } from "../components/theme-toggle.tsx"
 import { Button, buttonVariants } from "../components/ui/button.tsx"
@@ -21,7 +22,13 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: pageTitle() },
     ],
-    links: [font(latinSans), font(latinSemiBold), font(latinMono), { rel: "stylesheet", href: styles }],
+    links: [
+      font(latinSans),
+      font(latinSemiBold),
+      font(latinMono),
+      { rel: "stylesheet", href: styles },
+      ...(favicon === null ? [] : [favicon]),
+    ],
     scripts: [{ children: themeScript }],
   }),
   shellComponent: RootDocument,

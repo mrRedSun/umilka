@@ -60,6 +60,12 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const [jump, setJump] = useState<{ readonly line: number } | null>(null)
   const placeholder = useMemo(() => new EditorSession(), [])
 
+  /** On a phone the output is below the editor, and what a button did has to be seen. */
+  const output = useRef<HTMLElement>(null)
+  const showOutput = () => {
+    if (!window.matchMedia("(min-width: 64rem)").matches) output.current?.scrollIntoView({ block: "nearest" })
+  }
+
   const ready = kit !== null && desk !== null
   const busy = working || sending
 
@@ -68,6 +74,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     setProblem(null)
     void desk.workspace.flush()
     const { files } = desk.workspace.snapshot()
+    showOutput()
     void run((runtime, onEvent) => runtime.run({ files, mode: view.mode }, onEvent))
   }
 
@@ -77,6 +84,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     setJustPassed(false)
     void desk.workspace.flush()
     const { files } = desk.workspace.snapshot()
+    showOutput()
     const report = await check((runtime, onEvent) => runtime.check({ courseId, stepId: view.id, files }, onEvent))
     if (report?._tag !== "Graded") return
     setSending(true)
@@ -186,6 +194,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
             showWarnings
             checks={view.checks}
             goTo={goTo}
+            panel={output}
             className="h-72 lg:h-auto lg:flex-[2_1_0%]"
           />
         </section>
@@ -325,8 +334,8 @@ const Help = ({
         }}
       >
         <p>
-          You can look at any time. The step will say that you finished it with the solution. Your own code stays in the
-          editor.
+          You can look at any time, and your own code stays in the editor. To finish the step, pass the checks. It will
+          then say "Done, with the solution".
         </p>
       </ConfirmDialog>
 
