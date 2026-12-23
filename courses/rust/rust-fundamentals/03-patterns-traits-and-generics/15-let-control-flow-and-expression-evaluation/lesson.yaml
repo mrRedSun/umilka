@@ -1,0 +1,45 @@
+id: let-control-flow-and-expression-evaluation
+title: Let control flow and expression evaluation
+minutes: 28
+objectives:
+  - Act on one pattern with `if let`, and loop while one matches with `while let`
+  - Take the value out of a pattern or return early, with `let else`
+  - Evaluate a tree of expressions with a recursive function
+adaptedFrom:
+  - path: src/pattern-matching/let-control-flow.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [if-let-and-while-let]
+    changes: The list of the three forms became the opening sentence.
+  - path: src/pattern-matching/let-control-flow/if-let.md
+    copyright: Copyright 2025 Google LLC
+    license: CC-BY-4.0
+    steps: [if-let-and-while-let]
+    changes: >-
+      The example prints the duration instead of sleeping, which a program here cannot do;
+      instructor notes became prose, with a short introduction to `Option`.
+  - path: src/pattern-matching/let-control-flow/while-let.md
+    copyright: Copyright 2025 Google LLC
+    license: CC-BY-4.0
+    steps: [if-let-and-while-let]
+    changes: Instructor notes became prose.
+  - path: src/pattern-matching/let-control-flow/let-else.md
+    copyright: Copyright 2025 Google LLC
+    license: CC-BY-4.0
+    steps: [let-else, hex-with-let-else]
+    changes: >-
+      The rewritten version from the instructor notes is shown for one step; rewriting the rest
+      became an exercise.
+  - path: src/pattern-matching/exercise.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [expression-evaluation]
+    changes: >-
+      The trees became text blocks; `eval` returns a `Result`, with an error for division by
+      zero; the Cargo instructions are replaced, and the tests became checks.
+  - path: src/pattern-matching/solution.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [expression-evaluation]
+    changes: Added notes shown with the solution.
+# Original to this course: report-if-found.

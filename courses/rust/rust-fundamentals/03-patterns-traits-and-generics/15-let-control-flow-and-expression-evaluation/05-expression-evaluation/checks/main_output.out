@@ -1,0 +1,6 @@
+---
+title: main prints the bigger tree and a division by zero
+visibility: visible
+---
+Ok(85)
+Err("division by zero")
