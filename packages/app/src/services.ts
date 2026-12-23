@@ -32,7 +32,7 @@ import {
 } from "@workspace/domain"
 import { Context, type Effect, type Option, type Redacted, Schema } from "effect"
 import type { Authorized, Capability } from "./authorized.ts"
-import type { LinkInvalid, RateLimited, UsernameTaken } from "./ports.ts"
+import type { LinkInvalid, RateLimited, SsoUnavailable, UsernameTaken } from "./ports.ts"
 
 // ---------------------------------------------------------------------------------------------
 // Errors visible to transports (all Schema'd so the bridge can encode them)
@@ -380,32 +380,96 @@ export class AccountsOwner extends Context.Service<
 >()("app/AccountsOwner") {}
 
 // ---------------------------------------------------------------------------------------------
-// Phase 7. SingleSignOn is a contract only: no Layer provides it, so code that asks for it cannot be
-// built into the app, and nothing can reach it.
+// Single sign-on (OpenID Connect, authorization code with PKCE)
 
-export type OidcIntent =
-  | { readonly _tag: "SignIn" }
-  | { readonly _tag: "Link" } // requires a principal; with admin-requires-SSO, an SSO session for admins
-  | { readonly _tag: "AcceptInvite"; readonly token: Redacted.Redacted<string> }
+/** What a visit to the provider is for. It travels to the provider and back in the sealed state cookie. */
+export type SsoIntent =
+  /** `to`: the page of this site to go on to afterwards. */
+  | { readonly _tag: "SignIn"; readonly to: string | null }
+  /** Adds an identity to the account that is signed in. */
+  | { readonly _tag: "Link" }
+  /** Makes an account from an invite or the setup link, with an identity instead of a password. */
+  | {
+      readonly _tag: "Join"
+      readonly purpose: "invite" | "setup"
+      readonly token: Redacted.Redacted<string>
+      readonly username: Username
+      readonly displayName: DisplayName
+    }
+
+/** The browser goes to `redirect` with `cookie` set, for 10 minutes at most. */
+export interface SsoStart {
+  readonly redirect: URL
+  readonly cookie: Redacted.Redacted<string>
+  readonly expiresAt: number
+}
+
+/** Why the visit to the provider came to nothing, in as few words as a page needs. */
+export type SsoProblem =
+  /** Refused, cancelled, too old, or an identity no account has: all the same to the visitor. */
+  | "failed"
+  | "unavailable"
+  | "rate-limited"
+  | "username-taken"
+  /** Linking or joining with an identity that another account has. */
+  | "identity-taken"
+  | "link-invalid"
+  /** With ADMIN_REQUIRE_SSO, an admin links only from a session that began with single sign-on. */
+  | "forbidden"
+
+export type SsoOutcome =
+  | { readonly _tag: "SignedIn"; readonly session: IssuedSession; readonly to: string | null }
+  | { readonly _tag: "Linked" }
+  | { readonly _tag: "Failed"; readonly intent: SsoIntent["_tag"] | null; readonly problem: SsoProblem }
+  /** A link's own page can say what went wrong, with the token it was opened with. */
+  | {
+      readonly _tag: "JoinFailed"
+      readonly purpose: "invite" | "setup"
+      readonly token: Redacted.Redacted<string>
+      readonly problem: SsoProblem
+    }
+
+/** The account would have no way in without this identity: no password and no other identity. */
+export class LastWayIn extends Schema.TaggedError<LastWayIn>()("LastWayIn", {}) {}
 
 export class SingleSignOn extends Context.Service<
   SingleSignOn,
   {
+    /** What the button says: "Sign in with <label>". */
+    readonly label: string
+    /**
+     * Where to send the browser, and the state it keeps meanwhile. Link needs the account that is
+     * signed in; with ADMIN_REQUIRE_SSO, an admin's session must have begun with single sign-on.
+     * Join checks the link and the name first, so nobody goes to the provider for nothing.
+     */
     readonly begin: (
-      intent: OidcIntent,
+      intent: SsoIntent,
       account: Authorized<"account"> | null,
-    ) => Effect.Effect<{ readonly redirect: URL; readonly state: Redacted.Redacted<string> }, Forbidden>
-    /** Never links by email. Unknown (issuer, sub) without an invite -> SignInFailed. */
+    ) => Effect.Effect<SsoStart, Forbidden | Unauthenticated | LinkInvalid | UsernameTaken | SsoUnavailable>
+    /**
+     * The provider sent the browser back. Never links by email: an identity is its issuer and subject,
+     * and one that no account has signs nobody in. `account` is the session the browser has, for Link.
+     */
     readonly complete: (
-      callback: { readonly code: string; readonly state: string },
-      stateCookie: Redacted.Redacted<string>,
+      callback: {
+        readonly code: string | null
+        readonly state: string | null
+        /** The provider's own `error`, such as access_denied. */
+        readonly error: string | null
+      },
+      stateCookie: Option.Option<Redacted.Redacted<string>>,
       account: Authorized<"account"> | null,
       client: Client,
-    ) => Effect.Effect<
-      { readonly _tag: "SignedIn"; readonly session: IssuedSession } | { readonly _tag: "Linked" },
-      SignInFailed | LinkInvalid | Forbidden
-    >
-    readonly unlink: (a: Authorized<"account">, provider: string, subject: string) => Effect.Effect<void, Forbidden>
+    ) => Effect.Effect<SsoOutcome>
+    readonly identities: (
+      a: Authorized<"account">,
+    ) => Effect.Effect<ReadonlyArray<{ readonly issuer: string; readonly subject: string; readonly linkedAt: number }>>
+    /** With ADMIN_REQUIRE_SSO, an admin unlinks only from a session that began with single sign-on. */
+    readonly unlink: (
+      a: Authorized<"account">,
+      identity: { readonly issuer: string; readonly subject: string },
+      client: Client,
+    ) => Effect.Effect<void, Forbidden | LastWayIn | NotFound>
   }
 >()("app/SingleSignOn") {}
 

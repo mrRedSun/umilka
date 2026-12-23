@@ -20,6 +20,8 @@ export const AccountCryptoLive = Layer.mergeAll(
 export const passwordAlgorithm = Kdf.argon2id({ memory: 64 * 1024, passes: 3, parallelism: 1 })
 
 export const KdfLive = NodeCrypto.layerKdf
+/** Checks the signatures of ID tokens. */
+export const SignatureLive = NodeCrypto.layerSignature
 export const PasswordsLive = Password.layer({ algorithm: passwordAlgorithm }).pipe(
   Layer.provide([KdfLive, SecureRandomLive]),
 )

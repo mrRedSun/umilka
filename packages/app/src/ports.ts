@@ -51,7 +51,7 @@ export class Technologies extends Context.Service<
 // Accounts (users, sessions, one-time links). One port, because the rules span tables: a password
 // change and the end of the other sessions are one transaction, inside the adapter. Every method
 // that acts on something read earlier says what it saw, and does nothing when that has changed.
-// Linked identities join in phase 7.
+// Linked identities are part of it: an identity of an issuer opens sessions of one account.
 
 export interface UserRow {
   readonly id: UserId
@@ -77,6 +77,12 @@ export interface NewSession {
   readonly expiresAt: number
   /** The session this browser had before. It ends. */
   readonly replaces: Digest | null
+}
+
+/** Who an identity provider says somebody is. Keyed by both: a subject means nothing without its issuer. */
+export interface Identity {
+  readonly issuer: string
+  readonly subject: string
 }
 
 /** `invite` and `setup` make an account; `setup` makes the first admin. `reset` sets a password. */
@@ -165,6 +171,28 @@ export class AccountStore extends Context.Service<
     readonly hasAdmin: Effect.Effect<boolean>
     /** Every account, the oldest first. */
     readonly listAccounts: Effect.Effect<ReadonlyArray<AccountEntryRow>>
+
+    /** The identities linked to an account, the oldest first. */
+    readonly identities: (userId: UserId) => Effect.Effect<ReadonlyArray<Identity & { readonly linkedAt: number }>>
+    /**
+     * Opens a session of the account this identity is linked to, unless it is disabled. Whose it was, or
+     * None and no session.
+     */
+    readonly openSsoSession: (session: NewSession, identity: Identity) => Effect.Effect<Option.Option<UserId>>
+    /** `taken`: another account has it. `already`: this one does. Nothing changes then. */
+    readonly linkIdentity: (userId: UserId, identity: Identity) => Effect.Effect<"linked" | "already" | "taken">
+    /** `last`: without it the account would have no way in, so it stays. */
+    readonly unlinkIdentity: (userId: UserId, identity: Identity) => Effect.Effect<"unlinked" | "last" | "none">
+    /**
+     * Like `createAccount`, for somebody who signs in with an identity and has no password: uses the
+     * link, makes the account, links the identity and opens the session, all or nothing.
+     */
+    readonly createSsoAccount: (
+      link: { readonly tokenHash: Digest; readonly purpose: "invite" | "setup" },
+      account: Pick<UserRow, "username" | "displayName">,
+      identity: Identity,
+      session: NewSession,
+    ) => Effect.Effect<UserId, LinkInvalid | UsernameTaken | IdentityTaken>
   }
 >()("app/AccountStore") {}
 
@@ -184,6 +212,55 @@ export class LearnerDirectory extends Context.Service<
 export class UsernameTaken extends Schema.TaggedError<UsernameTaken>()("UsernameTaken", {}) {}
 /** Never made, used, expired or for something else: all the same. */
 export class LinkInvalid extends Schema.TaggedError<LinkInvalid>()("LinkInvalid", {}) {}
+/** The identity is another account's already. */
+export class IdentityTaken extends Schema.TaggedError<IdentityTaken>()("IdentityTaken", {}) {}
+
+// ---------------------------------------------------------------------------------------------
+// Single sign-on
+
+/** What a verified ID token says, once its signature, issuer, audience and times were checked. */
+export interface IdTokenClaims extends Identity {
+  readonly nonce: string
+}
+
+/**
+ * The OpenID provider, by authorization code with PKCE. The adapter discovers its endpoints, redeems
+ * the code at the token endpoint with the client secret, and verifies the ID token against the
+ * provider's keys. Nothing here trusts anything the browser brought but the code.
+ */
+export class IdentityProvider extends Context.Service<
+  IdentityProvider,
+  {
+    /** The issuer as configured: the `iss` every ID token must carry. */
+    readonly issuer: string
+    readonly authorizationUrl: (request: {
+      readonly state: string
+      readonly nonce: string
+      readonly codeChallenge: string
+      readonly redirectUri: string
+    }) => Effect.Effect<URL, SsoUnavailable>
+    readonly redeem: (request: {
+      readonly code: string
+      readonly codeVerifier: Redacted.Redacted<string>
+      readonly redirectUri: string
+    }) => Effect.Effect<IdTokenClaims, SsoUnavailable | SsoRefused>
+  }
+>()("app/IdentityProvider") {}
+
+/** The provider cannot be reached, or answers in a way we cannot use. Try again later. */
+export class SsoUnavailable extends Schema.TaggedError<SsoUnavailable>()("SsoUnavailable", {}) {}
+/** The provider would not redeem the code, or its ID token does not verify. */
+export class SsoRefused extends Schema.TaggedError<SsoRefused>()("SsoRefused", { reason: Schema.String }) {}
+
+/** Short-lived state the browser keeps for us, sealed under SECRET_KEY and bound to what it is for. */
+export class Sealer extends Context.Service<
+  Sealer,
+  {
+    readonly seal: (purpose: string, plain: Uint8Array) => Effect.Effect<Uint8Array>
+    /** None when it was not sealed by us for this purpose, or was changed. */
+    readonly open: (purpose: string, sealed: Uint8Array) => Effect.Effect<Option.Option<Uint8Array>>
+  }
+>()("app/Sealer") {}
 
 // ---------------------------------------------------------------------------------------------
 // Learning (progress records, drafts, check tickets, check attempts, editor settings)
@@ -362,7 +439,7 @@ export interface AuditDetail {
   readonly role?: Role
   readonly method?: SessionMethod
   /** What was wrong with a sign-in. `changed`: the account changed while it was being checked. */
-  readonly reason?: "password" | "code" | "changed"
+  readonly reason?: "password" | "code" | "changed" | "identity"
   /** `owner`: at the server's command line. */
   readonly by?: "owner"
   readonly sessions?: "others" | "all"

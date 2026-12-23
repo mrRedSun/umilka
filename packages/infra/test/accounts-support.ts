@@ -9,22 +9,27 @@ import {
   Auth,
   AuthLive,
   type Client,
+  SingleSignOn,
+  SingleSignOnLive,
   totpCode,
   totpStepAt,
 } from "@workspace/app"
 import { DisplayName, type Role, Username } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Redacted } from "effect"
 import { Kdf, Password } from "effect/crypto"
-import { KdfLive } from "../src/crypto.ts"
+import { KdfLive, SignatureLive } from "../src/crypto.ts"
 import {
   AccountCryptoLive,
   AccountStoreSql,
   AuditLogSql,
+  IdentityProviderHttp,
   LearnerDirectorySql,
   LearningStoreSql,
   RateLimitsMemory,
+  SealerLive,
   sqlLayer,
 } from "../src/index.ts"
+import type { Issuer } from "./issuer.ts"
 
 export const publicOrigin = new URL("https://learn.example.org")
 export const secretKey = Redacted.make(Buffer.alloc(32, 7).toString("base64"))
@@ -140,3 +145,20 @@ export const withTotp = (token: Redacted.Redacted<string>) =>
     yield* accounts((s) => s.confirmTotp(a, code, home))
     return key
   })
+
+/** Accounts with single sign-on at `issuer`. */
+export const makeSso = (issuer: Issuer, { adminRequireSso = true } = {}) =>
+  SingleSignOnLive({ publicOrigin, label: "Test ID", adminRequireSso }).pipe(
+    Layer.provide(
+      IdentityProviderHttp({
+        issuer: issuer.url,
+        clientId: issuer.clientId,
+        clientSecret: Redacted.make(issuer.clientSecret),
+        timeoutMs: 5_000,
+      }).pipe(Layer.provide(SignatureLive)),
+    ),
+    Layer.provide(SealerLive(secretKey)),
+    Layer.provideMerge(makeAccounts({ adminRequireSso })),
+  )
+
+export const sso = <A, E, R>(f: (s: SingleSignOn["Service"]) => Effect.Effect<A, E, R>) => SingleSignOn.use(f)

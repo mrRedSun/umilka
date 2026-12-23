@@ -1,5 +1,5 @@
 /** Users, sessions and one-time links in SQLite. Each method is one statement or one transaction. */
-import { AccountStore, LinkInvalid, type NewSession, UsernameTaken, type UserRow } from "@workspace/app"
+import { AccountStore, IdentityTaken, LinkInvalid, type NewSession, UsernameTaken, type UserRow } from "@workspace/app"
 import { type Digest, UserId } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Aead, SecureRandom } from "effect/crypto"
@@ -44,6 +44,7 @@ const entries = decodeRows(
   }),
 )
 const userIds = decodeRows(Schema.Struct({ user_id: UserId }))
+const linked = decodeRows(Schema.Struct({ provider: Schema.String, subject: Schema.String, created_at: Schema.Int }))
 const roles = decodeRows(Schema.Struct({ role: Role }))
 const names = decodeRows(Schema.Struct({ username: Schema.NullOr(Schema.String) }))
 const counts = decodeRows(Schema.Struct({ n: Schema.Int }))
@@ -293,6 +294,92 @@ export const AccountStoreSql = (
           }).pipe(inTransaction),
 
         hasAdmin: Effect.orDie(hasAdmin),
+
+        identities: (userId) =>
+          Effect.gen(function* () {
+            const rows = yield* linked(
+              yield* sql`
+              SELECT provider, subject, created_at FROM identities WHERE user_id = ${userId}
+              ORDER BY created_at, provider, subject`,
+            )
+            return rows.map(({ provider, subject, created_at }) => ({
+              issuer: provider,
+              subject,
+              linkedAt: created_at,
+            }))
+          }).pipe(Effect.orDie),
+
+        openSsoSession: (session, { issuer, subject }) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const [opened] = yield* userIds(
+              yield* sql`
+              INSERT INTO sessions (token_hash, user_id, method, created_at, expires_at)
+              SELECT ${blob(session.tokenHash)}, u.id, ${session.method}, ${now}, ${session.expiresAt}
+              FROM identities i JOIN users u ON u.id = i.user_id
+              WHERE i.provider = ${issuer} AND i.subject = ${subject} AND u.disabled = 0
+              RETURNING user_id`,
+            )
+            if (opened === undefined) return Option.none()
+            yield* makeRoom(session, now)
+            return Option.some(opened.user_id)
+          }).pipe(inTransaction),
+
+        linkIdentity: (userId, { issuer, subject }) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const made = yield* sql`
+              INSERT INTO identities (provider, subject, user_id, created_at)
+              SELECT ${issuer}, ${subject}, id, ${now} FROM users WHERE id = ${userId} AND disabled = 0
+              ON CONFLICT (provider, subject) DO NOTHING RETURNING user_id`
+            if (made.length === 1) return "linked" as const
+            const [owner] = yield* userIds(
+              yield* sql`SELECT user_id FROM identities WHERE provider = ${issuer} AND subject = ${subject}`,
+            )
+            return owner?.user_id === userId ? ("already" as const) : ("taken" as const)
+          }).pipe(inTransaction),
+
+        unlinkIdentity: (userId, { issuer, subject }) =>
+          Effect.gen(function* () {
+            // The last way in stays: a password, or another identity.
+            const gone = yield* sql`
+              DELETE FROM identities
+              WHERE provider = ${issuer} AND subject = ${subject} AND user_id = ${userId}
+                AND (EXISTS (SELECT 1 FROM users WHERE id = ${userId} AND password_hash IS NOT NULL)
+                     OR (SELECT count(*) FROM identities WHERE user_id = ${userId}) > 1)
+              RETURNING user_id`
+            if (gone.length === 1) return "unlinked" as const
+            const [still] = yield* userIds(
+              yield* sql`
+              SELECT user_id FROM identities WHERE provider = ${issuer} AND subject = ${subject} AND user_id = ${userId}`,
+            )
+            return still === undefined ? ("none" as const) : ("last" as const)
+          }).pipe(inTransaction),
+
+        createSsoAccount: ({ tokenHash, purpose }, { username, displayName }, { issuer, subject }, session) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const [link] = yield* roles(
+              yield* sql`
+              UPDATE one_time_links SET used_at = ${now}
+              WHERE token_hash = ${blob(tokenHash)} AND purpose = ${purpose} AND used_at IS NULL AND expires_at > ${now}
+              RETURNING role`,
+            )
+            if (link === undefined || (purpose === "setup" && (yield* hasAdmin))) return yield* new LinkInvalid()
+            const taken = yield* sql`SELECT 1 FROM identities WHERE provider = ${issuer} AND subject = ${subject}`
+            if (taken.length > 0) return yield* new IdentityTaken()
+            const id = ulid(now, yield* random.randomBytes(10))
+            const made = yield* sql`
+              INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+              VALUES (${id}, ${username}, ${displayName}, NULL, ${link.role}, ${now})
+              ON CONFLICT (username) DO NOTHING RETURNING id`
+            if (made.length === 0) return yield* new UsernameTaken()
+            yield* sql`
+              INSERT INTO identities (provider, subject, user_id, created_at) VALUES (${issuer}, ${subject}, ${id}, ${now})`
+            yield* makeRoom(session, now)
+            yield* insertSession(session, id, now)
+            return id
+          }).pipe(inTransaction),
 
         listAccounts: Effect.gen(function* () {
           const rows = yield* entries(
