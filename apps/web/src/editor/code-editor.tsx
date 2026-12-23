@@ -2,7 +2,7 @@
 import type { EditorView } from "@codemirror/view"
 import { useRouter } from "@tanstack/react-router"
 import type { CodeFile, Diagnostic } from "@workspace/domain"
-import { type Ref, useEffect, useId, useImperativeHandle, useRef } from "react"
+import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from "react"
 import { useTechnology } from "../lesson/technology.tsx"
 import { cn } from "../lib/cn.ts"
 import { hiddenLinesLabel, plainRows } from "./hidden-lines.ts"
@@ -44,7 +44,8 @@ export const CodeEditor = ({
   latest.current = file
   const { path } = file
 
-  useEffect(() => {
+  // Before the browser paints, or the box is empty for a moment and the page jumps.
+  useLayoutEffect(() => {
     if (kit === null || host.current === null) return
     const { editor, language, EditorView } = kit
     const state =
@@ -91,10 +92,18 @@ export const CodeEditor = ({
   }))
 
   return (
-    <div className={cn("min-h-0 overflow-hidden bg-code", className)}>
+    <div className={cn("group relative min-h-0 overflow-hidden bg-code", className)}>
       <p id={help} className="sr-only">
         {readOnly ? "Read only." : "Tab indents. To leave the editor, press Escape, then Tab."}
       </p>
+      {!readOnly && (
+        <p
+          aria-hidden="true"
+          className="pointer-events-none invisible absolute right-3 bottom-1 z-10 bg-code pl-2 text-muted-foreground text-xs sm:group-focus-within:visible"
+        >
+          Escape, then Tab, leaves the editor
+        </p>
+      )}
       {kit === null ? <PlainCode file={file} label={label} /> : <div ref={host} className="h-full" />}
     </div>
   )

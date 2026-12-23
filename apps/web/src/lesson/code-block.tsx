@@ -64,11 +64,11 @@ export const CodeBlockView = ({ block }: { readonly block: Pick<CodeBlock, "file
         <>
           <div className="flex min-h-12 flex-wrap items-center gap-3 border-border border-t px-3 py-2">
             {working ? (
-              <Button size="small" onClick={stop}>
+              <Button size="small" className="min-w-16" onClick={stop}>
                 Stop
               </Button>
             ) : (
-              <Button size="small" inactive={kit === null} onClick={start}>
+              <Button size="small" className="min-w-16" inactive={kit === null} onClick={start}>
                 Run
               </Button>
             )}

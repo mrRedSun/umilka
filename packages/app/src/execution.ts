@@ -162,7 +162,11 @@ export const ExecutionLive = (
           }
           return yield* limits.take("compile-user", a.userId, compileBudget).pipe(
             Effect.mapError(({ retryAfterMs }) =>
-              refused("rate-limited", "You are compiling very quickly. Wait a few seconds.", retryAfterMs),
+              refused(
+                "rate-limited",
+                `That was a lot of programs at once. Try again in ${Math.ceil(retryAfterMs / 1000)} s.`,
+                retryAfterMs,
+              ),
             ),
             Effect.andThen(shared(key, compile(key, unit))),
             Effect.tap((result) => record(result, false)),

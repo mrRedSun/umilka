@@ -221,8 +221,9 @@ const CheckResults = ({
   readonly checks: ReadonlyArray<CheckView>
   readonly goTo?: GoTo | undefined
 }) => {
-  const firstFailure = results.find(({ grade }) => grade !== "passed")
   const byId = new Map<CheckId, CheckView>(checks.map((check) => [check.id, check]))
+  /** A hidden check has nothing to show, so it does not take this place. */
+  const firstFailure = results.find(({ checkId, grade }) => grade !== "passed" && byId.get(checkId)?.title != null)
   return (
     <ul className="space-y-4">
       {results.map((result) => {

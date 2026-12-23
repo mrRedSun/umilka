@@ -11,6 +11,9 @@ const limitMs = 9_000
 const say = (message: string, more: object = {}) =>
   process.stdout.write(`${JSON.stringify({ message, timestamp: new Date().toISOString(), ...more })}\n`)
 
+// React and Start read it when they load, and their development modes are slower and say more.
+process.env.NODE_ENV = "production"
+
 const build: typeof import("../src/server.ts") = await import(new URL("../dist/server/server.js", import.meta.url).href)
 
 const app = await build.startApp().catch((cause: unknown) => {

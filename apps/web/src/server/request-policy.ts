@@ -77,6 +77,15 @@ const harden = (response: Response, nonce: string, production: boolean): Respons
   return hardened
 }
 
+/**
+ * Our server functions answer in envelopes and fail with plain Responses (bridge.ts). An error that
+ * Start wrote itself means it could not read the request, and it quotes what went wrong inside.
+ */
+const withoutInternals = (response: Response): Response =>
+  response.status >= 400 && response.headers.has("x-tss-serialized")
+    ? new Response("Bad request", { status: 400, headers: { "content-type": "text/plain", "x-tss-raw": "thrown" } })
+    : response
+
 const refuse = (status: number, text: string) =>
   new Response(text, { status, headers: { "content-type": "text/plain; charset=utf-8" } })
 
@@ -93,7 +102,7 @@ export const withRequestPolicy =
         return refuse(421, `This site is at ${options.publicOrigin.origin}`)
       }
       if (isForged(request, options.publicOrigin)) return refuse(403, "Forbidden")
-      return handler(request, { nonce })
+      return withoutInternals(await handler(request, { nonce }))
     }
     const response = harden(await answer(), nonce, options.production)
     options.log({

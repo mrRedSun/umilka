@@ -72,17 +72,18 @@ const act = (action: ((() => void) | null) | undefined) => {
  * in a style attribute, which the content security policy blocks and reports. So the editor makes
  * the change itself, through the same input handlers (closing brackets, for one) as any typing.
  *
- * The range comes from the event, not from the editor's state: dictation tools and extensions
+ * The range comes from the document, not from the editor's state: dictation tools and extensions
  * select and insert in one go, before the state has heard of the selection.
  */
 const typeOverSelection = EditorView.domEventHandlers({
   beforeinput: (event, view) => {
     const { data, inputType } = event
-    const [target] = event.getTargetRanges()
-    if (inputType !== "insertText" || data === null || target === undefined) return false
-    if (target.collapsed || view.composing || view.state.readOnly) return false
-    const from = view.posAtDOM(target.startContainer, target.startOffset)
-    const to = view.posAtDOM(target.endContainer, target.endOffset)
+    if (inputType !== "insertText" || data === null || view.composing || view.state.readOnly) return false
+    const selection = view.contentDOM.ownerDocument.getSelection()
+    if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return false
+    const { startContainer, startOffset, endContainer, endOffset } = selection.getRangeAt(0)
+    const from = view.posAtDOM(startContainer, startOffset)
+    const to = view.posAtDOM(endContainer, endOffset)
     const { main } = view.state.selection
     if (main.from !== from || main.to !== to) view.dispatch({ selection: { anchor: from, head: to } })
 

@@ -70,7 +70,8 @@ const SiteFilesBySettings = Layer.unwrap(Settings.use((settings) => Effect.succe
 const AppLive = Layer.mergeAll(LearningLive, ExecutionBySettings, AuthByMode, SiteFilesBySettings).pipe(
   Layer.provideMerge(Ports),
   Layer.provideMerge(SettingsLive),
-  Layer.provide(Logger.layer([Logger.consoleJson])),
+  // Merged, not only provided: what runs on the runtime later logs with it too.
+  Layer.provideMerge(Logger.layer([Logger.consoleJson])),
 )
 
 /** What server functions and routes may use. The runtime holds the ports too, for `health` alone. */

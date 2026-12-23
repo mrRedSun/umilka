@@ -36,7 +36,8 @@ export const startApp = async (): Promise<App> => {
     fetch: withRequestPolicy(async (request, context) => start(request, { context }), {
       publicOrigin,
       production: env === "production",
-      nameOf: (request, { pathname }) => callName(request) ?? routePattern(patterns, pathname) ?? "unknown",
+      // Rendering a page calls server functions with the page's own request, so ask for the page first.
+      nameOf: (request, { pathname }) => routePattern(patterns, pathname) ?? callName(request) ?? "unknown",
       log: (entry) => {
         runtime.runFork(Effect.logInfo("request").pipe(Effect.annotateLogs({ ...entry })))
       },

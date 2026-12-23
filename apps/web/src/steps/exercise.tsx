@@ -202,13 +202,21 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
 
       <StepBar wide message={message}>
         {working ? (
-          <Button onClick={stop}>Stop</Button>
+          <Button className="min-w-20" onClick={stop}>
+            Stop
+          </Button>
         ) : (
-          <Button inactive={!ready || sending} onClick={startRun} aria-keyshortcuts="Control+Enter Meta+Enter">
+          <Button
+            className="min-w-20"
+            inactive={!ready || sending}
+            onClick={startRun}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+          >
             Run
           </Button>
         )}
         <Button
+          className="min-w-32"
           variant={goOn ? "outline" : "primary"}
           inactive={!ready || busy}
           onClick={() => void startCheck()}
