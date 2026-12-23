@@ -17,6 +17,7 @@ import { useTechnology } from "../lesson/technology.tsx"
 import { useExecution } from "../lesson/use-execution.ts"
 import { useWorkspace } from "../lesson/use-workspace.ts"
 import type { SaveState } from "../lesson/workspace.ts"
+import { cn } from "../lib/cn.ts"
 import { plural } from "../lib/plural.ts"
 import { isDone, type StepRenderer, type StepRendererProps } from "./types.ts"
 
@@ -247,7 +248,7 @@ const ChecksList = ({ checks }: { readonly checks: Checks }) => {
         What gets checked
       </h2>
       {/* The titles line up; the triangles hang to their left. */}
-      <ul className="mt-2 space-y-2 pl-[17px]">
+      <ul className={cn("mt-2 space-y-2", visible.some(({ source }) => source !== null) && "pl-[17px]")}>
         {visible.map(({ id, title, source }) => (
           <li key={id}>
             {source === null ? (
