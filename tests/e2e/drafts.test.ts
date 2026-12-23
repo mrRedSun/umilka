@@ -33,6 +33,16 @@ const comeBack = async (page: Page) => {
   await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
   await exercise(page).editor.waitFor()
 }
+/** The text between the start of the code and the browser's own caret. */
+const beforeCaret = (page: Page) =>
+  exercise(page).editor.evaluate((code) => {
+    const { focusNode, focusOffset } = getSelection() ?? {}
+    if (!focusNode || !code.contains(focusNode)) return null
+    const range = document.createRange()
+    range.setStart(code, 0)
+    range.setEnd(focusNode, focusOffset ?? 0)
+    return range.toString()
+  })
 /** The same learner writes this in another page, which is then closed. */
 const saveIn = async (other: Page, text: string) => {
   await exercise(other).write(text)
@@ -142,6 +152,8 @@ describe("coming back to an exercise", () => {
     await comeBack(page)
     // The focus alone, because a click would move the cursor.
     await editor.focus()
+    // The browser first puts its caret at the start, and the editor moves it back a moment later.
+    await expect.poll(() => beforeCaret(page)).toBe("// one")
     await page.keyboard.insertText(" and a half")
     await expect.poll(() => editor.innerText()).toContain("// one and a half")
     await page.keyboard.press("ControlOrMeta+z")
