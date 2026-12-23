@@ -5,15 +5,13 @@
  */
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { CourseId, LessonId, StepId } from "@workspace/domain"
-import { Option, Schema } from "effect"
+import { Effect, Option, Result, Schema } from "effect"
+import { AtomRegistry } from "effect/reactivity"
 import { useState } from "react"
 import { toSignIn } from "../../../account/visitor.ts"
 import { LessonView } from "../../../lesson/lesson-view.tsx"
-import { useLesson } from "../../../lesson/use-lesson.ts"
+import { loadLesson, useLesson } from "../../../lesson/use-lesson.ts"
 import { pageTitle } from "../../../lib/page-title.ts"
-import { call } from "../../../server/call.ts"
-import { GetLesson } from "../../../server/contracts.ts"
-import { getLesson } from "../../../server/functions.ts"
 import { isDone } from "../../../steps/types.ts"
 
 const Params = Schema.Struct({ courseId: CourseId, lessonId: LessonId })
@@ -23,24 +21,27 @@ export const Route = createFileRoute("/learn/$courseId/$lessonId")({
   // A step id that makes no sense opens the lesson all the same.
   validateSearch: ({ step }: Record<string, unknown>): { step?: StepId } =>
     Option.match(decodeStep(step), { onNone: () => ({}), onSome: (id) => ({ step: id }) }),
-  loader: async ({ params, location }) => {
-    const input = Schema.decodeUnknownOption(Params)(params)
-    if (Option.isNone(input)) throw notFound()
-    const result = await call(getLesson, GetLesson, input.value)
-    if (result.ok) return result.value
-    if (result.error._tag === "NotFound") throw notFound()
-    if (result.error._tag === "Unauthenticated") throw toSignIn(location)
+  loader: async ({ params, location, context: { registry }, abortController: { signal } }) => {
+    const address = Schema.decodeUnknownOption(Params)(params)
+    if (Option.isNone(address)) throw notFound()
+    const result = await Effect.runPromise(
+      Effect.result(Effect.provideService(loadLesson(address.value), AtomRegistry.AtomRegistry, registry)),
+      { signal },
+    )
+    if (Result.isSuccess(result)) return { address: address.value, title: result.success.lesson.title }
+    if (result.failure._tag === "NotFound") throw notFound()
+    if (result.failure._tag === "Unauthenticated") throw toSignIn(location)
     throw new Error("the lesson could not be loaded")
   },
   // Loaded once per visit: moving between its steps asks for nothing, coming back asks again.
   staleTime: Number.POSITIVE_INFINITY,
   gcTime: 0,
-  head: ({ loaderData }) => ({ meta: [{ title: pageTitle(loaderData?.lesson.title) }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: pageTitle(loaderData?.title) }] }),
   component: LessonRoute,
 })
 
 function LessonRoute() {
-  const lesson = useLesson(Route.useLoaderData())
+  const lesson = useLesson(Route.useLoaderData().address)
   const { step } = Route.useSearch()
   const { steps } = lesson.page
   // Decided once, so finishing this step does not move the page on by itself.

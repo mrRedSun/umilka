@@ -3,7 +3,8 @@
 import latinMono from "@ibm/plex-mono/fonts/split/woff2/IBMPlexMono-Regular-Latin1.woff2?url"
 import latinSans from "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-Regular-Latin1.woff2?url"
 import latinSemiBold from "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-SemiBold-Latin1.woff2?url"
-import { createRootRoute, HeadContent, Link, Outlet, Scripts, useRouter } from "@tanstack/react-router"
+import { createRootRouteWithContext, HeadContent, Link, Outlet, Scripts, useRouter } from "@tanstack/react-router"
+import type { AtomRegistry } from "effect/reactivity"
 import { type ReactNode, useLayoutEffect } from "react"
 import { loadVisitor } from "../account/visitor.ts"
 import { favicon } from "../components/logo.tsx"
@@ -18,7 +19,7 @@ import styles from "../styles.css?url"
 const font = (href: string) =>
   ({ rel: "preload", as: "font", type: "font/woff2", href, crossOrigin: "anonymous" }) as const
 
-export const Route = createRootRoute({
+export const Route = createRootRouteWithContext<{ readonly registry: AtomRegistry.AtomRegistry }>()({
   loader: loadVisitor,
   // Signing in and out load a new page (account/enter.ts).
   staleTime: Number.POSITIVE_INFINITY,

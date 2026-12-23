@@ -18,11 +18,11 @@ export type Envelope<A, E> = { readonly ok: true; readonly value: A } | { readon
  * nothing at all within the time limit (`late`: then nobody knows whether it was done).
  * `status` is the HTTP status, or null when there was no response.
  */
-export interface CallFailed {
-  readonly _tag: "CallFailed"
-  readonly status: number | null
-  readonly late: boolean
-}
+export const CallFailed = Schema.TaggedStruct("CallFailed", {
+  status: Schema.NullOr(Schema.Int),
+  late: Schema.Boolean,
+})
+export type CallFailed = typeof CallFailed.Type
 
 const failed = (status: number | null, late = false) =>
   ({ ok: false, error: { _tag: "CallFailed", status, late } }) as const
