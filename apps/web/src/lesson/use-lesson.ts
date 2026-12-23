@@ -7,6 +7,7 @@ import { call } from "../server/call.ts"
 import { RecordEvidence } from "../server/contracts.ts"
 import { recordEvidence } from "../server/functions.ts"
 import type { StepHostProps } from "../steps/index.tsx"
+import { foreseen } from "../steps/types.ts"
 
 type Recorded = Awaited<ReturnType<StepHostProps["record"]>>
 
@@ -33,10 +34,16 @@ export const useLesson = (page: LessonPage): Lesson => {
   /** A page loaded again already has the server's answers, so these belong to one page. */
   const [answers, setAnswers] = useState({ page, steps: nothingYet })
   const steps = answers.page === page ? answers.steps : nothingYet
+  /** One entry for each piece of evidence on its way. A failure takes back what was shown by ending the call. */
+  const [hoped, setHoped] = useState<ReadonlyArray<{ readonly stepId: StepId }>>([])
 
   const record = useCallback(
     async (stepId: StepId, evidence: unknown): Promise<Recorded> => {
+      // The learner can go on to another step meanwhile, so each call takes back only its own.
+      const mine = { stepId }
+      setHoped((before) => [...before, mine])
       const result = await call(recordEvidence, RecordEvidence, { courseId: page.course.id, stepId, evidence })
+      setHoped((before) => before.filter((each) => each !== mine))
       if (result.ok) {
         const { status, feedback } = result.value
         setAnswers((before) => {
@@ -64,7 +71,10 @@ export const useLesson = (page: LessonPage): Lesson => {
   )
   return {
     page,
-    statusOf: (slot) => steps.get(slot.view.id)?.status ?? slot.status,
+    statusOf: (slot) =>
+      (hoped.some(({ stepId }) => stepId === slot.view.id) ? foreseen(slot.view) : null) ??
+      steps.get(slot.view.id)?.status ??
+      slot.status,
     recallOf: (slot) => [...slot.recall, ...(steps.get(slot.view.id)?.feedback ?? [])],
     record,
   }
