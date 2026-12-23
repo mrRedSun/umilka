@@ -1,0 +1,91 @@
+id: methods-and-traits-quiz
+kind: quiz
+title: Methods and traits
+questions:
+  - id: finish-twice
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Copyright 2023 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/methods-and-traits/methods.md): a race with a name
+      # // only, finished twice, as the instructor notes suggest trying.
+      struct CarRace {
+          name: String,
+      }
+
+      impl CarRace {
+          fn finish(self) {
+              println!("Race {} is finished", self.name);
+          }
+      }
+
+      fn main() {
+          let race = CarRace { name: String::from("Monaco Grand Prix") };
+          race.finish();
+          race.finish();
+      }
+    answer: false
+    explanation: |
+      `finish` takes `self`, so the first call takes the race away from `main`, and the second
+      call has nothing left to use. With `&self`, both calls would compile.
+  - id: default-method
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Copyright 2024 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/methods-and-traits/traits/implementing.md): a
+      # // parrot whose `impl` replaces the default `greet`.
+      trait Pet {
+          fn talk(&self) -> String;
+
+          fn greet(&self) {
+              println!("Hello, {}", self.talk());
+          }
+      }
+
+      struct Parrot;
+
+      impl Pet for Parrot {
+          fn talk(&self) -> String {
+              String::from("Polly")
+          }
+
+          fn greet(&self) {
+              println!("Polly wants a cracker");
+          }
+      }
+
+      fn main() {
+          Parrot.greet();
+      }
+    options:
+      - id: a
+        text: Polly wants a cracker
+      - id: b
+        text: Hello, Polly
+        feedback: The `impl` for `Parrot` writes its own `greet`, which takes the place of the default.
+      - id: c
+        text: It does not compile
+        feedback: An `impl` may replace a default method with its own.
+    answer: a
+    explanation: |
+      A default method is used only by implementations that do not write their own. `Parrot`
+      writes `greet`, so its version runs.
+  - id: which-receiver
+    type: single-choice
+    prompt: A method changes the value it is called on, and the caller keeps using the value afterwards. Which receiver does it take?
+    options:
+      - id: a
+        text: "`&mut self`"
+      - id: b
+        text: "`&self`"
+        feedback: A shared reference cannot change the value.
+      - id: c
+        text: "`self`"
+        feedback: "`self` takes the value away from the caller, which then cannot use it again."
+    answer: a
+    explanation: |
+      `&mut self` borrows the value with an exclusive reference: the method can change it, and
+      the caller has it back afterwards.
