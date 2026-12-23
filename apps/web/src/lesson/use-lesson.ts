@@ -10,32 +10,40 @@ import type { StepHostProps } from "../steps/index.tsx"
 
 type Recorded = Awaited<ReturnType<StepHostProps["record"]>>
 
+/** What the learner did to one step since the page was loaded. */
+interface Since {
+  readonly status: StepStatus
+  readonly feedback: ReadonlyArray<unknown>
+}
+
 export interface Lesson {
   readonly page: LessonPage
   readonly statusOf: (slot: StepSlot) => StepStatus
+  /** Every piece of feedback the learner was given, encoded, oldest first. A step they come back to shows it. */
+  readonly recallOf: (slot: StepSlot) => ReadonlyArray<unknown>
   readonly record: (stepId: StepId, evidence: unknown) => Promise<Recorded>
 }
+
+const nothingYet: ReadonlyMap<StepId, Since> = new Map()
 
 const failed = (message: string): Recorded => ({ ok: false, message })
 
 export const useLesson = (page: LessonPage): Lesson => {
   const router = useRouter()
-  /** The server's latest answers. A page loaded again already has them, so they belong to one page. */
-  const [answers, setAnswers] = useState<{
-    readonly page: LessonPage
-    readonly statuses: ReadonlyMap<StepId, StepStatus>
-  }>({ page, statuses: new Map() })
-  const statuses = answers.page === page ? answers.statuses : new Map<StepId, StepStatus>()
+  /** A page loaded again already has the server's answers, so these belong to one page. */
+  const [answers, setAnswers] = useState({ page, steps: nothingYet })
+  const steps = answers.page === page ? answers.steps : nothingYet
 
   const record = useCallback(
     async (stepId: StepId, evidence: unknown): Promise<Recorded> => {
       const result = await call(recordEvidence, RecordEvidence, { courseId: page.course.id, stepId, evidence })
       if (result.ok) {
         const { status, feedback } = result.value
-        setAnswers((before) => ({
-          page,
-          statuses: new Map(before.page === page ? before.statuses : []).set(stepId, status),
-        }))
+        setAnswers((before) => {
+          const known = before.page === page ? before.steps : nothingYet
+          const given = [...(known.get(stepId)?.feedback ?? []), feedback]
+          return { page, steps: new Map(known).set(stepId, { status, feedback: given }) }
+        })
         return { ok: true, status, feedback }
       }
       const { error } = result
@@ -51,5 +59,10 @@ export const useLesson = (page: LessonPage): Lesson => {
     },
     [page, router],
   )
-  return { page, statusOf: (slot) => statuses.get(slot.view.id) ?? slot.status, record }
+  return {
+    page,
+    statusOf: (slot) => steps.get(slot.view.id)?.status ?? slot.status,
+    recallOf: (slot) => [...slot.recall, ...(steps.get(slot.view.id)?.feedback ?? [])],
+    record,
+  }
 }

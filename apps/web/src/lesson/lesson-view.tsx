@@ -16,7 +16,7 @@ import type { Lesson } from "./use-lesson.ts"
 const kinds = { explainer: "Read", exercise: "Exercise", quiz: "Quiz" } as const
 
 export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; readonly current: StepSlot }) => {
-  const { page, statusOf, record } = lesson
+  const { page, statusOf, recallOf, record } = lesson
   const { steps, course } = page
   const index = steps.indexOf(current)
   const id = current.view.id
@@ -102,6 +102,7 @@ export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; reado
           key={id}
           courseId={course.id}
           slot={current}
+          recall={recallOf(current)}
           status={status}
           heading={heading}
           next={next()}

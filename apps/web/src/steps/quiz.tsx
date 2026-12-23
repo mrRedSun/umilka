@@ -13,7 +13,8 @@ type Feedback = FeedbackOf<"quiz">
 export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, recall, send, next }) => {
   const { questions } = view
   const [feedback, setFeedback] = useState<ReadonlyMap<QuestionId, Feedback>>(
-    () => new Map(recall.map((given) => [given.questionId, given])),
+    // A wrong answer from before is no longer on the page, so neither is what was said about it.
+    () => new Map(recall.flatMap((given) => (given._tag === "Correct" ? [[given.questionId, given]] : []))),
   )
   const isRight = (question: Question) => feedback.get(question.id)?._tag === "Correct"
   const [index, setIndex] = useState(() =>

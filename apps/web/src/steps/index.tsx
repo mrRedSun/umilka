@@ -15,7 +15,7 @@ import {
   type Wire,
 } from "@workspace/domain"
 import { Schema } from "effect"
-import { type ReactNode, useMemo } from "react"
+import { type ReactNode, useState } from "react"
 import { ExerciseStep } from "./exercise.tsx"
 import { ExplainerStep } from "./explainer.tsx"
 import { QuizStep } from "./quiz.tsx"
@@ -35,6 +35,8 @@ const wires: {
 export interface StepHostProps {
   readonly courseId: CourseId
   readonly slot: StepSlot
+  /** Encoded feedback the learner was given before this step was opened. */
+  readonly recall: ReadonlyArray<unknown>
   readonly status: StepSlot["status"]
   readonly heading: ReactNode
   readonly next: StepRendererProps<StepKindTag>["next"]
@@ -49,17 +51,18 @@ export interface StepHostProps {
 
 type Bound<K extends StepKindTag> = StepHostProps & { readonly view: ViewOf<K> & { readonly _tag: K } }
 
-const Bound = <K extends StepKindTag>({ courseId, slot, view, status, heading, next, record }: Bound<K>) => {
+const Bound = <K extends StepKindTag>({ courseId, slot, view, recall, status, heading, next, record }: Bound<K>) => {
   const Renderer: StepRenderer<K> = renderers[view._tag]
   const { evidence, feedback } = wires[view._tag]
-  const recall = useMemo(() => slot.recall.map((given) => Schema.decodeUnknownSync(feedback)(given)), [slot, feedback])
+  // Once, when the step opens: what comes later the step already has, from its own answers.
+  const [given] = useState(() => recall.map((each) => Schema.decodeUnknownSync(feedback)(each)))
   return (
     <Renderer
       courseId={courseId}
       view={view}
       heading={heading}
       status={status}
-      recall={recall}
+      recall={given}
       draft={slot.draft}
       next={next}
       send={async (value) => {

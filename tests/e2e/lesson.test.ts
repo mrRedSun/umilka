@@ -88,6 +88,11 @@ describe("an exercise", () => {
     await page.getByRole("button", { name: "Show the next hint (2 of 2)" }).click()
     await page.getByText("Hint 2").waitFor()
     expect(await page.getByRole("button", { name: /hint/ }).count()).toBe(0)
+    // Still there after a look at another step, and after a reload.
+    await page.getByRole("link", { name: "Arithmetic", exact: true }).click()
+    await page.getByRole("heading", { level: 1, name: "Arithmetic" }).waitFor()
+    await page.goBack()
+    await page.getByText("Hint 2").waitFor()
     await page.reload()
     await page.getByText("Hint 2").waitFor()
   })
@@ -204,7 +209,11 @@ describe("a quiz", () => {
     await page.getByRole("button", { name: "Next question" }).click()
     await page.getByText("Question 2 of 3").waitFor()
 
-    // A reload goes on with the first open question.
+    // Coming back goes on with the first open question, with and without a reload.
+    await page.getByRole("link", { name: "Values", exact: true }).click()
+    await page.getByRole("heading", { level: 1, name: "Values" }).waitFor()
+    await page.goBack()
+    await page.getByText("Question 2 of 3").waitFor()
     await page.reload()
     await page.getByText("Question 2 of 3").waitFor()
   })

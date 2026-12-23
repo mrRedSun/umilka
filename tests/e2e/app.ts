@@ -11,7 +11,8 @@ import { type Browser, type BrowserContextOptions, chromium, type Page } from "p
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest"
 import { type Stack, startStack } from "../../tools/dev-stack.ts"
 
-export const catalogDir = join(tmpdir(), "umilka-e2e-catalog")
+/** In this checkout, so two of them can be tested at once. */
+export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
