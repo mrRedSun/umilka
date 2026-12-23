@@ -22,6 +22,7 @@ import { defineFoldCommands, foldedCode, foldsOpened, keepOutOfFolds, lookAtFold
 import { jumpLists } from "./vim/jumps.ts"
 import { countLinesAsVim, lineCount } from "./vim/lines.ts"
 import { shareClipboard } from "./vim/registers.ts"
+import { keepMarksCleared } from "./vim/search.ts"
 import { StatusLine } from "./vim/status.ts"
 import { vimTheme } from "./vim/theme.ts"
 import { finishStep, redoStep, undoStep, undoSteps } from "./vim/undo.ts"
@@ -77,6 +78,7 @@ class Editor {
     this.status = new StatusLine(cm)
     countLinesAsVim(cm)
     keepOutOfFolds(cm)
+    keepMarksCleared(cm)
 
     for (const [name, offset] of host.memory.marks) {
       cm.state.vim.marks[name] = cm.setBookmark(cm.posFromIndex(Math.min(offset, view.state.doc.length)))

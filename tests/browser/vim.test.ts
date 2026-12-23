@@ -343,6 +343,16 @@ describe("search", () => {
     await poll(async () => (await looks()).highlighted).toBe(0)
   })
 
+  it.each(["/tw<Esc>", "/one<CR><C-l>", "/one<CR>n<C-l>"])("leaves no marks after a quick %s", async (typed) => {
+    await open("¦one two one")
+    await keys(typed)
+    // Longer than the engine takes to draw them.
+    await pause(150)
+    expect((await looks()).highlighted).toBe(0)
+    await keys("/one<CR><C-l>n")
+    await poll(async () => (await looks()).highlighted).toBe(2)
+  })
+
   it("never opens the editor's own panel", async () => {
     await open("¦one", { vim: false })
     await keys("<C-f>")
