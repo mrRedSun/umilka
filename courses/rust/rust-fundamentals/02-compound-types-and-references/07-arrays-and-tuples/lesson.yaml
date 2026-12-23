@@ -1,0 +1,22 @@
+id: arrays-and-tuples
+title: Arrays and tuples
+minutes: 16
+objectives:
+  - Declare an array, read and change its elements, and print it with `{:?}`
+  - Read a panic message about an index that is out of bounds
+  - Group values of different types in a tuple, and return two values at once
+adaptedFrom:
+  - path: src/tuples-and-arrays/arrays.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [arrays, nth-element, arrays-and-tuples-quiz]
+    changes: >-
+      Instructor notes became prose, with their two out-of-bounds examples; the run-time
+      out-of-bounds panic became an exercise; the length being part of the type and the
+      `[0; N]` shorthand became quiz questions.
+  - path: src/tuples-and-arrays/tuples.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [tuples]
+    changes: Instructor notes became prose.
+# Original to this course: min-and-max, and the third question of arrays-and-tuples-quiz.
