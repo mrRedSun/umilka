@@ -63,7 +63,10 @@ const OneTimeLink = ({ what, url }: FreshLink) => {
   )
 }
 
-/** As wide as the window. Where that is too narrow the table scrolls, and the page does not. */
+/**
+ * As wide as the window. Where that is too narrow the table scrolls, and the page does not: `relative`
+ * keeps the words for screen readers, which are positioned, inside what scrolls.
+ */
 export const Table = ({
   label,
   columns,
@@ -74,7 +77,7 @@ export const Table = ({
   readonly children: ReactNode
 }) => (
   // biome-ignore lint/a11y/noNoninteractiveTabindex: what scrolls has to be reachable by keyboard
-  <section aria-label={label} tabIndex={0} className="mt-6 overflow-x-auto">
+  <section aria-label={label} tabIndex={0} className="relative mt-6 overflow-x-auto">
     <table className="w-full text-left">
       <thead>
         <tr className="border-border border-b">

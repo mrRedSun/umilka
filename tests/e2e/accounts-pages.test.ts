@@ -1,15 +1,11 @@
 /** Every account page and its problems: what assistive technology is told, and the automated rules. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { carry, forms, linkFrom, password, seed, setupLink, withDatabase } from "./accounts.ts"
+import { carry, forms, linkFrom, local, password, seed, setupLink, withDatabase } from "./accounts.ts"
 import { useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
 
 const app = useApp({ authMode: "accounts" })
-const local = (link: string) => {
-  const { pathname, hash } = new URL(link)
-  return `${pathname}${hash}`
-}
 const signedIn = async () => {
   const token = seed(app, "ada")
   seed(app, "bob")
