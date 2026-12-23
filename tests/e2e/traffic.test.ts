@@ -120,8 +120,12 @@ describe("secrets", () => {
     const { origin } = app.stack()
     for (const path of ["/courses/rust-fundamentals", ...Object.values(lessons), "/credits"])
       await page.goto(`${origin}${path}`)
-    // Also when the page asks for the lesson itself instead of being rendered with it.
-    await page.goto(`${origin}/courses/rust-fundamentals`)
+    // Also when the page asks for the lesson itself instead of being rendered with it. The button
+    // waits until the page is live, and from then on links load data and not documents.
+    await page.goto(`${origin}${step("values", "hello-world")}`)
+    await page.getByRole("button", { name: "Continue" }).click()
+    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+    await page.getByRole("link", { name: "Rust fundamentals" }).click()
     await page.getByRole("link", { name: /^Arithmetic/ }).click()
     await page.getByRole("link", { name: "Exercise: Fibonacci" }).last().click()
 
@@ -146,7 +150,7 @@ describe("secrets", () => {
     await expect.poll(() => status.innerText()).toBe("0 of 4 checks passed.")
 
     const all = await traffic()
-    expect(all.some(({ url }) => url.includes("/_serverFn/"))).toBe(true)
+    expect(all.some(({ url, body }) => url.includes("/_serverFn/") && body.includes("Exercise: Fibonacci"))).toBe(true)
     expect(leaked(all)).toEqual([])
     // Numbers in the hidden check, wherever the compiler or the plan might have put them.
     expect(all.filter(({ body }) => /75025|832040|larger_values\.rs/.test(body)).map(({ url }) => url)).toEqual([])
@@ -173,10 +177,9 @@ describe("requests", () => {
   const json = { "content-type": "application/json" }
 
   it("that change something need our own page", async () => {
-    const { page } = await app.visit("/")
+    const { page } = await app.visit(step("values", "hello-world"))
     const found = page.waitForRequest((sent) => sent.url().includes("/_serverFn/"))
-    await page.goto(`${app.stack().origin}/courses/rust-fundamentals`)
-    await page.getByRole("link", { name: /^Types and values/ }).click()
+    await page.getByRole("button", { name: "Continue" }).click()
     const real = await found
     const path = new URL(real.url()).pathname
     const body = real.postData() ?? ""
