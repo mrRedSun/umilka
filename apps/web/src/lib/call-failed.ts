@@ -1,4 +1,4 @@
-/** What to do when a call got no answer we understand. */
+/** What to do when a call got no answer we understand, or was never made. */
 import type { CallFailed } from "../server/call.ts"
 
 export const callFailedWords = ({ status, late }: CallFailed): string => {
@@ -8,3 +8,6 @@ export const callFailedWords = ({ status, late }: CallFailed): string => {
     ? "The server cannot be reached. Check your connection and try again."
     : "Something went wrong on the server. Try again."
 }
+
+export const inputRefusedWords =
+  "This was not sent: it is too long, or not what this page expects. Change it and try again."

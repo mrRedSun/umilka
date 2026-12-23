@@ -9,6 +9,7 @@ import {
   type Diagnostic,
   type ExecOutcome,
   ExecutionRefused,
+  FilePath,
   type PlannedCheck,
   type PrepareCheckResult,
   StepId,
@@ -32,6 +33,7 @@ const warning: Diagnostic = { severity: "warning", message: "unused", rendered: 
 const technology = {
   id: TechnologyId.make("fake"),
   displayName: "Fake",
+  source: { entry: FilePath.make("main.rs"), allowedPath: /./, maxFiles: 2, maxTotalBytes: 1024 },
   harness: {
     programArgv: ["program"],
     grade: (expect_, outcome) => {
@@ -51,7 +53,7 @@ const technology = {
       argvFor: (name) => ["test", name],
     },
   },
-} as Pick<Technology, "id" | "displayName"> & { harness: Partial<Technology["harness"]> } as Technology
+} as Pick<Technology, "id" | "displayName" | "source"> & { harness: Partial<Technology["harness"]> } as Technology
 
 const setup = (options: {
   readonly compiled?: CompileRunResult
@@ -92,6 +94,26 @@ describe("run", () => {
     expect(report).toEqual({ _tag: "Program", outcome: { _tag: "Ran", warnings: [warning], exec: exited("ok") } })
     expect(execs).toEqual([{ id: "a", argv: ["program"], stdin: "in", wallMs: 5_000 }])
     expect(events).toEqual([{ _tag: "Compiling" }, { _tag: "Executing", index: 0, of: 1 }])
+  })
+
+  it("sends nothing that the server would refuse, whatever its size, for a Run and for a Check", async () => {
+    const { runtime } = setup({})
+    const events: Array<RuntimeEvent> = []
+    for (const bytes of [1025, 256 * 1024 + 1]) {
+      const files = { [FilePath.make("main.rs")]: "x".repeat(bytes) }
+      const refusals = [
+        await Effect.runPromise(Effect.flip(runtime.run({ files, mode: "program" }, (event) => events.push(event)))),
+        // The gateway of this test dies when it is asked for a check.
+        await Effect.runPromise(Effect.flip(runtime.check({ ...target, files }, (event) => events.push(event)))),
+      ]
+      for (const refusal of refusals) {
+        expect(refusal).toMatchObject({
+          reason: "source-policy",
+          detail: "the files are larger than 1 KiB in total",
+        })
+      }
+    }
+    expect(events).toEqual([])
   })
 
   it("lists the learner's tests and runs each alone", async () => {

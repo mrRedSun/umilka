@@ -1,7 +1,7 @@
 /** What the account pages say when something is refused. None of it tells whether an account exists. */
 import type { SignOnProblem } from "@workspace/app"
-import { callFailedWords } from "../lib/call-failed.ts"
-import type { CallFailed } from "../server/call.ts"
+import { callFailedWords, inputRefusedWords } from "../lib/call-failed.ts"
+import type { CallFailed, InputRefused } from "../server/call.ts"
 
 const minute = 60_000
 
@@ -18,6 +18,7 @@ type Common =
   | { readonly _tag: "Unauthenticated" | "NotFound" | "SignOnUnavailable" }
   | { readonly _tag: "Forbidden"; readonly need?: string }
   | CallFailed
+  | InputRefused
 
 /** For everything that is about no field in particular. */
 export const generalWords = (error: Common): string => {
@@ -26,6 +27,8 @@ export const generalWords = (error: Common): string => {
       return waitWords(error.retryAfterMs)
     case "CallFailed":
       return callFailedWords(error)
+    case "InputRefused":
+      return inputRefusedWords
     case "Unauthenticated":
       return "You are signed out. Sign in and try again."
     case "SignOnUnavailable":

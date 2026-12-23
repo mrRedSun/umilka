@@ -1,10 +1,10 @@
 import { Auth, DevLearnerAuthLive, Forbidden, LearnerDirectory, Unauthenticated } from "@workspace/app"
-import { UserId } from "@workspace/domain"
+import { CourseId, FilePath, StepId, sourceHardLimits, UserId } from "@workspace/domain"
 import { Deferred, Effect, Layer, ManagedRuntime, Option, Redacted, Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { decodeInput, handle, handlePublic } from "../src/server/bridge.ts"
 import { answerWithinMs, call } from "../src/server/call.ts"
-import { contract } from "../src/server/contracts.ts"
+import { contract, SaveDraft } from "../src/server/contracts.ts"
 
 class Failed extends Schema.TaggedError<Failed>()("Failed", { why: Schema.String }) {}
 
@@ -169,6 +169,18 @@ describe("call", () => {
     expect(ok).toEqual({ ok: true, value: { at: new Date(0) } })
     const failed = await call(async () => ({ ok: false, error: { _tag: "Failed", why: "no" } }), Learn, { n: 1 })
     expect(!failed.ok && failed.error).toBeInstanceOf(Failed)
+  })
+
+  it("sends nothing that the contract does not take, and does not call that a lost connection", async () => {
+    const server = vi.fn()
+    const huge = {
+      courseId: CourseId.make("c"),
+      stepId: StepId.make("s"),
+      files: { [FilePath.make("main.rs")]: "x".repeat(sourceHardLimits.maxTotalBytes + 1) },
+    }
+    // Only the tag: what was refused may be a password.
+    expect(await call(server, SaveDraft, huge)).toEqual({ ok: false, error: { _tag: "InputRefused" } })
+    expect(server).not.toHaveBeenCalled()
   })
 
   it("has one name for a call that got no answer", async () => {
