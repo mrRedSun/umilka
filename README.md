@@ -64,6 +64,7 @@ pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec p
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
 pnpm jail:cost       # what a compile job costs in each jail
 pnpm timings         # Run and Check, from the page to the graded result
+node tools/measure-lesson.ts   # after pnpm build: size of the browser's scripts, all and for a lesson
 ```
 
 On one machine, run `check:sandbox` and `check:e2e` one after the other. Each file of `check:sandbox`

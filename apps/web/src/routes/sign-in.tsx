@@ -28,8 +28,8 @@ export const Route = createFileRoute("/sign-in")({
     return { ...(path === "/" ? {} : { to: path }), ...(known === undefined ? {} : { problem: known }) }
   },
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const { learner } = await needAccounts()
+  loader: async ({ deps, abortController }) => {
+    const { learner } = await needAccounts({ abortController })
     // A new page, because the one that led here may still hold somebody else's code (account/enter.ts).
     // With something to say, the page stays: whoever is signed in tried to sign in as somebody else.
     if (learner !== null && deps.problem === undefined)

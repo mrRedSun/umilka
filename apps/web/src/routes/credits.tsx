@@ -11,8 +11,8 @@ import { GetCredits } from "../server/contracts.ts"
 import { getCredits } from "../server/functions.ts"
 
 export const Route = createFileRoute("/credits")({
-  loader: async () => {
-    const result = await call(getCredits, GetCredits, {})
+  loader: async ({ abortController: { signal } }) => {
+    const result = await call(getCredits, GetCredits, {}, { signal })
     if (result.ok) return result.value
     throw new Error("the credits could not be loaded")
   },

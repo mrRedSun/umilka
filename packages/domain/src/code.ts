@@ -22,14 +22,17 @@ export const sourceBytes = (files: Readonly<Record<string, string>>): number => 
   return Object.values(files).reduce((total, text) => total + utf8.encode(text).length, 0)
 }
 
-/** A learner workspace or authored file set. The record shape makes duplicate paths unrepresentable. */
-export const SourceFiles = strictRecord(FilePath, Schema.String).pipe(
+/** Files of any size: what a learner has typed so far. The record shape makes duplicate paths unrepresentable. */
+export const TypedFiles = strictRecord(FilePath, Schema.String)
+
+/** A learner workspace or authored file set, small enough to be sent and stored. */
+export const SourceFiles = TypedFiles.pipe(
   Schema.check(
     Schema.isMaxProperties(sourceHardLimits.maxFiles),
     Schema.makeFilter((files: Readonly<Record<string, string>>) =>
       sourceBytes(files) <= sourceHardLimits.maxTotalBytes
         ? undefined
-        : `the files are larger than ${sourceHardLimits.maxTotalBytes} bytes in total`,
+        : `the files are larger than ${sourceHardLimits.maxTotalBytes / 1024} KiB in total`,
     ),
   ),
 )

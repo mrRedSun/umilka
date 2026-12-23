@@ -1,4 +1,5 @@
 /** What the admin pages show. */
+import type { Waiting } from "../account/visitor.ts"
 import { getAuditLog, getInvites, getUsers } from "../server/admin-functions.ts"
 import { call } from "../server/call.ts"
 import { GetAuditLog, GetInvites, GetUsers } from "../server/contracts.ts"
@@ -9,8 +10,9 @@ const shown = <A>(result: { readonly ok: true; readonly value: A } | { readonly 
   throw new Error("the admin page could not be loaded")
 }
 
-export const loadUsers = async (after: string | undefined) =>
-  shown(await call(getUsers, GetUsers, { after: after ?? null }))
-export const loadInvites = async () => shown(await call(getInvites, GetInvites, {}))
-export const loadAudit = async (before: number | undefined) =>
-  shown(await call(getAuditLog, GetAuditLog, { before: before ?? null }))
+export const loadUsers = async (after: string | undefined, { abortController: { signal } }: Waiting) =>
+  shown(await call(getUsers, GetUsers, { after: after ?? null }, { signal }))
+export const loadInvites = async ({ abortController: { signal } }: Waiting) =>
+  shown(await call(getInvites, GetInvites, {}, { signal }))
+export const loadAudit = async (before: number | undefined, { abortController: { signal } }: Waiting) =>
+  shown(await call(getAuditLog, GetAuditLog, { before: before ?? null }, { signal }))

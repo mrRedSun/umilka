@@ -23,10 +23,10 @@ export const Route = createFileRoute("/learn/$courseId/$lessonId")({
   // A step id that makes no sense opens the lesson all the same.
   validateSearch: ({ step }: Record<string, unknown>): { step?: StepId } =>
     Option.match(decodeStep(step), { onNone: () => ({}), onSome: (id) => ({ step: id }) }),
-  loader: async ({ params, location }) => {
+  loader: async ({ params, location, abortController: { signal } }) => {
     const input = Schema.decodeUnknownOption(Params)(params)
     if (Option.isNone(input)) throw notFound()
-    const result = await call(getLesson, GetLesson, input.value)
+    const result = await call(getLesson, GetLesson, input.value, { signal })
     if (result.ok) return result.value
     if (result.error._tag === "NotFound") throw notFound()
     if (result.error._tag === "Unauthenticated") throw toSignIn(location)

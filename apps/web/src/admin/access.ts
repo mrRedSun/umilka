@@ -1,15 +1,15 @@
 /** Who sees the admin pages. The server decides again for every call. */
 import { notFound, redirect } from "@tanstack/react-router"
-import { loadVisitor, toSignIn } from "../account/visitor.ts"
+import { loadVisitor, toSignIn, type Waiting } from "../account/visitor.ts"
 import type { Visitor } from "../lib/visitor.ts"
 
-interface Place {
+interface Place extends Waiting {
   readonly location: { readonly href: string }
 }
 
 /** For everybody who is no admin these pages do not exist. */
-const loadAdmin = async ({ location }: Place): Promise<{ visitor: Visitor; ready: boolean }> => {
-  const visitor = await loadVisitor()
+const loadAdmin = async ({ location, abortController }: Place): Promise<{ visitor: Visitor; ready: boolean }> => {
+  const visitor = await loadVisitor({ abortController })
   if (!visitor.accounts) throw notFound()
   if (visitor.learner === null) throw toSignIn(location)
   if (visitor.learner.admin === "no") throw notFound()

@@ -1,5 +1,5 @@
 import { Effect, Option, Result, Schema, SchemaGetter, type SchemaIssue } from "effect"
-import { CheckResult, CheckSpec, FilePath, SourceFiles } from "../code.ts"
+import { CheckResult, CheckSpec, FilePath, SourceFiles, TypedFiles } from "../code.ts"
 import { contentDigest } from "../digest.ts"
 import { codeBlocksIn, Doc } from "../doc.ts"
 import { CheckId, CheckTicketId, Digest, StepId } from "../ids.ts"
@@ -273,7 +273,7 @@ export const exerciseWorkspace = (
   saved: SourceFiles | null,
 ): SourceFiles => {
   const locked = new Set<string>(readonly)
-  return SourceFiles.make(
+  return TypedFiles.make(
     Object.fromEntries(
       Object.entries(starter).map(([path, text]) => [
         path,

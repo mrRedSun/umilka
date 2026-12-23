@@ -10,8 +10,8 @@ import { GetCourses } from "../server/contracts.ts"
 import { getCourses } from "../server/functions.ts"
 
 export const Route = createFileRoute("/")({
-  loader: async ({ location }) => {
-    const result = await call(getCourses, GetCourses, {})
+  loader: async ({ location, abortController: { signal } }) => {
+    const result = await call(getCourses, GetCourses, {}, { signal })
     if (result.ok) return result.value
     if (result.error._tag === "Unauthenticated") throw toSignIn(location)
     throw new Error("the courses could not be loaded")
