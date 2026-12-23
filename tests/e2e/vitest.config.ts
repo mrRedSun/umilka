@@ -1,0 +1,14 @@
+/** `pnpm check:e2e`: the real app, sandbox and Chromium. Needs Docker and `pnpm exec playwright install chromium`. */
+import { defineConfig } from "vitest/config"
+
+export default defineConfig({
+  test: {
+    root: import.meta.dirname,
+    include: ["*.test.ts"],
+    globalSetup: ["setup.ts"],
+    testTimeout: 60_000,
+    hookTimeout: 90_000,
+    // Every file has a stack of its own.
+    maxWorkers: 3,
+  },
+})

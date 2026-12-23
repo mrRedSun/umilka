@@ -15,6 +15,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "check:sandbox": "vitest run --config tests/sandbox/vitest.config.ts",
+    "check:e2e": "vitest run --config tests/e2e/vitest.config.ts",
     "check:browser": "vitest run --config tests/browser/vitest.config.ts",
     "fixtures": "node tests/support/fixtures.ts",
     "timings": "node tests/support/timings.ts",

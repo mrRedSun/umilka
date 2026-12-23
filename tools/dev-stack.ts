@@ -21,8 +21,10 @@ export interface StackOptions {
   readonly host: string
   readonly port: number
   readonly publicOrigin: string
-  /** Database, artifacts and the built courses. */
+  /** Database and artifacts. */
   readonly dataDir: string
+  /** The built courses (`build`). */
+  readonly catalogDir: string
   /** Compose project, so a test's sandbox and a developer's never meet. */
   readonly project: string
   /** Gets every line the app logs. */
@@ -31,19 +33,25 @@ export interface StackOptions {
 
 export interface Stack {
   readonly origin: string
-  /** Stops the app cleanly and starts it again on the same data. */
-  readonly restartApp: () => Promise<void>
+  /** Stops the app cleanly and starts it again, on the same data unless `reset`. */
+  readonly restartApp: (options?: { readonly reset: boolean }) => Promise<void>
   /** Stops the app alone. Resolves to its exit code. */
   readonly stopApp: () => Promise<number | null>
   readonly stop: () => Promise<void>
 }
 
-/** Both halves of the build are quick; nothing here is kept from an earlier run. */
-export const buildApp = async (catalogDir: string): Promise<void> => {
+const composeArgs = (project: string) => ["compose", "-f", composeFile, "-p", project]
+
+/** Courses, web app and compiler image. Nothing is kept from an earlier build of the first two. */
+export const build = async (catalogDir: string): Promise<void> => {
   rmSync(catalogDir, { recursive: true, force: true })
   await Promise.all([
     run("node", ["apps/web/scripts/content.ts", "build", "--out", catalogDir], { cwd: root }),
-    run("pnpm", ["build"], { cwd: root }),
+    // Vite builds React's development half when the caller, a test runner say, set another mode.
+    run("pnpm", ["build"], { cwd: root, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_ENV: "production" } }),
+    run("docker", [...composeArgs("umilka-dev"), "build", "--quiet"], {
+      env: { ...process.env, COMPILER_TOKEN: "unused while building" },
+    }),
   ])
 }
 
@@ -53,14 +61,13 @@ const exited = (child: ChildProcess): Promise<number | null> =>
     : new Promise((resolve) => child.once("exit", resolve))
 
 export const startStack = async (options: StackOptions): Promise<Stack> => {
-  const { host, port, publicOrigin, dataDir, project, onLog } = options
-  const catalogDir = join(dataDir, "catalog")
+  const { host, port, publicOrigin, dataDir, catalogDir, project, onLog } = options
   mkdirSync(dataDir, { recursive: true })
   const token = randomBytes(32).toString("hex")
   // Port 0: Docker picks a free one, on 127.0.0.1 only.
   const env = { ...process.env, COMPILER_TOKEN: token, COMPILER_PORT: "0" }
   const compose = async (...args: ReadonlyArray<string>) =>
-    (await run("docker", ["compose", "-f", composeFile, "-p", project, ...args], { env })).stdout.trim()
+    (await run("docker", [...composeArgs(project), ...args], { env })).stdout.trim()
   const stopSandbox = () => compose("down", "--volumes", "--timeout", "5")
 
   let app: ChildProcess | null = null
@@ -112,14 +119,16 @@ export const startStack = async (options: StackOptions): Promise<Stack> => {
   }
 
   try {
-    await Promise.all([buildApp(catalogDir), compose("up", "--build", "--detach", "--wait")])
+    await compose("up", "--no-build", "--detach", "--wait")
     const compilerUrl = `http://${await compose("port", "compiler", "8080")}`
     await startApp(compilerUrl)
     return {
       origin: publicOrigin,
       stopApp,
-      restartApp: async () => {
+      restartApp: async ({ reset } = { reset: false }) => {
         await stopApp()
+        if (reset) rmSync(dataDir, { recursive: true, force: true })
+        mkdirSync(dataDir, { recursive: true })
         await startApp(compilerUrl)
       },
       stop: async () => {
@@ -155,8 +164,11 @@ if (import.meta.main) {
       )
     }
     say("Building the courses, the app and the compile sandbox. The first time takes a few minutes.")
+    const catalogDir = join(root, "data", "catalog")
+    await build(catalogDir)
     const stack = await startStack({
-      ...{ host, port, publicOrigin, project: "codepath-dev", dataDir: join(root, "data", "dev"), onLog: say },
+      ...{ host, port, publicOrigin, catalogDir, project: "umilka-dev", dataDir: join(root, "data", "dev") },
+      onLog: say,
     })
     say(`\nOpen ${stack.origin}\nPress Ctrl-C to stop everything. Progress is kept in data/dev.\n`)
     let stopping = false
