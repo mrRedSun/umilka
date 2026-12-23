@@ -3,6 +3,7 @@
  * step is complete is the server's answer, never worked out here.
  */
 import { FilePath, type SourceFiles, type ViewOf } from "@workspace/domain"
+import { Effect } from "effect"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
@@ -76,7 +77,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const startRun = () => {
     if (desk === null || busy) return
     setProblem(null)
-    void desk.workspace.flush()
+    Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
     showOutput()
     void run((runtime, onEvent) => runtime.run({ files, mode: view.mode }, onEvent))
@@ -86,7 +87,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     if (desk === null || busy) return
     setProblem(null)
     setJustPassed(false)
-    void desk.workspace.flush()
+    Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
     showOutput()
     const report = await check((runtime, onEvent) => runtime.check({ courseId, stepId: view.id, files }, onEvent))
