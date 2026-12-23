@@ -14,7 +14,8 @@ import { brotliCompress, constants } from "node:zlib"
 const maxBodyBytes = 1024 * 1024
 
 export interface HttpOptions {
-  readonly fetch: (request: Request) => Promise<Response>
+  /** `socket` is the address at the other end of the connection. */
+  readonly fetch: (request: Request, socket: string) => Promise<Response>
   readonly health: () => Promise<void>
   /** Requests carry this origin, whatever the client claims. */
   readonly publicOrigin: URL
@@ -171,7 +172,9 @@ export const createHttpServer = ({ fetch, health, publicOrigin, clientDir }: Htt
       }
       const body = await readBody(request)
       const signal = AbortSignal.any([gone.signal, cut.signal])
-      await send(await fetch(toRequest(request, body, publicOrigin, signal)), response, request.method === "HEAD")
+      const socket = request.socket.remoteAddress ?? "unknown"
+      const answered = await fetch(toRequest(request, body, publicOrigin, signal), socket)
+      await send(answered, response, request.method === "HEAD")
     } catch (cause) {
       if (cause instanceof BodyTooLarge) return plain(response, 413, "Too large", { connection: "close" })
       if (pathname === "/healthz") return plain(response, 503, "unhealthy")

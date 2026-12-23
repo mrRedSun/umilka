@@ -7,7 +7,8 @@
  *   2. decodeInput: Schema decodes the body. A failure is a client bug: 400, and nothing about it
  *      is repeated back.
  *   3. Auth.authorize(session, contract.capability): the recheck, AFTER decoding. A contract
- *      without a capability does not compile (deny by default); a public one says "public".
+ *      without a capability does not compile (deny by default); a public one says "public". A page
+ *      made for one learner is not answered as another who has signed in since.
  *   4. The Effect runs on the ManagedRuntime. The browser going away interrupts it.
  *   5. Exit -> WireEnvelope: success and typed failures are ENCODED with their schemas, so only
  *      plain JSON crosses the wire. A defect is logged and becomes a bare 500.
@@ -21,6 +22,8 @@ import type { Contract, ContractCapability } from "./contracts.ts"
 
 export interface CallRequest {
   readonly session: Option.Option<Redacted.Redacted<string>>
+  /** The learner the page says it was made for. Null while a page is made, which asks for itself. */
+  readonly learner: string | null
   readonly signal: AbortSignal
 }
 
@@ -66,14 +69,17 @@ export const handle = <R, C extends Capability, I, II, A, AE, E, EE>(
   contract: Contract<C, I, II, A, AE, E, EE>,
   run: (input: I, auth: Authorized<C>) => Effect.Effect<A, E, R | Auth>,
   input: I,
-  { session, signal }: CallRequest,
+  { session, learner, signal }: CallRequest,
 ): Promise<WireEnvelope> =>
   respond(
     runtime,
     contract,
-    Effect.flatMap(
-      Auth.use((auth) => auth.authorize(session, contract.capability)),
-      (auth) => run(input, auth),
+    Auth.use((auth) => auth.authorize(session, contract.capability)).pipe(
+      Effect.filterOrFail(
+        ({ principal }) => learner === null || learner === principal.username,
+        () => new Unauthenticated(),
+      ),
+      Effect.flatMap((auth) => run(input, auth)),
     ),
     signal,
   )

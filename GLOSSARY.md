@@ -184,16 +184,36 @@ _Avoid_: engine, executor (for the whole), backend
 ## Accounts
 
 **Development learner**:
-The single stand-in learner every request acts as before accounts exist. Never available in production.
+The single stand-in learner every request acts as when the app runs without accounts. Never available in production.
 _Avoid_: test user, guest, demo account
 
 **Admin**:
 A learner who can invite people, create password reset links and disable accounts.
-_Avoid_: moderator, owner, superuser
+_Avoid_: moderator, superuser. The owner is somebody else, see below.
+
+**Owner**:
+Whoever runs the server. Makes links and disables accounts with a command, without an account.
+_Avoid_: root, superuser, operator
+
+**One-time link**:
+A link that works once and for a limited time: a setup link, an invite or a reset link.
+_Avoid_: magic link, token (in product text)
+
+**Setup link**:
+The one-time link that makes the first account, an admin. The server writes it to its log while there is no admin.
+_Avoid_: bootstrap link, installer
 
 **Invite**:
-A one-time link an admin creates that lets one person create an account.
+A one-time link that lets one person create an account.
 _Avoid_: signup link, registration
+
+**Reset link**:
+A one-time link that sets a new password for one account.
+_Avoid_: recovery link
+
+**Two-step sign-in**:
+Signing in with a password and then a code from an authenticator app. "TOTP" in the code and in documents for developers.
+_Avoid_: 2FA, MFA (in product text)
 
 **Session**:
 A signed-in browser, remembered with how the learner signed in: password or single sign-on.

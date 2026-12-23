@@ -200,19 +200,3 @@
 dialog::backdrop {
   background: rgb(0 0 0 / 0.45);
 }
-
-/* Under its button where the browser can place it there, in the middle where it cannot. */
-.editor-help {
-  margin: auto;
-}
-.editor-help::backdrop {
-  background: transparent;
-}
-@supports (position-area: bottom) {
-  .editor-help {
-    inset: auto;
-    margin: 0.25rem 0;
-    position-area: bottom span-left;
-    position-try-fallbacks: flip-block;
-  }
-}

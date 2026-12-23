@@ -6,6 +6,7 @@
 
 import { Unauthenticated } from "@workspace/app"
 import { Schema } from "effect"
+import { setSignedOut } from "../lib/signed-out.ts"
 import type { Contract, ContractCapability } from "./contracts.ts"
 
 export type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }
@@ -35,7 +36,11 @@ export const call = async <C extends ContractCapability, I, II, A, AE, E, EE>(
   } catch (cause) {
     return { ok: false, error: { _tag: "CallFailed", status: cause instanceof Response ? cause.status : null } }
   }
-  return envelope.ok
-    ? { ok: true, value: Schema.decodeUnknownSync(contract.success)(envelope.value) }
-    : { ok: false, error: Schema.decodeUnknownSync(Schema.Union([contract.errors, Unauthenticated]))(envelope.error) }
+  if (envelope.ok) {
+    if (contract.capability !== "public") setSignedOut(false)
+    return { ok: true, value: Schema.decodeUnknownSync(contract.success)(envelope.value) }
+  }
+  const error = Schema.decodeUnknownSync(Schema.Union([contract.errors, Unauthenticated]))(envelope.error)
+  if (error instanceof Unauthenticated) setSignedOut(true)
+  return { ok: false, error }
 }

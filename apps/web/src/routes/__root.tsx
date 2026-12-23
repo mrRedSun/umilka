@@ -4,18 +4,24 @@ import latinMono from "@ibm/plex-mono/fonts/split/woff2/IBMPlexMono-Regular-Lati
 import latinSans from "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-Regular-Latin1.woff2?url"
 import latinSemiBold from "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-SemiBold-Latin1.woff2?url"
 import { createRootRoute, HeadContent, Link, Outlet, Scripts, useRouter } from "@tanstack/react-router"
-import type { ReactNode } from "react"
+import { type ReactNode, useLayoutEffect } from "react"
+import { loadVisitor } from "../account/visitor.ts"
 import { favicon } from "../components/logo.tsx"
 import { Message, SkipLink } from "../components/shell.tsx"
+import { SignedOut } from "../components/signed-out.tsx"
 import { themeScript } from "../components/theme-toggle.tsx"
 import { Button, buttonVariants } from "../components/ui/button.tsx"
 import { pageTitle } from "../lib/page-title.ts"
+import { page, useVisitor } from "../lib/visitor.ts"
 import styles from "../styles.css?url"
 
 const font = (href: string) =>
   ({ rel: "preload", as: "font", type: "font/woff2", href, crossOrigin: "anonymous" }) as const
 
 export const Route = createRootRoute({
+  loader: loadVisitor,
+  // Signing in and out load a new page (account/enter.ts).
+  staleTime: Number.POSITIVE_INFINITY,
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -26,7 +32,7 @@ export const Route = createRootRoute({
     scripts: [{ children: themeScript }],
   }),
   shellComponent: RootDocument,
-  component: Outlet,
+  component: Root,
   notFoundComponent: () => (
     <Message
       title="There is nothing here"
@@ -41,6 +47,20 @@ export const Route = createRootRoute({
   ),
   errorComponent: Broken,
 })
+
+function Root() {
+  const username = useVisitor().learner?.username ?? null
+  // Before any effect that could make a call.
+  useLayoutEffect(() => {
+    page.learner = username
+  }, [username])
+  return (
+    <>
+      <SignedOut />
+      <Outlet />
+    </>
+  )
+}
 
 function Broken() {
   const router = useRouter()

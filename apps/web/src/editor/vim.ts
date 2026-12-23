@@ -41,6 +41,8 @@ export interface VimHost {
   /** Saves now. Resolves to null when the server has it, or to why it has not. Null when nothing is kept. */
   readonly save: (() => Promise<string | null>) | null
   readonly memory: VimMemory
+  /** Shows the keys, in a dialog that gives the focus back to where it was. */
+  readonly help: () => void
 }
 
 /** The editor the learner is in. Going to another one ends insert and visual mode here. */
@@ -258,6 +260,12 @@ class Editor {
     )
   }
 
+  /** `:help`. The prompt it was typed in is about to go, so the focus goes back to the code first. */
+  readonly help = (): void => {
+    this.#view.focus()
+    this.#host.help()
+  }
+
   destroy(): void {
     this.#destroyed = true
     if (current === this) this.leave()
@@ -308,6 +316,7 @@ const configure = (): void => {
   const write = (cm: CodeMirrorV) => void editorOf(cm)?.write()
   for (const [name, short] of Object.entries(writes)) Vim.defineEx(name, short, write)
   Vim.defineAction("write", write)
+  Vim.defineEx("help", "h", (cm) => editorOf(cm)?.help())
   Vim.mapCommand("ZZ", "action", "write", {}, { context: "normal" })
   Vim.mapCommand("ZQ", "action", "write", {}, { context: "normal" })
 }

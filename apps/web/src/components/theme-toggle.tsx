@@ -27,7 +27,7 @@ export const ThemeToggle = () => {
   }
   return (
     <label className="flex items-center gap-2 text-muted-foreground text-sm">
-      Theme
+      <span className="max-sm:sr-only">Theme</span>
       <select
         value={theme}
         onChange={({ target }) => isTheme(target.value) && choose(target.value)}

@@ -55,6 +55,9 @@ export const useLesson = (page: LessonPage): Lesson => {
       if (error._tag === "CallFailed" && error.status === null) {
         return failed("Your progress was not saved: the server cannot be reached. Try again.")
       }
+      if (error._tag === "Unauthenticated") {
+        return failed("Your progress was not saved: you are signed out. Sign in, then do this again.")
+      }
       return failed("Your progress was not saved. Try again.")
     },
     [page, router],

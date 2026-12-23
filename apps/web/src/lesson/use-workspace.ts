@@ -3,6 +3,7 @@ import type { Draft } from "@workspace/app"
 import { type CourseId, exerciseWorkspace, type SourceFiles, type StepId, type ViewOf } from "@workspace/domain"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { EditorSession } from "../editor/session.ts"
+import { useVisitor } from "../lib/visitor.ts"
 import { call } from "../server/call.ts"
 import { SaveDraft } from "../server/contracts.ts"
 import { saveDraft } from "../server/functions.ts"
@@ -31,8 +32,8 @@ const save =
       : { _tag: "Failed" }
   }
 
-const deskFor = (courseId: CourseId, view: ExerciseView, draft: Draft | null): Desk => {
-  const key = `${courseId}/${view.id}`
+const deskFor = (username: string, courseId: CourseId, view: ExerciseView, draft: Draft | null): Desk => {
+  const key = `${username}/${courseId}/${view.id}`
   const content = JSON.stringify([view.starter, view.readonly])
   const existing = desks.get(key)
   if (existing?.content === content) return existing
@@ -40,7 +41,7 @@ const deskFor = (courseId: CourseId, view: ExerciseView, draft: Draft | null): D
     starter: view.starter,
     draft,
     reconcile: (saved) => exerciseWorkspace(view, saved),
-    buffer: crashBuffer(courseId, view.id),
+    buffer: crashBuffer(username, courseId, view.id),
     save: save(courseId, view.id),
     now: Date.now,
   })
@@ -66,7 +67,8 @@ export interface ExerciseWorkspace {
 
 export const useWorkspace = (courseId: CourseId, view: ExerciseView, draft: Draft | null): ExerciseWorkspace => {
   const [desk, setDesk] = useState<Desk | null>(null)
-  useEffect(() => setDesk(deskFor(courseId, view, draft)), [courseId, view, draft])
+  const username = useVisitor().learner?.username ?? ""
+  useEffect(() => setDesk(deskFor(username, courseId, view, draft)), [username, courseId, view, draft])
 
   // What the server rendered: the saved draft or the starter, before the crash buffer has a say.
   const [initial] = useState<Snapshot>(() => ({

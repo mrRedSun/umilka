@@ -10,6 +10,7 @@ import {
   GetCourse,
   GetCourses,
   GetCredits,
+  GetEditorSettings,
   GetLesson,
   PrepareCheck,
   RecordEvidence,
@@ -57,6 +58,10 @@ export const compileRun = createServerFn({ method: "POST" })
 export const prepareCheck = createServerFn({ method: "POST" })
   .validator(decodeInput(PrepareCheck))
   .handler(serve(PrepareCheck, (input, auth) => Execution.use((x) => x.prepareCheck(auth, input))))
+
+export const getEditorSettings = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetEditorSettings))
+  .handler(serve(GetEditorSettings, (_input, auth) => Learning.use((l) => l.editorSettings(auth))))
 
 export const saveEditorSettings = createServerFn({ method: "POST" })
   .validator(decodeInput(SaveEditorSettings))
