@@ -1,0 +1,27 @@
+id: reference-validity-and-geometry
+title: Reference validity and geometry
+minutes: 30
+objectives:
+  - Explain why a reference cannot outlive the value it refers to
+  - Choose between `&` and `&mut` for a function's parameters
+  - Compare floating-point results with a tolerance
+adaptedFrom:
+  - path: src/references/dangling.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [reference-validity, outlived, validity-quiz]
+    changes: >-
+      The example became an exercise to fix and a quiz question; the note on `Option` became a
+      sentence.
+  - path: src/references/exercise.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [geometry]
+    changes: Added checks that compare with a tolerance, and hints.
+  - path: src/references/solution.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [geometry, validity-quiz]
+    changes: >-
+      The instructor notes became the notes shown with the solution; changing elements through
+      `&mut` in a `for` loop became a quiz question.

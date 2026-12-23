@@ -1,0 +1,65 @@
+id: validity-quiz
+kind: quiz
+title: References that hold
+questions:
+  - id: block-reference
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Copyright 2024 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/references/dangling.md): `x` is declared before the
+      # // block, and only the reference is made inside it.
+      fn main() {
+          let x = 10;
+          let x_ref = {
+              &x
+          };
+          dbg!(x_ref);
+      }
+    answer: true
+    explanation: |
+      `x` now lives until the end of `main`, longer than `x_ref`, so the reference stays valid.
+      What matters is where the value lives, not where the reference is made.
+  - id: change-in-loop
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Copyright 2023 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/references/solution.md): the `for` loop over an
+      # // exclusive reference from the instructor notes, on an array of integers.
+      fn main() {
+          let mut v = [1, 2, 3];
+          for item in &mut v {
+              *item *= 10;
+          }
+          println!("{v:?}");
+      }
+    options:
+      - id: a
+        text: "[10, 20, 30]"
+      - id: b
+        text: "[1, 2, 3]"
+        feedback: The loop goes over `&mut v`, so `item` refers to each element of `v` itself.
+      - id: c
+        text: "30"
+        feedback: "`*item *= 10` changes each element in place; nothing adds them up."
+    answer: a
+    explanation: "Over `&mut v`, the loop gives a `&mut` to each element, and `*item *= 10` changes it."
+  - id: no-null
+    type: single-choice
+    prompt: Why does Rust code need no `null` check before using a reference?
+    options:
+      - id: a
+        text: A reference always points at a value that is still alive
+      - id: b
+        text: Rust checks every reference for `null` at run time
+        feedback: There is nothing to check. The compiler makes sure a reference always has a value behind it.
+      - id: c
+        text: A `null` reference makes the program panic
+        feedback: Safe Rust cannot make a `null` reference at all.
+    answer: a
+    explanation: |
+      A reference can never be `null`, and the compiler makes sure it never outlives its value.
+      For "maybe no value", Rust uses `Option`.
