@@ -318,7 +318,8 @@ const whileInserting = (command: (view: EditorView) => boolean) => (view: Editor
   !commanding.has(view) && (completionStatus(view.state) === "active" ? command(view) : startCompletion(view))
 /**
  * With the popup open, Tab takes the first word when none was chosen. Otherwise it goes to the next
- * stop, as `expandtab` with `softtabstop=4` does. The standard Tab indents the line. */
+ * stop, as `expandtab` with `softtabstop=4` does. The standard Tab indents the line.
+ */
 const insertTab = (view: EditorView): boolean => {
   if (commanding.has(view) || view.state.readOnly) return false
   if (completionStatus(view.state) === "active") {

@@ -67,7 +67,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:sandbox
 
-  # The browser executor in real Chromium.
+  # The browser executor and the Vim keys in real Chromium.
   browser:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
