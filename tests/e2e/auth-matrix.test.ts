@@ -233,6 +233,33 @@ describe("with accounts", () => {
   })
 })
 
+describe("where an admin needs no single sign-on", () => {
+  const app = useApp({ authMode: "accounts" })
+
+  it("a password is enough for an admin, and still nothing for a learner", async () => {
+    const wrong: Array<string> = []
+    const visitors = { user: seed(app, "user"), admin: seed(app, "admin", { role: "admin" }) }
+    for (const [who, token] of Object.entries(visitors)) {
+      const headers = cookie(token)
+      for (const { name, capability } of all) {
+        if (capability !== "admin") continue
+        const path = functions.get(nameOf(name)) ?? ""
+        const { body } = await raw(app, path, {
+          ...{ method: "POST", headers: { ...own, ...headers }, body: bodyOf(inputs[name]) },
+        })
+        if (body.includes('"Forbidden"') !== (who === "user")) wrong.push(`${who}, ${name}: ${body}`)
+      }
+      for (const path of ["/admin/users", "/admin/invites", "/admin/audit"]) {
+        const { status } = await raw(app, path, { headers })
+        if (status !== (who === "user" ? 404 : 200)) wrong.push(`${who}, ${path}: ${status}`)
+      }
+    }
+    expect(wrong).toEqual([])
+    // Without an issuer there is nothing to come back from.
+    expect((await raw(app, "/api/oidc/callback?code=x&state=x")).status).toBe(404)
+  })
+})
+
 describe("with the development learner", () => {
   const app = useApp()
 

@@ -93,11 +93,16 @@ describe("the server does not start", () => {
 })
 
 describe("the server starts", () => {
-  it("as production once single sign-on is configured, also while the issuer and the compiler are down", async () => {
+  // Nothing answers at the issuer's and the compiler's address: the app starts without them.
+  it.each([
+    ["with passwords beside single sign-on", {}],
+    ["with single sign-on alone", { PASSWORD_LOGIN: "false" }],
+    ["behind a proxy", { TRUSTED_PROXIES: "192.0.2.1,172.16.0.0/12", TRUSTED_PROXY_HOPS: "2" }],
+  ])("as production %s", async (_name, change) => {
     const own = mkdtempSync(join(tmpdir(), "umilka-e2e-production-"))
     const child = spawn(process.execPath, ["apps/web/server/main.ts"], {
       ...{ cwd: root, stdio: "ignore" },
-      env: { PATH: process.env.PATH, ...settings, ...production, DATA_DIR: own },
+      env: { PATH: process.env.PATH, ...settings, ...production, ...change, DATA_DIR: own },
     })
     try {
       const health = () =>
