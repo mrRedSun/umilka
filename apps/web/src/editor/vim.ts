@@ -17,6 +17,7 @@ import { EditorSelection, type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { CodeMirror, type CodeMirrorV, getCM, Vim, vim } from "@replit/codemirror-vim"
 import { commanding, completion } from "./editor.ts"
+import { beforeScroll, lightSelection, modeChanged } from "./motion/motion.ts"
 import { defineCommands } from "./vim/commands.ts"
 import { defineFoldCommands, foldedCode, foldsOpened, keepOutOfFolds, lookAtFolds } from "./vim/folds.ts"
 import { jumpLists } from "./vim/jumps.ts"
@@ -103,6 +104,13 @@ class Editor {
       }) as CodeMirrorV["getOption"]
     }
 
+    const scrollTo = cm.scrollTo.bind(cm)
+    cm.scrollTo = (x, y) => {
+      beforeScroll(view)
+      scrollTo(x, y)
+    }
+
+    cm.on("vim-mode-change", () => modeChanged(view))
     for (const event of ["vim-mode-change", "dialog"]) cm.on(event, this.sync)
     // The second is for `:` commands, which end without a key in the editor.
     for (const event of ["vim-keypress", "vim-command-done"]) cm.on(event, this.#settle)
@@ -216,6 +224,12 @@ class Editor {
     }
   }
 
+  /** The engine yanks what it has selected. `:y` yanks lines without selecting them. */
+  light(yanked: string): void {
+    const selected = this.cm.getSelection()
+    if (selected !== "" && yanked.startsWith(selected.trimEnd())) lightSelection(this.#view)
+  }
+
   /** The learner goes on in another editor. */
   leave(): void {
     if (!this.#destroyed) this.normal()
@@ -271,7 +285,10 @@ const writes = {
 /** The engine is one for the page, so this happens once. */
 const configure = (): void => {
   defineCommands()
-  shareClipboard((cm, message) => editorOf(cm)?.status.say(message))
+  shareClipboard(
+    (cm, message) => editorOf(cm)?.status.say(message),
+    (text) => current?.light(text),
+  )
   Object.assign(Vim.getVimGlobalState_(), { jumpList: jumpLists() })
   defineFoldCommands()
 

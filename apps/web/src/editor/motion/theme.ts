@@ -1,0 +1,75 @@
+/** What the motion draws, in the page's own colours, and how things arrive that only have to appear. */
+import { EditorView } from "@codemirror/view"
+import { tuning } from "./tuning.ts"
+
+const { panel, matchMs, ease } = tuning
+const arrives = { animation: `cm-motionArrive ${panel.arriveMs}ms ${ease}` }
+
+export const motionTheme = EditorView.theme({
+  "@keyframes cm-motionArrive": { from: { opacity: "0", translate: `0 ${panel.px}px` } },
+  "@keyframes cm-motionAppear": { from: { opacity: "0" } },
+  "@keyframes cm-motionMatch": { from: { backgroundColor: "transparent", outlineColor: "transparent" } },
+
+  ".cm-motionCursors": { zIndex: "151", pointerEvents: "none" },
+  ".cm-motionCursor": {
+    visibility: "hidden",
+    backgroundColor: "var(--foreground)",
+    color: "var(--code)",
+    contain: "strict",
+    whiteSpace: "pre",
+  },
+  ".cm-motionCursor > span": { position: "absolute" },
+  ".cm-motionRing": { outline: "2px solid var(--primary)", borderRadius: "1px", opacity: "0" },
+  ".cm-motionFlashes": { zIndex: "-1", pointerEvents: "none" },
+  ".cm-motionFlash": { backgroundColor: "color-mix(in srgb, var(--primary) 32%, transparent)", opacity: "0" },
+
+  ".cm-searchMatch": { animation: `cm-motionMatch ${matchMs}ms ease-out` },
+  ".cm-tooltip-autocomplete": arrives,
+  ".cm-vimPrompting .cm-vimPrompt": arrives,
+  ".cm-vimMessage": arrives,
+  ".cm-vimStatus": { position: "relative" },
+  ".cm-motionGone": { position: "absolute", overflow: "hidden", color: "var(--muted-foreground)", whiteSpace: "pre" },
+  ".cm-motionGone span": { display: "none" },
+  ".cm-motionGone input": {
+    padding: "0",
+    border: "none",
+    background: "transparent",
+    color: "inherit",
+    font: "inherit",
+  },
+  ".cm-motionPopup": {
+    pointerEvents: "none",
+    "& > ul": {
+      margin: "0",
+      padding: "0",
+      minWidth: "250px",
+      maxHeight: "10em",
+      overflow: "hidden",
+      fontFamily: "monospace",
+      whiteSpace: "nowrap",
+      listStyle: "none",
+    },
+    "& > ul > li": { padding: "1px 3px", lineHeight: "1.2" },
+    "& > ul > li[aria-selected]": { backgroundColor: "var(--primary)", color: "var(--primary-foreground)" },
+  },
+
+  "@media (prefers-reduced-motion: reduce)": {
+    ".cm-tooltip-autocomplete, .cm-vimPrompting .cm-vimPrompt, .cm-vimMessage": {
+      animationName: "cm-motionAppear",
+    },
+  },
+  // There the browser paints every background in the page's own colour, and a block would be nothing.
+  "@media (forced-colors: active)": {
+    "&.cm-focused .cm-fat-cursor, .cm-motionCursor": {
+      forcedColorAdjust: "none",
+      background: "CanvasText",
+      color: "Canvas !important",
+    },
+    '&.cm-focused .cm-fat-cursor[style*="color: transparent"], &.cm-focused.cm-onFold .cm-fat-cursor': {
+      background: "transparent",
+      boxShadow: "inset 0 -3px 0 CanvasText",
+      color: "transparent !important",
+    },
+    ".cm-motionFlash": { backgroundColor: "Highlight" },
+  },
+})

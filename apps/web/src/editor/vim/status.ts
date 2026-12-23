@@ -1,5 +1,6 @@
 /** The line below the code: the mode, what was just said or the `:` prompt, and the pending keys. */
 import { type CodeMirrorV, Vim } from "@replit/codemirror-vim"
+import { leave } from "../motion/panels.ts"
 
 const element = (className: string, ...children: ReadonlyArray<Node>): HTMLElement => {
   const made = document.createElement("div")
@@ -52,6 +53,8 @@ export class StatusLine {
   readonly #pending = element("cm-vimPending")
   /** The library fills it: with the prompt, or with a mode line of its own that stays hidden. */
   readonly #prompt = element("cm-vimPrompt")
+  /** The prompt that is open. */
+  #dialog: HTMLElement | null = null
   readonly #said = element("cm-vimSaid", this.#mode, this.#recording, this.#message)
   readonly dom = element("cm-vimStatus", this.#prompt, this.#said, this.#pending)
 
@@ -86,6 +89,7 @@ export class StatusLine {
   }
 
   say(message: string | null): void {
+    if (this.#message.textContent !== "" && this.#message.textContent !== message) leave(this.#message)
     this.#message.textContent = message
     this.#message.classList.toggle("cm-vimMessage-long", message?.includes("\n") ?? false)
   }
@@ -106,6 +110,8 @@ export class StatusLine {
     // The engine forgets that a register was named as soon as it has the name.
     const register = inputState.registerName === undefined ? "" : `"${inputState.registerName}`
     this.#pending.textContent = prompting || (insertMode && status.length < 2) ? "" : register + status
+    if (!prompting && this.#dialog !== null) leave(this.#dialog, this.#prompt)
+    this.#dialog = state.dialog ?? null
     this.dom.classList.toggle("cm-vimPrompting", prompting)
   }
 }
