@@ -44,6 +44,8 @@ export class Forbidden extends Schema.TaggedError<Forbidden>()("Forbidden", {
 }) {}
 /** Deliberately uninformative: no such name, wrong password, disabled account, wrong or used code. */
 export class SignInFailed extends Schema.TaggedError<SignInFailed>()("SignInFailed", {}) {}
+/** An admin's own account is looked after on the settings page, not the admin page. */
+export class OwnAccount extends Schema.TaggedError<OwnAccount>()("OwnAccount", {}) {}
 /** TOTP is on already, or it is off, or another secret was offered since the page was loaded. */
 export class TotpChanged extends Schema.TaggedError<TotpChanged>()("TotpChanged", {}) {}
 
@@ -289,6 +291,8 @@ export interface AccountOverview {
   readonly totp: boolean
   /** Other browsers that are signed in. */
   readonly otherSessions: number
+  /** The role, so the page can lead to the admin page. Whether this session may use it is the admin page's to say. */
+  readonly admin: boolean
 }
 
 /** Sign-in, one-time links and a learner's own account. Absent in dev-learner mode. */
@@ -376,8 +380,8 @@ export class AccountsOwner extends Context.Service<
 >()("app/AccountsOwner") {}
 
 // ---------------------------------------------------------------------------------------------
-// Phase 7: contracts only. No Layer provides these two services, so code that asks for one of them
-// cannot be built into the app, and nothing can reach them.
+// Phase 7. SingleSignOn is a contract only: no Layer provides it, so code that asks for it cannot be
+// built into the app, and nothing can reach it.
 
 export type OidcIntent =
   | { readonly _tag: "SignIn" }
@@ -405,12 +409,40 @@ export class SingleSignOn extends Context.Service<
   }
 >()("app/SingleSignOn") {}
 
-/** For the admin pages. Links carry their token in the URL fragment; no email is sent. */
+/** One line of the admin page. `you` is the admin who is looking. */
+export interface AccountEntry {
+  readonly id: UserId
+  readonly username: string
+  readonly displayName: string
+  readonly role: Role
+  readonly disabled: boolean
+  readonly totp: boolean
+  readonly createdAt: number
+  readonly you: boolean
+}
+
+/**
+ * The admin pages: what the server's owner can do from the command line (AccountsOwner), for an
+ * admin in the browser, and written down with who did it. Links carry their token in the URL
+ * fragment; no email is sent. An admin's own account is not theirs to reset or disable here.
+ */
 export class Administration extends Context.Service<
   Administration,
   {
-    readonly createInvite: (a: Authorized<"admin">, role: Role) => Effect.Effect<Redacted.Redacted<URL>>
-    readonly createReset: (a: Authorized<"admin">, userId: UserId) => Effect.Effect<Redacted.Redacted<URL>, NotFound>
-    readonly setDisabled: (a: Authorized<"admin">, userId: UserId, disabled: boolean) => Effect.Effect<void, NotFound>
+    readonly accounts: (a: Authorized<"admin">) => Effect.Effect<ReadonlyArray<AccountEntry>>
+    readonly createInvite: (a: Authorized<"admin">, role: Role, client: Client) => Effect.Effect<Redacted.Redacted<URL>>
+    /** Ends the account's earlier reset link. Its sessions stay until the link is used. */
+    readonly createReset: (
+      a: Authorized<"admin">,
+      userId: UserId,
+      client: Client,
+    ) => Effect.Effect<Redacted.Redacted<URL>, NotFound | OwnAccount>
+    /** Disabling ends every session of the account at once. */
+    readonly setDisabled: (
+      a: Authorized<"admin">,
+      userId: UserId,
+      disabled: boolean,
+      client: Client,
+    ) => Effect.Effect<void, NotFound | OwnAccount>
   }
 >()("app/Administration") {}

@@ -32,6 +32,17 @@ const principals = decodeRows(
     method: Schema.Literals(["password", "oidc"]),
   }),
 )
+const entries = decodeRows(
+  Schema.Struct({
+    id: UserId,
+    username: Schema.String,
+    display_name: Schema.String,
+    role: Role,
+    disabled: Flag,
+    totp_enabled: Flag,
+    created_at: Schema.Int,
+  }),
+)
 const userIds = decodeRows(Schema.Struct({ user_id: UserId }))
 const roles = decodeRows(Schema.Struct({ role: Role }))
 const names = decodeRows(Schema.Struct({ username: Schema.NullOr(Schema.String) }))
@@ -282,6 +293,23 @@ export const AccountStoreSql = (
           }).pipe(inTransaction),
 
         hasAdmin: Effect.orDie(hasAdmin),
+
+        listAccounts: Effect.gen(function* () {
+          const rows = yield* entries(
+            yield* sql`
+            SELECT id, username, display_name, role, disabled, totp_enabled, created_at
+            FROM users ORDER BY created_at, id`,
+          )
+          return rows.map((row) => ({
+            id: row.id,
+            username: row.username,
+            displayName: row.display_name,
+            role: row.role,
+            disabled: row.disabled === 1,
+            totp: row.totp_enabled === 1,
+            createdAt: row.created_at,
+          }))
+        }).pipe(Effect.orDie),
       })
     }),
   )

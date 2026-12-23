@@ -25,7 +25,16 @@ import {
   type TokenBucket,
   type UserRow,
 } from "./ports.ts"
-import { Accounts, AccountsOwner, type Client, NotFound, SignInFailed, TotpChanged } from "./services.ts"
+import {
+  Accounts,
+  AccountsOwner,
+  Administration,
+  type Client,
+  NotFound,
+  OwnAccount,
+  SignInFailed,
+  TotpChanged,
+} from "./services.ts"
 import { makeTokens } from "./tokens.ts"
 import { otpauthUri, totpSecretBytes, totpStepOf } from "./totp.ts"
 
@@ -229,9 +238,9 @@ export const AccountsLive = (
 
         overview: (a, session) =>
           Effect.gen(function* () {
-            const { username, displayName, totp } = yield* own(a.userId)
+            const { username, displayName, totp, role } = yield* own(a.userId)
             const otherSessions = yield* store.otherSessions(a.userId, yield* tokens.hashOf(session))
-            return { username, displayName, totp: totp?.enabled ?? false, otherSessions }
+            return { username, displayName, totp: totp?.enabled ?? false, otherSessions, admin: role === "admin" }
           }),
 
         changePassword: (a, { current, next }, session, client) =>
@@ -321,6 +330,55 @@ export const AccountsOwnerLive = (options: AccountsOptions): Layer.Layer<Account
             const userId = yield* named(username)
             yield* store.setDisabled(userId, disabled)
             yield* record(disabled ? "user-disabled" : "user-enabled", userId)
+          }),
+      })
+    }),
+  )
+
+export const AdministrationLive = (options: AccountsOptions): Layer.Layer<Administration, never, Ports> =>
+  Layer.effect(
+    Administration,
+    Effect.gen(function* () {
+      const { store, audit, createLink } = yield* makeCommon(options)
+      const record = (
+        a: { readonly userId: UserId },
+        action: AuditAction,
+        subject: UserId | null,
+        client: Client,
+        detail: AuditDetail = {},
+      ) => audit(action, { actor: a.userId, subject }, auditedNetwork(client.address), detail)
+      /** Somebody else's account, as it is now. */
+      const other = (a: { readonly userId: UserId }, userId: UserId) =>
+        Effect.gen(function* () {
+          if (userId === a.userId) return yield* new OwnAccount()
+          const user = yield* store.userById(userId)
+          return Option.isSome(user) ? user.value : yield* new NotFound({ what: "account" })
+        })
+      return Administration.of({
+        accounts: (a) =>
+          Effect.map(store.listAccounts, (rows) => rows.map((row) => ({ ...row, you: row.id === a.userId }))),
+        createInvite: (a, role, client) =>
+          Effect.tap(createLink("invite", { role }, a.userId), () =>
+            record(a, "invite-created", null, client, { role }),
+          ),
+        createReset: (a, userId, client) =>
+          Effect.gen(function* () {
+            const user = yield* other(a, userId)
+            const url = yield* createLink("reset", { userId: user.id }, a.userId)
+            yield* record(a, "reset-created", user.id, client)
+            return url
+          }),
+        setDisabled: (a, userId, disabled, client) =>
+          Effect.gen(function* () {
+            const user = yield* other(a, userId)
+            yield* store.setDisabled(user.id, disabled)
+            yield* record(
+              a,
+              disabled ? "user-disabled" : "user-enabled",
+              user.id,
+              client,
+              disabled ? { sessions: "all" } : {},
+            )
           }),
       })
     }),

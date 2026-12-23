@@ -65,6 +65,12 @@ export interface UserRow {
   readonly disabled: boolean
 }
 
+/** One line of the admin page. */
+export interface AccountEntryRow extends Pick<UserRow, "id" | "username" | "displayName" | "role" | "disabled"> {
+  readonly totp: boolean
+  readonly createdAt: number
+}
+
 export interface NewSession {
   readonly tokenHash: Digest
   readonly method: SessionMethod
@@ -157,6 +163,8 @@ export class AccountStore extends Context.Service<
     readonly setDisabled: (userId: UserId, disabled: boolean) => Effect.Effect<void>
     /** Disabled ones count, so disabling the last admin does not open the setup. */
     readonly hasAdmin: Effect.Effect<boolean>
+    /** Every account, the oldest first. */
+    readonly listAccounts: Effect.Effect<ReadonlyArray<AccountEntryRow>>
   }
 >()("app/AccountStore") {}
 

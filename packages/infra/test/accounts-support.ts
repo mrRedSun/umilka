@@ -4,6 +4,8 @@ import {
   AccountsLive,
   AccountsOwner,
   AccountsOwnerLive,
+  Administration,
+  AdministrationLive,
   Auth,
   AuthLive,
   type Client,
@@ -36,6 +38,7 @@ export const makeAccounts = ({ filename = ":memory:", adminRequireSso = true, kd
   Layer.mergeAll(
     AccountsLive({ publicOrigin, issuer: "umilka" }),
     AccountsOwnerLive({ publicOrigin }),
+    AdministrationLive({ publicOrigin }),
     AuthLive({ adminRequireSso }),
   ).pipe(
     Layer.provideMerge(
@@ -56,6 +59,7 @@ export const home = from("198.51.100.7")
 
 export const accounts = <A, E, R>(f: (a: Accounts["Service"]) => Effect.Effect<A, E, R>) => Accounts.use(f)
 export const owner = <A, E, R>(f: (a: AccountsOwner["Service"]) => Effect.Effect<A, E, R>) => AccountsOwner.use(f)
+export const admin = <A, E, R>(f: (a: Administration["Service"]) => Effect.Effect<A, E, R>) => Administration.use(f)
 
 /** The token of a link, as the page reads it. */
 export const tokenOf = (url: Redacted.Redacted<URL>) => secret(Redacted.value(url).hash.slice(1))
