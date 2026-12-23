@@ -1,4 +1,5 @@
 /** What the account pages say when something is refused. None of it tells whether an account exists. */
+import { callFailedWords } from "../lib/call-failed.ts"
 import type { CallFailed } from "../server/call.ts"
 
 const minute = 60_000
@@ -22,9 +23,7 @@ export const generalWords = (error: Common): string => {
     case "RateLimited":
       return waitWords(error.retryAfterMs)
     case "CallFailed":
-      return error.status === null
-        ? "The server cannot be reached. Check your connection and try again."
-        : "Something went wrong on the server. Try again."
+      return callFailedWords(error)
     case "Unauthenticated":
       return "You are signed out. Sign in and try again."
     case "Forbidden":

@@ -2,6 +2,7 @@
 import { ExecutionRefused } from "@workspace/domain"
 import type { ServerGateway } from "@workspace/runner"
 import { Effect } from "effect"
+import { callFailedWords } from "../lib/call-failed.ts"
 import { type CallFailed, call } from "../server/call.ts"
 import { CompileRun, PrepareCheck } from "../server/contracts.ts"
 import { compileRun, prepareCheck } from "../server/functions.ts"
@@ -17,11 +18,7 @@ const refusal = (
     case "ExecutionRefused":
       return error
     case "CallFailed":
-      return unreachable(
-        error.status === null
-          ? "The server cannot be reached. Check your connection and try again."
-          : "Something went wrong on the server. Try again.",
-      )
+      return unreachable(callFailedWords(error))
     case "NotFound":
       return unreachable("This step has changed. Reload the page.")
     case "Forbidden":
@@ -30,15 +27,18 @@ const refusal = (
   }
 }
 
+/** A compile may wait for others, each with its own limit on the server. The learner can stop it before. */
+const limitMs = 180_000
+
 export const gateway: ServerGateway = {
   compileRun: (request) =>
     Effect.gen(function* () {
-      const result = yield* Effect.promise((signal) => call(compileRun, CompileRun, request, signal))
+      const result = yield* Effect.promise((signal) => call(compileRun, CompileRun, request, { signal, limitMs }))
       return result.ok ? result.value : yield* refusal(result.error)
     }),
   prepareCheck: (request) =>
     Effect.gen(function* () {
-      const result = yield* Effect.promise((signal) => call(prepareCheck, PrepareCheck, request, signal))
+      const result = yield* Effect.promise((signal) => call(prepareCheck, PrepareCheck, request, { signal, limitMs }))
       return result.ok ? result.value : yield* refusal(result.error)
     }),
   loadArtifact: (id) =>

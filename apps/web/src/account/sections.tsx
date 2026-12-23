@@ -26,8 +26,7 @@ export const Sessions = ({ others }: { readonly others: number }) => {
   const [said, setSaid] = useState<Said>(null)
   const leave = async () => {
     const result = await call(signOut, SignOut, {})
-    if (result.ok) return enter("/sign-in")
-    setSaid({ tone: "problem", words: generalWords(result.error) })
+    setSaid({ tone: "problem", words: result.ok ? (await enter("/sign-in")).form : generalWords(result.error) })
   }
   const endOthers = async () => {
     const result = await call(signOutOthers, SignOutOthers, {})

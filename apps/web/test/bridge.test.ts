@@ -3,7 +3,7 @@ import { UserId } from "@workspace/domain"
 import { Deferred, Effect, Layer, ManagedRuntime, Option, Redacted, Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { decodeInput, handle, handlePublic } from "../src/server/bridge.ts"
-import { call } from "../src/server/call.ts"
+import { answerWithinMs, call } from "../src/server/call.ts"
 import { contract } from "../src/server/contracts.ts"
 
 class Failed extends Schema.TaggedError<Failed>()("Failed", { why: Schema.String }) {}
@@ -173,8 +173,40 @@ describe("call", () => {
 
   it("has one name for a call that got no answer", async () => {
     const lost = await call(() => Promise.reject(new TypeError("Failed to fetch")), Learn, { n: 1 })
-    expect(lost).toEqual({ ok: false, error: { _tag: "CallFailed", status: null } })
+    expect(lost).toEqual({ ok: false, error: { _tag: "CallFailed", status: null, late: false } })
     const broken = await call(() => Promise.reject(new Response("", { status: 500 })), Learn, { n: 1 })
-    expect(broken).toEqual({ ok: false, error: { _tag: "CallFailed", status: 500 } })
+    expect(broken).toEqual({ ok: false, error: { _tag: "CallFailed", status: 500, late: false } })
+  })
+
+  it.each([
+    ["a value the contract does not know", { ok: true, value: { at: 7 } }],
+    ["an error the contract does not know", { ok: false, error: { _tag: "New" } }],
+    ["no envelope at all", null],
+  ])("ends for %s", async (_name, answer) => {
+    const result = await call(() => Promise.resolve(answer as never), Learn, { n: 1 })
+    expect(result).toMatchObject({ ok: false, error: { _tag: "CallFailed", late: false } })
+  })
+
+  it("ends when no answer comes, and tells the server to stop", async () => {
+    vi.useFakeTimers()
+    try {
+      let signal: AbortSignal | undefined
+      const pending = call(
+        (options) => {
+          signal = options.signal
+          // Listens to nothing, as a promise that is lost would.
+          return new Promise(() => {})
+        },
+        Learn,
+        { n: 1 },
+      )
+      await vi.advanceTimersByTimeAsync(answerWithinMs - 1)
+      expect(signal?.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(signal?.aborted).toBe(true)
+      expect(await pending).toEqual({ ok: false, error: { _tag: "CallFailed", status: null, late: true } })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
