@@ -1,8 +1,10 @@
-# codepath
+# umilka
 
 A self-hosted, invite-only platform for learning programming technologies in the browser.
 Learners read explainers, run and edit code, solve exercises that check their code, and
 answer quizzes. The first course is Rust fundamentals, adapted from Comprehensive Rust.
+
+The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
 Status: phases 1 to 3 of the [plan](docs/PLAN.md) are done: the domain, the content compiler, and
 the compile service with the browser and Node runners. `packages/app`, `packages/infra` and

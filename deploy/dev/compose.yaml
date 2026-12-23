@@ -7,10 +7,10 @@
 #   compiler  user 10001, holds the token, answers on localhost, never runs rustc
 #   jail      user 65534, runs rustc, has no network and no secret
 # All they share is the directory with the jail's Unix socket.
-name: codepath-dev
+name: umilka-dev
 
 x-hardened: &hardened
-  image: codepath-dev/compiler:local
+  image: umilka-dev/compiler:local
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
@@ -19,7 +19,7 @@ x-hardened: &hardened
   restart: unless-stopped
   stop_grace_period: 10s
   labels:
-    codepath-dev: "true"
+    umilka-dev: "true"
   logging:
     driver: json-file
     options: { max-size: 5m, max-file: "2" }
@@ -81,7 +81,7 @@ services:
 networks:
   compiler:
     labels:
-      codepath-dev: "true"
+      umilka-dev: "true"
     driver_opts:
       # No NAT, so the container cannot reach the internet. The published port still works.
       com.docker.network.bridge.enable_ip_masquerade: "false"
@@ -89,7 +89,7 @@ networks:
 volumes:
   jail-socket:
     labels:
-      codepath-dev: "true"
+      umilka-dev: "true"
     driver_opts:
       type: tmpfs
       device: tmpfs

@@ -1,14 +1,14 @@
 /**
- * The product name lives here. Renaming the product is: edit `name` and `title`, rename the
- * repository and the image names. The package scope (`@workspace/*`), environment variables
- * and service keys carry no product name.
+ * The product name lives here, always in lower case. Renaming the product is: edit `name` and
+ * `title`, rename the repository and the image names. The package scope (`@workspace/*`),
+ * environment variables and service keys carry no product name.
  */
-const name = "codepath"
+const name = "umilka"
 
 export const brand = {
   name,
   /** Page title and header text. */
-  title: "codepath",
+  title: "umilka",
   /** Session cookie. `__Host-` requires Secure, Path=/ and no Domain. */
   sessionCookie: `__Host-${name}_session`,
   /** OIDC state, nonce and PKCE verifier, sealed, 10 minutes. */

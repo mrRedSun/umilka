@@ -1,6 +1,6 @@
 # Design
 
-A self-hosted learning platform in the style of Codecademy. Invited learners work through
+umilka is a self-hosted learning platform in the style of Codecademy. Invited learners work through
 courses in the browser: read explainers, run and edit code, solve exercises that check their
 code, answer quizzes. Rust is the first technology; others must be addable without touching
 the core. The whole application is TypeScript and Effect with server-side rendering.
@@ -820,7 +820,6 @@ starter passes; licence compliance became checked data in the format and the CLI
 - The two 34-minute lessons (PLAN.md, "Known exceptions"): keep, or split their exercises?
 - What is the effect of TanStack Start's release cadence on maintenance? The bridge confines it;
   the dependency update workflow (phase 1) makes it visible.
-- The product name may change. It lives in `packages/brand`, the repository and image names.
 
 ## Next implementation step
 
