@@ -1,42 +1,345 @@
 /**
- * Vim mode: the contract for phase 5. Nothing imports this file yet. The editor is ready for it: a
- * Compartment (editor.ts `keymode`), several selections, and the CSP nonce.
+ * Vim mode, in Neovim's manner. Loaded only when a learner has it on (vim-mode.tsx has the only
+ * import), and put in the editor's `keymode` compartment. docs/DESIGN.md, "Vim mode", is the spec.
  *
- * It will be loaded lazily, by the only import of this file. Neovim-flavoured defaults, no user
- * configuration: there is no vimrc and `:map`/`:set` changes last only for the page.
- *
- *   vim({ status: true })   mode line (-- INSERT --, -- VISUAL --, pending keys, : prompt)
- *   Y -> y$                  Neovim's default instead of Vim's yy
- *   <C-l>                    clears search highlighting (:nohlsearch), as in Neovim
- *   :w / :write              saves the draft now (hooks.saveNow), then shows "written"
- *   yanks and deletes        also copied to the system clipboard (unnamedplus-like, write side);
- *                            "+p reads it; "* is not wired in the library and is left alone
- *   :q, :wq, :x              harmless: save, then leave insert mode; never close anything
- * Everything else is @replit/codemirror-vim 6.4.0 as shipped; docs/DESIGN.md lists what it
- * covers and what it does not.
+ * The engine is @replit/codemirror-vim. This file and vim/ hold what it lacks or does otherwise:
+ * undo steps, folds, line numbers, the jump list, the clipboard, the status line and `:w`. The
+ * engine keeps its registers, macros and search history for the whole page, so editors share them.
  */
-import type { Extension } from "@codemirror/state"
-import { Vim, vim } from "@replit/codemirror-vim"
+import { completionStatus, moveCompletionSelection, startCompletion } from "@codemirror/autocomplete"
+import { indentUnit } from "@codemirror/language"
+import { EditorSelection, type Extension, Prec } from "@codemirror/state"
+import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
+import { CodeMirror, type CodeMirrorV, getCM, Vim, vim } from "@replit/codemirror-vim"
+import { commanding } from "./editor.ts"
+import { defineCommands } from "./vim/commands.ts"
+import { defineFoldCommands, foldedCode, foldsOpened, keepOutOfFolds, lookAtFolds } from "./vim/folds.ts"
+import { jumpLists } from "./vim/jumps.ts"
+import { countLinesAsVim, lineCount } from "./vim/lines.ts"
+import { shareClipboard } from "./vim/registers.ts"
+import { StatusLine } from "./vim/status.ts"
+import { vimTheme } from "./vim/theme.ts"
+import { finishStep, redoStep, undoStep, undoSteps } from "./vim/undo.ts"
 
-export interface EditorHooks {
-  /** Save the draft now (`:w`). Resolves when the server has it. */
-  readonly saveNow: () => Promise<void>
+type VimState = CodeMirrorV["state"]["vim"]
+
+/** What an editor keeps of Vim while it is not on the page: its marks, and what `.` repeats. */
+export interface VimMemory {
+  marks: ReadonlyArray<readonly [name: string, offset: number]>
+  lastEdit: Pick<VimState, "lastEditInputState" | "lastEditActionCommand"> | null
 }
 
-let configured = false
-
-/** Global Vim configuration happens once per page; the extension is per editor. */
-const configureOnce = (_hooks: EditorHooks): void => {
-  if (configured) return
-  configured = true
-  Vim.map("Y", "y$", "normal")
-  // TODO: Vim.map("<C-l>", ":nohlsearch<CR>", "normal")
-  // TODO: Vim.defineEx("write", "w", (cm) => hooks.saveNow() for the editor that owns cm)
-  // TODO: Vim.defineEx("quit", "q", ...), "wq", "xit": save and stay
-  // TODO: Vim.defineRegister('"', register that also writes navigator.clipboard on yank/delete)
+export interface VimHost {
+  /** What `:w` calls the text, such as "main.rs". */
+  readonly name: string
+  /** Saves now. Resolves to null when the server has it, or to why it has not. Null when nothing is kept. */
+  readonly save: (() => Promise<string | null>) | null
+  readonly memory: VimMemory
 }
 
-export const vimMode = (hooks: EditorHooks): Extension => {
-  configureOnce(hooks)
-  return vim({ status: true })
+/** The editor the learner is in. Going to another one ends insert and visual mode here. */
+let current: Editor | null = null
+
+const cursorKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"])
+const modifiers = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"])
+
+class Editor {
+  readonly cm: CodeMirrorV
+  readonly status: StatusLine
+  readonly #view: EditorView
+  readonly #host: VimHost
+  /** Something changed since the last undo step ended. */
+  #changed = true
+  /** Why the command that is being handled was not carried out. */
+  #refused: string | null = null
+  /** Where the cursor was before the key that is being handled. */
+  #cursor = 0
+  #destroyed = false
+  /** The engine's state for this editor. It is gone from `cm` before `destroy` runs here. */
+  #vim: VimState
+  /** While inserting, the page asks before it closes: Ctrl-W deletes a word in Vim and closes a tab. */
+  readonly #holdPage = (event: BeforeUnloadEvent): void => event.preventDefault()
+
+  constructor(view: EditorView, host: VimHost) {
+    const cm = getCM(view) as CodeMirrorV | null
+    if (cm === null) throw new Error("the Vim engine is not in this editor")
+    this.#view = view
+    this.#host = host
+    this.cm = cm
+    this.#vim = cm.state.vim
+    this.status = new StatusLine(cm)
+    countLinesAsVim(cm)
+    keepOutOfFolds(cm)
+
+    const { memory } = host
+    for (const [name, offset] of memory.marks) {
+      cm.state.vim.marks[name] = cm.setBookmark(cm.posFromIndex(Math.min(offset, view.state.doc.length)))
+    }
+    Object.assign(cm.state.vim, memory.lastEdit)
+
+    // The engine takes the focus back when its prompt closes, also from where the learner has gone.
+    cm.focus = () => {
+      const { activeElement } = view.dom.ownerDocument
+      const elsewhere = activeElement !== null && activeElement !== document.body && !view.dom.contains(activeElement)
+      if (!elsewhere) view.focus()
+    }
+    if (view.state.readOnly) {
+      const refuse = () => {
+        this.#refused = "This file is read only."
+      }
+      Object.assign(cm, { replaceRange: refuse, replaceSelection: refuse, replaceSelections: refuse })
+      // Asked only when a command is about to insert.
+      const option = cm.getOption.bind(cm) as (name: string) => unknown
+      cm.getOption = ((name: string) => {
+        if (name === "readOnly") refuse()
+        return option(name)
+      }) as CodeMirrorV["getOption"]
+    }
+
+    for (const event of ["vim-mode-change", "dialog"]) cm.on(event, this.sync)
+    // The second is for `:` commands, which end without a key in the editor.
+    for (const event of ["vim-keypress", "vim-command-done"]) cm.on(event, this.#settle)
+    view.contentDOM.addEventListener("focus", this.#enter)
+    view.contentDOM.addEventListener("mousedown", this.#move)
+    view.contentDOM.addEventListener("mouseup", this.#ontoCharacter)
+    if (view.hasFocus) this.#enter()
+    this.sync()
+  }
+
+  readonly sync = (): void => {
+    if (this.#destroyed || !this.cm.state.vim) return
+    // The engine starts over with a new state after an error.
+    this.#vim = this.cm.state.vim
+    const { insertMode } = this.#vim
+    if (insertMode) commanding.delete(this.#view)
+    else commanding.add(this.#view)
+    window[insertMode ? "addEventListener" : "removeEventListener"]("beforeunload", this.#holdPage)
+    this.status.update()
+  }
+
+  /** After a command, for what the engine leaves behind when it could not do it. */
+  readonly #settle = (): void => {
+    const vim = this.#vim
+    if (this.#refused !== null) {
+      const why = this.#refused
+      this.#refused = null
+      // The engine went on as if it had worked: `c` waits for the new text, `p` moved the cursor.
+      if (vim.insertMode) Vim.exitInsertMode(this.cm)
+      this.#view.dispatch({ selection: { anchor: Math.min(this.#cursor, this.#view.state.doc.length) } })
+      this.status.say(why)
+    }
+    this.#ontoCharacter()
+    this.sync()
+  }
+
+  /** In normal mode the cursor is on a character, not after the last one. */
+  readonly #ontoCharacter = (): void => {
+    const { cm } = this
+    if (this.#vim.insertMode || this.#vim.visualMode || cm.curOp || cm.somethingSelected()) return
+    const { line, ch } = cm.getCursor()
+    const last = Math.min(line, cm.lastLine())
+    const end = Math.max(cm.getLine(last).length - 1, 0)
+    if (last !== line || ch > end) cm.setCursor(last, Math.min(ch, end))
+  }
+
+  readonly #enter = (): void => {
+    // In a file that cannot change, Tab has nothing to do but to move on.
+    if (this.#view.state.readOnly) this.#view.setTabFocusMode(true)
+    if (current !== this) current?.normal()
+    current = this
+  }
+
+  /** As in Vim, moving the cursor while inserting starts a new undo step. */
+  readonly #move = (): void => {
+    if (this.#changed) this.#finishStep()
+  }
+
+  #finishStep(): void {
+    this.#changed = false
+    finishStep(this.#view)
+  }
+
+  /** Sees every key before the engine does. */
+  key(event: KeyboardEvent): void {
+    if (modifiers.has(event.key)) return
+    this.status.say(null)
+    // After a click, or text that came from outside.
+    this.#ontoCharacter()
+    this.#cursor = this.#view.state.selection.main.head
+    lookAtFolds(this.#view)
+    if (!this.#changed) return
+    const moves = cursorKeys.has(event.key) && completionStatus(this.#view.state) !== "active"
+    if (moves || !this.#vim.insertMode) this.#finishStep()
+  }
+
+  update(update: ViewUpdate): void {
+    if (update.docChanged) this.#changed = true
+    for (const tr of update.transactions) {
+      if (tr.effects.some((effect) => effect.is(foldsOpened))) {
+        this.#refused = "Opened the folded lines. Nothing is deleted yet: give the command again."
+      }
+      if (tr.docChanged && this.#vim.insertMode) this.#remember(tr)
+    }
+  }
+
+  /**
+   * `.` and macros repeat the text the engine saw inserted. Two changes are more than their text: a
+   * completion also replaces what was typed so far, and a bracket typed over the one that is there
+   * inserts nothing.
+   */
+  #remember(tr: ViewUpdate["transactions"][number]): void {
+    const { isPlaying, lastInsertModeChanges } = Vim.getVimGlobalState_().macroModeState
+    if (isPlaying || this.cm.listSelections().length > 1) return
+    const changes: Array<unknown> = lastInsertModeChanges.changes
+    let replaced = ""
+    let inserted = ""
+    tr.changes.iterChanges((from, to, _from, _to, text) => {
+      replaced += tr.startState.sliceDoc(from, to)
+      inserted += text.toString()
+    })
+    if (replaced === "" || changes.at(-1) !== inserted) return
+    if (tr.isUserEvent("input.complete")) {
+      const backspace = new Vim.InsertModeKey("Backspace", new KeyboardEvent("keydown", { key: "Backspace" }))
+      changes.splice(-1, 0, ...Array.from(replaced, () => backspace))
+    } else if (replaced === inserted) {
+      // The engine's form for "write over what is there".
+      changes.splice(-1, 1, [inserted])
+    }
+  }
+
+  /** Out of insert or visual mode, as Escape would. */
+  normal(): void {
+    const { insertMode, visualMode } = this.#vim
+    if (insertMode || visualMode) Vim.handleKey(this.cm, "<Esc>", "user")
+    this.sync()
+  }
+
+  /** `:w`, and every command that also quits: there is nothing here to quit. */
+  readonly write = async (): Promise<void> => {
+    const { name, save } = this.#host
+    if (save === null) return this.status.say("This example is not saved. Your changes last until you leave the step.")
+    const { doc } = this.#view.state
+    const bytes = new TextEncoder().encode(doc.toString()).length
+    const problem = await save()
+    if (this.#destroyed) return
+    this.status.say(
+      problem === null ? `"${name}" ${lineCount(doc)}L, ${bytes}B written` : `"${name}" is not written: ${problem}`,
+    )
+  }
+
+  destroy(): void {
+    this.#destroyed = true
+    const { marks, lastEditInputState, lastEditActionCommand } = this.#vim
+    this.#host.memory.marks = Object.entries(marks).flatMap(([name, { offset }]) =>
+      offset === null ? [] : [[name, offset] as const],
+    )
+    this.#host.memory.lastEdit = { lastEditInputState, lastEditActionCommand }
+    window.removeEventListener("beforeunload", this.#holdPage)
+    this.#view.contentDOM.removeEventListener("focus", this.#enter)
+    this.#view.contentDOM.removeEventListener("mousedown", this.#move)
+    this.#view.contentDOM.removeEventListener("mouseup", this.#ontoCharacter)
+    this.#view.setTabFocusMode(false)
+    commanding.delete(this.#view)
+    if (current === this) current = null
+  }
 }
+
+const editorOf = (cm: CodeMirrorV): Editor | null => editors.get(cm.cm6) ?? null
+const editors = new WeakMap<EditorView, Editor>()
+
+/** The commands that save, with their shortest forms. Quitting saves too, and closes nothing. */
+const writes = {
+  ...{ write: "w", wall: "wa", update: "up", wq: "wq", wqall: "wqa" },
+  ...{ xit: "x", xall: "xa", exit: "exi", quit: "q", qall: "qa" },
+}
+
+/** The engine is one for the page, so this happens once. */
+const configure = (): void => {
+  defineCommands()
+  shareClipboard((cm, message) => editorOf(cm)?.status.say(message))
+  Object.assign(Vim.getVimGlobalState_(), { jumpList: jumpLists() })
+  defineFoldCommands()
+
+  const history = (step: (view: EditorView) => boolean, atTheEnd: string) => (cm: CodeMirror) => {
+    // The engine wants the cursor at the start of what changed.
+    if (cm.curOp) delete cm.curOp.$changeStart
+    const any = step(cm.cm6)
+    const start = cm.curOp?.$changeStart
+    if (start !== undefined) cm.cm6.dispatch({ selection: { anchor: start } })
+    if (!any) editors.get(cm.cm6)?.status.say(atTheEnd)
+  }
+  CodeMirror.commands.undo = history(undoStep, "Already at oldest change")
+  CodeMirror.commands.redo = history(redoStep, "Already at newest change")
+  Vim.defineEx("undo", "u", (cm) => CodeMirror.commands.undo(cm as unknown as CodeMirror))
+  Vim.defineEx("redo", "red", (cm) => CodeMirror.commands.redo(cm as unknown as CodeMirror))
+
+  const write = (cm: CodeMirrorV) => void editorOf(cm)?.write()
+  for (const [name, short] of Object.entries(writes)) Vim.defineEx(name, short, write)
+  Vim.defineAction("write", write)
+  Vim.mapCommand("ZZ", "action", "write", {}, { context: "normal" })
+  Vim.mapCommand("ZQ", "action", "write", {}, { context: "normal" })
+}
+configure()
+
+const editorPlugin = (host: VimHost) =>
+  ViewPlugin.define(
+    (view) => {
+      const editor = new Editor(view, host)
+      editors.set(view, editor)
+      return editor
+    },
+    { eventObservers: { keydown: (event, view) => editors.get(view)?.key(event) } },
+  )
+
+/** What the browser does with keys that Vim leaves alone, and with text that is not from a key. */
+const commandsAreNotText: Extension = [
+  EditorView.domEventHandlers({
+    beforeinput: ({ inputType }, view) =>
+      commanding.has(view) && /^(?:delete|format|history|insertParagraph|insertLineBreak)/.test(inputType),
+  }),
+  EditorView.inputHandler.of((view) => commanding.has(view) && !view.composing && !getCM(view)?.curOp?.isVimOp),
+]
+
+/** Neovim's completion keys. Chromium keeps Ctrl-N for itself, except on a Mac. */
+const whileInserting = (command: (view: EditorView) => boolean) => (view: EditorView) =>
+  !commanding.has(view) && (completionStatus(view.state) === "active" ? command(view) : startCompletion(view))
+/** To the next stop, as `expandtab` with `softtabstop=4` does. The standard Tab indents the line. */
+const insertTab = (view: EditorView): boolean => {
+  if (commanding.has(view) || completionStatus(view.state) === "active" || view.state.readOnly) return false
+  const unit = view.state.facet(indentUnit).length
+  view.dispatch(
+    view.state.changeByRange(({ from, to }) => {
+      const insert = " ".repeat(unit - ((from - view.state.doc.lineAt(from).from) % unit))
+      return { changes: { from, to, insert }, range: EditorSelection.cursor(from + insert.length) }
+    }),
+    { userEvent: "input", scrollIntoView: true },
+  )
+  return true
+}
+const insertKeys = keymap.of([
+  { key: "Tab", run: insertTab },
+  { key: "Ctrl-n", run: whileInserting(moveCompletionSelection(true)) },
+  { key: "Ctrl-p", run: whileInserting(moveCompletionSelection(false)) },
+])
+
+/** For one editor. `host` stays the same for as long as the editor is on the page. */
+export const vimMode = (host: VimHost): Extension => {
+  const plugin = editorPlugin(host)
+  return [
+    // Before every key of the editor's own: CodeMirror runs all of those together.
+    Prec.highest([
+      vim(),
+      plugin,
+      vimTheme,
+      EditorView.editorAttributes.of({ class: "cm-vim" }),
+      commandsAreNotText,
+      insertKeys,
+    ]),
+    showPanel.of((view) => ({ dom: view.plugin(plugin)?.status.dom ?? document.createElement("div") })),
+    undoSteps,
+    foldedCode,
+  ]
+}
+
+/** Ends insert or visual mode, for when the page itself moves the cursor. */
+export const toNormalMode = (view: EditorView): void => editors.get(view)?.normal()

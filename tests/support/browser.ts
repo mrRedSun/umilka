@@ -33,9 +33,13 @@ export interface TestPage {
   readonly close: () => Promise<void>
 }
 
-export const openPage = async (routes: Routes = async () => null): Promise<TestPage> => {
+export const openPage = async (
+  routes: Routes = async () => null,
+  /** What runs in the page, and hands the tests its `api`. */
+  script = "../browser/page.ts",
+): Promise<TestPage> => {
   const scripts: Record<string, Uint8Array> = {
-    "/page.js": await bundle("../browser/page.ts"),
+    "/page.js": await bundle(script),
     "/worker.js": await bundle("../../packages/runner/src/worker.ts"),
     "/fetching-worker.js": Buffer.from(
       `fetch("/probes.wasm").then(() => "allowed", (error) => String(error)).then((result) => postMessage(result))`,
@@ -54,7 +58,7 @@ export const openPage = async (routes: Routes = async () => null): Promise<TestP
       response.setHeader("Content-Security-Policy", pageCsp(nonce))
       return send(
         "text/html",
-        `<!doctype html><title>Test</title><script type="module" nonce="${nonce}" src="/page.js"></script>`,
+        `<!doctype html><title>Test</title><body data-nonce="${nonce}"><script type="module" nonce="${nonce}" src="/page.js"></script>`,
       )
     }
     const script = scripts[path]
