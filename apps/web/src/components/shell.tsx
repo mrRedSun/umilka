@@ -12,21 +12,29 @@ export const SiteHeader = ({ children }: { readonly children?: ReactNode }) => (
       <Logo compact={children !== undefined} />
     </Link>
     <div className="min-w-0 flex-1 truncate text-muted-foreground text-sm">{children}</div>
-    <AccountLink />
+    <Profile />
     <ThemeToggle />
   </header>
 )
 
-const AccountLink = () => {
+const Profile = () => {
   const { accounts, learner } = useVisitor()
-  if (!accounts) return null
-  return learner === null ? (
-    <Link to="/sign-in" className="link shrink-0 text-sm">
-      Sign in
-    </Link>
-  ) : (
-    <Link to="/account" aria-label={`Your account: ${learner.displayName}`} className="link max-w-32 truncate text-sm">
-      {learner.displayName}
+  if (learner === null) {
+    return accounts ? (
+      <Link to="/sign-in" className="link shrink-0 text-sm">
+        Sign in
+      </Link>
+    ) : null
+  }
+  // The development learner has no name that says anything.
+  const name = accounts ? learner.displayName : null
+  return (
+    <Link
+      to="/settings"
+      aria-label={name === null ? undefined : `Settings: ${name}`}
+      className="link max-w-32 truncate text-sm"
+    >
+      {name ?? "Settings"}
     </Link>
   )
 }

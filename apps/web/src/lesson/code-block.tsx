@@ -4,9 +4,9 @@ import { SourceFiles as SourceFilesSchema } from "@workspace/domain"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "../components/ui/button.tsx"
 import { CodeEditor } from "../editor/code-editor.tsx"
-import { EditorTools } from "../editor/editor-tools.tsx"
 import { EditorSession } from "../editor/session.ts"
 import { useVimMode } from "../editor/vim-mode.tsx"
+import { VimTrouble } from "../editor/vim-trouble.tsx"
 import { keepsEditorFocus } from "../lib/keep-focus.ts"
 import { FileTabs } from "./file-tabs.tsx"
 import { diagnosticsOf, OutputPanel } from "./output.tsx"
@@ -91,7 +91,7 @@ export const CodeBlockView = ({ block }: { readonly block: Pick<CodeBlock, "file
             <p className="text-muted-foreground text-sm max-sm:order-last max-sm:basis-full">
               {purpose ?? (editable ? "You can change this program and run it again." : "")}
             </p>
-            {editable && <EditorTools checks={false} className="ml-auto" />}
+            {editable && <VimTrouble />}
           </div>
           <OutputPanel
             activity={activity}

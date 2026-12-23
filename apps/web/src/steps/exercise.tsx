@@ -8,9 +8,9 @@ import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { ConfirmDialog } from "../components/ui/confirm-dialog.tsx"
 import { CodeEditor, type CodeEditorHandle } from "../editor/code-editor.tsx"
-import { EditorTools } from "../editor/editor-tools.tsx"
 import { EditorSession } from "../editor/session.ts"
 import { useVimMode } from "../editor/vim-mode.tsx"
+import { VimTrouble } from "../editor/vim-trouble.tsx"
 import { CodeBlockView } from "../lesson/code-block.tsx"
 import { FileTabs } from "../lesson/file-tabs.tsx"
 import { diagnosticsOf, OutputPanel } from "../lesson/output.tsx"
@@ -211,7 +211,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
                   Start over
                 </Button>
               )}
-              <EditorTools checks />
+              <VimTrouble />
             </div>
           </div>
           <CodeEditor

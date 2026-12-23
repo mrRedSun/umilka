@@ -10,10 +10,10 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AccountRouteImport } from './routes/account'
 import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as InviteRouteImport } from './routes/invite'
 import { Route as ResetRouteImport } from './routes/reset'
+import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as SignInRouteImport } from './routes/sign-in'
 import { Route as CoursesCourseIdRouteImport } from './routes/courses/$courseId'
@@ -25,11 +25,6 @@ import { Route as LearnCourseIdLessonIdRouteImport } from './routes/learn/$cours
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AccountRoute = AccountRouteImport.update({
-  id: '/account',
-  path: '/account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreditsRoute = CreditsRouteImport.update({
@@ -45,6 +40,11 @@ const InviteRoute = InviteRouteImport.update({
 const ResetRoute = ResetRouteImport.update({
   id: '/reset',
   path: '/reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SetupRoute = SetupRouteImport.update({
@@ -85,10 +85,10 @@ const LearnCourseIdLessonIdRoute = LearnCourseIdLessonIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
   '/credits': typeof CreditsRoute
   '/invite': typeof InviteRoute
   '/reset': typeof ResetRoute
+  '/settings': typeof SettingsRoute
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
   '/courses/$courseId': typeof CoursesCourseIdRoute
@@ -99,10 +99,10 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
   '/credits': typeof CreditsRoute
   '/invite': typeof InviteRoute
   '/reset': typeof ResetRoute
+  '/settings': typeof SettingsRoute
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
   '/courses/$courseId': typeof CoursesCourseIdRoute
@@ -114,10 +114,10 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
   '/credits': typeof CreditsRoute
   '/invite': typeof InviteRoute
   '/reset': typeof ResetRoute
+  '/settings': typeof SettingsRoute
   '/setup': typeof SetupRoute
   '/sign-in': typeof SignInRoute
   '/courses/$courseId': typeof CoursesCourseIdRoute
@@ -130,10 +130,10 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/account'
     | '/credits'
     | '/invite'
     | '/reset'
+    | '/settings'
     | '/setup'
     | '/sign-in'
     | '/courses/$courseId'
@@ -144,10 +144,10 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/account'
     | '/credits'
     | '/invite'
     | '/reset'
+    | '/settings'
     | '/setup'
     | '/sign-in'
     | '/courses/$courseId'
@@ -158,10 +158,10 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/account'
     | '/credits'
     | '/invite'
     | '/reset'
+    | '/settings'
     | '/setup'
     | '/sign-in'
     | '/courses/$courseId'
@@ -173,10 +173,10 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AccountRoute: typeof AccountRoute
   CreditsRoute: typeof CreditsRoute
   InviteRoute: typeof InviteRoute
   ResetRoute: typeof ResetRoute
+  SettingsRoute: typeof SettingsRoute
   SetupRoute: typeof SetupRoute
   SignInRoute: typeof SignInRoute
   CoursesCourseIdRoute: typeof CoursesCourseIdRoute
@@ -193,13 +193,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/account': {
-      id: '/account'
-      path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/credits': {
@@ -221,6 +214,13 @@ declare module '@tanstack/react-router' {
       path: '/reset'
       fullPath: '/reset'
       preLoaderRoute: typeof ResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/setup': {
@@ -277,10 +277,10 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AccountRoute: AccountRoute,
   CreditsRoute: CreditsRoute,
   InviteRoute: InviteRoute,
   ResetRoute: ResetRoute,
+  SettingsRoute: SettingsRoute,
   SetupRoute: SetupRoute,
   SignInRoute: SignInRoute,
   CoursesCourseIdRoute: CoursesCourseIdRoute,

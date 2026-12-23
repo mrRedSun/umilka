@@ -110,6 +110,14 @@ export const SaveDraft = contract({
   errors: Schema.Union([NotFound, Forbidden, ExecutionRefused]),
 })
 
+export const GetEditorSettings = contract({
+  name: "GetEditorSettings",
+  capability: "learn",
+  input: Schema.Struct({}),
+  success: EditorSettings,
+  errors: Forbidden,
+})
+
 export const SaveEditorSettings = contract({
   name: "SaveEditorSettings",
   capability: "learn",

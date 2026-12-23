@@ -1,91 +1,27 @@
-/** /account: the learner's own password, authenticator app and sessions. */
-import { createFileRoute, useRouter } from "@tanstack/react-router"
+/** What a learner can do with their own account, as sections of the settings page. */
+import { useRouter } from "@tanstack/react-router"
 import { Redacted } from "effect"
 import { type ReactNode, useState } from "react"
-import { enter } from "../account/enter.ts"
-import { NewPasswordField, passwordProblem } from "../account/new-password.tsx"
-import { needAccounts, toSignIn } from "../account/visitor.ts"
-import { generalWords, wrongCode } from "../account/words.ts"
 import { Field, Form, KnownUsername, type Problems } from "../components/form.tsx"
-import { Notice } from "../components/notice.tsx"
 import { QrCode } from "../components/qr-code.tsx"
-import { Page } from "../components/shell.tsx"
+import { type Said, Section } from "../components/section.tsx"
 import { Button } from "../components/ui/button.tsx"
-import { pageTitle } from "../lib/page-title.ts"
 import { plural } from "../lib/plural.ts"
 import {
   beginTotp,
   changePassword,
   confirmTotp,
   disableTotp,
-  getAccount,
   signOut,
   signOutOthers,
 } from "../server/account-functions.ts"
 import { call } from "../server/call.ts"
-import {
-  BeginTotp,
-  ChangePassword,
-  ConfirmTotp,
-  DisableTotp,
-  GetAccount,
-  SignOut,
-  SignOutOthers,
-} from "../server/contracts.ts"
+import { BeginTotp, ChangePassword, ConfirmTotp, DisableTotp, SignOut, SignOutOthers } from "../server/contracts.ts"
+import { enter } from "./enter.ts"
+import { NewPasswordField, passwordProblem } from "./new-password.tsx"
+import { generalWords, wrongCode } from "./words.ts"
 
-export const Route = createFileRoute("/account")({
-  loader: async ({ location }) => {
-    await needAccounts()
-    const result = await call(getAccount, GetAccount, {})
-    if (result.ok) return result.value
-    if (result.error._tag === "Unauthenticated") throw toSignIn(location)
-    throw new Error("the account could not be loaded")
-  },
-  staleTime: 0,
-  gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Your account") }] }),
-  component: Account,
-})
-
-/** What a section says after it did something, until it does something else. */
-type Said = { readonly tone: "plain" | "problem"; readonly words: string } | null
-
-const Section = ({
-  title,
-  said,
-  children,
-}: {
-  readonly title: string
-  readonly said: Said
-  readonly children: ReactNode
-}) => (
-  <section aria-label={title} className="mt-12">
-    <h2 className="font-semibold text-xl">{title}</h2>
-    {said !== null && (
-      <Notice tone={said.tone} className="mt-4 max-w-md">
-        {said.words}
-      </Notice>
-    )}
-    {children}
-  </section>
-)
-
-function Account() {
-  const { username, displayName, totp, otherSessions } = Route.useLoaderData()
-  return (
-    <Page>
-      <h1 className="font-semibold text-3xl">Your account</h1>
-      <p className="mt-3">
-        {displayName}, signed in as <strong className="font-semibold">{username}</strong>.
-      </p>
-      <Sessions others={otherSessions} />
-      <Password username={username} />
-      <TwoSteps on={totp} />
-    </Page>
-  )
-}
-
-const Sessions = ({ others }: { readonly others: number }) => {
+export const Sessions = ({ others }: { readonly others: number }) => {
   const router = useRouter()
   const [said, setSaid] = useState<Said>(null)
   const leave = async () => {
@@ -112,7 +48,7 @@ const Sessions = ({ others }: { readonly others: number }) => {
   )
 }
 
-const Password = ({ username }: { readonly username: string }) => {
+export const Password = ({ username }: { readonly username: string }) => {
   const router = useRouter()
   const [said, setSaid] = useState<Said>(null)
   /** A new form for every change, so no password stays in a field. */
@@ -143,7 +79,7 @@ const Password = ({ username }: { readonly username: string }) => {
   )
 }
 
-const TwoSteps = ({ on }: { readonly on: boolean }) => {
+export const TwoSteps = ({ on }: { readonly on: boolean }) => {
   const router = useRouter()
   const [said, setSaid] = useState<Said>(null)
   const [offered, setOffered] = useState<Redacted.Redacted<string> | null>(null)
