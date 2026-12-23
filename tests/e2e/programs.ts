@@ -1,4 +1,4 @@
-/** What a learner types into the sample lessons' exercises. */
+/** What a learner types into the exercises of the first module. */
 const lines = (...text: ReadonlyArray<string>) => `${text.join("\n")}\n`
 
 export const fib = (body: string, signature = "fn fib(n: u32) -> u32") =>
@@ -31,10 +31,98 @@ export const right = {
     "}",
   ),
   fibonacci: fib("if n < 2 { n } else { fib(n - 1) + fib(n - 2) }"),
+  "change-the-greeting": lines("fn main() {", '    println!("Hello, Rustaceans!");', "}"),
+  "call-the-macro": lines("fn main() {", '    println!("Rust is ready.");', "}"),
+  "shadowed-total": lines(
+    "fn main() {",
+    "    let mut total = 10;",
+    "    {",
+    "        total = total + 5;",
+    '        println!("inside: {total}");',
+    "    }",
+    '    println!("after: {total}");',
+    "}",
+  ),
+  "absolute-value": lines(
+    "fn abs(x: i32) -> i32 { if x < 0 { -x } else { x } }",
+    'fn main() { println!("{} {} {}", abs(-7), abs(0), abs(12)); }',
+  ),
+  "number-to-word": lines(
+    "fn word(val: i32) -> &'static str {",
+    '    match val { 1 => "one", 10 => "ten", 100 => "one hundred", _ => "something else" }',
+    "}",
+    "fn main() {",
+    "    for val in [1, 10, 100, 7] {",
+    '        println!("{}", word(val));',
+    "    }",
+    "}",
+  ),
+  "sum-to-n": lines(
+    "fn sum_to(n: u32) -> u32 { (1..=n).sum() }",
+    'fn main() { println!("sum_to(100) = {}", sum_to(100)); }',
+  ),
+  "power-at-least": lines(
+    "fn power_at_least(n: u32) -> u32 {",
+    "    let mut power = 1;",
+    "    loop {",
+    "        if power >= n { break power; }",
+    "        power *= 2;",
+    "    }",
+    "}",
+    'fn main() { println!("{}", power_at_least(100)); }',
+  ),
+  "labelled-search": lines(
+    "fn searched_until(target: i32) -> u32 {",
+    "    let s = [[5, 6, 7], [8, 9, 10], [21, 15, 32]];",
+    "    let mut searched = 0;",
+    "    'outer: for row in s {",
+    "        for value in row {",
+    "            searched += 1;",
+    "            if value == target { break 'outer; }",
+    "        }",
+    "    }",
+    "    searched",
+    "}",
+    'fn main() { println!("searched for 10: {}", searched_until(10)); }',
+  ),
+  square: lines("fn square(x: i32) -> i32 { x * x }", 'fn main() { println!("square(12) = {}", square(12)); }'),
+  fizzbuzz: lines(
+    "fn fizzbuzz(n: u32) -> String {",
+    "    match (n % 3, n % 5) {",
+    '        (0, 0) => format!("FizzBuzz"),',
+    '        (0, _) => format!("Fizz"),',
+    '        (_, 0) => format!("Buzz"),',
+    '        _ => format!("{n}"),',
+    "    }",
+    "}",
+    'fn main() { for n in 1..=15 { println!("{}", fizzbuzz(n)); } }',
+  ),
+  collatz: lines(
+    "fn collatz_length(mut n: i32) -> u32 {",
+    "    let mut len = 1;",
+    "    while n > 1 {",
+    "        n = if n % 2 == 0 { n / 2 } else { 3 * n + 1 };",
+    "        len += 1;",
+    "    }",
+    "    len",
+    "}",
+    'fn main() { println!("Length: {}", collatz_length(11)); }',
+  ),
 }
 
 /** The right options of each quiz, question by question. */
 export const answers = {
   "values-quiz": [["i64"], ["No"], ["i32", "char", "usize"]],
   "fibonacci-overflow": [["48"], ["No"], ["255"]],
+  "rust-and-this-page-quiz": [
+    ["In your browser, as WebAssembly"],
+    [
+      "Using memory after it was freed",
+      "A data race between two threads",
+      "Reading a variable that was never given a value",
+    ],
+    ["It is stopped after 5 seconds, or sooner if its output passes 64 KiB"],
+  ],
+  "blocks-if-match-quiz": [["1 20"], ["No"], ["No"]],
+  "loops-quiz": [["10"], ["No"], ["loop"]],
 } as const

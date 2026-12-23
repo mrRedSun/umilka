@@ -242,11 +242,12 @@ describe("progress", () => {
 
     await app.server().restart()
     await page.goto(app.server().origin)
-    await page.getByText("2 of 12 steps done. Next: Print two lines, in Types and values.").waitFor()
+    // The course goes on with its first open step, in the lesson before this one.
+    await page.getByText("2 of 36 steps done. Next: How code runs here, in Hello, Rust.").waitFor()
     await page.getByRole("link", { name: "Rust fundamentals" }).click()
     await page.getByText("18 minutes, 2 exercises, 2 of 6 steps done").waitFor()
     await page.getByRole("link", { name: "Continue" }).click()
-    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+    await page.getByRole("heading", { level: 1, name: "How code runs here" }).waitFor()
 
     // The lesson without a step opens the same one.
     await page.goto(`${app.server().origin}/learn/rust-fundamentals/types-and-values`)
