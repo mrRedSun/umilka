@@ -67,6 +67,36 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:sandbox
 
+  # The same suite against the jail production uses, and its own probes. The containers get exactly
+  # what deploy/compiler/compose.yaml gives them: nothing is privileged.
+  nsjail:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Side by side, because each takes minutes. jail:cost only prints, and needs a quiet machine.
+        run: ["check:nsjail --project bombs --project sandbox", "check:nsjail --project broken-jail", "jail:cost"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Load the jail's AppArmor profile, as the VM does
+        run: |
+          uname -r; docker version --format 'Docker {{.Server.Version}}'; docker info --format '{{.SecurityOptions}} cgroup v{{.CgroupVersion}}'
+          sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces
+          sudo apparmor_parser --replace deploy/compiler/apparmor.profile
+      - run: pnpm ${{ matrix.run }}
+      - name: What the kernel refused
+        if: failure()
+        run: sudo dmesg | grep -E 'apparmor="DENIED"|seccomp|oom-kill|Memory cgroup' | tail -60
+
   # The browser executor and the Vim keys in real Chromium.
   browser:
     runs-on: ubuntu-24.04

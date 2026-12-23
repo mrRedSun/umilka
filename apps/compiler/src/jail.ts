@@ -2,11 +2,12 @@
  * Jail port: compiles one job in isolation. It decides nothing about the source; `interpret.ts`
  * turns what happened into a reply.
  *
- * Implementations:
- *   DevJail (dev-jail.ts, development only): a second container with no network and no secrets,
- *     reached over a Unix socket. Jobs share that container. docs/DESIGN.md lists what it leaks.
- *   nsjail (phase 8, production): not written yet, so the service cannot start with it. It will
- *     reuse `runJob` (run-job.ts) with an nsjail command line around the same compiler argv.
+ * SocketJail (socket-jail.ts) is the service's side of both kinds. The jail itself is a second
+ * container with no network and no secrets, reached over a Unix socket, and runs `runJob` (run-job.ts):
+ *   nsjail (nsjail-main.ts, production): every job in namespaces, a cgroup and a syscall filter of its
+ *     own (docs/adr/0002).
+ *   dev (dev-jail-main.ts, development only): jobs share that container. docs/DESIGN.md lists what it
+ *     leaks.
  */
 import { type CompileJob, CompileLimit, type SandboxFault, type SandboxHealth } from "@workspace/compiler-protocol"
 import { Context, type Effect, Schema } from "effect"
@@ -20,6 +21,14 @@ export const jailLimits = {
   fileBytes: 16 * 1024 * 1024,
   /** The job is killed as soon as the compiler writes more than this. */
   diagnosticBytes: 256 * 1024,
+} as const
+
+/** The rest of a job's limits under nsjail. In dev all jobs share those of their container. */
+export const cellLimits = {
+  /** memory.max. The job's tmpfs counts too, because its pages are memory. */
+  memoryBytes: 768 * 1024 * 1024,
+  /** pids.max: threads count, and nsjail and jail-job are two of them. */
+  pids: 32,
 } as const
 
 /** What happened to one job. */

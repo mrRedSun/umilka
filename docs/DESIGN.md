@@ -336,7 +336,7 @@ session, submitting arbitrary source.
 | Compile-time file read | `include_str!("/etc/passwd")`, `#[path = "/x"] mod m;` | the jail root is an empty tmpfs; only `/job` and the read-only toolchain are mounted; nothing secret in either; `--remap-path-prefix` hides paths in diagnostics |
 | Compile-time environment read | `env!("COMPILER_TOKEN")` | environment cleared inside the jail; the bearer token never enters it |
 | Compile-time code execution | build scripts, procedural macros, `-C linker` | plain `rustc`; argv fixed per profile, never from the request; no `-L` or `--extern`; the sysroot ships `proc_macro` and `test` besides std, but a bin crate can neither define nor load a procedural macro; stable toolchain, `RUSTC_BOOTSTRAP` unset, `#![feature]` fails |
-| rustc or LLVM memory-safety bug | crafted source | namespaces, uid 65534, no capabilities, seccomp allowlist; then the VM kernel; then no egress |
+| rustc or LLVM memory-safety bug | crafted source | namespaces, uid 65534, no capabilities, seccomp allowlist; then the jail container, with no network, no secret and no capability; then the VM kernel; then no egress |
 | Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 768 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 16 MiB, tmpfs 64 MiB; the job is killed as soon as its diagnostics pass 256 KiB; only the deterministic `output` outcome is cached (see Run and Check) |
 | Path tricks | `../x.rs`, absolute paths, symlinks | `FilePath` schema in the app; checked again in the sandbox; files written with `O_EXCL` in a fresh directory |
 | Queue flooding | many large distinct compiles | sign-in required; per-user token bucket on misses; single flight per key; global semaphore with bounded waiters; source caps (12 files, 64 KiB) before queueing; request body cap |
@@ -345,9 +345,11 @@ session, submitting arbitrary source.
 | Learner code against other learners | a crafted artifact id | artifacts are content-addressed and served only to users whose own requests produced them (`compile_jobs`) |
 
 Isolation tool: nsjail per job ([ADR 0002](adr/0002-nsjail-per-job-inside-a-dedicated-vm.md)).
-Per job: `mkdtemp` on tmpfs, write files, `nsjail --config rustc.cfg -- rustc <profile argv>`,
-read `out/main.wasm` (capped), parse JSON diagnostics, remove the directory in a finalizer
-that also runs on interruption. Nothing persists between jobs.
+Per job: a fresh directory on tmpfs with the sources, a fresh cgroup with the limits, then
+`nsjail --config rustc.cfg` with the profile's argv. The sources are read-only in the jail, and what
+the compiler writes stays in a tmpfs of the jail's own. The program comes back through a pipe
+(capped). A finalizer, which also runs on interruption, ends the cgroup and removes both. Nothing
+persists between jobs.
 
 A killed job reports which limit it hit, so the learner gets a reason and the cache rule
 above can hold:
@@ -386,7 +388,7 @@ except for `TMPDIR`, and the rustup proxy fails without `RUSTUP_HOME`. Memory is
 64 MiB and the stack at 1 MiB. `--test` is added for test builds and works on stable. No
 `--cap-lints`: deny-by-default lints must stay errors because lessons rely on them.
 Measured on the dev host with rustc 1.100.1: about 80 ms for a Run build and 120 ms for a test
-build of the Fibonacci exercise, before transport and jail startup.
+build of the Fibonacci exercise, before transport and jail startup. ADR 0002 has nsjail's startup cost.
 
 ### Dev sandbox and the gap to production
 
@@ -427,13 +429,33 @@ Every resource bomb failed closed, but jobs share one memory and one pids limit,
 also fail a job next to it. Also missing in dev: the design's seccomp allowlist, a kernel of its
 own (the LXC host kernel is shared), and the VM boundary. `/v1/health` reports `jail: "dev"`, the
 service refuses to start with it as `APP_ENV=production` (the default), and the app refuses to
-start in production against it. There is no nsjail implementation yet, and `JAIL=nsjail` says so
-instead of starting.
+start in production against it.
 
-**The production jail must pass the same probes before any release**, with every file read
-above failing as "not found". In phase 8 CI runs the escape suite against the real nsjail
-configuration on a GitHub runner, and the items in PLAN.md phase 8 are tested on the VM itself. nsjail has
-not been tested yet: it cannot run in the dev container.
+### Production sandbox
+
+`deploy/compiler/compose.yaml` runs the same two containers with the nsjail jail:
+
+| | `compiler` (the service) | `jail` (nsjail) |
+| --- | --- | --- |
+| User | 10001 | 65534; root only until `jail-init` has handed over the cgroup |
+| Holds | the bearer token | no secret; it refuses to start when it sees `COMPILER_TOKEN` |
+| Capabilities | none | CHOWN, SETGID, SETUID, SETPCAP for `jail-init`, then none |
+| Network | a bridge without NAT, published on 127.0.0.1 only | none |
+| Limits | 384 MiB, 64 pids | 1920 MiB, 256 pids; each job 768 MiB, 32 pids, 2 CPUs, tmpfs 64 MiB |
+
+Inside its jail a job has an empty read-only root with the toolchain, two of our helper programs and
+the C library, `/dev/null`, its own `/job`, one variable (`TMPDIR`), no `/proc`, no network interface
+that is up, and about 60 system calls. ADR 0002 says how that works without `CAP_SYS_ADMIN` and what the host
+has to offer.
+
+`JAIL=nsjail` with a jail that does not isolate never starts, and there is no fallback. The jail
+tests itself before it opens its socket and at every health check, and the service asks it before it
+listens, so `/v1/health` says `nsjail` only when a job was in one a moment ago.
+
+`pnpm check:nsjail` runs the escape suite against these containers, in CI too. Every file the dev
+jail leaks is "not found" there. It adds a probe in the compiler's place, for system calls and limits
+that source code cannot reach, and starts broken jails, one wall missing in each, that must refuse to
+start. What is left for the VM is in PLAN.md, "To test on a real VM".
 
 ## Editor and Vim mode
 
@@ -909,7 +931,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Drafts | pauses between tries, one save at a time, what a flush waits for, a crash buffer of any size, a second device before and during an exercise | `@effect/vitest` with a test clock, `apps/web/test/workspace.test.ts`; two tabs and two browsers in `tests/e2e/drafts.test.ts` |
 | Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, `pnpm check:browser` |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
-| Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler | `pnpm check:sandbox`, a CI job with Docker; nsjail needs a privileged one (phase 8) |
+| Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
@@ -989,7 +1011,7 @@ container). The changes are folded into the sections above; the evidence in shor
 | Content security policy | no violations; the page cannot compile wasm, and the worker cannot fetch or `eval` |
 | Dev jail | resource limits hold; confidentiality does not |
 | Vim | 30 of 31 cases match Neovim; `Y` needed a mapping |
-| nsjail, other browsers, a real VM | not tested |
+| nsjail, other browsers, a real VM | not tested then; nsjail works in CI since phase 8 (ADR 0002) |
 
 ### Revision of 2026-12-22
 
@@ -1101,8 +1123,8 @@ what changed:
 
 ## Open questions and risks
 
-- Can nsjail run without `CAP_SYS_ADMIN` in the compiler container on the chosen VM image? The
-  CI escape suite decides; ADR 0002 records the result.
+- Does the chosen VM image offer what the jail needs (ADR 0002)? CI's Ubuntu 24.04 does. The jail
+  refuses to start on one that does not.
 - Somebody who has lost their authenticator needs the owner's command. Are recovery codes wanted?
 - The two 34-minute lessons (PLAN.md, "Known exceptions"): keep, or split their exercises?
 - What is the effect of TanStack Start's release cadence on maintenance? The bridge confines it;

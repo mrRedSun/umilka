@@ -9,3 +9,4 @@
 !apps/compiler/package.json
 !apps/compiler/src
 !apps/compiler/launcher
+!apps/compiler/jail
