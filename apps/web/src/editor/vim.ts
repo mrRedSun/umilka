@@ -28,10 +28,9 @@ import { finishStep, redoStep, undoStep, undoSteps } from "./vim/undo.ts"
 
 type VimState = CodeMirrorV["state"]["vim"]
 
-/** What an editor keeps of Vim while it is not on the page: its marks, and what `.` repeats. */
+/** What an editor keeps of Vim while it is not on the page. */
 export interface VimMemory {
   marks: ReadonlyArray<readonly [name: string, offset: number]>
-  lastEdit: Pick<VimState, "lastEditInputState" | "lastEditActionCommand"> | null
 }
 
 export interface VimHost {
@@ -44,6 +43,9 @@ export interface VimHost {
 
 /** The editor the learner is in. Going to another one ends insert and visual mode here. */
 let current: Editor | null = null
+
+/** What `.` repeats. The engine keeps it per editor, Vim for all buffers. */
+let lastEdit: Pick<VimState, "lastEditInputState" | "lastEditActionCommand"> | null = null
 
 const cursorKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"])
 const modifiers = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"])
@@ -76,11 +78,9 @@ class Editor {
     countLinesAsVim(cm)
     keepOutOfFolds(cm)
 
-    const { memory } = host
-    for (const [name, offset] of memory.marks) {
+    for (const [name, offset] of host.memory.marks) {
       cm.state.vim.marks[name] = cm.setBookmark(cm.posFromIndex(Math.min(offset, view.state.doc.length)))
     }
-    Object.assign(cm.state.vim, memory.lastEdit)
 
     // The engine takes the focus back when its prompt closes, also from where the learner has gone.
     cm.focus = () => {
@@ -150,8 +150,10 @@ class Editor {
   readonly #enter = (): void => {
     // In a file that cannot change, Tab has nothing to do but to move on.
     if (this.#view.state.readOnly) this.#view.setTabFocusMode(true)
-    if (current !== this) current?.normal()
+    if (current === this) return
+    current?.leave()
     current = this
+    Object.assign(this.#vim, lastEdit)
   }
 
   /** As in Vim, moving the cursor while inserting starts a new undo step. */
@@ -212,6 +214,14 @@ class Editor {
     }
   }
 
+  /** The learner goes on in another editor. */
+  leave(): void {
+    if (!this.#destroyed) this.normal()
+    const { lastEditInputState, lastEditActionCommand } = this.#vim
+    lastEdit = { lastEditInputState, lastEditActionCommand }
+    current = null
+  }
+
   /** Out of insert or visual mode, as Escape would. */
   normal(): void {
     const { insertMode, visualMode } = this.#vim
@@ -234,18 +244,16 @@ class Editor {
 
   destroy(): void {
     this.#destroyed = true
-    const { marks, lastEditInputState, lastEditActionCommand } = this.#vim
-    this.#host.memory.marks = Object.entries(marks).flatMap(([name, { offset }]) =>
+    if (current === this) this.leave()
+    this.#host.memory.marks = Object.entries(this.#vim.marks).flatMap(([name, { offset }]) =>
       offset === null ? [] : [[name, offset] as const],
     )
-    this.#host.memory.lastEdit = { lastEditInputState, lastEditActionCommand }
     window.removeEventListener("beforeunload", this.#holdPage)
     this.#view.contentDOM.removeEventListener("focus", this.#enter)
     this.#view.contentDOM.removeEventListener("mousedown", this.#move)
     this.#view.contentDOM.removeEventListener("mouseup", this.#ontoCharacter)
     this.#view.setTabFocusMode(false)
     commanding.delete(this.#view)
-    if (current === this) current = null
   }
 }
 

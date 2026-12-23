@@ -39,7 +39,7 @@ const language = await rustClient.editorLanguage()
 class TestEditor {
   readonly calls: Array<string> = []
   view: EditorView
-  readonly memory: VimMemory = { marks: [], lastEdit: null }
+  readonly memory: VimMemory = { marks: [] }
   readonly #options: OpenOptions
 
   constructor(id: string, options: OpenOptions) {

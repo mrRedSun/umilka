@@ -21,7 +21,7 @@ export class EditorSession {
   readonly #memories = new Map<string, VimMemory>()
 
   memoryOf(path: string): VimMemory {
-    const known = this.#memories.get(path) ?? { marks: [], lastEdit: null }
+    const known = this.#memories.get(path) ?? { marks: [] }
     this.#memories.set(path, known)
     return known
   }

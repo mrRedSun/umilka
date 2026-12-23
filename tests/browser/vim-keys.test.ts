@@ -203,6 +203,7 @@ table("search and substitute", [
   [String.raw`:s/\v(a)(b)/\2\1/<CR>`, "¦ab", "¦ba"],
   [":s/b/[&]/<CR>", "¦abc", "a¦[b]c"],
   [":s#/#.#g<CR>", "¦a/b/c", "a.b¦.c"],
+  [String.raw`:%s#b#\&&#g<CR>`, "¦ab\nb", "a&b\n&b"],
   [":s/a/b/|<BS><CR>", "¦a", "¦b"],
   ["Vj:s/a/b/<CR>", "¦a\na\na", "b\n¦b\na"],
   [":%s/a/x/gc<CR>nyq", "¦a a a", "a x a"],

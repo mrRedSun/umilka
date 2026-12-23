@@ -2,6 +2,7 @@
 import AxeBuilder from "@axe-core/playwright"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { press } from "../support/vim-keys.ts"
 import { exercise, step, useApp } from "./app.ts"
 import { right } from "./programs.ts"
 
@@ -17,6 +18,12 @@ const problems = async (page: Page) => {
 }
 
 const nothing = async () => {}
+const vim = (keys: string) => async (page: Page) => {
+  await page.getByRole("switch", { name: "Vim" }).first().click()
+  await page.locator(".cm-vimStatus").first().waitFor()
+  await page.locator(".cm-content").first().click()
+  await press(page, keys)
+}
 const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page: Page) => Promise<void>]> = [
   ["home", "/", nothing],
   ["course", "/courses/rust-fundamentals", nothing],
@@ -66,6 +73,18 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
       await check.click()
       await next.waitFor()
       await page.waitForTimeout(500)
+    },
+  ],
+  ["Vim in normal mode", step("arithmetic", "fibonacci"), vim("/fib<CR>")],
+  ["Vim in insert mode, in an example", step("values", "hello-world"), vim("i")],
+  ["Vim with a selection", step("arithmetic", "fibonacci"), vim("ggVG")],
+  ["Vim with its command line open", step("arithmetic", "fibonacci"), vim(":registers")],
+  [
+    "the keys of Vim mode",
+    step("arithmetic", "fibonacci"),
+    async (page) => {
+      await vim(":nope<CR>")(page)
+      await page.getByRole("button", { name: "Keys" }).click()
     },
   ],
   [

@@ -573,6 +573,10 @@ describe("two editors on one page", () => {
     await click("b")
     await keys("p@z")
     expect((await looks("b")).text).toBe("four\none!\nfive\nsix")
+    await keys("A?<Esc>")
+    await click("a", 1)
+    await keys(".")
+    expect((await looks("a")).text).toBe("one!\ntwo?\nthree")
   })
 
   it("have their own jumps, marks and undo", async () => {

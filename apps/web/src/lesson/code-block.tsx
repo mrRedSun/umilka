@@ -88,7 +88,7 @@ export const CodeBlockView = ({ block }: { readonly block: Pick<CodeBlock, "file
                 Run
               </Button>
             )}
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-sm max-sm:order-last max-sm:basis-full">
               {purpose ?? (editable ? "You can change this program and run it again." : "")}
             </p>
             {editable && <EditorTools checks={false} className="ml-auto" />}

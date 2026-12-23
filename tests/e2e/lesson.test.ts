@@ -314,3 +314,44 @@ describe("the lesson footer", () => {
     )
   })
 })
+
+describe("the logo", () => {
+  it("is named, follows the theme switch, and is the mark alone where a phone's header is full", async () => {
+    const { page } = await app.visit(step("values", "two-lines"), { colorScheme: "light" })
+    const home = page.getByRole("banner").getByRole("link", { name: "umilka" })
+    const width = async () => (await home.boundingBox())?.width ?? 0
+    const colours = () =>
+      home.evaluate((link) => [...link.querySelectorAll("path")].map((path) => getComputedStyle(path).fill).slice(0, 2))
+    expect(Math.round(await width())).toBe(139)
+    expect(await colours()).toEqual(["rgb(26, 32, 36)", "rgb(11, 107, 87)"])
+    await page.getByRole("combobox", { name: "Theme" }).selectOption("dark")
+    expect(await colours()).toEqual(["rgb(228, 232, 234)", "rgb(94, 203, 176)"])
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(await width()).toBeLessThan(33)
+    expect(await home.count()).toBe(1)
+  })
+
+  it("is the tab's icon in the colours of the system, under the page's policy", async () => {
+    const { page } = await app.visit("/")
+    const drawn = () =>
+      page.evaluate(async () => {
+        const image = new Image()
+        image.src = document.querySelector<HTMLLinkElement>("link[rel=icon]")?.href ?? ""
+        await image.decode()
+        const canvas = new OffscreenCanvas(16, 16).getContext("2d", { willReadFrequently: true })
+        canvas?.drawImage(image, 0, 0, 16, 16)
+        const at = (x: number, y: number) => [...(canvas?.getImageData(x, y, 1, 1).data ?? [])].slice(0, 3)
+        return [at(2, 5), at(10, 5)]
+      })
+    await page.emulateMedia({ colorScheme: "light" })
+    expect(await drawn()).toEqual([
+      [26, 32, 36],
+      [11, 107, 87],
+    ])
+    await page.emulateMedia({ colorScheme: "dark" })
+    expect(await drawn()).toEqual([
+      [228, 232, 234],
+      [94, 203, 176],
+    ])
+  })
+})
