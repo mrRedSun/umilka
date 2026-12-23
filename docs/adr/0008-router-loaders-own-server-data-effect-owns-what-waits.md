@@ -56,12 +56,12 @@ pnpm check:e2e                                # state.test.ts and leaving.test.t
 | Progress in the lesson | the loaded page, the server's answers laid over it, and the one step that is on its way |
 | Draft saving | moves to Effect: `makeWorkspace` in `lesson/workspace.ts` |
 | Run, Check and Stop | is Effect already (`lesson/use-execution.ts`) and stays as it is |
-| Loading Vim | stays plain: one import with a time limit, nothing to stop or to try again |
+| Loading Vim | stays plain: one import with a time limit, tried again only when the learner asks |
 | The Vim setting between tabs | stays plain: a `BroadcastChannel` and saves in order. It moves if it ever has to try again |
 | Forms | TanStack Form holds the fields; sending is `call()` |
 | Open dialogs, tabs, the palette's text, animation | React state and CSS |
 
-The rule for new code: if it waits, tries again or can be stopped, it is an Effect program. If not, it is plain.
+The rule for new code: if it tries again by itself, has to wait its turn or can be stopped, it is an Effect program. If not, it is plain. The Vim setting's saves already wait their turn; that is one line today and no reason to move it.
 
 ### Loading
 
