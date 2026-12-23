@@ -6,7 +6,7 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
-Status: phases 1 to 4 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
+Status: phases 1 to 5 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
 a developer's machine, for one development learner. Accounts come in phases 6 and 7, and nothing is
 deployed before that.
 
@@ -59,7 +59,7 @@ pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, ups
 
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
 pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
-pnpm check:browser   # browser executor; first: pnpm exec playwright install chromium
+pnpm check:browser   # browser executor and Vim keys; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
 pnpm timings         # Run and Check, from the page to the graded result
 ```
@@ -67,6 +67,13 @@ pnpm timings         # Run and Check, from the page to the graded result
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
 needs the network, so CI runs it as its own job.
+
+### Vim mode
+
+Every editor has a "Vim" switch, and "Keys" beside it lists what is worth knowing. It behaves like
+Neovim without a configuration; [docs/DESIGN.md](docs/DESIGN.md#vim-mode) lists the differences.
+Yanks reach the system clipboard on https and on localhost. On plain http at another address the
+browser has no clipboard, so they stay inside the page.
 
 ### Compile sandbox
 

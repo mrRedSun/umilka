@@ -1,9 +1,10 @@
 /** Runs in the page: the app's own editor, with and without Vim mode, for the key tests. */
 import { indentUnit } from "@codemirror/language"
 import { EditorView } from "@codemirror/view"
-import { rustClient } from "@workspace/tech-rust/client"
+import { TechnologyId } from "@workspace/domain"
 import * as editor from "../src/editor/editor.ts"
 import { toNormalMode, type VimMemory, vimMode } from "../src/editor/vim.ts"
+import { loadTechnologyClient } from "../src/technologies.client.ts"
 
 export interface OpenOptions {
   readonly text: string
@@ -34,7 +35,7 @@ export interface Looks {
 }
 
 const nonce = document.body.dataset.nonce ?? ""
-const language = await rustClient.editorLanguage()
+const language = await (await loadTechnologyClient(TechnologyId.make("rust"))).editorLanguage()
 
 class TestEditor {
   readonly calls: Array<string> = []
