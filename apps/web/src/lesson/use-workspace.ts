@@ -45,6 +45,12 @@ const deskFor = (courseId: CourseId, view: ExerciseView, draft: Draft | null): D
     now: Date.now,
   })
   const session = new EditorSession()
+  session.save = async () => {
+    await workspace.flush()
+    const { save } = workspace.snapshot()
+    if (save._tag === "Refused") return save.detail
+    return save._tag === "Retrying" ? "the server cannot be reached. Trying again." : null
+  }
   const desk = { workspace, session, content }
   desks.set(key, desk)
   return desk

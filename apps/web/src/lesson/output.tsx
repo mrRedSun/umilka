@@ -22,6 +22,7 @@ export const diagnosticsOf = (activity: Activity, showWarnings: boolean): Readon
   const warnings = (list: ReadonlyArray<Diagnostic>) => (showWarnings ? list : none)
   if (activity._tag === "Checked") {
     const { report } = activity
+    if (report._tag === "CompileStopped") return none
     return report._tag === "CompileFailed" ? report.diagnostics : warnings(report.warnings)
   }
   if (activity._tag !== "Ran") return none
@@ -33,6 +34,8 @@ export const diagnosticsOf = (activity: Activity, showWarnings: boolean): Readon
       return warnings(report.warnings)
     case "TestsCompileFailed":
       return report.diagnostics
+    case "CompileStopped":
+      return none
   }
 }
 
@@ -306,6 +309,10 @@ export const OutputPanel = ({
   /** The sentence (announced to screen readers) and what goes under it. */
   const content = (): { readonly headline: string; readonly body?: ReactNode } => {
     const notCompiled = `Your code does not compile: ${plural(errorCount(diagnostics), "error")}.`
+    const stopped = (detail: string) => ({
+      headline: "This program could not be compiled.",
+      body: <p>{detail}</p>,
+    })
     switch (activity._tag) {
       case "Idle":
         return { headline: idle }
@@ -331,6 +338,7 @@ export const OutputPanel = ({
       case "Checked": {
         const { report } = activity
         if (report._tag === "CompileFailed") return { headline: notCompiled }
+        if (report._tag === "CompileStopped") return stopped(report.detail)
         const passed = report.results.filter(({ grade }) => grade === "passed").length
         const total = report.results.length
         return {
@@ -341,6 +349,7 @@ export const OutputPanel = ({
       case "Ran": {
         const { report } = activity
         if (report._tag === "TestsCompileFailed") return { headline: notCompiled }
+        if (report._tag === "CompileStopped") return stopped(report.detail)
         if (report._tag === "Tests") return testsContent(report.tests)
         const { outcome } = report
         return outcome._tag === "CompileFailed"

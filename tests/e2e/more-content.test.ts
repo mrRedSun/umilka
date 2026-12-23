@@ -9,6 +9,7 @@ import { join } from "node:path"
 import { type Course, CourseBundle, FilePath, SourceFiles, type Step } from "@workspace/domain"
 import { Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { press } from "../support/vim-keys.ts"
 import { catalogDir, exercise, step, useApp } from "./app.ts"
 import { right } from "./programs.ts"
 
@@ -86,6 +87,36 @@ describe("an exercise with several files", () => {
     await page.reload()
     await tab("greet.rs").click()
     await expect.poll(() => editor.innerText()).toContain("Hello, {NAME}!")
+  })
+})
+
+describe("Vim in an exercise with several files", () => {
+  it("goes on in the file that was clicked, keeps each one's marks, and only reads the locked one", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const { editor } = exercise(page)
+    const mode = page.locator(".cm-vimMode-name")
+    const tab = (name: string) => page.getByRole("tab", { name })
+    await editor.waitFor()
+    await page.getByRole("switch", { name: "Vim" }).click()
+    await mode.waitFor()
+    await editor.click()
+    await press(page, "ggjma0iX")
+    await tab("greet.rs").click()
+    expect(await mode.innerText()).toBe("-- NORMAL --")
+    // The last change is repeated here, as in another buffer.
+    await press(page, "gg.")
+    expect(await editor.innerText()).toMatch(/^Xpub fn greet/)
+    await tab("given.rs (read only)").click()
+    await press(page, "ddix")
+    expect(await editor.innerText()).toContain('pub const NAME: &str = "Rust";')
+    await page.getByText("This file is read only.").waitFor()
+    await tab("main.rs").click()
+    await press(page, "G'ax")
+    expect(await editor.innerText()).not.toContain("X")
+    // With the arrow keys the learner is among the tabs and stays there.
+    await tab("main.rs").focus()
+    await page.keyboard.press("ArrowRight")
+    expect(await tab("greet.rs").evaluate((element) => element === document.activeElement)).toBe(true)
   })
 })
 

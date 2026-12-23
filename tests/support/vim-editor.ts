@@ -1,0 +1,49 @@
+/** The editor in Chromium for the Vim tests: opens it, presses keys, and says how it looks. */
+import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest"
+import type { EditorApi, OpenOptions } from "../../apps/web/test/editor-page.ts"
+import { openPage, type TestPage } from "./browser.ts"
+import { press } from "./vim-keys.ts"
+
+declare const api: EditorApi
+
+/** `¦` in a text is the cursor: before the character it is on. */
+export const mark = "¦"
+
+export const useEditor = () => {
+  let test: TestPage
+  const complaints: Array<string> = []
+  beforeAll(async () => {
+    test = await openPage(undefined, "../../apps/web/test/editor-page.ts")
+    await test.page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    test.page.on("console", (message) => {
+      if (["error", "warning"].includes(message.type())) complaints.push(message.text())
+    })
+    test.page.on("pageerror", (error) => complaints.push(`uncaught: ${error.message}`))
+  })
+  afterAll(() => test?.close())
+  beforeEach(() => test.page.evaluate(() => api.close()))
+  afterEach(() => {
+    expect(complaints.splice(0)).toEqual([])
+    expect(test.violations).toEqual([])
+  })
+
+  const looks = (id = "main.rs") => test.page.evaluate((id) => api.looks(id), id)
+  return {
+    page: () => test.page,
+    open: (text: string, options: Omit<OpenOptions, "text" | "cursor"> = {}, id = "main.rs") =>
+      test.page.evaluate(([id, options]) => api.open(id, options), [
+        id,
+        { text: text.replace(mark, ""), cursor: Math.max(text.indexOf(mark), 0), ...options },
+      ] as const),
+    keys: (text: string) => press(test.page, text),
+    looks,
+    calls: (id = "main.rs") => test.page.evaluate((id) => api.calls(id), id),
+    shown: async (id?: string) => {
+      const { text, cursor } = await looks(id)
+      return `${text.slice(0, cursor)}${mark}${text.slice(cursor)}`
+    },
+    mode: async (id?: string) => (await looks(id)).mode,
+    message: async (id?: string) => (await looks(id)).message,
+    clipboard: () => test.page.evaluate(() => navigator.clipboard.readText()),
+  }
+}

@@ -3,36 +3,44 @@
  * docs/DESIGN.md, "Editor and Vim mode", is the spec.
  *
  * Extension order (highest precedence first):
- *   1. actions        Mod-Enter = Run, Mod-Shift-Enter = Check, in every mode, Vim included
- *   2. keymode        a Compartment: [] (standard); phase 5 puts the Vim extension in it
- *   3. completion     autocompletion; its keys act only while the popup is open
- *   4. defaults       history, default keymap, search, bracket matching, the technology's language
+ *   1. actions        Mod-Enter = Run, Mod-Shift-Enter = Check, in every mode, Vim included, and in
+ *                     the panels: they listen on the whole editor before anything in it does
+ *   2. keymode        a Compartment: the standard keys, or Vim mode (vim.ts, loaded only when it is on)
+ *   3. completion     autocompletion, part of the keymode; its keys act only while the popup is open
+ *   4. defaults       history (part of the keymode too), default keymap, search, bracket matching, the technology's language
  *   5. required       EditorState.allowMultipleSelections.of(true), or Vim's visual block insert
  *                     edits one line only; EditorView.cspNonce, or the CSP blocks CodeMirror's
  *                     <style> element
+ * CodeMirror runs all its keymaps in one place, so precedence alone cannot put Vim between them. Vim
+ * comes before all of them, and those that change or move something are off while its keys are
+ * commands (`commanding`).
+ *
  * Tab indents. Escape, then Tab or Shift-Tab, moves focus out (CodeMirror's tab-focus escape), and
  * the editor's accessible description says so.
  */
 import {
+  acceptCompletion,
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
   completeAnyWord,
   completionKeymap,
 } from "@codemirror/autocomplete"
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands"
+import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands"
 import { bracketMatching, foldEffect, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language"
 import { type Diagnostic as Lint, lintGutter, lintKeymap, setDiagnostics } from "@codemirror/lint"
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
-import { Compartment, EditorState, type Extension, Prec, type Text } from "@codemirror/state"
+import { closeSearchPanel, highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
+import { Compartment, EditorState, type Extension, StateEffect, StateField, type Text } from "@codemirror/state"
 import {
   drawSelection,
   EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
+  type KeyBinding,
   keymap,
   lineNumbers,
   rectangularSelection,
+  ViewPlugin,
 } from "@codemirror/view"
 import type { CodeFile, Diagnostic } from "@workspace/domain"
 import { hiddenLinesLabel, hiddenRanges } from "./hidden-lines.ts"
@@ -58,14 +66,77 @@ export interface EditorOptions {
   readonly onChange: (text: string) => void
 }
 
-/** Phase 5 reconfigures this in place: no remount, so buffer, cursor and undo history stay. */
-export const keymode = new Compartment()
+/** Vim's extension, or null for the standard keys. */
+export type Keymode = Extension | null
 
-/** A key that did its job, whether or not there was one: the browser must not act on it as well. */
-const act = (action: ((() => void) | null) | undefined) => {
-  action?.()
-  return true
+/** Changed in place: no remount, so buffer, cursor and undo history stay. */
+const keymode = new Compartment()
+const inVim = StateField.define<boolean>({
+  create: () => false,
+  update: (value, tr) => tr.effects.find((effect) => effect.is(vimIsOn))?.value ?? value,
+})
+const vimIsOn = StateEffect.define<boolean>()
+
+/** Words from the buffer, as they are typed. */
+export const completion = (selectOnOpen: boolean): Extension =>
+  autocompletion({ override: null, activateOnTyping: true, selectOnOpen })
+
+/** What Vim mode has its own idea of. */
+const standardKeymode: Extension = [history(), highlightSelectionMatches(), completion(true)]
+
+const switchTo = (state: EditorState, mode: Keymode) => {
+  const { main, ranges } = state.selection
+  const plain = main.empty && ranges.length === 1
+  return state.update({
+    effects: [keymode.reconfigure(mode ?? standardKeymode), vimIsOn.of(mode !== null)],
+    // Vim starts in normal mode, where a selection would make the next key a visual command.
+    ...(mode === null || plain ? {} : { selection: { anchor: main.head } }),
+  })
 }
+
+export const withKeymode = (state: EditorState, mode: Keymode): EditorState => switchTo(state, mode).state
+
+export const setKeymode = (view: EditorView, mode: Keymode): void => {
+  // Vim has its own search.
+  if (mode !== null) closeSearchPanel(view)
+  view.dispatch(switchTo(view.state, mode))
+}
+
+/** Editors whose keys are commands at the moment: Vim outside insert mode. */
+export const commanding = new WeakSet<EditorView>()
+
+type Command = NonNullable<KeyBinding["run"]>
+
+/** Keys that must not act on what Vim leaves alone. */
+const whenNot = (
+  off: (view: EditorView) => boolean,
+  bindings: ReadonlyArray<KeyBinding>,
+): ReadonlyArray<KeyBinding> => {
+  const guarded =
+    (command: Command): Command =>
+    (view) =>
+      !off(view) && command(view)
+  return bindings.map(({ run, shift, ...binding }) => ({
+    ...binding,
+    ...(run === undefined ? {} : { run: guarded(run) }),
+    ...(shift === undefined ? {} : { shift: guarded(shift) }),
+  }))
+}
+
+/** Run and Check, before anything else in the editor sees the key. It is used up even without an action. */
+const actionKeys = (actions: () => EditorActions) =>
+  ViewPlugin.define(({ dom }) => {
+    const listen = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return
+      event.preventDefault()
+      event.stopPropagation()
+      const { run, check } = actions()
+      if (event.shiftKey) check?.()
+      else run?.()
+    }
+    dom.addEventListener("keydown", listen, { capture: true })
+    return { destroy: () => dom.removeEventListener("keydown", listen, { capture: true }) }
+  })
 
 /**
  * Typing over a selection. Left to the browser, Chromium would carry the first token's colour over
@@ -90,7 +161,8 @@ const typeOverSelection = EditorView.domEventHandlers({
     const insert = () =>
       view.state.update(view.state.replaceSelection(data), { userEvent: "input.type", scrollIntoView: true })
     const handled = view.state.facet(EditorView.inputHandler).some((handler) => handler(view, from, to, data, insert))
-    if (!handled) view.dispatch(insert())
+    // Text that is not a command does not replace what Vim has selected.
+    if (!handled && !commanding.has(view)) view.dispatch(insert())
     event.preventDefault()
     return true
   },
@@ -101,30 +173,30 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
   const state = EditorState.create({
     doc: file.source,
     extensions: [
-      Prec.highest(
-        keymap.of([
-          { key: "Mod-Shift-Enter", run: () => act(options.actions().check) },
-          { key: "Mod-Enter", run: () => act(options.actions().run) },
-        ]),
-      ),
-      keymode.of([]),
-      autocompletion({ override: null, activateOnTyping: true }),
+      actionKeys(options.actions),
+      inVim,
+      keymode.of(standardKeymode),
       EditorState.languageData.of(() => [{ autocomplete: completeAnyWord }]),
       keymap.of([
-        ...closeBracketsKeymap,
-        ...completionKeymap,
-        ...searchKeymap,
+        ...whenNot((view) => view.state.field(inVim), searchKeymap),
         ...lintKeymap,
-        ...foldKeymap,
-        ...historyKeymap,
-        ...defaultKeymap,
-        // In code that cannot change, Tab only moves on.
-        ...(options.readOnly ? [] : [indentWithTab]),
+        ...whenNot(
+          (view) => commanding.has(view),
+          [
+            ...closeBracketsKeymap,
+            ...completionKeymap,
+            { key: "Tab", run: acceptCompletion },
+            ...foldKeymap,
+            ...historyKeymap,
+            ...defaultKeymap,
+            // In code that cannot change, Tab only moves on.
+            ...(options.readOnly ? [] : [indentWithTab]),
+          ],
+        ),
       ]),
       lineNumbers(),
       foldedLines,
       lintGutter(),
-      history(),
       drawSelection(),
       rectangularSelection(),
       indentOnInput(),
@@ -132,7 +204,6 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       bracketMatching(),
       closeBrackets(),
       search({ top: true }),
-      highlightSelectionMatches(),
       ...(options.readOnly ? [] : [highlightActiveLine(), highlightActiveLineGutter()]),
       options.language,
       EditorState.allowMultipleSelections.of(true),
@@ -143,8 +214,9 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       EditorView.contentAttributes.of({
         "aria-label": options.label,
         "aria-describedby": options.describedBy,
-        // Still reachable by keyboard, to scroll and to copy.
-        ...(options.readOnly ? { "aria-readonly": "true", tabindex: "0" } : {}),
+        // Code that cannot be edited is still reachable by keyboard, to scroll and to copy.
+        tabindex: "0",
+        ...(options.readOnly ? { "aria-readonly": "true" } : {}),
       }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) options.onChange(update.state.doc.toString())
@@ -195,6 +267,9 @@ export const goToLine = (view: EditorView, line: number): void => {
 export const replaceText = (state: EditorState, text: string): EditorState =>
   state.doc.toString() === text
     ? state
-    : state.update({ changes: { from: 0, to: state.doc.length, insert: text } }).state
+    : state.update({
+        changes: { from: 0, to: state.doc.length, insert: text },
+        annotations: isolateHistory.of("full"),
+      }).state
 
 export { hiddenLinesLabel }

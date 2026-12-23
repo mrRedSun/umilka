@@ -1,4 +1,4 @@
-/** `pnpm check:browser`: the browser executor in real Chromium. Needs `pnpm exec playwright install chromium`. */
+/** `pnpm check:browser`: the browser executor and the editor's Vim keys in real Chromium. Needs `pnpm exec playwright install chromium`. */
 import { defineConfig } from "vitest/config"
 
 export default defineConfig({

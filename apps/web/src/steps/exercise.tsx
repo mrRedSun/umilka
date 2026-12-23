@@ -8,7 +8,9 @@ import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { ConfirmDialog } from "../components/ui/confirm-dialog.tsx"
 import { CodeEditor, type CodeEditorHandle } from "../editor/code-editor.tsx"
+import { EditorTools } from "../editor/editor-tools.tsx"
 import { EditorSession } from "../editor/session.ts"
+import { useVimMode } from "../editor/vim-mode.tsx"
 import { CodeBlockView } from "../lesson/code-block.tsx"
 import { FileTabs } from "../lesson/file-tabs.tsx"
 import { diagnosticsOf, OutputPanel } from "../lesson/output.tsx"
@@ -18,6 +20,7 @@ import { useExecution } from "../lesson/use-execution.ts"
 import { useWorkspace } from "../lesson/use-workspace.ts"
 import type { SaveState } from "../lesson/workspace.ts"
 import { cn } from "../lib/cn.ts"
+import { keepsEditorFocus } from "../lib/keep-focus.ts"
 import { plural } from "../lib/plural.ts"
 import { isDone, type StepRenderer, type StepRendererProps } from "./types.ts"
 
@@ -117,6 +120,17 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   useEffect(() => {
     if (jump !== null) editor.current?.goToLine(jump.line)
   }, [jump])
+  const { vim } = useVimMode()
+  const select = (path: FilePath, clicked: boolean) => {
+    const session = desk?.session
+    // To Vim another file is another buffer, not a tab to stay on.
+    if (session !== undefined) session.takesFocus = vim !== null && clicked && path !== active
+    setActive(path)
+  }
+  /** The button that did this is gone or about to be, and the learner goes on with the code. */
+  const backToCode = () => {
+    if (window.matchMedia("(pointer: fine)").matches) editor.current?.focus()
+  }
   const goTo = (file: string, line: number) => {
     const path = paths.find((candidate) => candidate === file)
     if (path === undefined) return
@@ -151,7 +165,14 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
             {heading}
             <DocView doc={view.instructions} />
           </div>
-          <Help {...props} files={snapshot.files} takeSolution={(files) => desk?.workspace.replace(files)} />
+          <Help
+            {...props}
+            files={snapshot.files}
+            takeSolution={(files) => {
+              desk?.workspace.replace(files)
+              backToCode()
+            }}
+          />
           <ChecksList checks={view.checks} />
         </div>
 
@@ -159,23 +180,38 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
           aria-label="Your code"
           className="flex flex-col border-border border-t lg:sticky lg:top-(--header) lg:h-[calc(100dvh-var(--header)-var(--bar))] lg:border-t-0 lg:border-l"
         >
-          <FileTabs files={paths} active={active} onSelect={setActive} readonly={view.readonly} />
+          <FileTabs files={paths} active={active} onSelect={select} readonly={view.readonly} />
           <div className="flex min-h-10 flex-wrap items-center gap-x-5 px-4 text-sm">
             {paths.length === 1 && <span className="font-mono text-muted-foreground">{active}</span>}
             <p aria-live="polite" className="text-muted-foreground">
               {saveWords(snapshot.save)}
             </p>
-            <div className="ml-auto flex gap-5">
+            <div className="ml-auto flex flex-wrap justify-end gap-x-5">
               {snapshot.backup !== null && (
-                <Button variant="quiet" size="inline" onClick={() => desk?.workspace.restore()}>
+                <Button
+                  variant="quiet"
+                  size="inline"
+                  onClick={() => {
+                    desk?.workspace.restore()
+                    backToCode()
+                  }}
+                >
                   Restore my code
                 </Button>
               )}
               {!sameFiles(snapshot.files, view.starter) && (
-                <Button variant="quiet" size="inline" onClick={() => desk?.workspace.replace(view.starter)}>
+                <Button
+                  variant="quiet"
+                  size="inline"
+                  onClick={() => {
+                    desk?.workspace.replace(view.starter)
+                    backToCode()
+                  }}
+                >
                   Start over
                 </Button>
               )}
+              <EditorTools checks />
             </div>
           </div>
           <CodeEditor
@@ -203,13 +239,14 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
 
       <StepBar wide message={message}>
         {working ? (
-          <Button className="min-w-20" onClick={stop}>
+          <Button className="min-w-20" onMouseDown={keepsEditorFocus} onClick={stop}>
             Stop
           </Button>
         ) : (
           <Button
             className="min-w-20"
             inactive={!ready || sending}
+            onMouseDown={keepsEditorFocus}
             onClick={startRun}
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
@@ -220,6 +257,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
           className="min-w-32"
           variant={goOn ? "outline" : "primary"}
           inactive={!ready || busy}
+          onMouseDown={keepsEditorFocus}
           onClick={() => void startCheck()}
           aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
         >

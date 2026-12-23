@@ -1,4 +1,5 @@
 /** The two sample lessons, as a learner uses them. */
+import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { exercise, step, useApp } from "./app.ts"
@@ -50,6 +51,18 @@ describe("an exercise", () => {
     await output.getByRole("button", { name: "main.rs, line 9" }).click()
     expect(await page.locator(".cm-activeLine").innerText()).toBe("    count = count + 1;")
     expect(await editor.evaluate((element) => element === document.activeElement)).toBe(true)
+  })
+
+  it("does not call a program wrong that the compiler was stopped on", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const { write, run, check, output, status } = exercise(page)
+    // So many errors that the compiler's own output reaches its limit.
+    await write(readFileSync(new URL("../sandbox/probes/diagnostics_flood.rs", import.meta.url), "utf8"))
+    for (const button of [run, check]) {
+      await button.click()
+      await expect.poll(() => status.innerText()).toBe("This program could not be compiled.")
+      expect(await output.innerText()).toContain("It makes the compiler produce too much output. Make it smaller.")
+    }
   })
 
   it("fails a check with what was expected and what came, then passes", async () => {
@@ -299,5 +312,46 @@ describe("the lesson footer", () => {
     expect(await footer.getByRole("link", { name: "src/types-and-values/variables.md" }).getAttribute("href")).toBe(
       "https://github.com/google/comprehensive-rust/blob/1d2c86af6591a2bc57aaabae8c193b686519344d/src/types-and-values/variables.md",
     )
+  })
+})
+
+describe("the logo", () => {
+  it("is named, follows the theme switch, and is the mark alone where a phone's header is full", async () => {
+    const { page } = await app.visit(step("values", "two-lines"), { colorScheme: "light" })
+    const home = page.getByRole("banner").getByRole("link", { name: "umilka" })
+    const width = async () => (await home.boundingBox())?.width ?? 0
+    const colours = () =>
+      home.evaluate((link) => [...link.querySelectorAll("path")].map((path) => getComputedStyle(path).fill).slice(0, 2))
+    expect(Math.round(await width())).toBe(139)
+    expect(await colours()).toEqual(["rgb(26, 32, 36)", "rgb(11, 107, 87)"])
+    await page.getByRole("combobox", { name: "Theme" }).selectOption("dark")
+    expect(await colours()).toEqual(["rgb(228, 232, 234)", "rgb(94, 203, 176)"])
+    await page.setViewportSize({ width: 390, height: 844 })
+    expect(await width()).toBeLessThan(33)
+    expect(await home.count()).toBe(1)
+  })
+
+  it("is the tab's icon in the colours of the system, under the page's policy", async () => {
+    const { page } = await app.visit("/")
+    const drawn = () =>
+      page.evaluate(async () => {
+        const image = new Image()
+        image.src = document.querySelector<HTMLLinkElement>("link[rel=icon]")?.href ?? ""
+        await image.decode()
+        const canvas = new OffscreenCanvas(16, 16).getContext("2d", { willReadFrequently: true })
+        canvas?.drawImage(image, 0, 0, 16, 16)
+        const at = (x: number, y: number) => [...(canvas?.getImageData(x, y, 1, 1).data ?? [])].slice(0, 3)
+        return [at(2, 5), at(10, 5)]
+      })
+    await page.emulateMedia({ colorScheme: "light" })
+    expect(await drawn()).toEqual([
+      [26, 32, 36],
+      [11, 107, 87],
+    ])
+    await page.emulateMedia({ colorScheme: "dark" })
+    expect(await drawn()).toEqual([
+      [228, 232, 234],
+      [94, 203, 176],
+    ])
   })
 })

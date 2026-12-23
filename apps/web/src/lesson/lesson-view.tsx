@@ -5,6 +5,7 @@ import type { StepId } from "@workspace/domain"
 import { useEffect, useRef } from "react"
 import { LessonCredits } from "../components/attribution.tsx"
 import { SiteFooter, SiteHeader } from "../components/shell.tsx"
+import { VimModeProvider } from "../editor/vim-mode.tsx"
 import { cn } from "../lib/cn.ts"
 import { plural } from "../lib/plural.ts"
 import { StepHost } from "../steps/index.tsx"
@@ -97,18 +98,20 @@ export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; reado
         </span>
       </SiteHeader>
       <LessonProgress lesson={lesson} index={index} />
-      <main id="main" tabIndex={-1} className="outline-none">
-        <StepHost
-          key={id}
-          courseId={course.id}
-          slot={current}
-          recall={recallOf(current)}
-          status={status}
-          heading={heading}
-          next={next()}
-          record={(evidence) => record(id, evidence)}
-        />
-      </main>
+      <VimModeProvider stored={page.editor.vimMode}>
+        <main id="main" tabIndex={-1} className="outline-none">
+          <StepHost
+            key={id}
+            courseId={course.id}
+            slot={current}
+            recall={recallOf(current)}
+            status={status}
+            heading={heading}
+            next={next()}
+            record={(evidence) => record(id, evidence)}
+          />
+        </main>
+      </VimModeProvider>
       <div className="lesson-content border-border border-t">
         <div className="mx-auto max-w-2xl space-y-10 px-4 pt-10">
           <StepList lesson={lesson} current={current} />

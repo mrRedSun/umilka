@@ -15,8 +15,7 @@ Vocabulary: [`GLOSSARY.md`](../GLOSSARY.md). Decisions: [`docs/adr/`](adr/). Aut
 [`COURSE-FORMAT.md`](COURSE-FORMAT.md). Build order: [`PLAN.md`](PLAN.md). The typed sketch
 in `packages/` and `apps/` is the contract this document describes; `packages/domain`,
 `packages/content`, `packages/runner`, `packages/tech-rust` and `apps/compiler` are implemented, and
-so are `packages/app`, `packages/infra` and `apps/web` except Vim mode (phase 5) and accounts
-(phases 6 and 7).
+so are `packages/app`, `packages/infra` and `apps/web` except accounts (phases 6 and 7).
 
 ## Usage first
 
@@ -249,7 +248,7 @@ editor files -> runtime.run -> compileRun (server function, POST, CSRF header)
     -> Compiler.compile (HTTPS to the VM, COMPILE_TIMEOUT_MS)
     -> artifact store put, only for cacheable outputs (below)
     -> compile_jobs row (hit or miss)
-  <- Compiled{artifactId, warnings} | CompileFailed{diagnostics}
+  <- Compiled{artifactId, warnings} | CompileFailed{diagnostics} | CompileStopped{detail}
 browser: GET /api/artifacts/<id> (owner checked, private immutable cache)
   -> worker exec(argv ["main.wasm"], 5 s) -> RunReport
 ```
@@ -437,7 +436,7 @@ not been tested yet: it cannot run in the dev container.
 
 One editor (`apps/web/src/editor/editor.ts`) serves exercise editors and editable code blocks:
 CodeMirror 6 with the technology's language mode, bracket matching, history, search, and
-completion of keywords and words in the buffer (no language server in v1).
+completion of words in the buffer (no language server in v1).
 
 Two settings are easy to lose in a hand-built extension list, and the proof showed both are
 needed. `EditorState.allowMultipleSelections.of(true)`: without it, visual block insert
@@ -446,63 +445,87 @@ without it Chromium blocks CodeMirror's `<style>` element under our `style-src`.
 
 ### Vim mode
 
-Vim mode is `@replit/codemirror-vim` 6.4.0, the maintained Vim layer for CodeMirror 6, whose
-engine (`@replit/codemirror-vim-core` 0.1.0) ships a shared test suite of 700+ cases. Writing
-our own would mean re-implementing that engine; no other CodeMirror 6 Vim layer is maintained.
+The engine is `@replit/codemirror-vim` 6.4.0, the maintained Vim layer for CodeMirror 6, with
+`@replit/codemirror-vim-core` 0.1.0. Writing our own would mean re-implementing it; no other
+CodeMirror 6 Vim layer is maintained. `apps/web/src/editor/vim.ts` and the files in `vim/` hold what
+the engine lacks or does otherwise.
 
-- **Toggle.** A visible "Vim" switch in every editor's toolbar, off for new learners. It is
-  stored per learner (`learner_settings`), follows them across devices, and applies to every
-  editor on the page at once by reconfiguring a Compartment: no remount, so the buffer,
-  cursor and undo history stay.
-- **Loading.** The Vim code is a separate chunk, imported dynamically only when the setting is
-  on or the learner turns it on (`loadVim` is its only import). The lesson page carries the
-  setting, so SSR renders the toolbar state and the client starts the import at once.
+- **Toggle.** A "Vim" switch in every editor's toolbar, off for new learners. It is stored per
+  learner (`learner_settings`), follows them across devices, and applies to every editor on the page
+  at once by reconfiguring a Compartment: no remount, so the buffer, cursor, scroll position and undo
+  history stay. An editor here is an exercise file, read-only ones included, or an editable code
+  block. A block that is only there to read has no Vim. If the server does not take the setting, the
+  toolbar says so and the setting holds for the page.
+- **Loading.** The Vim code is a chunk of its own, 139 kB (42 kB with Brotli), imported only when the
+  setting is on (`vim-mode.tsx` has the only import). When the page opens with Vim on, the code is
+  shown as plain text until Vim is there, so `dd` never arrives as text. If the download fails or
+  takes over 15 seconds, one toolbar says so and offers to try again, and the standard keys work.
 - **No configuration.** No vimrc. `:map` and `:set` work but last only for the page.
 
-Neovim-style behaviour, checked against the library source:
+| Wanted | How |
+| --- | --- |
+| The mode in a status line | ours, in Neovim's words (`-- INSERT --`), with `recording @a`, messages, and the pending keys on the right. The `:` or `/` prompt takes the line while it is open. The library's own status line hides the mode while it says anything else |
+| Cursor | a block with the character readable on it, a bar in insert mode, an underline in Replace mode, while a command is pending, and on a fold. Nothing blinks |
+| Line numbers | ours: `number` with `relativenumber`. The cursor's line has its number, the others their distance; a fold counts as one line, as `j` counts it. `~` marks the empty line CodeMirror shows after a final newline |
+| Undo in Vim's steps | ours. CodeMirror's history starts a new event at every pause, cursor move or completion. `u` and `<C-r>` go from one finished command to the next: an insert session with the command that opened it is one step, and so is a macro. Moving the cursor while inserting starts a new step, as in Neovim. A reload loses the history (`undofile` is off by default too) |
+| The final newline is not a line | ours. `G`, `Go`, `dG`, `:$`, `:%sort` and `:%norm` end at the last line with text |
+| Incremental, highlighted search | `/` and `?`, until `<Esc>`, `<C-l>` or any `:` command. Patterns are Vim's (`\(`, `\<`, `\+`, `\v`), not JavaScript's: the library's `pcre` option is off |
+| `Y` yanks to the end of the line, `<C-l>` clears highlighting | mapped |
+| System clipboard | what is yanked or deleted without naming a register also goes to the clipboard; `"+p` and `<C-r>+` read it (the browser may ask). The browser's paste works in every mode. Without permission, or on plain http where there is no clipboard, `"+` is a register like any other and nothing complains. `"*` is not wired in the library: use `"+` |
+| Visual, visual line, visual block | `v`, `V`, `<C-v>`, `gv`, `o`, block `I` and `A` |
+| Text objects | `iw aw iW aW is as ip ap`, brackets and quotes; `a"` takes the space beside the quotes, which is ours. `it` and `at` find tags only in languages that have them |
+| Macros, registers, marks, `.`, counts | `q`, `@`, `@@`; named, appending, numbered, `-`, `.`, `:`, `/`, `+`, `_`; `m`, `'`, `` ` ``. `P` and `gc` leave the cursor where Neovim does, which is ours |
+| `:s` with ranges | `%`, `'<,'>`, line numbers, `g`, `c`, `i`, and `&` for the match (ours); also `:g`, `:v`, `:normal`, `:sort` |
+| `:w` saves the draft | at once, and says `"main.rs" 5L, 120B written`, or why not. `:q`, `:wq`, `:x`, `ZZ`, `ZQ` and their forms for all files save too, and close nothing. In a code block, which is never saved, it says that |
+| Folds | `zo zc za zR zM`, ours, on CodeMirror's folding: files start with their licence header folded, and it has to open without a mouse |
 
-| Wanted | In 6.4.0 | How |
-| --- | --- | --- |
-| Mode shown in a status line | yes | `vim({ status: true })`: `--INSERT--`, `--VISUAL BLOCK--`, pending keys, the `:` prompt |
-| Relative line numbers | ours | the library has none. A small gutter: absolute on the cursor line, relative elsewhere (Neovim `number` plus `relativenumber`), redrawn when the cursor changes line; Vim mode only |
-| Incremental, highlighted search | yes | `/` and `?` move and highlight as you type; matches stay highlighted until `:nohlsearch`. Search is smartcase, unlike Neovim's case-sensitive default |
-| `Y` yanks to end of line | mapping | the library's `Y` is Vim's `yy`; `Vim.map("Y", "y$", "normal")` makes it Neovim's `y$`; `<C-l>` clears highlighting, also as Neovim does |
-| System clipboard | partly | yanks and deletes are also written to the system clipboard (a custom unnamed register calling `navigator.clipboard.writeText`); `"+p` reads it (the browser may ask permission); browser paste works in insert mode. `"*` is not wired in the library and stays unsupported: use `"+` |
-| Undo within the session | yes | CodeMirror history behind `u` and `<C-r>`; one editor state per file and step stays in memory, so moving between steps keeps it; a reload loses it (Neovim's `undofile` is off by default too) |
-| Visual, visual line, visual block | yes | `v`, `V`, `<C-v>`, `gv`, `o`, block `I` and `A` (these two need `allowMultipleSelections`) |
-| Text objects | yes | `iw aw iW aW is as ip ap`, quotes, brackets, `it at` |
-| Macros | yes | `q{reg}`, `@{reg}`, `@@` |
-| Registers | yes | named and appending (`"a`, `"A`), unnamed, `-`, `.`, `:`, `/`, `+`, `_`; `:registers` |
-| Marks | yes | `m{a-z}`, `'` and `` ` ``, `:delmarks`; one buffer per editor, so uppercase marks do not jump between files |
-| `.` repeat, counts | yes | |
-| `:s` with ranges | yes | `%`, `'<,'>`, line numbers, flags; also `:g`, `:v`, `:normal`, `:sort` |
-| `:w` saves the draft | ours | `Vim.defineEx("write", "w", …)` calls the draft save at once; `:q`, `:wq` and `:x` save and close nothing |
+**Folded code is not deleted unseen.** A command that would delete text in a closed fold opens the
+fold, deletes nothing, puts the cursor back and says so. Given again, it deletes. Two things pass:
+deleting the whole text (`ggdG`, `:%d`), and replacing (`:s`), which opens the fold it changes.
 
-Also present: `gc` comment toggle, `gq`, `g~ gu gU`, `<C-a>`/`<C-x>`, `* # %`, `zz zt zb`,
-`J gJ`. Not in 6.4.0: folding (`zc zo za`), `:set ignorecase`/`smartcase` as options, window
-and buffer commands (`<C-w>…`, `:e`, `:b`), spell checking, insert-mode completion keys
-(`<C-n>`, `<C-p>`), `&` and `g&`. The cursor's column after a block insert or a `:s` also differs from Neovim's; the
-text is the same. We add none of these in v1; folding is the one learners may
-miss, and it would be our code, not the library's.
+**Two editors on a page.** The engine has one state for the page. Registers, macros, search history,
+`:map` and what `.` repeats are shared, like buffers of one Neovim. Marks, jumps, undo, the search
+and `:w` belong to the editor they were used in; the jump list is ours for that reason. Going to
+another editor ends insert and visual mode in the one that is left. Marks also outlive a look at
+another file.
+
+**Read-only files** can be read, searched and yanked from. A command that would change them says
+"This file is read only." and leaves the cursor alone.
+
+Known differences from Neovim: search ignores case unless the pattern has a capital, and `*` always
+does; `\u` and `\U` do nothing in a replacement; the cursor's column after a block insert, a `:s` or
+a `:d` with a range may differ, the text does not; in visual line mode the cursor is drawn at the end
+of the line. Not there: `:set ignorecase` and `smartcase`, window and buffer commands (`<C-w>…`,
+`:e`, `:b`), spell checking, `&`, `g&`, uppercase marks that jump between files.
 
 ### Keys that meet
 
-- **Run and Check.** `Mod-Enter` runs and `Mod-Shift-Enter` checks, in every mode, Vim
-  included; they sit above Vim in precedence and Vim binds neither. The buttons work too.
-- **Completion.** The popup's keys (arrows, `Enter`, `Tab`) act only while it is open. In Vim
-  mode one `Escape` leaves insert mode and closes the popup; in standard mode `Escape` closes
-  the popup.
+CodeMirror runs all its keymaps in one handler, whatever their precedence, so Vim is put before all of
+them, and the ones that move or change something are off while Vim's keys are commands. Otherwise
+`Shift-Enter` or `Ctrl-]` would edit in normal mode.
+
+- **Run and Check.** `Mod-Enter` runs and `Mod-Shift-Enter` checks, in every mode and in an open
+  command line. They are caught on the editor's outer element, before anything in it. A click on the
+  buttons leaves a mouse user in the editor, in the same mode.
+- **Completion.** The popup's keys (arrows, `Enter`, `Tab`) act only while it is open. In Vim mode
+  nothing is chosen until the learner chooses, so `Enter` stays a new line; `Tab` takes the first
+  word, and `<C-p>` works, as does `<C-n>` where the browser lets go of it. One `Escape` leaves
+  insert mode and closes the popup; in standard mode `Escape` closes the popup.
+- **Tab.** It indents the line. In Vim's insert mode it goes to the next stop of four, in normal mode
+  it is `<C-i>`, and in a read-only file it moves on.
 - **Escape.** The page never captures it. Dialogs close on `Escape` only when focus is in them.
 - **Leaving the editor.** `Escape` then `Tab` (or `Shift-Tab`) moves focus out, CodeMirror's
   tab-focus escape. In Vim mode `Escape` in insert mode returns to normal mode; in normal mode
   `Escape` passes through and arms the escape, so from insert mode it is `Escape`, `Escape`,
-  `Tab`. The editor's accessible description and its help popover say so. Otherwise `Tab`
-  indents.
+  `Tab`. The editor's accessible description says so, and so does "Keys" in the toolbar, which lists
+  the keys of the mode that is on.
+- **Search.** With Vim on, `/` is the only search. CodeMirror's panel does not open.
+- **Going to a line.** A click on an error's place, or new text from outside, ends in normal mode.
+  Choosing a file with the mouse puts the learner in it; with the arrow keys they stay on the tabs.
 - **Keys Chromium keeps.** A normal tab cannot intercept `Ctrl-W`, `Ctrl-N`, `Ctrl-T` (and
   their `Shift` forms), `Ctrl-Tab` or `Ctrl-PageUp`/`PageDown`. So insert-mode `<C-w>`
-  (delete word) closes the tab, and `<C-n>`/`<C-p>` cannot be used for completion; use
-  `Ctrl-Backspace` to delete a word. `Ctrl-V` is not reserved: in Vim mode it starts visual
-  block, so paste with `Ctrl-Shift-V` or `"+p`. On macOS the browser's shortcuts use `Cmd`,
+  (delete word) closes the tab; use `Ctrl-Backspace`. `Ctrl-V` is not reserved: in Vim mode it starts
+  visual block, so paste with `Ctrl-Shift-V` or `"+p`. On macOS the browser's shortcuts use `Cmd`,
   so `Ctrl-W` reaches Vim there.
 - **Work survives a closed tab.** Every change is written at once to a per-step crash buffer in
   browser storage. The draft goes to the server one second after typing stops, and at once on
@@ -513,8 +536,11 @@ miss, and it would be our code, not the library's.
 
 ### Tests
 
-Vitest browser mode with Playwright's Chromium, real key events. Each row starts from the
-buffer shown, with the cursor on the character in brackets, in normal mode.
+`pnpm check:browser` presses real keys in Chromium on the app's own editor.
+`tests/browser/vim-keys.test.ts` has about 190 rows of text, keys and result, for motions, operators,
+text objects, repeating, registers, visual mode, search and `:s`; `¦` marks the cursor.
+`tests/browser/vim.test.ts` has the rest. What to expect comes from Neovim's documentation. These rows
+are the contract:
 
 | # | Buffer | Keys | Expect |
 | --- | --- | --- | --- |
@@ -541,6 +567,10 @@ buffer shown, with the cursor on the character in brackets, in normal mode.
 | 21 | insert mode | try to close the tab | a `beforeunload` handler is registered |
 | 22 | `let value` in insert mode, cursor at the end | `Ctrl-Backspace` | `let `; still insert mode |
 | 23 | any, Vim on and off | open the page | no CSP violation is reported |
+
+Rows 19 to 21 and 23 also run in the whole app (`tests/e2e/vim.test.ts`), with an exercise solved by
+keyboard alone, a failed download, the setting in a second browser, and the accessibility rules with
+Vim on.
 
 ## Web app security
 
@@ -713,7 +743,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Content | compiler error paths on fixture courses; practice rules (each error and warning); licence rules (missing or partial header, missing change notice, unmarked original code, lesson neither adapted nor original); lock rules; on the real courses `validate`, `check-lock`, `notice --check`, `upstream`, `verify` | CI with the compiler image |
 | Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, OIDC against a fake issuer (no email linking), backoff | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
-| Editor | the Vim key-sequence table above, lazy loading, the unload guard, the crash buffer restoring a draft | vitest browser mode |
+| Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard | real keys in Playwright's Chromium, `pnpm check:browser` |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler | `pnpm check:sandbox`, a CI job with Docker; nsjail needs a privileged one (phase 8) |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. From phase 6 the same flow starts with invite and sign-up | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, one of each per test file; also the raw traffic, accessibility rules, shutdown and refused boots |
@@ -825,6 +855,19 @@ Phase 4 built the lesson page. What it changed here, and why:
   account operation that exists before accounts, so no adapter is half written.
 - Progress is resumed at the first step that is not done, also when a lesson is opened without one.
 
+Phase 5 built Vim mode. "Vim mode" and "Keys that meet" above were rewritten from what the library
+really does:
+
+- Its undo is CodeMirror's: a pause while inserting made two steps of one insert. Ours follows Vim.
+- `"+y` threw an error on a page without a clipboard, and lost the mode with it.
+- A closed fold could lose a part of its hidden lines to `dk`.
+- `o` in a read-only file left the engine in insert mode.
+- Search marks could not be called off in the 50 ms before they are drawn, so they stayed after a quick
+  `/word` and Escape.
+- Folding commands and `<C-p>`, which this document had left out, turned out small and needed.
+- A compile that a limit stopped is an answer of its own (`CompileStopped`), because "your code does not
+  compile" was not true.
+
 ## Tradeoffs accepted
 
 - We accept self-attested exercise completion in exchange for never running learner code on
@@ -843,8 +886,9 @@ Phase 4 built the lesson page. What it changed here, and why:
   learner's last Run) in exchange for checks that read like the program's real output.
 - We accept recompiling a source after a cpu, memory or wall limit in exchange for never
   pinning a failure that a busy VM caused.
-- We accept the library's Vim gaps (folding, window commands, insert-mode completion keys) in
-  exchange for not owning a Vim engine.
+- We accept the library's Vim gaps ("Known differences", above) in exchange for not owning a Vim
+  engine. What we do own leans on its internals, so its version is pinned and an update is a change
+  to review against the key tests.
 - We accept that the browser keeps `Ctrl-W`, `Ctrl-N` and `Ctrl-T` in exchange for running in
   an ordinary tab; the unload guard and the crash buffer make an accidental close cheap.
 
@@ -868,13 +912,10 @@ Phase 4 built the lesson page. What it changed here, and why:
   CI escape suite decides; ADR 0002 records the result.
 - Is argon2id available through Node's crypto on the pinned Node 24 for `effect`'s KDF API, or
   does infra need a native binding?
-- Folding is the Vim gap learners are most likely to miss. Add `zc`/`zo` on top of
-  CodeMirror's folding later, or leave it out?
 - The two 34-minute lessons (PLAN.md, "Known exceptions"): keep, or split their exercises?
 - What is the effect of TanStack Start's release cadence on maintenance? The bridge confines it;
   the dependency update workflow (phase 1) makes it visible.
 
 ## Next implementation step
 
-Phase 5 of [PLAN.md](PLAN.md): Vim mode. The editor is ready for it: `keymode` in
-`apps/web/src/editor/editor.ts` is the empty Compartment, and `vim.ts` is the contract.
+Phase 6 of [PLAN.md](PLAN.md): accounts.

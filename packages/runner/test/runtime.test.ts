@@ -116,6 +116,15 @@ describe("run", () => {
     expect(execs).toEqual([])
   })
 
+  it("reports a compile limit as no verdict on the program", async () => {
+    const stopped = { _tag: "CompileStopped", detail: "It took too long." } as const
+    const { runtime, execs } = setup({ compiled: stopped, prepared: stopped })
+    expect(await Effect.runPromise(runtime.run({ files, mode: "program" }))).toEqual(stopped)
+    expect(await Effect.runPromise(runtime.run({ files, mode: "tests" }))).toEqual(stopped)
+    expect(await Effect.runPromise(runtime.check(target))).toEqual(stopped)
+    expect(execs).toEqual([])
+  })
+
   it("refuses in words when the browser cannot start the program", async () => {
     const { runtime } = setup({ outcomes: () => new ExecutorBroken({ detail: "no wasm" }) })
     const refused = await Effect.runPromise(Effect.flip(runtime.run({ files, mode: "program" })))

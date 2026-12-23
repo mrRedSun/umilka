@@ -42,9 +42,10 @@ anywhere until phases 6 and 7 (accounts and single sign-on) are complete.
    attribution footer, the course page, the credits page and the licence routes. Tests:
    services with a fake compiler; Playwright end to end on the sample lessons. Shippable: the
    two sample lessons work end to end in dev.
-5. **Vim mode.** The lazy Vim chunk, the toggle and its stored setting, the mode line,
-   Neovim-style defaults, `:w`, clipboard on yank, the unload guard, focus escape. Tests: the
-   key-sequence table in real Chromium (docs/DESIGN.md). Shippable: Vim mode on every editor.
+5. **Vim mode (done).** The lazy Vim chunk, the toggle and its stored setting, the mode line,
+   Neovim-style defaults, undo in Vim's steps, folds, `:w`, clipboard on yank, the unload guard,
+   focus escape. Tests: the key tables in real Chromium (docs/DESIGN.md) and an exercise solved by
+   keyboard alone. Shippable: Vim mode on every editor. The logo came with it.
 6. **Accounts.** `AuthLive` replaces `DevLearnerAuthLive` (one Layer; no service changes),
    `AccountsLive`: setup link, invites, password and TOTP sign-in, sessions, reset links, rate
    limits, account pages. Tests: the auth matrix, TOTP replay, link races, backoff, session

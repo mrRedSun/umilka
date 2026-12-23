@@ -110,6 +110,7 @@ export const serverCompiledWasi =
           mode: request.mode,
           files: request.files,
         })
+        if (compiled._tag === "CompileStopped") return compiled
         if (compiled._tag === "CompileFailed") {
           const diagnostics: ReadonlyArray<Diagnostic> = compiled.diagnostics
           return request.mode === "program"
@@ -152,7 +153,7 @@ export const serverCompiledWasi =
       Effect.gen(function* () {
         onEvent?.({ _tag: "Compiling" })
         const prepared = yield* gateway.prepareCheck(request)
-        if (prepared._tag === "CompileFailed") return prepared
+        if (prepared._tag !== "Ready") return prepared
         if (prepared.payload._tag !== "Wasm") return yield* unsupported("The server sent sources, not programs")
         const artifacts = yield* Effect.forEach(prepared.payload.artifacts, load, { concurrency: "unbounded" })
         return {
