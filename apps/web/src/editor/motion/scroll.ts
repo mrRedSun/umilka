@@ -29,8 +29,9 @@ export class Scrolling {
 
   /** Called before the editor scrolls for a key. The wheel, a finger and the scroll bar call nothing. */
   readonly expect = (): void => {
+    if (this.#before !== null) return
     const { scrollLeft: left, scrollTop: top } = this.#view.scrollDOM
-    this.#before ??= { left, top }
+    this.#before = { left, top }
   }
 
   /** Where the text is drawn now, below where it is. */
@@ -41,14 +42,11 @@ export class Scrolling {
   look(calm: boolean): Scrolled {
     const before = this.#before
     this.#before = null
-    if (before === null) return notScrolled
+    if (calm) this.stop()
+    if (calm || before === null) return notScrolled
     const { scrollLeft, scrollTop } = this.#view.scrollDOM
     const x = scrollLeft - before.left
     const y = scrollTop - before.top
-    if (calm) {
-      this.stop()
-      return notScrolled
-    }
     if (y === 0) return { x, y, unseen: 0 }
 
     const now = clock()

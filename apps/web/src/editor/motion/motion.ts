@@ -78,7 +78,8 @@ class Motion implements PluginValue {
 
   /** The editor will scroll for a key. */
   readonly expectScroll = (): void => {
-    this.#scrolling.expect()
+    // Asking where the view is may cost a layout.
+    if (!this.#calm) this.#scrolling.expect()
     this.#view.requestMeasure()
   }
 
@@ -87,9 +88,14 @@ class Motion implements PluginValue {
     this.#view.requestMeasure()
   }
 
-  #look(): void {
+  /** Nothing is to travel. */
+  get #calm(): boolean {
     const { scaleX, scaleY } = this.#view
-    const calm = isCalm() || document.hidden || scaleX !== 1 || scaleY !== 1 || performance.now() < this.#restsUntil
+    return isCalm() || document.hidden || scaleX !== 1 || scaleY !== 1 || performance.now() < this.#restsUntil
+  }
+
+  #look(): void {
+    const calm = this.#calm
     // The engine's cursors change on their own too, when a command waits for its next key.
     const cause: Cause = {
       by: this.#by,
