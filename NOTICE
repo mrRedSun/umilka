@@ -15,8 +15,8 @@ Source: Comprehensive Rust, https://github.com/google/comprehensive-rust
   at commit 1d2c86af6591a2bc57aaabae8c193b686519344d
 Creator: Google LLC and the Comprehensive Rust contributors.
 
-Copyright notices: Copyright 2023 Google LLC; Copyright 2024 Google LLC. Adapted
-code keeps its header.
+Copyright notices: Copyright 2022 Google LLC; Copyright 2023 Google LLC;
+Copyright 2024 Google LLC. Adapted code keeps its header.
 
 Licences. The material is provided "as is", without warranties.
   Source code and code examples: Apache License, Version 2.0 (Apache-2.0), see
@@ -64,6 +64,36 @@ Adapted lessons and their upstream pages:
     src/control-flow-basics/macros.md (Copyright 2023 Google LLC, CC-BY-4.0)
     src/control-flow-basics/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
     src/control-flow-basics/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
+  02-compound-types-and-references/07-arrays-and-tuples
+    src/tuples-and-arrays/arrays.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/tuples-and-arrays/tuples.md (Copyright 2024 Google LLC, CC-BY-4.0)
+  02-compound-types-and-references/08-iteration-destructuring-and-transposing
+    src/tuples-and-arrays/iteration.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/tuples-and-arrays/destructuring.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/tuples-and-arrays/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/tuples-and-arrays/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
+  02-compound-types-and-references/09-shared-and-exclusive-references
+    src/references/shared.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/references/exclusive.md (Copyright 2023 Google LLC, CC-BY-4.0)
+  02-compound-types-and-references/10-slices-and-strings
+    src/references/slices.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/references/strings.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/testing/unit-tests.md (Copyright 2022 Google LLC, CC-BY-4.0)
+  02-compound-types-and-references/11-reference-validity-and-geometry
+    src/references/dangling.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/references/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/references/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
+  02-compound-types-and-references/12-structs-and-enums
+    src/user-defined-types/named-structs.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/user-defined-types/tuple-structs.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/methods-and-traits/traits/associated-types.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/user-defined-types/enums.md (Copyright 2023 Google LLC, CC-BY-4.0)
+  02-compound-types-and-references/13-aliases-const-static-and-elevator-events
+    src/user-defined-types/aliases.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/user-defined-types/const.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/user-defined-types/static.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/user-defined-types/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/user-defined-types/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
 
 Test fixtures
 -------------
