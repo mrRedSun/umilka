@@ -21,7 +21,10 @@ const target =
     ? { socketPath: JAIL_SOCKET, path: jailPath(kind, "ready") }
     : { host: "127.0.0.1", port: PORT, path: "/v1/health", headers: { authorization: `Bearer ${COMPILER_TOKEN}` } }
 
-request({ ...target, timeout: 3_000 }, (response) => {
+/** Longer than a jail's self test may take (self-test.ts), and shorter than the `timeout` in the compose files. */
+const timeout = 12_000
+
+request({ ...target, timeout }, (response) => {
   process.exit(response.statusCode !== undefined && response.statusCode < 300 ? 0 : 1)
 })
   .on("timeout", () => process.exit(1))

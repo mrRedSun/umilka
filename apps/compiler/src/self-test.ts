@@ -180,7 +180,8 @@ export const selfTest = (host: JobHost): Effect.Effect<void, SandboxFault> =>
     }),
   ).pipe(
     Effect.timeoutOrElse({
+      // healthcheck.ts waits longer than this.
       duration: "10 seconds",
-      orElse: () => Effect.fail(refuse("the probe did not start within ten seconds")),
+      orElse: () => Effect.fail(refuse("the self test did not end within ten seconds")),
     }),
   )
