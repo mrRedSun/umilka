@@ -32,6 +32,7 @@ const forbidden = ManagedRuntime.make(authLayer("forbidden"))
 
 const request = (session: string | null = null) => ({
   session: Option.map(Option.fromNullishOr(session), Redacted.make),
+  learner: null,
   signal: new AbortController().signal,
 })
 const thrown = async (run: () => unknown): Promise<Response> => {
@@ -117,7 +118,7 @@ describe("handle", () => {
         ),
       )
     const pending = thrown(() =>
-      handlePublic(nobody, Public, run, { n: 1 }, { session: Option.none(), signal: gone.signal }),
+      handlePublic(nobody, Public, run, { n: 1 }, { session: Option.none(), learner: null, signal: gone.signal }),
     )
     await Effect.runPromise(Deferred.await(started))
     gone.abort()

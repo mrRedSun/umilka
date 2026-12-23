@@ -9,23 +9,34 @@
  */
 
 import {
+  Accounts,
+  AccountsLive,
   type Auth,
+  AuthLive,
   DevLearnerAuthLive,
+  type DevLearnerRefused,
   type Execution,
   ExecutionLive,
+  type LearnerDirectory,
   type Learning,
   LearningLive,
 } from "@workspace/app"
+import { brand } from "@workspace/brand"
 import {
+  AccountCryptoLive,
+  AccountStoreSql,
+  type AppConfigShape,
   ArtifactStoreFs,
+  AuditLogSql,
   CatalogFromBundles,
   CompileLogSql,
   CompilerRemote,
   databaseAnswers,
   LearnerDirectorySql,
   LearningStoreSql,
+  PasswordsLive,
+  parseProxies,
   RateLimitsMemory,
-  SecureRandomLive,
   Settings,
   SettingsLive,
   type SiteFiles,
@@ -33,7 +44,7 @@ import {
   sqlLayer,
   TechnologiesStatic,
 } from "@workspace/infra"
-import { Effect, Layer, Logger, ManagedRuntime } from "effect"
+import { Effect, Layer, Logger, ManagedRuntime, Option, Redacted } from "effect"
 import { technologies } from "../technologies.ts"
 
 export { SiteFiles } from "@workspace/infra"
@@ -44,6 +55,8 @@ const Ports = Layer.unwrap(
     Effect.succeed(
       Layer.mergeAll(
         LearnerDirectorySql,
+        AccountStoreSql(settings.secretKey),
+        AuditLogSql,
         LearningStoreSql,
         CompileLogSql,
         ArtifactStoreFs({ directory: `${settings.dataDir}/artifacts`, maxBytes: settings.artifactCacheBytes }),
@@ -55,13 +68,26 @@ const Ports = Layer.unwrap(
         RateLimitsMemory,
         CatalogFromBundles(settings.catalogDir, technologies),
         TechnologiesStatic(technologies),
-      ).pipe(Layer.provideMerge(sqlLayer(`${settings.dataDir}/app.sqlite`)), Layer.provide(SecureRandomLive)),
+      ).pipe(Layer.provideMerge(sqlLayer(`${settings.dataDir}/app.sqlite`)), Layer.provide(AccountCryptoLive)),
     ),
   ),
 )
 
-/** Phase 6 adds the accounts Layer here, picked by AUTH_MODE. Nothing else in the graph changes. */
-const AuthByMode = Layer.unwrap(Settings.use((settings) => Effect.succeed(DevLearnerAuthLive(settings.env))))
+/**
+ * Accounts, or one development learner and no Accounts service at all: the calls that need it look for
+ * it and say "not found" (rpc.server.ts).
+ */
+const AuthByMode = Layer.unwrap(
+  Settings.use((settings) => {
+    const WithAccounts = Layer.mergeAll(
+      AuthLive(settings),
+      AccountsLive({ publicOrigin: settings.publicOrigin, issuer: brand.title }),
+    ).pipe(Layer.provide([AccountCryptoLive, PasswordsLive]))
+    const auth: Layer.Layer<Auth, DevLearnerRefused, Layer.Services<typeof WithAccounts> | LearnerDirectory> =
+      settings.authMode === "dev-learner" ? DevLearnerAuthLive(settings.env) : WithAccounts
+    return Effect.succeed(auth)
+  }),
+)
 
 const ExecutionBySettings = Layer.unwrap(Settings.use(({ compiler }) => Effect.succeed(ExecutionLive(compiler))))
 
@@ -81,6 +107,26 @@ const full = ManagedRuntime.make(AppLive)
 
 export const runtime: ManagedRuntime.ManagedRuntime<AppServices, unknown> = full
 
+/**
+ * On a server without an admin: the link that makes the first one. The log is where whoever runs the
+ * server can read it and visitors cannot. It is the only secret that is ever logged.
+ */
+const offerSetup = Effect.gen(function* () {
+  const accounts = yield* Effect.serviceOption(Accounts)
+  if (Option.isNone(accounts)) return
+  const link = yield* accounts.value.bootstrap
+  if (Option.isNone(link)) return
+  yield* Effect.logWarning(
+    "There is no admin yet. Open setupUrl to make the first account. It works once, for a day.",
+  ).pipe(Effect.annotateLogs({ setupUrl: Redacted.value(link.value).href }))
+})
+
 /** Builds everything, or fails with the reason. */
-export const boot = () => full.runPromise(Settings.use(Effect.succeed))
+export const boot = () => full.runPromise(Effect.andThen(offerSetup, Settings.use(Effect.succeed)))
 export const health = () => full.runPromise(databaseAnswers)
+
+/** Whose X-Forwarded-For to believe. The settings were checked at boot. */
+export const trustedProxies = ({ trustedProxies, trustedProxyHops }: AppConfigShape) => ({
+  list: Option.getOrThrow(parseProxies(trustedProxies)),
+  hops: trustedProxyHops,
+})
