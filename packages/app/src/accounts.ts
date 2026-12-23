@@ -141,6 +141,8 @@ export const AccountsLive = (
 
         inspectLink: (token, purpose) =>
           Effect.gen(function* () {
+            // A reset link sets a password, so it does nothing where nobody signs in with one.
+            if (purpose === "reset" && !options.passwordLogin) return yield* new LinkInvalid()
             const link = yield* store.findLink(yield* tokens.hashOf(token), purpose)
             if (Option.isNone(link)) return yield* new LinkInvalid()
             const { username, role } = link.value

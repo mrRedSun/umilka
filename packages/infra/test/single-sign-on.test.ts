@@ -431,6 +431,7 @@ describe("where nobody signs in with a password", () => {
       if (token === "Linked") return yield* Effect.die("linked")
       expect(yield* outcome(signIn("ada"))).toBe("NotFound")
       const reset = yield* owner((o) => o.reset("ada"))
+      expect(yield* outcome(accounts((a) => a.inspectLink(tokenOf(reset), "reset")))).toBe("LinkInvalid")
       const input = { token: tokenOf(reset), password: secret("a new password") }
       expect(yield* outcome(accounts((a) => a.resetPassword(input, home)))).toBe("NotFound")
       const admin = yield* joinWithSso("root", "root-at-sso", "admin")
