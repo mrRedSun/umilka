@@ -1,0 +1,31 @@
+id: functions-and-collatz
+title: Functions and the Collatz sequence
+minutes: 28
+objectives:
+  - Write functions with typed parameters and a return value
+  - Use `println!`, `format!`, `dbg!` and `todo!`
+  - Compute a sequence with a loop
+adaptedFrom:
+  - path: src/control-flow-basics/functions.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [functions]
+    changes: Instructor notes became prose, with a pointer back to the `return` of earlier lessons.
+  - path: src/control-flow-basics/macros.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [macros, fizzbuzz]
+    changes: >-
+      Added where `dbg!` output shows here; the `fizzbuzz` left as `todo!()` became an exercise
+      that returns a `String`.
+  - path: src/control-flow-basics/exercise.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [collatz]
+    changes: Subscripts written out in words; added the length of the worked example, checks and hints.
+  - path: src/control-flow-basics/solution.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [collatz]
+    changes: The solution discussion and its instructor notes became the notes shown with the solution.
+# Original to this course: square.
