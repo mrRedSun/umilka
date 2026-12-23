@@ -4,10 +4,12 @@
  *   APP_ENV=production refuses AUTH_MODE=dev-learner, and requires PUBLIC_ORIGIN https,
  *   COMPILER_URL https with COMPILER_CA_FILE,
  *   ADMIN_REQUIRE_SSO=true and OIDC configured, and refuses a compiler whose health check
- *   reports the dev jail.
+ *   reports the dev jail. Single sign-on is phase 7, so until then OIDC settings are refused too
+ *   and production does not start.
  * Env names carry no product name, so renaming the product never touches deployments.
  */
 import { existsSync } from "node:fs"
+import { BlockList, isIP } from "node:net"
 import { Config, Data, Effect, Option, Redacted, Schema } from "effect"
 
 const between = (name: string, minimum: number, maximum: number, fallback: number) =>
@@ -32,9 +34,9 @@ const Variables = Config.all({
   /** What the browser downloads: the client half of the web build. */
   clientDir: Config.NonEmptyString("CLIENT_DIR").pipe(Config.withDefault("/app/client")),
   /**
-   * "accounts": sessions, sign-in, invites (phase 6 on). "dev-learner": every request is one
-   * fixed development learner (phases 4 and 5). Refused with APP_ENV=production. The default is
-   * accounts, so forgetting the variable can never open the app.
+   * "accounts": sessions, sign-in, invites. "dev-learner": every request is one fixed development
+   * learner; refused with APP_ENV=production. The default is accounts, so forgetting the variable
+   * can never open the app.
    */
   authMode: Config.Literals(["accounts", "dev-learner"], "AUTH_MODE").pipe(Config.withDefault("accounts" as const)),
   adminRequireSso: Config.Boolean("ADMIN_REQUIRE_SSO").pipe(Config.withDefault(true)),
@@ -45,8 +47,10 @@ const Variables = Config.all({
     clientSecret: Config.Redacted("OIDC_CLIENT_SECRET"),
     label: Config.String("OIDC_LABEL").pipe(Config.withDefault("SSO")),
   }).pipe(Config.option),
+  /** Addresses and networks whose X-Forwarded-For is believed, such as `172.16.0.0/12`. */
   trustedProxies: Config.Array(Schema.String, "TRUSTED_PROXIES").pipe(Config.withDefault([])),
-  trustedProxyHops: Config.Int("TRUSTED_PROXY_HOPS").pipe(Config.withDefault(1)),
+  /** How many proxies there are between a browser and the app at most. */
+  trustedProxyHops: between("TRUSTED_PROXY_HOPS", 1, 8, 1),
   /** 32 bytes, base64. Seals TOTP secrets and the OIDC state cookie. */
   secretKey: Config.Redacted("SECRET_KEY"),
   compiler: Config.all({
@@ -65,6 +69,30 @@ export type AppConfigShape = Config.Success<typeof Variables>
 
 export class ConfigRefused extends Data.TaggedError("ConfigRefused")<{ readonly message: string }> {}
 
+/** None when one of them is not an address or a network. */
+export const parseProxies = (proxies: ReadonlyArray<string>): Option.Option<BlockList> => {
+  const list = new BlockList()
+  for (const proxy of proxies) {
+    const [address = "", bits, ...more] = proxy.split("/")
+    const version = isIP(address)
+    const longest = version === 4 ? 32 : 128
+    const prefix = bits === undefined ? longest : Number(bits)
+    if (
+      version === 0 ||
+      more.length > 0 ||
+      bits === "" ||
+      !(Number.isInteger(prefix) && prefix >= 1 && prefix <= longest)
+    )
+      return Option.none()
+    list.addSubnet(address, prefix, version === 4 ? "ipv4" : "ipv6")
+  }
+  return Option.some(list)
+}
+
+/** Where a browser takes a `__Host-` cookie, which has to be Secure. */
+const keepsSecureCookies = ({ protocol, hostname }: URL): boolean =>
+  protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(hostname)
+
 /** The rules between variables, each broken one in words. */
 const refusals = (config: AppConfigShape): ReadonlyArray<string> => {
   const problems: Array<string> = []
@@ -79,8 +107,23 @@ const refusals = (config: AppConfigShape): ReadonlyArray<string> => {
   if (Option.isSome(compiler.caFile) && !existsSync(compiler.caFile.value)) {
     problems.push("COMPILER_CA_FILE names a file that does not exist")
   }
+  if (Option.isNone(parseProxies(config.trustedProxies))) {
+    problems.push("TRUSTED_PROXIES is a list of addresses and networks, such as 192.0.2.1,172.16.0.0/12")
+  }
   if (config.authMode === "accounts") {
-    problems.push("AUTH_MODE=accounts (the default): accounts are not built yet (docs/PLAN.md, phase 6)")
+    if (!keepsSecureCookies(publicOrigin)) {
+      problems.push(
+        "AUTH_MODE=accounts needs an https PUBLIC_ORIGIN, or localhost: browsers keep its cookie nowhere else",
+      )
+    }
+    if (!config.passwordLogin) {
+      problems.push(
+        "PASSWORD_LOGIN=false leaves no way to sign in until single sign-on is built (docs/PLAN.md, phase 7)",
+      )
+    }
+  }
+  if (Option.isSome(config.oidc)) {
+    problems.push("OIDC_ISSUER is set, and single sign-on is not built yet (docs/PLAN.md, phase 7)")
   }
   if (env === "development") return problems
 

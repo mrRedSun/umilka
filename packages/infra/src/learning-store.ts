@@ -3,8 +3,8 @@ import { attemptsKept, LearningStore, type ProgressKey, ticketLifetimeMs } from 
 import { CheckTicketId, CourseId, Digest, type ProgressRecord, SourceFiles, StepId } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
-import { SqlClient, SqlError } from "effect/sql"
-import { decodeRows } from "./sql.ts"
+import { SqlClient } from "effect/sql"
+import { decodeRows, dieOnSqlError } from "./sql.ts"
 
 const Json = Schema.fromJsonString(Schema.Unknown)
 
@@ -81,10 +81,7 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
                 return result
               }),
             )
-            // The database failing is a defect; the caller's own errors pass through.
-            .pipe(
-              Effect.catch((error) => (error instanceof SqlError.SqlError ? Effect.die(error) : Effect.fail(error))),
-            ),
+            .pipe(dieOnSqlError),
 
         drafts: (userId, courseId, steps) =>
           Effect.gen(function* () {
