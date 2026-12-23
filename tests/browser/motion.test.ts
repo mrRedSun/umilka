@@ -452,14 +452,21 @@ describe("highlights", () => {
   const lit = () =>
     page().evaluate(() => {
       const view = api.view("main.rs")
-      return [...document.querySelectorAll(".cm-motionFlash")].flatMap((element) => {
+      const { doc } = view.state
+      // A place can cover several lines, and the places of one range can overlap by a pixel or two.
+      const found = new Map<number, string>()
+      for (const element of document.querySelectorAll(".cm-motionFlash")) {
         const { left, right, top, bottom, width } = element.getBoundingClientRect()
-        if (width === 0) return []
-        // One place can cover several whole lines, whatever their height.
+        if (width === 0) continue
         const from = view.posAtCoords({ x: left + 1, y: top + 4 }) ?? 0
         const to = view.posAtCoords({ x: right - 1, y: bottom - 4 }) ?? 0
-        return view.state.sliceDoc(from, to).split("\n")
-      })
+        for (let number = doc.lineAt(from).number; number <= doc.lineAt(to).number; number++) {
+          const line = doc.line(number)
+          const text = doc.sliceString(Math.max(from, line.from), Math.min(to, line.to))
+          if (text.length > (found.get(number) ?? "").length) found.set(number, text)
+        }
+      }
+      return [...found.entries()].sort(([a], [b]) => a - b).map(([, text]) => text)
     })
 
   it.each([
@@ -483,21 +490,6 @@ describe("highlights", () => {
     } else await pollFor(lit).toEqual(expected)
     await pollFor(async () => (await lit()).length).toBe(0)
     await pollFor(running).toBe(0)
-  })
-
-  // TEMPORARY: what :2,5y lights, frame by frame, to find why CI sees nothing.
-  it.each([":2,5y<CR>", ":2,3y<CR>", "y3j", ":1,4y<CR>"])("TEMP shows what %s lights", async (command) => {
-    await open("¦one\ntwo\nthree\nfour\nfive\nsix", { height: 200 })
-    await pause(200)
-    await keys(command)
-    const seen: Array<string> = []
-    for (let i = 0; i < 40; i++) {
-      const count = await page().evaluate(() => document.querySelectorAll(".cm-motionFlash").length)
-      seen.push(`${count}:${JSON.stringify(await lit())}`)
-      await pause(25)
-    }
-    const message = await page().evaluate(() => document.querySelector(".cm-vimMessage")?.textContent)
-    expect({ command, message, seen: [...new Set(seen)] }).toEqual({})
   })
 
   it("yank with :y what yy yanks", async () => {
