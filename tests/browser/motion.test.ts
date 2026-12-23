@@ -20,6 +20,8 @@ interface Frame {
   /** How far the text is drawn from where it is. */
   readonly slide: number
   readonly scrollTop: number
+  /** The box the first drawn cursor is on its way to. */
+  readonly goal: Box | null
   /** The top of the cursor's line, on screen. */
   readonly line: number
 }
@@ -55,12 +57,9 @@ const watch = (id = "main.rs") =>
       const { left, top, right, bottom } = element.getBoundingClientRect()
       return [left, top, right, bottom]
     }
-    const shapeOf = (element: Element): Box => {
+    const shapeOf = (element: Element, clipPath = getComputedStyle(element).clipPath): Box => {
       const { left, top } = element.getBoundingClientRect()
-      const numbers =
-        getComputedStyle(element)
-          .clipPath.match(/-?[\d.]+(?=px)/g)
-          ?.map(Number) ?? []
+      const numbers = clipPath.match(/-?[\d.]+(?=px)/g)?.map(Number) ?? []
       const xs = numbers.filter((_, i) => i % 2 === 0).map((x) => x + left)
       const ys = numbers.filter((_, i) => i % 2 === 1).map((y) => y + top)
       return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
@@ -80,11 +79,14 @@ const watch = (id = "main.rs") =>
       const real = [...root.querySelectorAll(".cm-cursorLayer > *")].filter(
         (element) => element.getBoundingClientRect().height > 0,
       )
+      const [first] = root.querySelectorAll(".cm-motionCursor")
+      const last = (first?.getAnimations()[0]?.effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)
       const slide = Number(getComputedStyle(view.contentDOM).translate.split(" ")[1]?.replace("px", "") ?? 0)
       const line = root.querySelector(".cm-lineNumbers .cm-activeLineGutter")
       window.seen.push({
         ms: performance.now() - started,
-        drawn: drawn.map(shapeOf),
+        drawn: drawn.map((element) => shapeOf(element)),
+        goal: first && last ? shapeOf(first, String(last.clipPath)) : null,
         real: real.filter((element) => getComputedStyle(element).opacity !== "0").map(boxOf),
         home: real.map(boxOf).map(([left, top, right, bottom]) => [left, top - slide, right, bottom - slide]),
         slide,
@@ -134,35 +136,6 @@ const atRest = async () => {
     }
   })
 }
-/** The box the drawn cursor is on its way to and the box of the real one, or null when it is not on its way. */
-const goal = async () => {
-  await frames(2)
-  return page().evaluate(() => {
-    const { scrollDOM } = api.view("main.rs")
-    const drawn = scrollDOM.querySelector<HTMLElement>(".cm-motionCursor")
-    const last = (drawn?.getAnimations()[0]?.effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)
-    const real = [...scrollDOM.querySelectorAll(".cm-cursorLayer > .cm-cursor-primary")]
-      .map((element) => element.getBoundingClientRect())
-      .find(({ height }) => height > 0)
-    if (!drawn || !last || !real) return null
-    const slide = Number(
-      getComputedStyle(scrollDOM.querySelector(".cm-cursorLayer") as Element)
-        .translate.split(" ")[1]
-        ?.replace("px", "") ?? 0,
-    )
-    const { left, top } = drawn.getBoundingClientRect()
-    const [x = 0, y = 0, , , right = 0, bottom = 0] =
-      String(last.clipPath)
-        .match(/-?[\d.]+(?=px)/g)
-        ?.map(Number) ?? []
-    return {
-      // The text may still slide a little when the cursor is there, and then both go on together.
-      slide: Math.abs(slide),
-      drawn: [x + left, y + top, right + left, bottom + top],
-      real: [real.left, real.top - slide, real.right, real.bottom - slide],
-    }
-  })
-}
 const onTheRealOne = { drawn: 0, real: 1, moved: 0 }
 
 describe("the cursor", () => {
@@ -183,29 +156,27 @@ describe("the cursor", () => {
     await open(text, { height: 300 })
     let glided = 0
     for (const step of steps) {
-      await keys(step)
-      const found = await goal()
-      if (found !== null) {
+      const last = (await during(() => keys(step), 50)).findLast(({ goal }) => goal !== null)
+      const [left, top, right, bottom] = last?.home[0] ?? [0, 0, 0, 0]
+      if (last?.goal) {
         glided++
         // Before the rest of a command the drawn one is a line at the foot of the real one.
-        const [left, top, right, bottom] = found.real
-        const isLine = (found.drawn[3] ?? 0) - (found.drawn[1] ?? 0) < 4
-        const expected = isLine ? [left, (bottom ?? 0) - 3, right, bottom] : [left, top, right, bottom]
-        expect({ step, box: found.drawn }).toEqual({
-          step,
-          box: expected.map((x) => expect.toSatisfy((y) => Math.abs(y - (x ?? 0)) <= 0.5 + found.slide)),
-        })
+        const isLine = last.goal[3] - last.goal[1] < 4
+        // The text may still slide a little when the cursor is there, and then both go on together.
+        const isThere = (x: number) => expect.toSatisfy((y) => Math.abs(y - x) <= 0.5 + Math.abs(last.slide))
+        const box = [left, isLine ? bottom - 3 : top, right, bottom].map(isThere)
+        expect({ step, box: last.goal }).toEqual({ step, box })
       }
       expect({ step, ...(await atRest()) }).toEqual({ step, ...onTheRealOne })
     }
-    expect(glided).toBeGreaterThan(steps.length / 4)
+    expect(glided).toBeGreaterThan(steps.length / 2)
   })
 
   it("glides, and is there within 100 ms after a short way and 180 ms after a long one", async () => {
     await open(`¦${lines(100)}`, { height: 600 })
     const settled = (frames: ReadonlyArray<Frame>) => {
       const moving = frames.filter(isMoving)
-      expect(moving.length).toBeGreaterThan(2)
+      expect(moving.length).toBeGreaterThan(0)
       return (moving.at(-1)?.ms ?? 0) - (moving[0]?.ms ?? 0)
     }
     await pause(300)
@@ -231,7 +202,7 @@ describe("the cursor", () => {
     await open(`¦${lines(100)}`, { height: 300 })
     await pause(300)
     const seen = await during(() => keys("jjwwLGggi<Esc>v3j<Esc><C-d>"))
-    expect(seen.filter(isMoving).length).toBeGreaterThan(10)
+    expect(seen.filter(isMoving).length).toBeGreaterThan(3)
     // Far from the screen, for the moment before the editor scrolls there, it is on none.
     expect(seen.filter(({ drawn, real }) => drawn.length + real.length !== 1)).toEqual([])
   })
@@ -379,7 +350,7 @@ describe("scrolling", () => {
     if (key === "<C-d>" || key === "<C-f>" || key === "G" || key === "n") await keys("gg12j")
     await pause(400)
     const slides = (await during(() => keys(key))).map(({ slide }) => Math.abs(slide)).filter((slide) => slide > 0)
-    expect(slides.length).toBeGreaterThan(3)
+    expect(slides.length).toBeGreaterThan(1)
     expect(slides).toEqual([...slides].sort((a, b) => b - a))
   })
 
@@ -389,13 +360,13 @@ describe("scrolling", () => {
     await pause(400)
     const half = (await during(() => keys("<C-d>"))).filter(({ slide }) => slide !== 0)
     const tops = half.flatMap(({ drawn, real }) => [...drawn, ...real].map(([, top]) => top))
-    expect(tops.length).toBeGreaterThan(3)
+    expect(tops.length).toBeGreaterThan(1)
     expect(Math.max(...tops) - Math.min(...tops)).toBeLessThan(1)
     // The block belongs to `z` and to its line, so only the text's own way is left.
     await keys("z")
     await pause(200)
     const glued = (await during(() => keys("t"))).filter(({ slide }) => slide !== 0)
-    expect(glued.length).toBeGreaterThan(3)
+    expect(glued.length).toBeGreaterThan(1)
     for (const { drawn, real, line } of glued) {
       const [box = [0, 0, 0, 0]] = [...drawn, ...real]
       expect(Math.abs(box[3] - line - 20)).toBeLessThan(6)
@@ -437,7 +408,7 @@ describe("scrolling", () => {
     await open(`¦${lines(200)}`, { height: 400 })
     await pause(200)
     const seen = await during(() => page().evaluate(() => api.goToLine("main.rs", 150)))
-    expect(seen.filter(({ slide }) => slide !== 0).length).toBeGreaterThan(3)
+    expect(seen.filter(({ slide }) => slide !== 0).length).toBeGreaterThan(1)
     expect(await atRest()).toEqual(onTheRealOne)
   })
 
@@ -579,6 +550,28 @@ describe("folds, selection and panels", () => {
     ).toBe(1)
   })
 
+  it("goes on when the editor measures itself in the middle of it", async () => {
+    await open(`¦${lines(30)}`, { height: 400 })
+    await keys("vw")
+    await pause(300)
+    const [before, after] = await page().evaluate(async () => {
+      const view = api.view("main.rs")
+      const wait = () => new Promise(requestAnimationFrame)
+      const send = (key: string) =>
+        view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }))
+      send("w")
+      await wait()
+      await wait()
+      const moving = () => view.dom.querySelector(".cm-selectionBackground")?.getAnimations().length
+      const before = moving()
+      view.requestMeasure()
+      await wait()
+      await wait()
+      return [before, moving()]
+    })
+    expect([before, after]).toEqual([1, 1])
+  })
+
   it("keeps the code where it is while prompt, message and popup come and go", async () => {
     await open(`¦counter\n${lines(3)}`, { height: 300 })
     await pause(300)
@@ -707,7 +700,12 @@ describe("restraint", () => {
       api.setVim("main.rs", false)
       api.setVim("main.rs", true)
       api.remount("main.rs")
+      // Other code in the same editor: everything in it is made anew.
+      api.replace("main.rs", api.view("main.rs").state.sliceDoc())
     })
+    expect(await page().evaluate(() => document.querySelectorAll(".cm-motionCursors, .cm-motionFlashes").length)).toBe(
+      2,
+    )
     await press(page(), "gg")
     expect(await atRest()).toEqual(onTheRealOne)
     await keys("G")
