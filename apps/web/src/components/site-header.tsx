@@ -2,19 +2,18 @@
  * The header of every page: home, where the learner is, search and the account. It stays while the page
  * below it changes, and nothing in it is ever cut off: what does not fit goes on a second line.
  */
-import { Link, useMatch } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { ChevronRight } from "lucide-react"
+import { useOpenLesson } from "../lesson/open-lesson.tsx"
+import { StepsMenu } from "../lesson/steps-menu.tsx"
+import { cn } from "../lib/cn.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import { SearchButton } from "../palette/search-button.tsx"
 import { AccountMenu } from "./account-menu.tsx"
 import { Logo } from "./logo.tsx"
 
 export const SiteHeader = () => {
-  const lesson = useMatch({
-    from: "/learn/$courseId/$lessonId",
-    shouldThrow: false,
-    select: ({ loaderData }) => loaderData,
-  })
+  const open = useOpenLesson()
   return (
     <header className="site-header relative z-30 flex min-h-(--header) flex-wrap items-center gap-x-1 border-border border-b bg-background pr-1 pl-4 max-sm:py-1.5 sm:flex-nowrap sm:gap-x-2 sm:pr-5 sm:pl-8">
       <Link
@@ -24,21 +23,20 @@ export const SiteHeader = () => {
       >
         <Logo />
       </Link>
-      {lesson === undefined ? (
+      {open === null ? (
         <Pages />
       ) : (
-        <nav aria-label="Where you are" className={place}>
-          <p className="wrap-anywhere py-1.5 leading-snug">
-            <Link
-              to="/courses/$courseId"
-              params={{ courseId: lesson.course.id }}
-              className="rounded-sm font-semibold underline decoration-transparent underline-offset-4 transition-colors hover:decoration-current"
-            >
-              {lesson.course.title}
-            </Link>
-            <ChevronRight aria-hidden="true" className="mx-1.5 inline size-4 text-muted-foreground" />
-            <span className="font-bold">{lesson.lesson.title}</span>
-          </p>
+        <nav aria-label="Where you are" className={cn(place, "flex items-center")}>
+          {/* On a phone the menu leads there. */}
+          <Link
+            to="/courses/$courseId"
+            params={{ courseId: open.lesson.page.course.id }}
+            className="page-link -ml-3 leading-snug max-sm:hidden!"
+          >
+            {open.lesson.page.course.title}
+          </Link>
+          <ChevronRight aria-hidden="true" className="mr-3 size-4 shrink-0 text-muted-foreground max-sm:hidden" />
+          <StepsMenu {...open} />
         </nav>
       )}
       <SearchButton />

@@ -22,7 +22,7 @@ export const Menu = ({
       <span ref={setPlace} className="contents" />
       <Base.Portal container={place}>
         <Base.Positioner align={align} sideOffset={8} className="z-50 outline-none">
-          <Base.Popup className="floats max-h-(--available-height) min-w-56 origin-(--transform-origin) overflow-y-auto rounded-lg border-[1.5px] border-foreground bg-background p-1.5 text-foreground outline-none">
+          <Base.Popup className="floats max-h-(--available-height) min-w-56 max-w-(--available-width) origin-(--transform-origin) overflow-y-auto rounded-lg border-[1.5px] border-foreground bg-background p-1.5 text-foreground outline-none">
             {children}
           </Base.Popup>
         </Base.Positioner>

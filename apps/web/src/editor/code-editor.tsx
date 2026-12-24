@@ -103,7 +103,7 @@ export const CodeEditor = ({
   useEffect(() => {
     const mounted = view.current
     if (kit === null || mounted === null || revision === 0) return
-    mounted.setState(kit.editor.replaceText(mounted.state, latest.current.source))
+    kit.editor.replaceText(mounted, latest.current)
   }, [kit, revision])
 
   useEffect(() => {
@@ -155,7 +155,7 @@ const PlainCode = ({ file, label }: { readonly file: Pick<CodeFile, "source" | "
   >
     {plainRows(file).map((row) => (
       <div key={row.number} className="flex whitespace-pre">
-        <span aria-hidden="true" className="w-13 shrink-0 pr-2 text-right text-(--code-muted)">
+        <span aria-hidden="true" className="w-10 shrink-0 pr-2 text-right text-(--code-muted)">
           {row.number}
         </span>
         <span className="pr-4 pl-5">

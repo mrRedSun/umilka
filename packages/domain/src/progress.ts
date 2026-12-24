@@ -25,7 +25,7 @@
  * ("was completed at T") that cannot be recomputed after content changes. Set once, never cleared.
  */
 import { Effect, Schema } from "effect"
-import type { CourseIndex, Lesson } from "./course.ts"
+import type { CourseIndex } from "./course.ts"
 import type { LessonId, StepId } from "./ids.ts"
 import type {
   CheckTickets,
@@ -109,31 +109,32 @@ export type Tally = typeof Tally.Type
 
 const isDone = (status: StepStatus): boolean => status._tag === "Completed" || status._tag === "Outdated"
 
-/** Counts content, never records, so records of retired or unknown steps cannot change a total. */
-export const lessonTally = (lesson: Lesson, records: ReadonlyMap<StepId, ProgressRecord>): Tally => ({
-  done: lesson.steps.filter((step) => isDone(stepStatus(step, records.get(step.id)))).length,
-  total: lesson.steps.length,
-})
-
 export interface CourseTally {
   readonly course: Tally
   readonly lessons: ReadonlyMap<LessonId, Tally>
+  readonly done: ReadonlySet<StepId>
   /** The first step in course order that is not done; null when every step is. */
   readonly resume: StepId | null
 }
 
-/** Course overview: one query (all records of user+course), one pass over the content. */
+/**
+ * Course overview: one query (all records of user+course), one pass over the content. Counts content,
+ * never records, so records of retired or unknown steps cannot change a total.
+ */
 export const courseTally = (index: CourseIndex, records: ReadonlyMap<StepId, ProgressRecord>): CourseTally => {
-  const lessons = new Map<LessonId, Tally>()
-  let done = 0
-  for (const [id, { lesson }] of index.lessons) {
-    const tally = lessonTally(lesson, records)
-    lessons.set(id, tally)
-    done += tally.done
+  const done = new Set(
+    [...index.steps].filter(([id, { step }]) => isDone(stepStatus(step, records.get(id)))).map(([id]) => id),
+  )
+  const lessons = new Map(
+    [...index.lessons].map(([id, { lesson }]): [LessonId, Tally] => [
+      id,
+      { done: lesson.steps.filter((step) => done.has(step.id)).length, total: lesson.steps.length },
+    ]),
+  )
+  return {
+    course: { done: done.size, total: index.order.length },
+    lessons,
+    done,
+    resume: index.order.find((id) => !done.has(id)) ?? null,
   }
-  const resume = index.order.find((id) => {
-    const step = index.steps.get(id)?.step
-    return step !== undefined && !isDone(stepStatus(step, records.get(id)))
-  })
-  return { course: { done, total: index.order.length }, lessons, resume: resume ?? null }
 }

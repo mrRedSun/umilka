@@ -9,6 +9,7 @@ import {
   Auth,
   type Authorized,
   type Capability,
+  CodePictures,
   Compiler,
   type CompilerBusy,
   type CompilerOutput,
@@ -228,6 +229,8 @@ export const makeApp = (options: {
     Layer.succeed(Compiler, { compile }),
     Layer.succeed(Courses, { catalog, diagrams: new Map([["a.svg", "<svg/>"]]) }),
     TechnologiesStatic([options.technology ?? technology]),
+    // The colours are the web app's, and tested there.
+    Layer.succeed(CodePictures, { draw: ({ source }) => ({ lines: [[{ text: source, kind: null }]], isWhole: true }) }),
   ).pipe(Layer.provideMerge(sqlLayer(":memory:")), Layer.provide(SecureRandomLive))
   return Layer.mergeAll(
     LearningLive,

@@ -7,8 +7,8 @@
  */
 import type { Extension, Transaction } from "@codemirror/state"
 import { EditorView, type PluginValue, ViewPlugin, type ViewUpdate } from "@codemirror/view"
+import { isCalm } from "../../lib/calm.ts"
 import { clock } from "./animations.ts"
-import { isCalm } from "./calm.ts"
 import { type Cause, Cursors } from "./cursors.ts"
 import { Flash, type Range } from "./flash.ts"
 import { Folds } from "./folds.ts"
