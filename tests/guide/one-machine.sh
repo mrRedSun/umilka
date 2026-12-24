@@ -128,7 +128,8 @@ says "the app has its compiler" "$said" "a compile worker is up"
 
 part "7. The address and https"
 follow "7. The address and https" 1
-said="$(follow "7. The address and https" 2 2>&1)" || { echo "$said"; on_server 'tail -n 60 /var/log/letsencrypt/letsencrypt.log'; exit 1; }
+# Without what goes to stderr: the progress of curl would end up in the middle of the answer.
+said="$(follow "7. The address and https" 2)" || { echo "$said"; on_server 'tail -n 60 /var/log/letsencrypt/letsencrypt.log'; exit 1; }
 echo "$said"
 says "the site answers over https" "$said" $'\nok'
 

@@ -6,9 +6,8 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
-Status: phases 1 to 7 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
-a developer's machine, for one development learner or with accounts, single sign-on and admin pages.
-Nothing is deployed yet.
+Status: phases 1 to 7 of the [plan](docs/PLAN.md) are done. Two sample lessons are finished, and
+more are being written. Since 2026-12-24 a first test server runs with release 0.2.0.
 
 **To run it yourself, follow [docs/DEPLOY.md](docs/DEPLOY.md)**, on one server or with the compiler in VMs.
 

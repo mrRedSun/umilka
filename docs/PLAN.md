@@ -62,17 +62,18 @@ phase 8 is [#16](https://github.com/mrRedSun/umilka/issues/16), phase 9 is
    ([#19](https://github.com/mrRedSun/umilka/issues/19)). CI publishes the images to private GHCR with version and SHA tags, scanned, with the notices of everything
    in them on the credits page ([#20](https://github.com/mrRedSun/umilka/issues/20), [RELEASES.md](RELEASES.md)).
    The service's own https and its secrets as files are done ([#69](https://github.com/mrRedSun/umilka/issues/69)), and so is the compile VM's document
-   ([#70](https://github.com/mrRedSun/umilka/issues/70), [COMPILE-MACHINE.md](COMPILE-MACHINE.md)). Left: the first release, and the real VM. Every item in "To test on a real VM" below has a
-   recorded result. Shippable: the first deployable release.
+   ([#70](https://github.com/mrRedSun/umilka/issues/70), [COMPILE-MACHINE.md](COMPILE-MACHINE.md)). Every item in "To test on a real VM" below has a
+   recorded result. Release 0.2.0 was the first one on a real server.
 9. **The Rust course ([#23](https://github.com/mrRedSun/umilka/issues/23)).** Lessons below, one module per pull request, each passing `verify`,
    `upstream` and the practice rules with `--deny-warnings`. Can start once phase 4 works and
    run alongside phases 5 to 8.
 
 ### To test on a real VM (phase 8)
 
-CI answers items 1 to 11 for Ubuntu 24.04 (`pnpm check:nsjail`); each has its result below. The VM's
-own image, its firewall and items 12 and 13 are not checked yet
-([#18](https://github.com/mrRedSun/umilka/issues/18)). No release until every item passes there.
+CI answers items 1 to 11 for Ubuntu 24.04 (`pnpm check:nsjail`); each has its result below. On
+2026-12-24 a real VM was checked too, with release 0.2.0
+([#18](https://github.com/mrRedSun/umilka/issues/18), results in [COMPILE-MACHINE.md](COMPILE-MACHINE.md#what-was-tried)):
+items 1, 2, 4, 5, 8, 12 and 13. The others need the test's own containers.
 
 1. nsjail starts a job without `CAP_SYS_ADMIN` on the chosen VM image, with rootless cgroup v2
    delegation. **CI: yes**, ADR 0002 says how. On the VM: the container becomes healthy.
@@ -94,7 +95,7 @@ own image, its firewall and items 12 and 13 are not checked yet
    compile time. **CI: passes** (`content`, `nsjail`).
 8. No network inside the jail, loopback included, and the VM's egress is denied, DNS
    included, checked from the VM and from inside a jail. **CI: passes for the jail and its
-   container.** The VM's egress is not checked yet.
+   container.** **On the VM: no way out**, `compile-machine.sh check`.
 9. Only `/dev/null` exists: `include_bytes!("/dev/zero")` fails with "not found" instead of eating
    memory. **CI: passes** (`escape-files`). The compiler does not need `/dev/urandom` either.
 10. The job directory is gone after a success, a failure, a limit kill and a service SIGTERM,
@@ -103,7 +104,9 @@ own image, its firewall and items 12 and 13 are not checked yet
 11. nsjail's startup cost per job, on top of the measured rustc times. **Measured**, in ADR 0002.
     `pnpm jail:cost` repeats it on the VM.
 12. The Proxmox firewall: inbound only from the app host, on the compiler port and ssh, outbound denied.
-13. `/v1/health` reports the jail kind, and the app refuses `dev` in production.
+    **On the VM: yes.**
+13. `/v1/health` reports the jail kind, and the app refuses `dev` in production. **Both:** the first
+    on the VM, the second in CI (`check:deploy`).
 
 Also unmeasured: Firefox, Safari and mobile browsers (worker termination, worker CSP, trap
 texts, stack depth, clipboard), a first compile after the VM boots, and many learners compiling

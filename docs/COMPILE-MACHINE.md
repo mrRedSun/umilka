@@ -373,14 +373,28 @@ and nothing of the old compiler was left.
 What stood in for the real thing: the repository came from the checkout, the identity provider was a small one of the
 tests, and [Pebble](https://github.com/letsencrypt/pebble) gave the certificate for the site in the place of Let's Encrypt.
 
-**On a real host** with Proxmox VE 9.3, also on 2026-12-24: `create-vm.sh` made the VM in under two minutes, and the VM
-booted in 20 s. The fingerprint from its console was right, and `update` took 60 s with a restart. The app's host had
-Debian 13 and Docker 29.
+**On a real host** with Proxmox VE 9.3, also on 2026-12-24, with release 0.2.0. The app's host had Debian 13 and
+Docker 29.
+
+| | |
+| --- | --- |
+| `create-vm.sh` | under 2 minutes, and the VM booted in 20 s. The fingerprint from its console was right |
+| `update` | 60 s, with a restart |
+| `apply` | 24 s, with the image on its way over ssh |
+| after `qm start` | 22 s until it compiles again. The app gave it jobs again by itself |
+| memory in use, after 40 compiles and all the bombs below | 399 MiB of 961 |
+| two learners at the same moment | the second one waited 0.14 s. Both had their answer in less than half a second |
+
+- **The firewall.** Port 8787 answered the app's host. The Proxmox host and three other machines on the same network
+  got no answer. Out of the VM nothing worked: no address on the internet or on the network, no DNS, no IPv6.
+- **Programs that try to read** `/etc/passwd`, `/proc/1/environ`, the token, `/dev/zero` and 11 other files, each in three
+  ways, were told that there is no such file. The compiler's environment was empty.
+- **Programs that try to use up the machine**, the nine of `tests/sandbox/probes`: memory ran out for four of them after 1.4 s
+  at most, output for two, CPU time for one after 10.2 s. The compiler itself refused the other two. The next program compiled
+  each time, and no container restarted.
 
 Not tried yet:
 
 - turning on the firewall of Proxmox's datacenter. It was on already;
-- on the real host, who gets in and out, and everything from `apply` on
-  ([#18](https://github.com/mrRedSun/umilka/issues/18));
 - deleting a VM with `qm destroy`;
-- pulling from ghcr.io, because there is no published release.
+- pulling from ghcr.io with a token. The images came from the files of the release's workflow, with the same digests.
