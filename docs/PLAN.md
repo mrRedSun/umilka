@@ -61,8 +61,8 @@ phase 8 is [#16](https://github.com/mrRedSun/umilka/issues/16), phase 9 is
    ([#17](https://github.com/mrRedSun/umilka/issues/17)). So is the app's side: its image, compose file, backups, restore, upgrade and rollback
    ([#19](https://github.com/mrRedSun/umilka/issues/19)). CI publishes the images to private GHCR with version and SHA tags, scanned, with the notices of everything
    in them on the credits page ([#20](https://github.com/mrRedSun/umilka/issues/20), [RELEASES.md](RELEASES.md)).
-   Left: the first release, and the compile VM runbook (Proxmox VM, firewall, private CA, compose). The service's own https and its secrets as files are done
-   ([#69](https://github.com/mrRedSun/umilka/issues/69)). Every item in "To test on a real VM" below has a
+   The service's own https and its secrets as files are done ([#69](https://github.com/mrRedSun/umilka/issues/69)), and so is the compile VM's document
+   ([#70](https://github.com/mrRedSun/umilka/issues/70), [COMPILE-MACHINE.md](COMPILE-MACHINE.md)). Left: the first release, and the real VM. Every item in "To test on a real VM" below has a
    recorded result. Shippable: the first deployable release.
 9. **The Rust course ([#23](https://github.com/mrRedSun/umilka/issues/23)).** Lessons below, one module per pull request, each passing `verify`,
    `upstream` and the practice rules with `--deny-warnings`. Can start once phase 4 works and
@@ -102,7 +102,7 @@ own image, its firewall and items 12 and 13 are not checked yet
     job's cgroup included.
 11. nsjail's startup cost per job, on top of the measured rustc times. **Measured**, in ADR 0002.
     `pnpm jail:cost` repeats it on the VM.
-12. The Proxmox firewall: inbound only from the app host on the compiler port, outbound denied.
+12. The Proxmox firewall: inbound only from the app host, on the compiler port and ssh, outbound denied.
 13. `/v1/health` reports the jail kind, and the app refuses `dev` in production.
 
 Also unmeasured: Firefox, Safari and mobile browsers (worker termination, worker CSP, trap

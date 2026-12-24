@@ -2,8 +2,8 @@
 
 How to install the app on its own host, and how to look after it: settings behind a reverse proxy,
 backups, restore, upgrade, going back. Addresses here are placeholders. The compile service, called a compile
-worker here, runs on another machine and is `deploy/compiler`; the comments in its `compose.yaml` say how to start it, and its
-runbook is [#70](https://github.com/mrRedSun/umilka/issues/70).
+worker here, runs on another machine, which has a document of its own: [COMPILE-MACHINE.md](COMPILE-MACHINE.md).
+Set that one up first. You do it from this host.
 
 Every command runs in the directory that holds `compose.yaml` and `.env`. The examples use
 `/opt/umilka`, which only root can read, so run them as root (`sudo -i`).
@@ -17,7 +17,7 @@ Every command runs in the directory that holds `compose.yaml` and `.env`. The ex
 - An OpenID Connect provider. The app does not start in production without one, because an admin needs
   single sign-on. [DESIGN.md](DESIGN.md#registering-the-app-at-a-provider) says how to register it.
 - A running compile service with the nsjail jail, reachable over https, its token, and the certificate
-  of the CA that signed its certificate.
+  of the CA that signed its certificate. [COMPILE-MACHINE.md](COMPILE-MACHINE.md) ends with all three.
 - Access to the app's image. The packages are private, so sign in once, as root, with a GitHub token that
   may do nothing but read packages (a classic token with `read:packages`):
 
@@ -326,10 +326,10 @@ docker compose exec app /nodejs/bin/node -e 'fs.rmSync("/data/app.sqlite.replace
 
 ## Upgrade
 
-Upgrade the compile workers first when the release needs a newer one, one after the other. An older app works
-with them, because compile profiles are only added. A newer app works with an older worker too, and gives it
-one job at a time when it does not say how many it takes. Release 0.1.0 is such a one. `COMPILE_CONCURRENCY`
-does nothing any more: delete the line if you have it.
+Upgrade the compile workers first when the release needs a newer one, one after the other
+([how](COMPILE-MACHINE.md#upgrade)). An older app works with them, because compile profiles are only added. A
+newer app works with an older worker too, and gives it one job at a time when it does not say how many it takes.
+Release 0.1.0 is such a one. `COMPILE_CONCURRENCY` does nothing any more: delete the line if you have it.
 
 1. Copy the database, and write down the image that runs now.
 
@@ -450,5 +450,6 @@ log | jq -r 'select(.message == "compile-refused") | .annotations.reason' | sort
 
 Many `busy` refusals or a growing `queued` mean that there are too few slots: [add a compile
 worker](#add-a-compile-worker), or give one more memory and more `COMPILER_SLOTS`. `sandbox-unavailable` means
-that no worker was there, or that one failed or was too slow; the lines before it say which. Many `stale-content` rejections after an upgrade are
+that no worker was there, or that one failed or was too slow; the lines before it say which, and
+[COMPILE-MACHINE.md](COMPILE-MACHINE.md#look-inside) how to look there. Many `stale-content` rejections after an upgrade are
 learners who still had the old lesson open.
