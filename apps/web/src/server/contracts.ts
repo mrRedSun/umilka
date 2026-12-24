@@ -7,6 +7,8 @@
 import {
   AuditSummary,
   type Capability,
+  CourseContents,
+  CourseName,
   CourseOverview,
   CourseSummary,
   Draft,
@@ -69,6 +71,14 @@ export const GetCourses = contract({
   capability: "learn",
   input: Schema.Struct({}),
   success: Schema.Array(CourseSummary),
+  errors: Forbidden,
+})
+
+export const GetContents = contract({
+  name: "GetContents",
+  capability: "learn",
+  input: Schema.Struct({}),
+  success: Schema.Array(CourseContents),
   errors: Forbidden,
 })
 
@@ -181,6 +191,8 @@ export const GetVisitor = contract({
   input: Schema.Struct({}),
   success: Schema.Struct({
     learner: Schema.NullOr(Public),
+    /** The learner's courses. Empty for a visitor who is not signed in. */
+    courses: Schema.Array(CourseName),
     /** False with the development learner: then no account page exists. */
     accounts: Schema.Boolean,
     passwords: Schema.Boolean,

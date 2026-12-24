@@ -21,6 +21,7 @@ const files = { "main.rs": "fn main() {}\n" }
 /** One input for each that its contract takes. A new contract does not compile without one. */
 const inputs: Readonly<Record<ContractName, unknown>> = {
   GetCourses: {},
+  GetContents: {},
   GetCourse: course,
   GetCredits: {},
   GetLesson: { ...course, lessonId: "types-and-values" },
