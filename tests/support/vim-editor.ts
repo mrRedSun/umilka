@@ -9,11 +9,11 @@ declare const api: EditorApi
 /** `¦` in a text is the cursor: before the character it is on. */
 export const mark = "¦"
 
-export const useEditor = () => {
+export const useEditor = ({ platform }: { readonly platform?: string } = {}) => {
   let test: TestPage
   const complaints: Array<string> = []
   beforeAll(async () => {
-    test = await openPage(undefined, "../../apps/web/test/editor-page.ts")
+    test = await openPage(undefined, "../../apps/web/test/editor-page.ts", platform)
     await test.page.context().grantPermissions(["clipboard-read", "clipboard-write"])
     test.page.on("console", (message) => {
       if (["error", "warning"].includes(message.type())) complaints.push(message.text())

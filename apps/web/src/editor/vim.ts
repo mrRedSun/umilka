@@ -16,6 +16,7 @@ import { indentUnit } from "@codemirror/language"
 import { EditorSelection, type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { CodeMirror, type CodeMirrorV, getCM, Vim, vim } from "@replit/codemirror-vim"
+import { inWords, type Keyboard } from "../lib/keyboard.ts"
 import { commanding, completion } from "./editor.ts"
 import { beforeScroll, lightSelection, modeChanged } from "./motion/motion.ts"
 import { defineCommands } from "./vim/commands.ts"
@@ -41,6 +42,8 @@ export interface VimHost {
   /** Saves now. Resolves to null when the server has it, or to why it has not. Null when nothing is kept. */
   readonly save: (() => Promise<string | null>) | null
   readonly memory: VimMemory
+  /** For the keys that a message names. */
+  readonly keyboard: Keyboard
   /** Shows the keys, in a dialog that gives the focus back to where it was. */
   readonly help: () => void
 }
@@ -260,6 +263,11 @@ class Editor {
     )
   }
 
+  clipboardIsEmpty(): void {
+    const keys = inWords("paste", this.#host.keyboard)
+    this.status.say(`The browser gave nothing from the clipboard. ${keys} pastes too.`)
+  }
+
   /** `:help`. The prompt it was typed in is about to go, so the focus goes back to the code first. */
   readonly help = (): void => {
     this.#view.focus()
@@ -294,7 +302,7 @@ const writes = {
 const configure = (): void => {
   defineCommands()
   shareClipboard(
-    (cm, message) => editorOf(cm)?.status.say(message),
+    (cm) => editorOf(cm)?.clipboardIsEmpty(),
     (text) => current?.light(text),
   )
   Object.assign(Vim.getVimGlobalState_(), { jumpList: jumpLists() })

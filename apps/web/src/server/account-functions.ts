@@ -31,7 +31,7 @@ const enter = (result: SignInResult, { setSession }: Door) =>
 export const getVisitor = createServerFn({ method: "POST" })
   .validator(decodeInput(GetVisitor))
   .handler(
-    serveVisitor(GetVisitor, (_input, session) =>
+    serveVisitor(GetVisitor, (_input, session, keyboard) =>
       Effect.all({
         learner: Effect.map(
           Auth.use((auth) => auth.whoami(session)),
@@ -45,6 +45,7 @@ export const getVisitor = createServerFn({ method: "POST" })
         signOn: Effect.map(Effect.serviceOption(SingleSignOn), (service) =>
           Option.getOrNull(Option.map(service, ({ label }) => label)),
         ),
+        keyboard: Effect.succeed(keyboard),
       }),
     ),
   )

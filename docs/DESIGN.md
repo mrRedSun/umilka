@@ -485,7 +485,8 @@ the engine lacks or does otherwise.
   If the server does not take the setting, the settings page says so and offers to save it again, and
   the open pages keep it.
 - **Keys.** The settings list the keys of the mode that is on. `:help` (`:h`) shows the same list in a
-  dialog over the exercise, and closing it goes back to the code.
+  dialog over the exercise, and closing it goes back to the code. Both name the keys of the learner's
+  own computer ("Keys that meet").
 - **Loading.** The Vim code is a chunk of its own, 139 kB (42 kB with Brotli), imported only when the
   setting is on (`vim-mode.tsx` has the only import). When the page opens with Vim on, the code is
   shown as plain text until Vim is there, so `dd` never arrives as text. If the download fails or
@@ -616,6 +617,26 @@ them, and the ones that move or change something are off while Vim's keys are co
   (delete word) closes the tab; use `Ctrl-Backspace`. `Ctrl-V` is not reserved: in Vim mode it starts
   visual block, so paste with `Ctrl-Shift-V` or `"+p`. On macOS the browser's shortcuts use `Cmd`,
   so `Ctrl-W` reaches Vim there.
+- **Keys the page names.** `lib/keyboard.ts` is the only place that spells them, and
+  `components/keys.tsx` the only one that draws them: `Ctrl+Shift+Enter`, or on a Mac `⇧ ⌘ Enter`,
+  which a screen reader hears as "Shift Command Enter". Which it is comes from the headers of the
+  request, `Sec-CH-UA-Platform` first and then `User-Agent`, and travels with the visitor that the root
+  route loads. So the first HTML is right and the browser starts from the same value. iPad and iPhone
+  count as Mac. Unknown means `Ctrl`. Vim's own keys are `Ctrl` on a Mac too:
+
+  | Action | Windows, Linux | Mac |
+  | --- | --- | --- |
+  | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
+  | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
+  | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
+  | Paste, Vim | `Ctrl+Shift+V` | `⌘ V` |
+  | Delete a word, Vim | `Ctrl+Backspace` | `⌃ W`, `⌥ ⌫` |
+  | Clear the search marks, Vim | `Ctrl+L` | `⌃ L` |
+
+  macOS takes `⌃ Space` for itself when it switches between keyboard languages with it, and then the
+  list says what works anyway: words come up while typing. CodeMirror also binds `Alt-i` and ``Alt-` ``
+  on a Mac, but there Option turns those keys into dead keys or other characters, which its keymap
+  does not match, so the list does not name them.
 - **Work survives a closed tab.** Every change is written at once to a per-step crash buffer in
   browser storage. The draft goes to the server one second after typing stops, and at once on
   `:w`, Run and Check. While Vim is in insert mode, or while a save is pending or has failed,
@@ -646,8 +667,9 @@ them, and the ones that move or change something are off while Vim's keys are co
 `pnpm check:browser` presses real keys in Chromium on the app's own editor.
 `tests/browser/vim-keys.test.ts` has about 190 rows of text, keys and result, for motions, operators,
 text objects, repeating, registers, visual mode, search and `:s`; `¦` marks the cursor.
-`tests/browser/vim.test.ts` has the rest. What to expect comes from Neovim's documentation. These rows
-are the contract:
+`tests/browser/vim.test.ts` has the rest, and `tests/browser/mac-keys.test.ts` presses every key that is
+named for a Mac, in an editor that believes it runs on one. What to expect comes from Neovim's
+documentation. These rows are the contract:
 
 | # | Buffer | Keys | Expect |
 | --- | --- | --- | --- |
@@ -680,7 +702,8 @@ up to the same place as without motion, nothing runs when nothing moves.
 
 Rows 19 to 21 and 23 also run in the whole app (`tests/e2e/vim.test.ts`), with an exercise solved by
 keyboard alone, a failed download, the setting in a second browser, and the accessibility rules with
-Vim on.
+Vim on. `tests/e2e/keys.test.ts` reads the lists of keys as a Mac, Windows and Linux get them, in the
+HTML from the server and after hydration.
 
 ## Web app security
 
