@@ -47,8 +47,7 @@ const measure = (page: Page): Promise<ReadonlyArray<Measured>> =>
       for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
         const parent = node.parentElement
         const text = node.textContent?.trim() ?? ""
-        if (parent === null || text === "" || parent.closest(".cm-announced, style") !== null)
-          continue
+        if (parent === null || text === "" || parent.closest(".cm-announced, style") !== null) continue
         const range = document.createRange()
         range.selectNodeContents(node)
         const { left, top, width, height } = range.getBoundingClientRect()
