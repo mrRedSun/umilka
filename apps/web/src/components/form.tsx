@@ -1,11 +1,17 @@
 /**
  * The one form of this site: labels above fields, two lines under each for its hint or what is wrong
  * with it, and a line above the button for what is wrong with the whole. Room for both is kept, so
- * nothing jumps. After a refusal the focus is on the problem.
+ * nothing jumps.
+ *
+ * A field is checked when it is left with something in it, and all of them when the form is sent. The
+ * words go as soon as what is typed is right. After a refusal the focus is on the first problem. The
+ * fields hold their own text, so what is typed before the page is live counts too.
  */
 import {
+  type ChangeEvent,
   type ComponentProps,
   createContext,
+  type FocusEvent,
   type FormEvent,
   type ReactNode,
   use,
@@ -16,11 +22,23 @@ import {
 } from "react"
 import { cn } from "../lib/cn.ts"
 import { StateIcon } from "./state.tsx"
-import { Button } from "./ui/button.tsx"
+import { Button, type ButtonVariant } from "./ui/button.tsx"
 import { Input } from "./ui/input.tsx"
 
 /** What is wrong, in words, by the name of the field. `form` is about all of it. */
 export type Problems = Readonly<Record<string, string>>
+
+/** What the page can tell by itself, by the name of the field: the problem, or null. */
+export type Checks = Readonly<Record<string, (value: string) => string | null>>
+
+const problemsIn = (data: FormData, checks: Checks): Problems =>
+  Object.fromEntries(
+    [...data].flatMap(([name, value]) => {
+      const problem = checks[name]?.(String(value)) ?? null
+      return problem === null ? [] : [[name, problem]]
+    }),
+  )
+const none: Checks = {}
 
 /** The last resort: a call and going to the next page have shorter limits and better words of their own. */
 const sendWithinMs = 60_000
@@ -30,35 +48,60 @@ const ProblemsContext = createContext<Problems>({})
 export const Form = ({
   send,
   submit,
+  submitVariant = "primary",
+  checks = none,
   children,
   more,
   className,
 }: {
-  /** Resolves to what is wrong, or null when it worked. */
+  /** Asked only when every check has passed. Resolves to what is wrong, or null when it worked. */
   readonly send: (values: (name: string) => string) => Promise<Problems | null>
   readonly submit: string
-  readonly children: ReactNode
+  /** Not "primary" where the page has another one, nor for what takes something away. */
+  readonly submitVariant?: ButtonVariant
+  readonly checks?: Checks
+  readonly children?: ReactNode
   /** Beside the button. */
   readonly more?: ReactNode
   readonly className?: string
 }) => {
   const [problems, setProblems] = useState<Problems>({})
+  /** Counted, because the focus moves after a refusal and not whenever a problem comes or goes. */
+  const [refusals, setRefusals] = useState(0)
   const [busy, setBusy] = useState(false)
   const form = useRef<HTMLFormElement>(null)
   const general = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
-    if (Object.keys(problems).length === 0) return
+    if (refusals === 0) return
     const field = form.current?.querySelector<HTMLInputElement>("[aria-invalid=true]")
     if (field == null) return general.current?.focus()
     field.focus()
     field.select()
-  }, [problems])
+  }, [refusals])
+
+  const refuse = (found: Problems) => {
+    setProblems(found)
+    if (Object.keys(found).length > 0) setRefusals((before) => before + 1)
+  }
+  const checkOne = ({ name, value }: HTMLInputElement) => {
+    const problem = checks[name]?.(value) ?? null
+    setProblems(({ [name]: _before, ...others }) => (problem === null ? others : { ...others, [name]: problem }))
+  }
+  const onChange = ({ target }: ChangeEvent<HTMLFormElement>) => {
+    if (target instanceof HTMLInputElement && problems[target.name] !== undefined) checkOne(target)
+  }
+  const onBlur = ({ target }: FocusEvent<HTMLFormElement>) => {
+    const isNew = target instanceof HTMLInputElement && target.value !== "" && problems[target.name] === undefined
+    if (isNew) checkOne(target)
+  }
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (busy) return
     const data = new FormData(event.currentTarget)
+    const wrong = problemsIn(data, checks)
+    if (Object.keys(wrong).length > 0) return refuse(wrong)
     setBusy(true)
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<Problems>((resolve) => {
@@ -67,9 +110,9 @@ export const Form = ({
       })
     })
     try {
-      setProblems((await Promise.race([send((name) => String(data.get(name) ?? "")), late])) ?? {})
+      refuse((await Promise.race([send((name) => String(data.get(name) ?? "")), late])) ?? {})
     } catch (cause) {
-      setProblems({ form: "Something went wrong on this page. Reload it and try again." })
+      refuse({ form: "Something went wrong on this page. Reload it and try again." })
       // For the browser's console: nothing expected throws here.
       reportError(cause)
     } finally {
@@ -81,7 +124,15 @@ export const Form = ({
   return (
     // `post`, so that a browser that sends the form before the page is live never writes it into the
     // address bar. The server refuses such a request.
-    <form ref={form} method="post" noValidate onSubmit={onSubmit} className={cn("mt-6 max-w-md", className)}>
+    <form
+      ref={form}
+      method="post"
+      noValidate
+      onSubmit={onSubmit}
+      onChange={onChange}
+      onBlur={onBlur}
+      className={cn("mt-6 max-w-md", className)}
+    >
       <ProblemsContext value={problems}>{children}</ProblemsContext>
       <p
         ref={general}
@@ -92,11 +143,12 @@ export const Form = ({
         {problems.form !== undefined && <StateIcon is="failed" />}
         {problems.form}
       </p>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <Button type="submit" variant="primary" inactive={busy} aria-busy={busy || undefined}>
+      <div className="flex flex-wrap items-center gap-x-11 gap-y-3">
+        <Button type="submit" variant={submitVariant} inactive={busy} aria-busy={busy || undefined}>
           {submit}
         </Button>
-        {more}
+        {/* Its words begin where the button does when it has a line of its own. */}
+        {more != null && more !== false && <div className="-mx-5">{more}</div>}
       </div>
     </form>
   )

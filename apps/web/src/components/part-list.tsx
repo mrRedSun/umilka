@@ -22,7 +22,7 @@ export const PartList = ({ parts }: { readonly parts: ReadonlyArray<PartCredit> 
   const outer = parts.filter(({ within }) => within === undefined)
   const inside = (name: string) => parts.filter(({ within }) => within === name)
   return (
-    <ul className="mt-4">
+    <ul className="grid items-start gap-x-14 2xl:grid-cols-2">
       {outer.map((part) => {
         const more = inside(part.name)
         return (

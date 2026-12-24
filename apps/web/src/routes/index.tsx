@@ -1,7 +1,7 @@
 /** Home: the step to go on with, what comes after it, and the learner's courses. */
 import { createFileRoute } from "@tanstack/react-router"
 import { toSignIn } from "../account/visitor.ts"
-import { FullPage } from "../components/shell.tsx"
+import { FullPage, Message } from "../components/shell.tsx"
 import { isShort, lessonState } from "../course/words.ts"
 import { ContinueCard, FinishedCard, Objectives } from "../home/card.tsx"
 import { CourseContents, OtherCourses } from "../home/courses.tsx"
@@ -63,12 +63,7 @@ function Home() {
 }
 
 const NoCourses = () => (
-  <FullPage className="grid">
-    <section className="linen grid content-center justify-items-start rounded-xl bg-muted p-4 sm:p-10">
-      <div className="rounded-lg bg-background px-6 py-5">
-        <h1>No courses yet</h1>
-        <p className="mt-2 text-muted-foreground">Courses appear here once they are published.</p>
-      </div>
-    </section>
-  </FullPage>
+  <Message title="No courses yet">
+    <p>Courses appear here once they are published.</p>
+  </Message>
 )

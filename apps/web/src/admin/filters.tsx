@@ -2,10 +2,12 @@
  * What narrows a list down. The address has it, so a reload, "back" and the links between pages keep it;
  * the fields have what is being typed. Enter does not wait for the pause.
  */
-import { useRouter } from "@tanstack/react-router"
+import { useRouter, useRouterState } from "@tanstack/react-router"
 import { createContext, type ReactNode, use, useEffect, useId, useRef, useState } from "react"
+import { Spinner } from "../components/state.tsx"
 import { Input } from "../components/ui/input.tsx"
 import { NativeSelect } from "../components/ui/native-select.tsx"
+import { usePageActions } from "../palette/page-actions.ts"
 import { longestFilter } from "../server/contracts.ts"
 import { watchTyping } from "./typing.ts"
 
@@ -21,6 +23,7 @@ export const Filters = ({
   found,
   children,
 }: {
+  /** What it is for. The palette offers it too, and then the first field has the focus. */
   readonly label: string
   /** What the address says. */
   readonly values: Values
@@ -35,6 +38,9 @@ export const Filters = ({
   const typing = useRef<ReturnType<typeof watchTyping>>(null)
   const latest = useRef(apply)
   const address = JSON.stringify(values)
+
+  const loading = useRouterState({ select: ({ isLoading }) => isLoading })
+  usePageActions([{ title: label, run: () => form.current?.querySelector("input")?.focus() }])
 
   const typed = (name: string) => String(new FormData(form.current ?? undefined).get(name) ?? "").trim()
   useEffect(() => {
@@ -58,7 +64,7 @@ export const Filters = ({
   }, [address])
 
   return (
-    <search className="mt-6 block">
+    <search className="mt-5 grid gap-x-10 gap-y-3 md:flex md:flex-wrap md:items-end md:justify-between">
       <form
         ref={form}
         aria-label={label}
@@ -68,13 +74,20 @@ export const Filters = ({
           event.preventDefault()
           typing.current?.goNow()
         }}
-        className="flex flex-wrap gap-x-6 gap-y-4"
+        className="flex min-w-0 flex-1 flex-wrap gap-x-6 gap-y-4"
       >
         <ValuesContext value={values}>{children}</ValuesContext>
       </form>
-      <p role="status" className="mt-3 text-muted-foreground">
-        {found}
-      </p>
+      <div className="flex items-center gap-3 text-muted-foreground md:min-h-11">
+        {loading && (
+          <span className="comes-late">
+            <Spinner />
+          </span>
+        )}
+        <p role="status" className="wrap-anywhere">
+          {found}
+        </p>
+      </div>
     </search>
   )
 }
@@ -88,7 +101,7 @@ const useFirst = (name: string): string => {
 const Labelled = ({ label, children }: { readonly label: string; readonly children: (id: string) => ReactNode }) => {
   const id = useId()
   return (
-    <div className="w-full max-w-xs">
+    <div className="w-full sm:w-auto sm:max-w-xs sm:flex-1">
       <label htmlFor={id} className="font-semibold">
         {label}
       </label>

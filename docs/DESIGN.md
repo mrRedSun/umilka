@@ -839,6 +839,34 @@ the words for a state or a duration, is in `course/words.ts`.
 - **Who is signed out** sees the course without a state, and signing in leads back to it. The credits are
   below the lessons, and a link at the top of the page leads there.
 
+### Account, settings and admin pages
+
+- **Sign-in, invites, setup and resets** share `account/entrance.tsx`: the form on the left, and what umilka is on
+  the right. On a phone the form comes first.
+- **Settings and credits** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
+  the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
+  stays as wide as what one types into it, and the page is as wide as the window.
+- **The admin lists** (`admin/table.tsx`) are tables from 1024 px. Below that every row is a card with the names of the
+  columns in it, so every action is in view and nothing scrolls sideways. It is one piece of HTML with table
+  roles, so a screen reader hears a table at every size.
+- **What takes something away asks first.** Disable, Make a learner, Turn off codes, Revoke, Unlink, and turning
+  off one's own two-step sign-in, which asks for a code. The answer that changes nothing comes first and has the
+  focus. Such a button is red and never the main one. A screen has one main button at most.
+- **What an admin's action came to** stays in view at the top until it is closed or the next one, because it can
+  be a link that is shown once. When the server gives no answer, the list stays as it is.
+- **The keyboard keeps its place** (`components/ui/focus.ts`). When the button that was pressed is gone afterwards,
+  the row or section it was in has the focus.
+- **The palette** offers what these pages can do. What takes something away asks there too.
+
+**Forms** are our own (`components/form.tsx`, about 230 lines with the field). A field is checked when it is left
+with something in it, and all of them when the form is sent. The words go as soon as the text is right. After a
+refusal the focus is on the first field with a problem. We tried TanStack Form 1.33.6 and left it out:
+
+- What is typed before the page is live was shown in its fields and sent as nothing. Our fields hold their own
+  text, and the form reads it when it is sent.
+- It would add 13.7 kB (gzip) to what the router loads already. The largest form here has three fields, and none
+  depends on another. It is worth another look for a form with lists of fields or fields that depend on each other.
+
 ### The palette
 
 `apps/web/src/palette/`. One field finds the pages, lessons and steps of the learner's courses, the theme,
@@ -865,10 +893,11 @@ keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.t
 editor against what is painted behind it: selection, matches, current line, errors.
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
 included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
-five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `tests/e2e/header.test.ts` and
-`palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the parts
-of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the page
-again. `pnpm check:size`, part of
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `accounts-pages.test.ts`,
+`settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
+and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
+parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
+page again. `pnpm check:size`, part of
 `pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
@@ -1015,7 +1044,7 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   when an issuer is configured; `Administration`, whose methods take an `Authorized<"admin">`; and
   `AccountsOwner`, which only the command uses.
 - `/settings` is the learner's one page about themselves: the editor and, with accounts, sessions,
-  linked identities, password and TOTP. Its form, field, notice, section and dialog are shared components.
+  linked identities, password and TOTP. How these pages look is in "Look".
 
 ### Without accounts: the development learner
 
