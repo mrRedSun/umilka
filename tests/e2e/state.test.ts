@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import type { Page, Route } from "playwright"
 import { describe, expect, it } from "vitest"
 import { seed, sessionCookie, withDatabase } from "./accounts.ts"
-import { exercise, lessons, step, useApp } from "./app.ts"
+import { exercise, lessons, openStep, step, useApp } from "./app.ts"
 import { raw } from "./raw.ts"
 
 const spin = readFileSync(new URL("../sandbox/probes/const_eval_spin.rs", import.meta.url), "utf8")
@@ -70,10 +70,7 @@ describe("as the development learner", () => {
     const held = await hold(page, "evidence")
     await go.click()
     await page.getByText("5 left").waitFor()
-    await page
-      .getByRole("link", { name: /^Variables/ })
-      .last()
-      .click()
+    await openStep(page, "Variables")
     await page.getByRole("heading", { level: 1, name: "Variables" }).waitFor()
     await go.click()
     await page.getByText("4 left").waitFor()
@@ -92,10 +89,7 @@ describe("as the development learner", () => {
     const held = await hold(page, "evidence")
     await page.getByRole("button", { name: "Continue" }).click()
     await expect.poll(() => held.length).toBe(1)
-    await page
-      .getByRole("link", { name: /^Variables/ })
-      .last()
-      .click()
+    await openStep(page, "Variables")
     const variables = page.getByRole("heading", { level: 1, name: "Variables" })
     await variables.waitFor()
     const chosen = page.url()
@@ -178,10 +172,7 @@ describe("as the development learner", () => {
   it("saves a draft that was typed just before the learner went to another step", async () => {
     const { page } = await app.visit(step("values", "two-lines"))
     await exercise(page).write("// on the way out\n")
-    await page
-      .getByRole("link", { name: /^Values/ })
-      .last()
-      .click()
+    await openStep(page, "Values")
     await page.getByRole("heading", { level: 1, name: "Values" }).waitFor()
     await expect
       .poll(() => withDatabase(app, (db) => JSON.stringify(db.prepare("SELECT * FROM drafts").all())))
@@ -204,10 +195,7 @@ describe("as the development learner", () => {
         .getByRole("link", { name: "Continue", exact: true })
         .or(page.getByRole("link", { name: "Start", exact: true }))
         .click()
-      await page
-        .getByRole("link", { name: /^Print two lines/ })
-        .last()
-        .click()
+      await openStep(page, "Print two lines")
     }
     await write(`fn main() { println!("after ${how}"); }`)
     const started = performance.now()

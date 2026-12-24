@@ -35,6 +35,16 @@ export const Page = ({ children, wide = false }: { readonly children: ReactNode;
   </>
 )
 
+/** A page that uses the whole window: its edges are the header's, and the credits are at the bottom of it. */
+export const FullPage = ({ children, className }: { readonly children: ReactNode; readonly className?: string }) => (
+  <div className="flex min-h-[calc(100dvh-var(--header))] flex-col">
+    <main id="main" tabIndex={-1} className={cn("w-full flex-1 px-4 pt-6 outline-none sm:px-8 sm:pt-8", className)}>
+      {children}
+    </main>
+    <SiteFooter className="max-w-none py-8 sm:px-8" />
+  </div>
+)
+
 /** Not found, broken and empty pages: what happened, and one thing to do about it. */
 export const Message = ({
   title,

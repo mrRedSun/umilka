@@ -208,7 +208,7 @@ The single stand-in learner every request acts as when the app runs without acco
 _Avoid_: test user, guest, demo account
 
 **Admin**:
-A learner who can invite people, create password reset links and disable accounts.
+A learner who can invite people, create password reset links, disable accounts and change roles.
 _Avoid_: moderator, superuser. The owner is somebody else, see below.
 
 **Owner**:

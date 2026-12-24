@@ -64,7 +64,7 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile workers (their client, and which of them is up), rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
 | `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
-| `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading) and its browser facet (`./client`: CodeMirror mode, runtime). |
+| `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading), its browser facet (`./client`: CodeMirror mode, runtime) and its grammar for the server (`./parser`). |
 | `packages/content` | build time | The content compiler, lock rules, NOTICE generation, the content CLI. |
 | `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the editor and its lazy Vim chunk, the credits page, the composition root (`src/server/runtime.ts`). |
 | `apps/compiler` | sandbox service | The compile service that runs in the VM: HttpApi server, jail, toolchain profiles. |
@@ -75,7 +75,7 @@ Dependencies point one way:
 brand <- { domain, infra, apps/web }
 domain <- { app, runner, tech-rust, content, compiler-protocol, infra, apps/web, apps/compiler }
 runner <- { content, apps/web, tech-rust/src/client.ts (the browser facet) }
-tech-rust <- apps/web/src/{technologies,technologies.client}.ts   (the client facet lazily),
+tech-rust <- apps/web/src/{technologies,technologies.server,technologies.client}.ts   (the client facet lazily),
              packages/content/test/support.ts (fixture courses are Rust courses)
 content <- apps/web/scripts/content.ts   (the content CLI's composition root)
 app <- { infra, apps/web }
@@ -554,6 +554,11 @@ the engine lacks or does otherwise.
 fold, deletes nothing, puts the cursor back and says so. Given again, it deletes. Two things pass:
 deleting the whole text (`ggdG`, `:%d`), and replacing (`:s`), which opens the fold it changes.
 
+**Other code in the editor** comes with "Start over", "Put it in the editor", "Restore my code" and the
+Undo of a message. `replaceText` (`editor/editor.ts`) changes the text from the first difference to the
+last, folds the licence header again and shows the first line that is the learner's. The change is one step of undo, with
+either set of keys, and the header stays folded after it.
+
 **Two editors on a page.** The engine has one state for the page. Registers, macros, search history,
 `:map` and what `.` repeats are shared, like buffers of one Neovim. Marks, jumps, undo, the search
 and `:w` belong to the editor they were used in; the jump list is ours for that reason. Going to
@@ -782,13 +787,77 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 - **Motion** is CSS. With `prefers-reduced-motion` nothing travels.
 - **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
   changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
-  menu. In a lesson that is the course and the lesson's name, elsewhere Home and up to three courses. On a
-  phone it is a line of its own that wraps: nothing in the header is ever cut off, so the button
-  says "Account" and the menu has the name.
+  menu. In a lesson that is the course and the lesson's name, which opens the menu of its steps, elsewhere
+  Home and up to three courses. On a phone it is a line of its own that wraps: nothing in the header is ever
+  cut off, so the button says "Account" and the menu has the name.
 - **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
   takes no clicks, and the new page has the focus on its heading before it has finished fading
   (`lib/page-start.ts`). There is none between the steps of a lesson: the learner is at work there, and an
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
+
+### The lesson
+
+`lesson.css` arranges it; the parts are in `apps/web/src/lesson/` and `steps/`. Every step stands between
+the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on. An
+exercise is a desk: text, checks and help on the left, the editor beside it, Run and Check under the editor,
+then the output.
+
+| Window | An exercise |
+| --- | --- |
+| from 1600 px | three columns; the output has its own |
+| from 1100 px | two columns, the output under the code. The desk fills the window and each panel scrolls by itself |
+| from 760 px | one page: background and task side by side, the code over the whole width, output and checks side by side |
+| below | one page in the order of the work: task, code, Run and Check, output, checks |
+
+- **One markup for all of it.** Below 1100 px the two sides dissolve (`display: contents`) and `order` puts
+  their parts in a row. `reading-flow` makes the Tab key follow what is seen. Only Chromium has it so far;
+  elsewhere Tab goes through the text and the checks first, then the code.
+- **The state of the steps** is held once, by `OpenLessonProvider` in the root route, above the header and the
+  page (ADR 0008). The header's menu, the bottom bar and the step read it from there with `useOpenLesson`, so
+  a passed check shows in all three at the same moment.
+- **Panels** (`lib/panels.ts`, `components/ui/splitter.tsx`) are resized by mouse, finger, arrow keys, `Home`
+  and `End`. A double click gives a panel its own size back, `Escape` ends a move, and the palette resets all
+  of them. The size is a share of the room there is, kept in this browser only. A script in the head sets it
+  before the first paint, so nothing moves afterwards. The limits are in `lesson.css` alone, and the splitter tells a
+  screen reader the size that was measured, not the one that was asked for. It is our own module: the
+  libraries write style attributes into the server's HTML, which the policy blocks.
+- **Checks** (`lesson/checks.tsx`) are listed before the first run, each as not run, passed or failed. The
+  first one that failed is open and says what was expected and what came. Of a hidden check the learner
+  learns only that it failed.
+
+| What moves | How | Time |
+| --- | --- | --- |
+| A check passed | a seam closes under it, each a little after the one above | 170 ms, all within 350 ms |
+| A check failed | its stitches come off and fall | 480 ms, all within 540 ms |
+| The step is done | the green runs from the button that did it into the bottom bar | 480 ms |
+
+All three are CSS on what is already there: the words and buttons are the new ones from the first frame, a key
+or a click never waits, and a new Check starts from the beginning. With `prefers-reduced-motion` nothing falls
+or spreads; seam and words fade in.
+
+### Home and the course page
+
+`apps/web/src/home/` and `apps/web/src/course/`. Both use the whole window. What they have in common, such as
+the words for a state or a duration, is in `course/words.ts`.
+
+- **One answer for all of Home.** `Learning.home` reads three times, however many courses there are: all progress
+  of the learner, when they last saved code, and their code in one lesson. What the page says is worked out from that in
+  `packages/app/src/overview.ts`, which is pure.
+- **The card** shows the course worked on last. Saving code counts as work, and a finished course comes after the
+  others. The step in it is the first one that is not done.
+- **The code in the card** is the learner's own, or what the exercise starts with. A step without code shows what
+  they wrote last in the lesson, or else its last example. A solution is never shown.
+- **The server colours it** (`server/code-pictures.ts`, behind the port `CodePictures`) with the grammar the
+  editor has, so the browser loads no editor for it. It takes at most 24 lines of 160 characters, cut before
+  they are parsed: a learner can save much more. A screen reader hears whose code it is and in which file.
+- **Progress is sewn** (`components/stitches.tsx`): SVG in the server's page, because the policy allows no style
+  attribute and no `data:` image. `Stitches` comes with the numbers in words. `Seam` is the drawing alone, for the
+  bottom bar of a lesson, where each piece is a link that has its own words.
+- **A course of up to ten rows** is open and says what each lesson teaches. In a longer one the module to go on with
+  is open, and a link to a module opens that one. From 1280 px the list of modules stays in view.
+- **A high window** gets higher rows, larger code and a higher card, so its lower part is not empty.
+- **Who is signed out** sees the course without a state, and signing in leads back to it. The credits are
+  below the lessons, and a link at the top of the page leads there.
 
 ### The palette
 
@@ -815,7 +884,11 @@ What holds it: `tests/browser/components.test.ts` opens every component under th
 keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
 editor against what is painted behind it: selection, matches, current line, errors.
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
-included. `tests/e2e/header.test.ts` and `palette.test.ts` go from every page to every other by keyboard. `pnpm check:size`, part of
+included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `tests/e2e/header.test.ts` and
+`palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the parts
+of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the page
+again. `pnpm check:size`, part of
 `pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
@@ -832,7 +905,8 @@ included. `tests/e2e/header.test.ts` and `palette.test.ts` go from every page to
   img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none';
   frame-ancestors 'none'; form-action 'self'`. The way to the identity provider is a navigation by
   script, so no form needs its address. No `unsafe-eval`, no
-  `wasm-unsafe-eval`. The nonce is per request and passed to Start's hydration script.
+  `wasm-unsafe-eval`. The nonce is per request and passed to Start's hydration script
+  and to the script in the head that applies the theme and the size of the panels.
 - The worker script has its own CSP: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'`. Every
   built file carries it; it means something only on a worker's script. Anything else that is not a
   page gets `default-src 'none'`.
@@ -876,13 +950,19 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Admins work at `/admin`: users (disable, enable, a reset link, TOTP off), invites (make one with a
-  role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
+- Admins work at `/admin`: users (disable, enable, change the role, a reset link, TOTP off), invites (make
+  one with a role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
   once. Their data and actions are in `apps/web/src/admin`, apart from the markup.
-- Disabling a user ends their sessions and deletes the unused invites they made. No admin action may
-  leave the site without an admin who can get in: disabling or unlinking the last one is refused, in
-  the transaction that would do it. "Can get in" follows the configuration: where admins need single
-  sign-on, only an admin with an identity at the configured issuer counts.
+- Disabling a user ends their sessions and deletes the unused links they made. No admin action may
+  leave the site without an admin who can get in: disabling, unlinking or making a learner of the last
+  one is refused, in the transaction that would do it. "Can get in" follows the configuration: where
+  admins need single sign-on, only an admin with an identity at the configured issuer counts.
+- A role changes in the account somebody has, so progress and sessions stay. The next call sees the new
+  role, because every call looks the session up again. Taking the role away deletes the unused links that
+  person made. Where admins need single sign-on, only somebody with an identity at the configured issuer
+  can be made one: an admin with a password session may not link, so the link has to come first. An admin
+  who has just lost the role cannot give it to anybody, not even with a call that was already under way.
+  The page offers no role change and no disabling for one's own account.
 - The server's owner has `pnpm accounts` (`apps/web/scripts/accounts.ts`), which runs the same service
   and store code on the server's database, also while the app runs. It has no such limits, and is the
   way back when no admin can get in: `pnpm accounts invite --admin`.

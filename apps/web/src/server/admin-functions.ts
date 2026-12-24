@@ -10,6 +10,7 @@ import {
   RemoveTotp,
   RevokeInvite,
   SetDisabled,
+  SetRole,
 } from "./contracts.ts"
 import { decodeInput, serveAdmin } from "./rpc.server.ts"
 
@@ -57,5 +58,13 @@ export const setDisabled = createServerFn({ method: "POST" })
   .handler(
     serveAdmin(SetDisabled, ({ userId, disabled }, auth, admin, client) =>
       Effect.as(admin.setDisabled(auth, userId, disabled, client), null),
+    ),
+  )
+
+export const setRole = createServerFn({ method: "POST" })
+  .validator(decodeInput(SetRole))
+  .handler(
+    serveAdmin(SetRole, ({ userId, role }, auth, admin, client) =>
+      Effect.as(admin.setRole(auth, userId, role, client), null),
     ),
   )

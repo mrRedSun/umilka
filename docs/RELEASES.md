@@ -59,11 +59,56 @@ Each package gets these tags. None ever changes.
 Each image carries a list of its packages (SPDX) and a record of how it was built (SLSA provenance):
 `docker buildx imagetools inspect <image> --format '{{ json .SBOM }}'`, or `.Provenance`. They are not signed.
 
-`publish` stops when the repository or a package is public, or when it cannot tell. It asks for each image as
-a stranger would, before the push and after it. GitHub makes a new package private; the first
-push is still the one to look at. If the job says that a package **is public**, make it
-private on GitHub at once (the package, "Package settings", "Change visibility"), and treat what was in the
-images as published.
+`publish` stops before pushing when a package is public, or when it cannot tell. It asks for each package as
+a stranger would, before the push and for every pushed tag and digest after it.
+
+A container package that already exists keeps its own visibility when a repository is public, but a **new**
+package created by a workflow with `GITHUB_TOKEN` inherits the repository's visibility. So when the repository
+is public, `publish` checks that both packages already exist and refuses to create a missing one. To add a new
+private package by hand: push a first image from the command line with a personal access token (without an
+`org.opencontainers.image.source` label, so GitHub creates it private and unlinked), check that it is private,
+and grant this repository write access under "Package settings" -> "Manage Actions access" without inheriting
+access from the public repository.
+
+If `publish` ever says that a package **is public**, change its visibility or delete it on GitHub at once
+("Package settings", "Danger Zone"; GitHub warns that a public package cannot always be made private again)
+and treat what was in the images as published.
+
+## What is public and what is not
+
+The source repository is public. The two container packages on ghcr.io (`umilka-app` and `umilka-compiler`)
+are private and stay private.
+
+- **Who can start a release.** Only someone who can push a `vX.Y.Z` tag on `main`. Pull requests from forks
+  run only [ci.yml](../.github/workflows/ci.yml) with `contents: read` (no package access and no secrets). A
+  run uploads a small list of what it tests, and `main` ignores that list when it comes from a fork. Because the private packages grant Actions access to this repository, review any change
+  under `.github/workflows/` before approving a fork pull request, as a fork workflow could ask for
+  `packages: read`.
+- **Workflow logs.** All logs of `ci.yml` and `release.yml` are public for GitHub's retention period (90 days
+  by default). They show test output, Grype findings, pushed tags and digests, and the text of the draft
+  release notes (`draft` prints them before saving the draft; the draft itself is visible only to people with
+  write access). No token or secret is printed.
+- **The `images` artifact.** Between `checks / images`, `finished` and `publish`, a release run passes
+  `app.tar`, `compiler.tar` and `sources.tar` as one artifact kept for **1 day** (`retention-days: 1`). On a
+  public repository, any signed-in GitHub user can download workflow artifacts while they exist. Normal CI
+  runs do not upload it.
+
+None of the three archives contains a secret or private configuration. Everything in them comes from this
+public repository and public upstream packages:
+
+- `app.tar`: the distroless Node.js base image, the built web app, server and CLI commands, the compiled
+  course catalogue, licence texts and notices, empty `/data` and `/backups` directories, plus OCI labels, SBOM
+  and build provenance.
+- `compiler.tar`: the distroless Node.js base image, the stripped Rust compiler and `wasm32-wasip1` target
+  libraries, `nsjail` built from upstream source, the launcher binaries and jail config from `apps/compiler/`,
+  the bundled compiler service and its licence notices, plus OCI labels, SBOM and build provenance.
+- `sources.tar`: the Debian source packages for every Debian package in both images, plus `NOTICE`.
+
+Keeping the artifact for 1 day is acceptable because anyone can already build the same files from this
+repository with `docker buildx bake release`, `sources.tar` travels in the same archive so anyone who
+downloads it also gets the Debian source code required by the copyleft licences, `ci.yml` never gets
+`packages: write`, no repository secret is needed, and a failed `finished` or `publish` job can still be run
+again within that day. The ghcr.io packages stay private for long-term pulls.
 
 ## When it fails
 

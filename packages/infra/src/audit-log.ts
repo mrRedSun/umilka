@@ -11,7 +11,7 @@ const actions: Readonly<Record<AuditAction, true>> = {
   ...{ "sign-in": true, "sign-in-failed": true, "sign-out": true, "password-changed": true, "password-reset": true },
   ...{ "totp-enabled": true, "totp-disabled": true, "identity-linked": true, "identity-unlinked": true },
   ...{ "invite-created": true, "invite-accepted": true, "invite-revoked": true, "reset-created": true },
-  ...{ "user-disabled": true, "user-enabled": true, "setup-completed": true },
+  ...{ "user-disabled": true, "user-enabled": true, "role-changed": true, "setup-completed": true },
 }
 const entries = decodeRows(
   Schema.Struct({

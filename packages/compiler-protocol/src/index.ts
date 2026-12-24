@@ -1,6 +1,6 @@
 /**
  * App <-> compile sandbox contract. The ONE place HttpApi is used across machines: a
- * machine-to-machine API with a typed client (infra/CompilerRemote, `content verify`) and server
+ * machine-to-machine API with a typed client (infra/compile-worker.ts, `content verify`) and server
  * (apps/compiler). Both sides decode.
  */
 

@@ -2,11 +2,11 @@
 import { useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
-import { Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
+import { Onward, StepBar } from "../lesson/step-bar.tsx"
 import { usePageActions } from "../palette/page-actions.ts"
 import { isDone, type StepRenderer } from "./types.ts"
 
-export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status, send, next }) => {
+export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, credits, place, status, send, next }) => {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -21,18 +21,20 @@ export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status
   usePageActions(busy ? [] : [{ title: label, run: () => void proceed() }])
   return (
     <>
-      <div className="lesson-content mx-auto max-w-2xl px-4 pb-16">
+      <div className="lesson-content page">
         {heading}
         <DocView doc={view.body} />
+        {credits}
       </div>
-      <StepBar
-        tone={isDone(status) ? "done" : "plain"}
-        message={
-          problem !== null ? <Problem>{problem}</Problem> : isDone(status) && <Passed moving={false}>Step done</Passed>
-        }
-      >
-        <Button variant="primary" inactive={busy} aria-busy={busy || undefined} onClick={proceed}>
-          {label}
+      <StepBar place={place} problem={problem} done={isDone(status)}>
+        <Button
+          variant="primary"
+          className="max-sm:px-4"
+          inactive={busy}
+          aria-busy={busy || undefined}
+          onClick={proceed}
+        >
+          <Onward>{label}</Onward>
         </Button>
       </StepBar>
     </>

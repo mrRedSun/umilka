@@ -10,14 +10,15 @@ import {
   CourseContents,
   CourseName,
   CourseOverview,
-  CourseSummary,
   Draft,
   Forbidden,
+  HomePage,
   InviteSummary,
   LessonPage,
   LinkedIdentity,
   LinkInvalid,
   NotFound,
+  NotLinked,
   RateLimited,
   RecordResult,
   SignInFailed,
@@ -66,11 +67,11 @@ export const contract = <const C extends ContractCapability, I, II, A, AE, E, EE
   c: Contract<C, I, II, A, AE, E, EE>,
 ): Contract<C, I, II, A, AE, E, EE> => c
 
-export const GetCourses = contract({
-  name: "GetCourses",
+export const GetHome = contract({
+  name: "GetHome",
   capability: "learn",
   input: Schema.Struct({}),
-  success: Schema.Array(CourseSummary),
+  success: HomePage,
   errors: Forbidden,
 })
 
@@ -395,10 +396,12 @@ export const GetAuditLog = contract({
   errors: refusedToAdmins,
 })
 
+const Role = Schema.Literals(["admin", "user"])
+
 export const CreateInvite = contract({
   name: "CreateInvite",
   capability: "admin",
-  input: Schema.Struct({ role: Schema.Literals(["admin", "user"]) }),
+  input: Schema.Struct({ role: Role }),
   success: Link,
   errors: refusedToAdmins,
 })
@@ -433,4 +436,12 @@ export const SetDisabled = contract({
   input: Schema.Struct({ userId: UserId, disabled: Schema.Boolean }),
   success: Schema.Null,
   errors: Schema.Union([Forbidden, StillNeeded, NotFound]),
+})
+
+export const SetRole = contract({
+  name: "SetRole",
+  capability: "admin",
+  input: Schema.Struct({ userId: UserId, role: Role }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, StillNeeded, NotLinked, NotFound]),
 })

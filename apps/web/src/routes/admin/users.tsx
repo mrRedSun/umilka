@@ -6,6 +6,7 @@ import { needAdmin } from "../../admin/access.ts"
 import { AdminPage, Cell, Row, Table } from "../../admin/layout.tsx"
 import { loadUsers } from "../../admin/load.ts"
 import { useUserActions } from "../../admin/use-actions.ts"
+import { type Question, toDisable, toMakeAdmin, toMakeLearner } from "../../admin/user-questions.ts"
 import { ConfirmDialog } from "../../components/ui/alert-dialog.tsx"
 import { Button } from "../../components/ui/button.tsx"
 import { pageTitle } from "../../lib/page-title.ts"
@@ -36,8 +37,18 @@ function Users() {
   const { items, next } = Route.useLoaderData()
   const { after } = Route.useSearch()
   const { learner, passwords } = useVisitor()
-  const { busy, said, link, resetLink, turnOffTotp, disable, enable } = useUserActions()
-  const [leaving, setLeaving] = useState<UserSummary | null>(null)
+  const { busy, said, link, resetLink, turnOffTotp, disable, enable, giveRole } = useUserActions()
+  const [asked, setAsked] = useState<{ readonly question: Question; readonly act: () => void } | null>(null)
+  const [asking, setAsking] = useState(false)
+  const ask = (question: Question, act: () => Promise<void>) => {
+    setAsked({ question, act: () => void act() })
+    setAsking(true)
+  }
+  const askDisable = (user: UserSummary) => ask(toDisable(user.username), () => disable(user))
+  const askRole = (user: UserSummary) =>
+    user.role === "admin"
+      ? ask(toMakeLearner(user.username), () => giveRole(user, "user"))
+      : ask(toMakeAdmin(user.username), () => giveRole(user, "admin"))
   return (
     <AdminPage title="Users" said={said} link={link}>
       <Table label="Users" columns={["Username", "Name", "Role", "Signs in with", "Since", "State", "Actions"]}>
@@ -61,13 +72,19 @@ function Users() {
                     Turn off codes<span className="sr-only"> for {user.username}</span>
                   </Button>
                 )}
+                {user.username !== learner?.username && (
+                  <Button size="small" inactive={busy} onClick={() => askRole(user)}>
+                    {user.role === "admin" ? "Make a learner" : "Make an admin"}
+                    <span className="sr-only"> of {user.username}</span>
+                  </Button>
+                )}
                 {user.disabled ? (
                   <Button size="small" inactive={busy} onClick={() => void enable(user)}>
                     Enable<span className="sr-only"> {user.username}</span>
                   </Button>
                 ) : (
                   user.username !== learner?.username && (
-                    <Button size="small" inactive={busy} onClick={() => setLeaving(user)}>
+                    <Button size="small" inactive={busy} onClick={() => askDisable(user)}>
                       Disable<span className="sr-only"> {user.username}</span>
                     </Button>
                   )
@@ -89,19 +106,18 @@ function Users() {
           </Link>
         )}
       </p>
-      <ConfirmDialog
-        open={leaving !== null}
-        title={`Disable ${leaving?.username ?? ""}?`}
-        confirm="Disable"
-        cancel="Cancel"
-        onClose={() => setLeaving(null)}
-        onConfirm={() => {
-          if (leaving !== null) void disable(leaving)
-          setLeaving(null)
-        }}
-      >
-        They are signed out everywhere and cannot sign in. Invites they made stop working. Their progress is kept.
-      </ConfirmDialog>
+      {asked !== null && (
+        <ConfirmDialog
+          {...asked.question}
+          open={asking}
+          cancel="Cancel"
+          onClose={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false)
+            asked.act()
+          }}
+        />
+      )}
     </AdminPage>
   )
 }

@@ -163,6 +163,13 @@ export const lessons = {
 
 export const step = (lesson: keyof typeof lessons, id: string) => `${lessons[lesson]}?step=${id}`
 
+/** Goes to another step of the lesson with the bar at the bottom. */
+export const openStep = (page: Page, title: string): Promise<void> =>
+  page
+    .getByRole("navigation", { name: "Lesson progress" })
+    .getByRole("link", { name: new RegExp(`^Step \\d+: ${title}, `) })
+    .click()
+
 /** Turns Vim mode on or off as a learner does: in the settings, in another tab of the same browser. */
 export const setVim = async (page: Page, on: boolean): Promise<void> => {
   const settings = await page.context().newPage()
@@ -188,11 +195,14 @@ export const exercise = (page: Page) => {
   return {
     editor: code.getByRole("textbox"),
     output: code.getByRole("region", { name: "Output" }),
+    /** Each check, how it went, and why. */
+    checks: page.getByRole("region", { name: "Checks" }),
     /** The one sentence that says how it went. */
     status: code.getByRole("region", { name: "Output" }).getByRole("status"),
     run: button("Run"),
     check: button("Check"),
     stop: button("Stop"),
+    /** There once the step is done. Until then the way on is called only "Next". */
     next: button("Next step"),
     /** Does it again when the compile limiter asks to wait, as a learner would. */
     patiently: async (act: () => Promise<void>) => {

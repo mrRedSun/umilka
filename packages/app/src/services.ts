@@ -22,7 +22,9 @@ import {
   Digest,
   Doc,
   EditorSettings,
+  FilePath,
   LessonId,
+  ModuleId,
   SourceFiles,
   StepId,
   StepKindName,
@@ -34,7 +36,14 @@ import {
 } from "@workspace/domain"
 import { Context, type Effect, type Option, type Redacted, Schema } from "effect"
 import type { Authorized, Capability } from "./authorized.ts"
-import type { Identity, LinkInvalid, RateLimited, SignOnUnavailable, UsernameTaken } from "./ports.ts"
+import {
+  CodePicture,
+  type Identity,
+  type LinkInvalid,
+  type RateLimited,
+  type SignOnUnavailable,
+  type UsernameTaken,
+} from "./ports.ts"
 
 // ---------------------------------------------------------------------------------------------
 // Errors visible to transports (all Schema'd so the bridge can encode them)
@@ -133,14 +142,20 @@ export const LessonPage = Schema.Struct({
 export type LessonPage = typeof LessonPage.Type
 
 /** Where to go on: the first step in course order that is not done. */
-const Resume = Schema.Struct({
+export const Resume = Schema.Struct({
   lessonId: LessonId,
   lessonTitle: Schema.String,
+  /** Whether each step of the lesson is done, in order. */
+  lessonSteps: Schema.Array(Schema.Boolean),
   stepId: StepId,
   stepTitle: Schema.String,
+  stepKind: StepKindName,
+  /** Its place in the lesson, from 1. */
+  stepNumber: Schema.Int,
   /** As in StepSlot. */
   stepMinutes: Schema.Int,
 })
+export type Resume = typeof Resume.Type
 
 export const CourseSummary = Schema.Struct({
   id: CourseId,
@@ -151,6 +166,59 @@ export const CourseSummary = Schema.Struct({
 })
 export type CourseSummary = typeof CourseSummary.Type
 
+export const LessonOverview = Schema.Struct({
+  id: LessonId,
+  title: Schema.String,
+  minutes: Schema.Int,
+  objectives: Schema.Array(Schema.String),
+  /** The kind of each step, in order. */
+  steps: Schema.Array(StepKindName),
+  /** How many of them are done. Null for a visitor who is not signed in. */
+  done: Schema.NullOr(Schema.Int),
+})
+export type LessonOverview = typeof LessonOverview.Type
+
+export const ModuleOverview = Schema.Struct({
+  id: ModuleId,
+  title: Schema.String,
+  summary: Schema.String,
+  lessons: Schema.Array(LessonOverview),
+})
+export type ModuleOverview = typeof ModuleOverview.Type
+
+const UpNext = Schema.TaggedUnion({
+  Step: {
+    lessonId: LessonId,
+    stepId: StepId,
+    title: Schema.String,
+    kind: StepKindName,
+    minutes: Schema.Int,
+  },
+  Lesson: { lessonId: LessonId, title: Schema.String, minutes: Schema.Int },
+})
+export type UpNext = typeof UpNext.Type
+
+export const StepCode = Schema.Struct({
+  path: FilePath,
+  /** `learner`: they changed it. `starter`: they have not yet. `example`: from the text of the step. */
+  whose: Schema.Literals(["learner", "starter", "example"]),
+  /** The earlier step it is from. Null for the code of the step to go on with. */
+  from: Schema.NullOr(Schema.String),
+  ...CodePicture.fields,
+})
+export type StepCode = typeof StepCode.Type
+
+export const HomePage = Schema.Struct({
+  /** The one worked on last comes first, and finished ones after the others. */
+  courses: Schema.Array(CourseSummary),
+  /** What is in the first course. The rest is about it too. */
+  modules: Schema.Array(ModuleOverview),
+  code: Schema.NullOr(StepCode),
+  /** After the step to go on with. */
+  upNext: Schema.Array(UpNext),
+})
+export type HomePage = typeof HomePage.Type
+
 export const CourseOverview = Schema.Struct({
   id: CourseId,
   title: Schema.String,
@@ -160,24 +228,7 @@ export const CourseOverview = Schema.Struct({
   attribution: Schema.NullOr(SourceCredit),
   /** Null for a visitor who is not signed in: the page is public, progress is not. */
   progress: Schema.NullOr(Schema.Struct({ tally: Tally, resume: Schema.NullOr(Resume) })),
-  modules: Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      title: Schema.String,
-      summary: Schema.String,
-      lessons: Schema.Array(
-        Schema.Struct({
-          id: LessonId,
-          title: Schema.String,
-          minutes: Schema.Int,
-          steps: Schema.Int,
-          exercises: Schema.Int,
-          /** Null when `progress` is. */
-          done: Schema.NullOr(Schema.Int),
-        }),
-      ),
-    }),
-  ),
+  modules: Schema.Array(ModuleOverview),
 })
 export type CourseOverview = typeof CourseOverview.Type
 
@@ -206,7 +257,8 @@ export type RecordResult = typeof RecordResult.Type
 export class Learning extends Context.Service<
   Learning,
   {
-    readonly courses: (a: Authorized<"learn">) => Effect.Effect<ReadonlyArray<CourseSummary>>
+    /** Every course of this learner, and what to do next. */
+    readonly home: (a: Authorized<"learn">) => Effect.Effect<HomePage>
     /** Public. With a learner, their progress too. */
     readonly course: (a: Authorized<"learn"> | null, id: CourseId) => Effect.Effect<CourseOverview, NotFound>
     /** Public, as the course pages are. */
@@ -471,6 +523,9 @@ export class StillNeeded extends Schema.TaggedError<StillNeeded>()("StillNeeded"
   by: Schema.Literals(["account", "site"]),
 }) {}
 
+/** An admin gets in with single sign-on only here, and this account has none linked. */
+export class NotLinked extends Schema.TaggedError<NotLinked>()("NotLinked", {}) {}
+
 export const LinkedIdentity = Schema.Struct({
   provider: Schema.String,
   subject: Schema.String,
@@ -590,5 +645,12 @@ export class Administration extends Context.Service<
       disabled: boolean,
       client: Client,
     ) => Effect.Effect<void, NotFound | StillNeeded>
+    /** Takes the role from nobody who is the last admin who can get in. */
+    readonly setRole: (
+      a: Authorized<"admin">,
+      userId: UserId,
+      role: Role,
+      client: Client,
+    ) => Effect.Effect<void, NotFound | StillNeeded | NotLinked | Forbidden>
   }
 >()("app/Administration") {}

@@ -2,20 +2,21 @@
  * Every shared component in every state it has, for tests/browser/components.test.ts. It is not a page of
  * the app. What needs the router or the server is tested where it is used.
  */
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useRef, useState } from "react"
 import { Field, Form } from "../../src/components/form.tsx"
 import { Notice } from "../../src/components/notice.tsx"
-import { ProgressBar } from "../../src/components/progress-bar.tsx"
 import { type Progress, Spinner, State } from "../../src/components/state.tsx"
+import { courseStretches, Seam, Stitches } from "../../src/components/stitches.tsx"
 import { ConfirmDialog } from "../../src/components/ui/alert-dialog.tsx"
 import { Button } from "../../src/components/ui/button.tsx"
 import { Dialog } from "../../src/components/ui/dialog.tsx"
 import { Menu, MenuChoice, MenuItem, MenuLink, MenuSeparator } from "../../src/components/ui/menu.tsx"
+import { Splitter } from "../../src/components/ui/splitter.tsx"
 import { Switch } from "../../src/components/ui/switch.tsx"
 import { TabStrip } from "../../src/components/ui/tabs.tsx"
 import { Toaster, toast } from "../../src/components/ui/toast.tsx"
 import { Tooltip, TooltipProvider } from "../../src/components/ui/tooltip.tsx"
-import { Passed, Problem, StepBar } from "../../src/lesson/step-bar.tsx"
+import { Onward, Passed, StepBar } from "../../src/lesson/step-bar.tsx"
 
 const Group = ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
   <section aria-label={title} className="mt-10">
@@ -53,7 +54,31 @@ const Buttons = () => (
   </>
 )
 
+/** What a lesson puts there: a way back, and its steps. */
+const Place = () => (
+  <>
+    <Button>Back</Button>
+    <Seam
+      className="w-24 sm:w-40"
+      gap={1}
+      stretches={(["done", "current", "open", "failed"] as const).map((is) => ({
+        columns: 5,
+        is,
+        here: is === "current",
+      }))}
+    />
+  </>
+)
+const bars = [
+  { name: "A step to do", done: false, problem: null },
+  { name: "A step with a problem", done: false, problem: "The answer could not be saved." },
+  { name: "A step that is done", done: true, problem: null },
+] as const
+
 export const Gallery = () => {
+  const panel = useRef<HTMLDivElement>(null)
+  const finish = useRef<HTMLButtonElement>(null)
+  const [finished, setFinished] = useState(false)
   const [asking, setAsking] = useState(false)
   const [reading, setReading] = useState(false)
   const [answer, setAnswer] = useState("nothing yet")
@@ -130,7 +155,7 @@ export const Gallery = () => {
         <Spinner />
         <Passed moving={false}>All checks passed.</Passed>
         <div className="w-60">
-          <ProgressBar done={3} total={8} label="Progress" />
+          <Stitches stretches={courseStretches({ done: 3, total: 8 })}>3 of 8 steps done.</Stitches>
         </div>
       </Group>
       {(["on-current", "on-done", "on-failed", "on-code"] as const).map((surface) => (
@@ -153,17 +178,27 @@ export const Gallery = () => {
         <Field name="name" label="Name" hint="As you like it." />
         <Field name="secret" label="Secret" type="password" />
       </Form>
-      <StepBar>
-        <Button variant="primary">Continue</Button>
-      </StepBar>
-      <StepBar tone="current" message={<Problem>The answer could not be saved.</Problem>}>
-        <Button>Run</Button>
-        <Button variant="primary">Check</Button>
-      </StepBar>
-      <StepBar tone="done" justDone message={<Passed moving>All checks passed.</Passed>}>
-        <Button>Check again</Button>
-        <Button variant="primary">Next step</Button>
-      </StepBar>
+      <div className="mt-10 flex h-80 rounded-lg border border-border">
+        <div ref={panel} id="panel" className="w-(--panel-reading,40%) shrink-0 min-w-40 max-w-3/5 overflow-hidden p-4">
+          A panel
+        </div>
+        <Splitter panel="reading" controls="panel" target={panel} toward="right" label="Width of the panel" />
+        <p className="flex-1 p-4">What is beside it</p>
+      </div>
+      {bars.map(({ name, done, problem }) => (
+        <section key={name} aria-label={name} className="mt-10">
+          <StepBar place={<Place />} done={done} problem={problem}>
+            <Button ref={done ? finish : undefined} variant="primary" onClick={() => setFinished(true)}>
+              <Onward>Next step</Onward>
+            </Button>
+          </StepBar>
+        </section>
+      ))}
+      <section aria-label="Just done" className="mt-10">
+        <StepBar place={<Place />} done={finished} spreadsFrom={finished ? finish : null}>
+          <Button>Next</Button>
+        </StepBar>
+      </section>
       <Toaster />
     </main>
   )
