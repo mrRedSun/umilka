@@ -14,7 +14,7 @@ source_image="${1:?usage: measure.sh <compiler image> [directory with other cour
 courses=("$repository" "${@:2}")
 clean_up() {
   local result=$?
-  end_machine "$result"
+  end_machines "$result"
   docker image rm umilka-compiler:0.0.1 > /dev/null 2>&1 || true
   rm -rf "$work"
   exit "$result"

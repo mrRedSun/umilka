@@ -22,7 +22,7 @@ id="$1" address="$2" gateway="$3" app_host="$4" key="$5" storage="${6:-local-lvm
 rules="/etc/pve/firewall/$id.fw"
 [ ! -e "$rules" ] || fail "$rules exists. Is $id the right number?"
 grep -qE '^enable: *1' /etc/pve/firewall/cluster.fw 2> /dev/null ||
-  fail "the firewall of the datacenter is off. Read \"The firewall\" in docs/COMPILE-MACHINE.md first"
+  fail "the firewall of the datacenter is off. Read \"The firewall of Proxmox\" in docs/DEPLOY.md first"
 
 # The minimal one has the same kernel and the same updates, and half the packages.
 images=https://cloud-images.ubuntu.com/minimal/releases/noble/release

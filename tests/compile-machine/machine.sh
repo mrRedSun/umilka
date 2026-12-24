@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# A machine in QEMU as deploy/compiler/create-vm.sh makes it on Proxmox, and the directory that looks after it.
+# Machines in QEMU as deploy/compiler/create-vm.sh makes them on Proxmox, and the directory that looks after them.
 # try.sh and measure.sh source this.
 #
 # QEMU stands in for Proxmox. It starts the same image with the same settings for cloud-init, and
@@ -10,7 +10,8 @@ address=127.0.0.77
 ssh_port=2222
 work="$(mktemp -d)"
 control="$work/umilka-compiler"
-machine=""
+# The process of each machine, by its address.
+declare -A running
 image=""
 
 # The size and the image are create-vm.sh's, unless the environment names others.
@@ -23,11 +24,13 @@ name="${UBUNTU_NAME:-$(of_vm '^image=(.*)$')}"
 
 part() { printf '\n##### %s (%d s)\n' "$1" "$SECONDS"; }
 
-machine_ssh() { "$control/compile-machine.sh" ssh "$@"; }
+# On the first machine, or on the one that $on names.
+machine_ssh() { "$control/compile-machine.sh" ssh "${on:-$address}" "$@"; }
 
+# health_with <token> [address]
 health_with() {
   printf 'header = "authorization: Bearer %s"\n' "$1" | curl --config - --silent --output /dev/null \
-    --write-out '%{http_code}' --cacert "$control/ca/ca.pem" "https://$address:8787/v1/health"
+    --write-out '%{http_code}' --cacert "$control/ca/ca.pem" "https://${2:-$address}:8787/v1/health"
 }
 
 prepare_host() {
@@ -47,18 +50,28 @@ new_control() {
   (cd "$repository/deploy/compiler" &&
     cp compile-machine.sh certificates.sh compose.yaml seccomp.json apparmor.profile "$control/" &&
     install -m 0600 .env.example "$control/.env")
-  sed -i "s|^MACHINE=.*|MACHINE=$address|" "$control/.env"
+  set_machines "$address"
   set_image "$1"
   "$control/compile-machine.sh" keys
 }
 # In .env, as an operator changes it.
+set_machines() { sed -i "s|^MACHINES=.*|MACHINES=$1|" "$control/.env"; }
 set_image() { sed -i "s|^COMPILER_IMAGE=.*|COMPILER_IMAGE=$1|" "$control/.env"; }
 
+stop_machine() {
+  kill "${running[$1]}"
+  wait "${running[$1]}" || true
+  unset "running[$1]"
+}
+
 # A machine nobody has used: the image as Ubuntu ships it, and what Proxmox gives cloud-init.
+# new_machine [address]
 new_machine() {
-  cd "$work" || exit
-  if [ -n "$machine" ]; then kill "$machine"; wait "$machine" || true; fi
-  rm -f disk.qcow2 console.log
+  local address="${1:-$address}" machine
+  [ -z "${running[$address]:-}" ] || stop_machine "$address"
+  rm -rf "$work/$address"
+  mkdir "$work/$address"
+  cd "$work/$address" || exit
   cat > user-data <<END
 #cloud-config
 hostname: umilka-compiler
@@ -85,23 +98,26 @@ END
     -netdev "user,id=net,restrict=on,hostfwd=tcp:$address:$ssh_port-:22,hostfwd=tcp:$address:8787-:8787" \
     -device virtio-net-pci,netdev=net &
   machine=$!
+  running[$address]=$machine
   # The host's key comes from the console, which is where an operator compares its fingerprint.
   local waited=0
   until grep -q 'END SSH HOST KEY KEYS' console.log 2> /dev/null; do
-    kill -0 "$machine" || { machine=""; echo "FAILED: QEMU ended" >&2; exit 1; }
+    kill -0 "$machine" || { unset "running[$address]"; echo "FAILED: QEMU ended" >&2; exit 1; }
     waited=$((waited + 1))
     [ "$waited" -lt 600 ] || { echo "FAILED: the machine did not boot" >&2; exit 1; }
     sleep 1
   done
-  tr -d '\r' < console.log | sed -n "s/^\(ssh-ed25519 [^ ]*\).*/[$address]:$ssh_port \1/p" > "$control/ssh/known_hosts"
+  tr -d '\r' < console.log | sed -n "s/^\(ssh-ed25519 [^ ]*\).*/[$address]:$ssh_port \1/p" >> "$control/ssh/known_hosts"
   cd "$OLDPWD" || exit
 }
 
-# With the result of the script: what the machine said last, when that was a failure.
-end_machine() {
-  if [ "$1" != 0 ] && [ -e "$work/console.log" ]; then
-    echo "--- the end of the machine's console"
-    tail -n 30 "$work/console.log"
+# With the result of the script: what the machines said last, when that was a failure.
+end_machines() {
+  local console
+  if [ "$1" != 0 ]; then
+    for console in "$work"/*/console.log; do
+      [ ! -e "$console" ] || { echo "--- the end of $console"; tail -n 30 "$console"; }
+    done
   fi
-  [ -z "$machine" ] || { kill "$machine" && wait "$machine"; } 2> /dev/null || true
+  for console in "${!running[@]}"; do stop_machine "$console" 2> /dev/null; done
 }

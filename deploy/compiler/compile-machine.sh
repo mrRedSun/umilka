@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
-# Looks after the compile machine from the app's host. docs/COMPILE-MACHINE.md is the way to use it.
+# Looks after the compile machines from the app's host. docs/DEPLOY.md sets them up with it, and
+# docs/COMPILE-MACHINE.md looks after them.
 #
-#   compile-machine.sh keys      makes the ssh key, the private CA and the token, once
-#   compile-machine.sh update    puts Ubuntu's updates and Docker on the machine. Restarts it if they need that
-#   compile-machine.sh apply     makes the machine run what this directory says, and checks it
+#   compile-machine.sh keys      makes the ssh key, the private CA and the token, once for all machines
+#   compile-machine.sh update    puts Ubuntu's updates and Docker on a machine. Restarts it if they need that
+#   compile-machine.sh apply     makes a machine run what this directory says, and checks it
 #   compile-machine.sh check     asks for its health over https, and looks for a way out of the machine
 #   compile-machine.sh nightly   a new certificate when the old one ends within 30 days, update, check
-#   compile-machine.sh token     gives the machine and the app a new token
-#   compile-machine.sh ssh ...   a shell on the machine, or one command
+#   compile-machine.sh app       gives the app the machines' addresses, the token and the CA, and starts it
+#   compile-machine.sh token     gives the machines and the app a new token
+#   compile-machine.sh ssh ...   a shell on a machine, or one command
 #
-# The machine cannot reach anything, and needs not to: images and files go to it over ssh, and `update`
-# lends it a way to Ubuntu's two archives that ends with the connection.
+# MACHINES in .env lists the machines. update, apply, check and nightly take one after the other, or only the
+# one whose address follows. ssh wants the address first when there are several.
 #
-# This directory is the only place with settings: .env, ca/, secrets/ and ssh/. The machine holds copies of
+# The machines cannot reach anything, and need not to: images and files go to them over ssh, and `update`
+# lends a machine a way to Ubuntu's two archives that ends with the connection.
+#
+# This directory is the only place with settings: .env, ca/, secrets/ and ssh/. A machine holds copies of
 # what it needs, never the CA's key, and can be built again from here.
 set -euo pipefail
 umask 077
@@ -41,7 +46,7 @@ make_keys() {
   [ -e ssh/id_ed25519 ] || ssh-keygen -q -t ed25519 -N "" -C umilka-compile-machine -f ssh/id_ed25519
   [ -e ca/ca.pem ] || ./certificates.sh ca ca
   [ -e secrets/token ] || make_token
-  say "The public key for the machine:"
+  say "The public key for the machines:"
   cat ssh/id_ed25519.pub
 }
 
@@ -103,23 +108,26 @@ apply() {
   [[ "${COMPILER_IMAGE:-}" =~ ^[a-z0-9.:/_-]+:[A-Za-z0-9._-]+(@sha256:[0-9a-f]{64})?$ ]] ||
     fail "COMPILER_IMAGE in .env is not an image with a version, like the line in the release notes"
   if [ ! -e secrets/token ] || [ ! -e ca/ca.pem ]; then fail "no token or no CA in here. Run: compile-machine.sh keys"; fi
-  if [ ! -e secrets/cert.pem ] || ! lasts "$renew_within_days" < secrets/cert.pem; then
-    ./certificates.sh certificate ca secrets "$MACHINE"
+  # Each machine has a key and a certificate of its own. The token is the same everywhere.
+  local own="secrets/$MACHINE"
+  if [ ! -e "$own/cert.pem" ] || ! lasts "$renew_within_days" < "$own/cert.pem"; then
+    ./certificates.sh certificate ca "$own" "$MACHINE"
   fi
 
   # Docker checks the digest here. On the machine the version is enough: nobody but this script loads an
   # image there, and an image that was loaded has no digest of a registry.
   local tag="${COMPILER_IMAGE%@*}"
   if ! on_machine -n docker image inspect "$tag" > /dev/null 2>&1; then
-    say "Sending $tag"
+    say "Sending $tag to $MACHINE"
     docker image inspect "$COMPILER_IMAGE" > /dev/null 2>&1 || docker pull --quiet "$COMPILER_IMAGE"
     [ "$tag" = "$COMPILER_IMAGE" ] || docker tag "$COMPILER_IMAGE" "$tag"
     docker save "$tag" | on_machine docker load
   fi
 
-  say "Starting $tag"
+  say "Starting $tag on $MACHINE"
   on_machine -n "install -d -m 0700 $directory && rm -rf $directory/secrets"
-  tar --create --numeric-owner compose.yaml seccomp.json apparmor.profile secrets |
+  tar --create --numeric-owner --transform "s|^$own|secrets|" compose.yaml seccomp.json apparmor.profile \
+    "$own" secrets/token |
     on_machine "tar --extract --numeric-owner --same-permissions --directory $directory"
   # It listens on every address the machine has, so that a restart never waits for one of them.
   { grep -E '^(COMPILER_SLOTS|JAIL_MEMORY)=' .env || true
@@ -163,7 +171,7 @@ check() {
   echo "no way out of the machine"
 }
 
-nightly() {
+nightly_one() {
   # The certificate first, so that updates that fail for weeks do not let it end.
   local certificate
   if certificate="$(fetch_certificate)" && ! lasts "$renew_within_days" <<< "$certificate"; then
@@ -174,42 +182,85 @@ nightly() {
   check 240
 }
 
-# When it stops half way, the machine and the app may have different ones. Run it again.
-new_token() {
-  local app="${APP_DIRECTORY:-/opt/umilka}"
-  grep -q '^COMPILER_TOKEN=' "$app/.env" || fail "$app/.env has no line COMPILER_TOKEN="
-  make_token
-  apply
-  say "The app's token"
+# One machine after the other, so that they are never all away. One that fails keeps no other from its updates.
+nightly() {
+  local failed=""
+  for MACHINE in "${machines[@]}"; do
+    # In the background, because "set -e" does nothing in a command that "||" follows.
+    nightly_one &
+    wait "$!" || failed+=" $MACHINE"
+  done
+  [ -z "$failed" ] || fail "not all went well with$failed"
+}
+
+app_has_settings() {
+  local name
+  for name in COMPILER_URL COMPILER_TOKEN; do
+    grep -q "^$name=" "$app/.env" || fail "$app/.env has no line $name="
+  done
+}
+give_app() {
+  app_has_settings
+  say "Starting the app with ${machines[*]}"
+  install -m 0644 ca/ca.pem "$app/compiler-ca.pem"
   # Through a file descriptor, because others can see arguments.
-  sed -i -f <(printf 's/^COMPILER_TOKEN=.*/COMPILER_TOKEN=%s/\n' "$(< secrets/token)") "$app/.env"
-  (cd "$app" && docker compose up --detach --wait)
+  sed -i -f <(printf 's|^COMPILER_URL=.*|COMPILER_URL=https://%s:8787|\n' "${MACHINES//,/:8787,https://}"
+    printf 's/^COMPILER_TOKEN=.*/COMPILER_TOKEN=%s/\n' "$(< secrets/token)") "$app/.env"
+  # Compose does not see that the CA's file has changed.
+  (cd "$app" && docker compose up --detach --wait --force-recreate app)
+}
+
+# The app gives a job to the first machine in the list that is free. So the last one changes first, then the
+# app, then the others: with two machines there is always one that takes the token the app has.
+new_token() {
+  app_has_settings
+  make_token
+  MACHINE="${machines[-1]}"
+  apply
+  give_app
+  for MACHINE in "${machines[@]::${#machines[@]}-1}"; do apply; done
+}
+
+each() {
+  for MACHINE in "${targets[@]}"; do "$@"; done
 }
 
 [ "$(id -u)" = 0 ] || fail "run it as root: the service's key and token belong to a user of their own"
 command="${1:-}"
 case "$command:$#" in
   keys:1) make_keys; exit ;;
-  update:1 | apply:1 | check:1 | nightly:1 | token:1 | ssh:*) ;;
-  *) fail "usage: keys | update | apply | check | nightly | token | ssh [command]" ;;
+  update:[12] | apply:[12] | check:[12] | nightly:1 | app:1 | token:1 | ssh:*) ;;
+  *) fail "usage: keys | update [address] | apply [address] | check [address] | nightly | app | token | ssh [address] [command]" ;;
 esac
 
 [ -e .env ] || fail "no .env in here. Copy .env.example and fill it in"
 # shellcheck source=/dev/null
 . ./.env
-[[ "${MACHINE:-}" =~ ^[0-9]+(\.[0-9]+){3}$ ]] || fail "MACHINE in .env is not an IPv4 address"
-if [ "$command" = ssh ]; then
+app="${APP_DIRECTORY:-/opt/umilka}"
+[[ "${MACHINES:-}" =~ ^[0-9]+(\.[0-9]+){3}(,[0-9]+(\.[0-9]+){3})*$ ]] ||
+  fail "MACHINES in .env is not an IPv4 address, or several with a comma and no space between them"
+IFS=, read -r -a machines <<< "$MACHINES"
+shift
+targets=("${machines[@]}")
+if [[ ",$MACHINES," == *",${1:-},"* ]]; then
+  targets=("$1")
   shift
+fi
+if [ "$command" = ssh ]; then
+  [ "${#targets[@]}" = 1 ] || fail "which machine? ssh <address> [command], with one of $MACHINES"
+  MACHINE="${targets[0]}"
   on_machine "$@"
   exit
 fi
+[ $# = 0 ] || fail "$1 is not in MACHINES in .env"
 # The nightly run and a person do not get in each other's way.
 exec 9> .lock
 flock --nonblock 9 || fail "it is running already"
 case "$command" in
-  update) update ;;
-  apply) apply ;;
-  check) check 30 ;;
+  update) each update ;;
+  apply) each apply ;;
+  check) each check 30 ;;
   nightly) nightly ;;
+  app) give_app ;;
   token) new_token ;;
 esac

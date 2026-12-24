@@ -1,78 +1,23 @@
 # Operating umilka
 
-How to install the app on its own host, and how to look after it: settings behind a reverse proxy,
-backups, restore, upgrade, going back. Addresses here are placeholders. The compile service, called a compile
-worker here, runs on another machine, which has a document of its own: [COMPILE-MACHINE.md](COMPILE-MACHINE.md).
-Set that one up first. You do it from this host.
+How to look after the app on its host: the reverse proxy, backups, restore, upgrade, going back, logs.
+[DEPLOY.md](DEPLOY.md) installs it. The compiler in VMs has a document of its own:
+[COMPILE-MACHINE.md](COMPILE-MACHINE.md). The app calls each place where programs are compiled a compile worker.
 
-Every command runs in the directory that holds `compose.yaml` and `.env`. The examples use
-`/opt/umilka`, which only root can read, so run them as root (`sudo -i`).
+Every command runs as root (`sudo -i`), in the directory that holds `compose.yaml` and `.env`. Here that is
+`/opt/umilka`. Names and addresses are placeholders. The comments in `.env` say what each line is, and
+[DESIGN.md](DESIGN.md#configuration) lists the other settings. After a change to `.env`:
 
-## What you need
+```sh
+docker compose up --detach --wait
+```
 
-- A host with Docker 28 or later and Compose v2, about 1 GB of free memory, and a few GB of disk: the artifact
-  cache alone may grow to 1 GiB (`ARTIFACT_CACHE_BYTES`). Before 28, other machines on the same network can
-  reach a port that is published on `127.0.0.1`, go around the proxy and claim any address.
-- A reverse proxy that ends https for the app's address.
-- An OpenID Connect provider. The app does not start in production without one, because an admin needs
-  single sign-on. [DESIGN.md](DESIGN.md#registering-the-app-at-a-provider) says how to register it.
-- A running compile service with the nsjail jail, reachable over https, its token, and the certificate
-  of the CA that signed its certificate. [COMPILE-MACHINE.md](COMPILE-MACHINE.md) ends with all three.
-- Access to the app's image. The packages are private, so sign in once, as root, with a GitHub token that
-  may do nothing but read packages (a classic token with `read:packages`):
+Whoever may use Docker on this host can read the secrets in `.env`.
 
-  ```sh
-  docker login ghcr.io --username <your GitHub name>
-  ```
+## An identity provider with a private CA
 
-  Docker keeps the token in `/root/.docker/config.json`, readable for root. The images and their digests
-  are in the notes of each release ([RELEASES.md](RELEASES.md)).
-
-## Install
-
-1. Copy the files. `.env` holds secrets, so only its owner may read it. Whoever may use Docker on this
-   host can read them too.
-
-   ```sh
-   sudo install -d -m 0750 /opt/umilka
-   sudo cp deploy/app/compose.yaml /opt/umilka/
-   sudo install -m 0600 deploy/app/.env.example /opt/umilka/.env
-   sudo install -m 0644 <the compile service's CA certificate> /opt/umilka/compiler-ca.pem
-   ```
-
-2. Fill in `.env`. Its comments say what each line is, and
-   [DESIGN.md](DESIGN.md#configuration) lists the other settings. `APP_IMAGE` is the line from the release
-   notes, version and digest. Docker goes by the digest, so nobody can put another image in its place:
-
-   ```sh
-   APP_IMAGE=ghcr.io/mrredsun/umilka-app:0.1.0@sha256:<digest>
-   ```
-
-   The compile service takes `COMPILER_IMAGE` from the same notes.
-3. Store a copy of `SECRET_KEY` where the backups are not.
-4. Set up the [reverse proxy](#reverse-proxy).
-5. Start the app. The command returns once the app is healthy.
-
-   ```sh
-   docker compose up --detach --wait
-   ```
-
-6. Make the first account, an admin. The log has a link that works once, for a day; a restart makes a
-   new one.
-
-   ```sh
-   docker compose logs --no-log-prefix app | grep setupUrl
-   ```
-
-7. Turn on the [nightly backup](#backups).
-
-When the app does not start, `docker compose logs app` has a line that begins with `cannot start:` or
-names the setting that is wrong. It refuses to start with a compile worker whose jail is not nsjail.
-A compile worker that does not answer does not stop it: lessons can be read, and the app asks again until
-the worker is there.
-
-An identity provider whose certificate comes from a private CA needs one more file. Put the CA next to
-`compose.yaml` as `issuer-ca.pem`, and this next to it as `compose.override.yaml`:
+If the certificate of your identity provider comes from a CA of your own, the app needs that CA. Put it next to
+`compose.yaml` as `issuer-ca.pem`, and this next to it as `compose.override.yaml`. Then start the app again.
 
 ```yaml
 services:
@@ -84,7 +29,7 @@ configs:
   issuer-ca: { file: ./issuer-ca.pem }
 ```
 
-### The owner's command
+## The owner's command
 
 It makes invites and password resets, and lets somebody back in who has lost their authenticator app:
 
@@ -104,17 +49,7 @@ The proxy ends https and passes everything on to `127.0.0.1:3000` over http. It 
   With a larger `COMPILE_TIMEOUT_MS` than 25000 it has to wait longer;
 - take bodies of 1 MiB.
 
-With nginx, for example:
-
-```nginx
-location / {
-    proxy_pass http://127.0.0.1:3000;
-    proxy_http_version 1.1;
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Forwarded-For $remote_addr;
-    client_max_body_size 1m;
-}
-```
+[DEPLOY.md](DEPLOY.md#7-the-address-and-https) has a configuration of nginx that does.
 
 `TRUSTED_PROXIES` says whose `X-Forwarded-For` counts.
 
@@ -133,59 +68,12 @@ yours. When it is the proxy's, all visitors share one sign-in budget.
 ## Compile workers
 
 The app has the queue and gives each job to a worker that is free. A worker says itself how many jobs it takes
-at once: `COMPILER_SLOTS` in the `.env` of that worker. Logs name a worker by its place in `COMPILER_URL`,
-from 1.
+at once (`COMPILER_SLOTS`). Logs name a worker by its place in `COMPILER_URL`, from 1. The app does not start when
+the only workers it reaches have a jail that is not nsjail. When none answers it starts all the same: lessons can be
+read, and it asks again until one is there.
 
-### Add a compile worker
-
-1. Set up another machine as the first one was, with the files of `deploy/compiler`. It gets the **same token**
-   and a **certificate of its own from the same CA**. On the machine that has the CA:
-
-   ```sh
-   ./certificates.sh certificate <ca directory> compiler2 compiler2.example.com
-   ```
-
-   Copy `cert.pem`, `key.pem` and the token into `secrets/` on the new machine, as the comments in its
-   `compose.yaml` say. In its `.env`, `COMPILER_LISTEN` is the address where the app reaches it, such as
-   `192.0.2.12:8787`. Its firewall lets in only the app's host, and lets nothing out: a worker needs to reach
-   neither the app nor another worker.
-2. Start it there. The command returns once its jail has proved itself.
-
-   ```sh
-   docker compose up --detach --wait
-   ```
-
-3. Add its address to `.env` on the app's host, with a comma and no space:
-
-   ```sh
-   COMPILER_URL=https://compiler1.example.com:8787,https://compiler2.example.com:8787
-   ```
-
-4. Start the app again. It is away for a few seconds.
-
-   ```sh
-   docker compose up --detach --wait
-   docker compose logs --no-log-prefix app | grep 'a compile worker'
-   ```
-
-   There is one line for each: `a compile worker is up`, with its place in the list and its slots. A line that says
-   `does not answer` or `must not be used` has the reason in `detail`, and that worker gets no jobs.
-
-### Take one away
-
-1. Take its address out of `COMPILER_URL` on the app's host, and start the app again. The workers after it move
-   up by one place in the logs.
-
-   ```sh
-   docker compose up --detach --wait
-   ```
-
-2. Stop it on its own machine, and delete its key and its token.
-
-   ```sh
-   docker compose down --volumes
-   rm -r secrets
-   ```
+[DEPLOY.md](DEPLOY.md#add-a-second-compile-machine) says how to add one, and
+[COMPILE-MACHINE.md](COMPILE-MACHINE.md#take-one-away) how to take one away.
 
 ### When one is away
 
@@ -201,17 +89,9 @@ does not answer, once it is away for more than 10 seconds. Lessons can be read a
 name, `app-<UTC time>.sqlite`, only after SQLite has checked every page of it. Then the oldest copies
 go, until `BACKUP_KEEP` are left: 14 unless you change it. A backup that fails removes nothing.
 
-Systemd runs it every night. The unit expects `/opt/umilka`; change `WorkingDirectory` for another
-directory.
-
-```sh
-sudo cp deploy/app/umilka-backup.service deploy/app/umilka-backup.timer /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now umilka-backup.timer
-sudo systemctl start umilka-backup.service      # the first one, now
-journalctl -u umilka-backup.service -n 5
-docker compose run --rm backup copies           # what there is, the newest first
-```
+Systemd runs it every night, once [DEPLOY.md](DEPLOY.md#10-backups) is done. The unit expects `/opt/umilka`; change
+`WorkingDirectory` for another directory. `docker compose run --rm backup copies` lists what there is, the newest
+first.
 
 A backup that fails leaves the unit in `systemctl --failed`. To hear about it, set up a monitor.
 
@@ -310,12 +190,12 @@ were signed out and passwords that were changed since then.
    docker compose up --detach --wait
    ```
 
-On a new host, do steps 1 to 4 of [Install](#install) with the old `.env`. Put the copy into a directory
+On a new host, do steps 1, 2 and 4 of [DEPLOY.md](DEPLOY.md) with the old `.env` and `compiler-ca.pem`. Put the copy into a directory
 that user 10001 owns, set `BACKUP_DIR` to that directory, and go on with step 2 here:
 
 ```sh
-sudo install -d -o 10001 -g 10001 -m 0700 /srv/umilka-backups
-sudo install -o 10001 -g 10001 -m 0600 <copy> /srv/umilka-backups/
+install -d -o 10001 -g 10001 -m 0700 /srv/umilka-backups
+install -o 10001 -g 10001 -m 0600 <copy> /srv/umilka-backups/
 ```
 
 The replaced database stays until you delete it. Once you are sure:
@@ -338,7 +218,8 @@ Release 0.1.0 is such a one. `COMPILE_CONCURRENCY` does nothing any more: delete
    grep APP_IMAGE .env
    ```
 
-2. Compare `compose.yaml`, `.env.example` and the two `umilka-backup` units with those of the new release, and
+2. Get the files of the new release: `cd /opt/umilka-source && git fetch --tags && git checkout v0.2.0`. In
+   `deploy/app`, compare `compose.yaml`, `.env.example` and the two `umilka-backup` units with yours, and
    take over what changed. After a change to a unit, run `systemctl daemon-reload`.
 3. Change `APP_IMAGE` in `.env` to the line in the release notes, then start it.
 
@@ -448,8 +329,8 @@ log | jq -c 'select(.message == "sandbox") | .annotations' | jq -s 'sort_by(-.wa
 log | jq -r 'select(.message == "compile-refused") | .annotations.reason' | sort | uniq -c
 ```
 
-Many `busy` refusals or a growing `queued` mean that there are too few slots: [add a compile
-worker](#add-a-compile-worker), or give one more memory and more `COMPILER_SLOTS`. `sandbox-unavailable` means
+Many `busy` refusals or a growing `queued` mean that there are too few slots: [add a
+worker](DEPLOY.md#add-a-second-compile-machine), or give one more memory and more `COMPILER_SLOTS`. `sandbox-unavailable` means
 that no worker was there, or that one failed or was too slow; the lines before it say which, and
 [COMPILE-MACHINE.md](COMPILE-MACHINE.md#look-inside) how to look there. Many `stale-content` rejections after an upgrade are
 learners who still had the old lesson open.
