@@ -8,7 +8,7 @@
 # Needs /dev/kvm, 4 GB of memory, 30 GB in TMPDIR, Node, Chromium for Playwright, qemu-system-x86, qemu-utils and
 # cloud-image-utils. It builds both images on that server.
 #
-# What stands in: this checkout for the repository on GitHub, as version v0.2.0; an identity provider of our own
+# What stands in: this checkout for the repository on GitHub, as version v0.3.0; an identity provider of our own
 # with a private CA; and Pebble for Let's Encrypt, which does not look whether the name leads to the server.
 set -euo pipefail
 
@@ -71,7 +71,7 @@ issuer=https://id.example.com:8443
 mkdir "$work/source"
 git -C "$repository" -c "safe.directory=$repository" archive HEAD | tar --extract --directory "$work/source"
 (cd "$work/source" && git init -q && git add -A &&
-  git -c user.name=trial -c user.email=trial@example.com commit -qm trial && git tag v0.2.0)
+  git -c user.name=trial -c user.email=trial@example.com commit -qm trial && git tag v0.3.0)
 "$repository/deploy/compiler/certificates.sh" ca "$work/ca" > /dev/null
 "$repository/deploy/compiler/certificates.sh" certificate "$work/ca" "$work/id" id.example.com > /dev/null
 # The stand-in runs as the app's user.
@@ -92,7 +92,7 @@ on_server 'df -h / | tail -n 1'
 
 part "3. The identity provider"
 on_server "docker run --detach --restart always --name id --network host --volume /root/trial:/repo:ro --entrypoint /nodejs/bin/node \
-  umilka/umilka-app:v0.2.0 /repo/source/tests/guide/issuer.ts $issuer /repo/id > /dev/null
+  umilka/umilka-app:v0.3.0 /repo/source/tests/guide/issuer.ts $issuer /repo/id > /dev/null
   docker run --detach --name pebble --network host --env PEBBLE_VA_ALWAYS_VALID=1 ghcr.io/letsencrypt/pebble:2.8.0 > /dev/null
   mkdir -p /root/.config/letsencrypt; printf 'server = https://localhost:14000/dir\nno-verify-ssl = true\n' > /root/.config/letsencrypt/cli.ini
   sleep 5; curl -sk https://localhost:15000/roots/0 > /usr/local/share/ca-certificates/pebble.crt; update-ca-certificates > /dev/null 2>&1"

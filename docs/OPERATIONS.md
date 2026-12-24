@@ -245,7 +245,7 @@ Release 0.1.0 is such a one. `COMPILE_CONCURRENCY` does nothing any more: delete
    grep APP_IMAGE .env
    ```
 
-2. Get the files of the new release: `cd /opt/umilka-source && git fetch --tags && git checkout v0.3.0`. In
+2. Get the files of the new release: `cd /opt/umilka-source && git fetch --tags && git checkout v0.4.0`. In
    `deploy/app`, compare `compose.yaml`, `.env.example` and the two `umilka-backup` units with yours, and
    take over what changed. After a change to a unit, run `systemctl daemon-reload`. If the compiler runs on this
    machine, do the same with the files of [step 5a](DEPLOY.md#5a-the-compiler-on-the-same-machine), and load the

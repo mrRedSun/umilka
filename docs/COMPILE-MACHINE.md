@@ -169,13 +169,15 @@ Upgrade the compile machines first, then the app.
    ```sh
    install -d previous
    cp compile-machine.sh certificates.sh compose.yaml seccomp.json apparmor.profile previous/
-   cd /opt/umilka-source && git fetch --tags && git checkout v0.3.0
+   cd /opt/umilka-source && git fetch --tags && git checkout v0.4.0
    cd deploy/compiler
    cp compile-machine.sh certificates.sh compose.yaml seccomp.json apparmor.profile /opt/umilka-compiler/
    cd /opt/umilka-compiler
    ```
 
-   Compare `.env.example` with your `.env`, and take over what is new.
+   Compare `.env.example` with your `.env`, and take over what is new. Coming from 0.2.0, change the name
+   `MACHINE` to `MACHINES`, and delete `secrets/cert.pem` and `secrets/key.pem`: each machine has a directory of its own
+   there now, and `apply` makes a new certificate.
 
 3. Change `COMPILER_IMAGE` in `.env` to the line in the release notes. If you build the images yourself, build them
    again as in [DEPLOY.md](DEPLOY.md#2-the-files-and-the-images), and take the new name. Then:
