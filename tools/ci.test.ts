@@ -1,0 +1,175 @@
+import { readFileSync } from "node:fs"
+import { describe, expect, it } from "vitest"
+import { type Job, jobs, jobsFor, plan, type Sources } from "./ci.ts"
+
+const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8")
+
+describe("the jobs for a list of changed files", () => {
+  const lesson = "courses/rust/rust-fundamentals/01-basics/02-types-and-values/lesson.yaml"
+  it.each<[string, ReadonlyArray<string>, ReadonlyArray<Job>]>([
+    ["documents", ["README.md", "docs/DESIGN.md", "docs/adr/0001-x.md", ".agents/skills/x/SKILL.md"], ["check"]],
+    ["one lesson", [lesson, "NOTICE"], ["check", "sandbox", "e2e", "deploy"]],
+    ["a web page", ["apps/web/src/routes/index.tsx"], ["check", "browser", "e2e", "deploy"]],
+    ["the compile service", ["apps/compiler/src/http.ts"], ["check", "sandbox", "nsjail", "e2e", "deploy", "images"]],
+    ["the browser suite", ["tests/browser/vim.test.ts"], ["check", "browser"]],
+    ["the deployment suite", ["tests/deploy/tls.ts"], ["check", "deploy"]],
+    ["the release tools", ["tools/release/scan.ts", "tests/release/archives.ts"], ["check", "images"]],
+    [
+      "several kinds: all that any of them needs",
+      [lesson, "tests/browser/page.ts"],
+      ["check", "sandbox", "browser", "e2e", "deploy"],
+    ],
+  ])("%s", (_name, files, expected) => {
+    expect(jobsFor(files)).toEqual(expected)
+  })
+
+  it.each([
+    ...["pnpm-lock.yaml", "package.json", "apps/web/package.json", "apps/compiler/package.json", ".nvmrc"],
+    ...[".github/workflows/ci.yml", "tools/ci.ts", "tools/dev-stack.ts", "docker-bake.hcl", "apps/web/Dockerfile"],
+    ...["packages/domain/src/course.ts", "packages/infra/test/issuer.ts", "tests/support/sandbox.ts"],
+    ...["deploy/app/compose.yaml", "a-new-file", "apps/new/README.md", "tests/new/a.test.ts", "old/docs/a.md"],
+  ])("everything for %s, also next to a document", (file) => {
+    expect(jobsFor([file])).toEqual(jobs)
+    expect(jobsFor(["README.md", file])).toEqual(jobs)
+  })
+
+  it("everything for an empty list", () => {
+    expect(jobsFor([])).toEqual(jobs)
+  })
+})
+
+/** A repository in which `files` changed, and what GitHub knows about earlier runs. */
+const sources = (
+  files: ReadonlyArray<string>,
+  {
+    green = ["green"],
+    run = { event: "pull_request", path: ".github/workflows/ci.yml" },
+    fork = false,
+    ended = {},
+  }: {
+    readonly green?: ReadonlyArray<string>
+    readonly run?: { readonly event: string; readonly path: string }
+    readonly fork?: boolean
+    /** How the jobs of a pull request with the same tree ended. Null still runs. */
+    readonly ended?: Readonly<Record<string, string | null>>
+  } = {},
+): Sources & { readonly asked: Array<string> } => {
+  const asked: Array<string> = []
+  return {
+    asked,
+    git: (...args) => {
+      asked.push(args.join(" "))
+      if (args[0] === "diff") return files.map((file) => `${file}\0`).join("")
+      return args[0] === "rev-parse" ? "t1" : ""
+    },
+    api: (path) => {
+      asked.push(path)
+      if (path.startsWith("actions/workflows/ci.yml/runs?"))
+        return { workflow_runs: green.map((head_sha) => ({ head_sha })) }
+      if (path === "actions/artifacts?per_page=100&name=tree-t1")
+        return { artifacts: [{ workflow_run: { id: 7, repository_id: 1, head_repository_id: fork ? 2 : 1 } }] }
+      if (path === "actions/runs/7") return run
+      if (path === "actions/runs/7/jobs?per_page=100")
+        return { jobs: Object.entries(ended).map(([name, conclusion]) => ({ name, conclusion })) }
+      throw new Error(`nobody expected ${path}`)
+    },
+  }
+}
+
+describe("a pull request", () => {
+  const pull = { event: "pull_request", ref: "refs/pull/1/merge", draft: false }
+  it("starts what its own files need, compared with its base", () => {
+    const from = sources(["docs/PLAN.md"])
+    expect(plan(pull, from).jobs).toEqual(["check"])
+    expect(from.asked).toEqual(["diff --name-only --no-renames -z HEAD^1 HEAD"])
+  })
+
+  it("starts check alone while it is a draft", () => {
+    expect(plan({ ...pull, draft: true }, sources(["pnpm-lock.yaml"])).jobs).toEqual(["check"])
+  })
+})
+
+describe("a push to main", () => {
+  const push = { event: "push", ref: "refs/heads/main", draft: false }
+  const web = ["apps/web/src/router.tsx"]
+  const passed = { check: "success", browser: "success", e2e: "success", deploy: "success" }
+
+  it("repeats nothing that a pull request passed with the same files", () => {
+    const from = sources(web, { ended: { ...passed, sandbox: "skipped", nsjail: "skipped" } })
+    expect(plan(push, from).jobs).toEqual([])
+    expect(from.asked).toContain("merge-base --is-ancestor green HEAD")
+    expect(from.asked).toContain("diff --name-only --no-renames -z green HEAD")
+  })
+
+  it.each(["skipped", "failure", "cancelled", null])("runs a job that ended there as %s", (conclusion) => {
+    expect(plan(push, sources(web, { ended: { ...passed, e2e: conclusion } })).jobs).toEqual(["e2e"])
+  })
+
+  it("runs what a draft left out", () => {
+    const ended = { check: "success", browser: "skipped", e2e: "skipped", deploy: "skipped" }
+    expect(plan(push, sources(web, { ended })).jobs).toEqual(["browser", "e2e", "deploy"])
+  })
+
+  it("believes a job with a matrix only when every entry passed", () => {
+    const every = { sandbox: "success", e2e: "success", check: "success", "nsjail (a)": "success" }
+    expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: every })).jobs).toEqual([])
+    const one = { ...every, "nsjail (b)": "failure" }
+    expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: one })).jobs).toEqual(["nsjail"])
+  })
+
+  it.each([
+    ["a fork", { fork: true }],
+    ["another event", { run: { event: "push", path: ".github/workflows/ci.yml" } }],
+    ["another workflow", { run: { event: "pull_request", path: ".github/workflows/other.yml" } }],
+  ])("does not believe a run of %s", (_name, about) => {
+    expect(plan(push, sources(web, { ended: passed, ...about })).jobs).toEqual(["check", "browser", "e2e", "deploy"])
+  })
+
+  it("runs everything when main has never passed", () => {
+    expect(plan(push, sources(web, { green: [], ended: passed })).jobs).toEqual(jobs)
+  })
+})
+
+describe("everything runs", () => {
+  it.each([
+    ["a release", "push", "refs/tags/v1.2.3"],
+    ["the weekly run", "schedule", "refs/heads/main"],
+    ["another branch", "push", "refs/heads/other"],
+    ["an event nobody thought of", "workflow_dispatch", "refs/heads/main"],
+    ["no event", undefined, undefined],
+  ])("for %s", (_name, event, ref) => {
+    expect(plan({ event, ref, draft: false }, sources(["README.md"])).jobs).toEqual(jobs)
+  })
+
+  it.each(["git", "api"] as const)("when %s fails, and says why", (broken) => {
+    const fail = () => {
+      throw new Error("HTTP 503")
+    }
+    const failing = { ...sources(["README.md"]), [broken]: fail }
+    const { jobs: wanted, why } = plan({ event: "push", ref: "refs/heads/main", draft: false }, failing)
+    expect(wanted).toEqual(jobs)
+    expect(why).toContain("HTTP 503")
+  })
+})
+
+describe("the workflows follow the rule", () => {
+  const [, text = ""] = workflow("ci.yml").split("\njobs:\n")
+  const parts = text.split(/^ {2}(?=[\w-]+:$)/m).slice(1)
+  const conditions = new Map(parts.map((part) => [part.split(":")[0], /^ {4}if: (.*)$/m.exec(part)?.[1]]))
+
+  it("ci.yml has the jobs of the rule, and leaves one out only for the word skip", () => {
+    expect([...conditions.keys()]).toEqual([...jobs])
+    for (const [job, condition] of conditions) {
+      const expected = `\${{ !cancelled() && needs.check.outputs.${job} != 'skip' }}`
+      expect(condition, job).toBe(job === "check" ? undefined : expected)
+    }
+    for (const job of jobs.slice(1)) expect(text).toContain(`      ${job}: \${{ steps.plan.outputs.${job} }}\n`)
+  })
+
+  it("release.yml gives ci.yml every permission its jobs ask for, or GitHub would not start it", () => {
+    const asked = [...text.matchAll(/^ {6}([\w-]+: (?:read|write))$/gm)].map(([, permission]) => permission)
+    const checks = /^ {2}checks:\n[\s\S]*?uses:/m.exec(workflow("release.yml"))?.[0]
+    expect(asked).toContain("actions: read")
+    for (const permission of asked) expect(checks).toContain(`      ${permission}\n`)
+  })
+})

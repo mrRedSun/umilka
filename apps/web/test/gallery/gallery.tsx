@@ -183,6 +183,10 @@ export const Gallery = () => {
           }}
           tabs={["one.rs", "two.rs", "three.rs"].map((value) => ({ value, content: value }))}
         />
+        <details className="fold">
+          <summary>More</summary>
+          <p>What was folded.</p>
+        </details>
       </Group>
       <Group title="States">
         <States />
