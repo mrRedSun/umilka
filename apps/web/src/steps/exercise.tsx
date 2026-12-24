@@ -341,7 +341,7 @@ const Help = ({
       <h2 id="help-title">Stuck?</h2>
       <div aria-live="polite" className="space-y-4">
         {hints.map(({ index, hint }) => (
-          <div key={index} className="settle mt-3 rounded-lg bg-muted px-5 py-4 [&_code]:bg-background">
+          <div key={index} className="settle mt-3 rounded-lg bg-muted px-5 py-4 [&_code]:bg-background!">
             <p className="font-bold">Hint {index + 1}</p>
             <DocView doc={hint} />
           </div>

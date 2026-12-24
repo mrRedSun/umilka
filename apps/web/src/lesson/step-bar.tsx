@@ -36,7 +36,9 @@ export const StepBar = ({
       )}
     >
       <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">{message}</div>
-      <div className="flex w-full gap-3 *:last:flex-1 sm:w-auto sm:*:last:flex-none">{children}</div>
+      <div className="flex w-full gap-3 *:whitespace-nowrap max-sm:gap-2 max-sm:*:px-4 *:last:flex-1 sm:w-auto sm:*:last:flex-none">
+        {children}
+      </div>
     </div>
   </div>
 )

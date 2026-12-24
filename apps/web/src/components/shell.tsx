@@ -6,16 +6,21 @@ import { useVisitor } from "../lib/visitor.ts"
 import { Logo } from "./logo.tsx"
 import { ThemeToggle } from "./theme-toggle.tsx"
 
-export const SiteHeader = ({ children }: { readonly children?: ReactNode }) => (
-  <header className="flex h-(--header) items-center gap-4 border-border border-b px-4 sm:px-8">
-    <Link to="/" className="flex h-11 shrink-0 items-center rounded-sm">
-      <Logo compact={children !== undefined} />
-    </Link>
-    <div className="min-w-0 flex-1 truncate p-1 text-muted-foreground">{children}</div>
-    <Profile />
-    <ThemeToggle />
-  </header>
-)
+export const SiteHeader = ({ children }: { readonly children?: ReactNode }) => {
+  const isAdmin = (useVisitor().learner?.admin ?? "no") !== "no"
+  return (
+    <header className="flex h-(--header) items-center gap-2.5 border-border border-b px-4 sm:gap-4 sm:px-8">
+      <Link to="/" className="flex h-11 shrink-0 items-center rounded-sm">
+        <Logo compact={children !== undefined || isAdmin} />
+      </Link>
+      <div className={cn("min-w-0 flex-1 truncate text-muted-foreground", children !== undefined && "p-1")}>
+        {children}
+      </div>
+      <Profile />
+      <ThemeToggle />
+    </header>
+  )
+}
 
 const Profile = () => {
   const { accounts, learner } = useVisitor()

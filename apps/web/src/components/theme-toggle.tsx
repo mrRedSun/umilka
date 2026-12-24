@@ -33,7 +33,7 @@ export const ThemeToggle = () => {
         <select
           value={theme}
           onChange={({ target }) => isTheme(target.value) && choose(target.value)}
-          className="h-10 cursor-pointer appearance-none rounded-full border-[1.5px] border-input bg-background pr-9 pl-4 font-semibold text-foreground transition-colors hover:border-foreground active:bg-muted"
+          className="h-10 cursor-pointer appearance-none rounded-full border-[1.5px] border-input bg-background pr-8 pl-3.5 font-semibold text-foreground transition-colors hover:border-foreground active:bg-muted"
         >
           {themes.map((value) => (
             <option key={value} value={value}>
@@ -43,7 +43,7 @@ export const ThemeToggle = () => {
         </select>
         <ChevronDown
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 right-3 my-auto size-4 text-foreground"
+          className="pointer-events-none absolute inset-y-0 right-2.5 my-auto size-4 text-foreground"
         />
       </span>
     </label>

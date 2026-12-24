@@ -112,6 +112,11 @@
     font-weight: 550;
     white-space: nowrap;
   }
+  /* Between words it keeps to its line. */
+  dd kbd {
+    padding-block: 0;
+    border-bottom-width: 2px;
+  }
   :focus-visible {
     outline: 3px solid var(--ring);
     outline-offset: 3px;
@@ -138,11 +143,14 @@
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0.02em;
+  margin-inline: 0.08em;
   vertical-align: -0.03em;
 }
 
 .on-code ::selection {
   background: var(--code-selection);
+  /* The colours of the code stay. */
+  color: currentColor;
 }
 /* A state on an area in its own colour: the drawing inside the mark is cut out of it. */
 .on-current ::selection,
@@ -206,6 +214,12 @@
 .link:hover {
   text-decoration-color: currentColor;
   text-decoration-thickness: 2.5px;
+}
+/* The page one is on, in a list of pages. */
+.link[aria-current="page"] {
+  font-weight: 750;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 3px;
 }
 .prose a:active,
 .link:active {

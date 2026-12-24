@@ -22,27 +22,13 @@ export const AdminPage = ({
 }) => (
   <Page wide>
     <nav aria-label="Admin pages" className="flex flex-wrap gap-x-6 gap-y-2">
-      <Link
-        to="/admin/users"
-        search={{}}
-        className="link"
-        activeProps={{ className: "font-bold decoration-[3px] decoration-current" }}
-      >
+      <Link to="/admin/users" search={{}} className="link">
         Users
       </Link>
-      <Link
-        to="/admin/invites"
-        className="link"
-        activeProps={{ className: "font-bold decoration-[3px] decoration-current" }}
-      >
+      <Link to="/admin/invites" className="link">
         Invites
       </Link>
-      <Link
-        to="/admin/audit"
-        search={{}}
-        className="link"
-        activeProps={{ className: "font-bold decoration-[3px] decoration-current" }}
-      >
+      <Link to="/admin/audit" search={{}} className="link">
         Audit log
       </Link>
     </nav>
