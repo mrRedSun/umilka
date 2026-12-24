@@ -733,8 +733,8 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   names for the page, `--current`, `--done` and `--failed` for states, `--code-*` and `--syntax-*` for the
   editor. A component names what a colour is for and never the colour itself.
 - **A colour says a state**: gold in progress, green done, red failed. It never says it alone:
-  `components/state.tsx` puts an icon and a word with it. The gold main button of the dark theme and
-  the gold cursor are the only other uses.
+  `components/state.tsx` puts an icon and a word with it. Gold is also the main button of the dark theme,
+  the cursor, and the thread from a text to its code.
 - **Areas** `.on-code`, `.on-current`, `.on-done` and `.on-failed` (`styles.css`) give the variables
   other values, so what stands on them needs no variant.
 - **The editor** is a deep indigo surface in both themes. `.on-code` is always dark, so there is one set of
@@ -759,16 +759,16 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 ### The lesson
 
 `lesson.css` arranges it; the parts are in `apps/web/src/lesson/` and `steps/`. Every step stands between
-the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on. An
-exercise is a desk: text, checks and help on the left, the editor beside it, Run and Check under the editor,
-then the output.
+the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on.
+Every step is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right. The line
+between the two is in the same place in all of them.
 
-| Window | An exercise |
-| --- | --- |
-| from 1600 px | three columns; the output has its own |
-| from 1100 px | two columns, the output under the code. The desk fills the window and each panel scrolls by itself |
-| from 760 px | one page: background and task side by side, the code over the whole width, output and checks side by side |
-| below | one page in the order of the work: task, code, Run and Check, output, checks |
+| Window | An exercise | An explainer | A quiz |
+| --- | --- | --- | --- |
+| from 1600 px | three columns; the output has its own | the same | question and its code, then the answers |
+| from 1100 px | two columns, the output under the code. The desk fills the window and each panel scrolls by itself | the same | the same |
+| from 760 px | one page: background and task side by side, the code over the whole width, output and checks side by side | one page, each example at its place in the text | one page, the answers below |
+| below | one page in the order of the work: task, code, Run and Check, output, checks | the same | the same |
 
 - **One markup for all of it.** Below 1100 px the two sides dissolve (`display: contents`) and `order` puts
   their parts in a row. `reading-flow` makes the Tab key follow what is seen. Only Chromium has it so far;
@@ -782,19 +782,44 @@ then the output.
   before the first paint, so nothing moves afterwards. The limits are in `lesson.css` alone, and the splitter tells a
   screen reader the size that was measured, not the one that was asked for. It is our own module: the
   libraries write style attributes into the server's HTML, which the policy blocks.
+- **Examples** (`lesson/examples.tsx`) stand in the HTML at their place in the text. In a wide window
+  `lesson.css` puts them beside the text and shows one: the one the learner chose, pointed at or scrolled to.
+  Tabs over the editor name them, and a button at each place in the text brings that one. Those in "More to
+  explore" stay there. A text without an example has its title and first paragraph on the left and the rest on
+  the right, in two columns when there is room and it is short.
+- **The thread** (`lesson/thread.tsx`) goes from a link in the text (`CodeLink`) to its code, which is marked.
+  The mouse, the focus and a tap bring it, and the focus also says the line to a screen reader. Below 1100 px
+  there is no line to draw, and a tap scrolls to the code. A list in which every point is about one short piece
+  of code becomes a table of code and meaning.
+- **After the learner changed the example** the mark moves with its code. If the code was taken out,
+  `editor/find-again.ts` looks for the same line, and takes it only when there is one. Otherwise nothing is
+  marked, and the page says that this code is not here any more.
+- **What does not compile** is said under the editor in one sentence, the compiler's first, with "Go to line
+  N" beside it. The whole message is in the output.
+- **A quiz** (`steps/quiz.tsx`) shows one question at a time. What there is to say about an answer is inside
+  it, in a live region. Where several answers belong together it is below them, because the server does not
+  tell which one is wrong. The letters A, B, C choose, except while the learner types or something is open
+  over the page. A right answer comes back with the options that were chosen, so a finished quiz shows them.
+- **The end of a lesson** (`lesson/lesson-end.tsx`) is the lesson's address with `?end=true`, and exists only
+  once every step is done. It leads to the next lesson with something left to do, then to a skipped one
+  (`LessonPage.next`). When nothing is left it says that the course is finished. There are no points,
+  streaks or certificates.
 - **Checks** (`lesson/checks.tsx`) are listed before the first run, each as not run, passed or failed. The
   first one that failed is open and says what was expected and what came. Of a hidden check the learner
   learns only that it failed.
 
 | What moves | How | Time |
 | --- | --- | --- |
-| A check passed | a seam closes under it, each a little after the one above | 170 ms, all within 350 ms |
+| A check passed | a seam closes under it, one after another | 170 ms, all within 500 ms |
 | A check failed | its stitches come off and fall | 480 ms, all within 540 ms |
 | The step is done | the green runs from the button that did it into the bottom bar | 480 ms |
+| A thread | it is drawn from the words to the code, and the mark glides from one place to the next | 240 ms |
+| The next question | it comes from the right, its answers one after another | 260 ms |
+| The lesson is done | the mark of umilka is sewn, and its triangle pulled in on a thread | 750 ms |
 
-All three are CSS on what is already there: the words and buttons are the new ones from the first frame, a key
-or a click never waits, and a new Check starts from the beginning. With `prefers-reduced-motion` nothing falls
-or spreads; seam and words fade in.
+All of it moves what is already there: the words and buttons are the new ones from the first frame, a key
+or a click never waits, and a new Check starts from the beginning. With `prefers-reduced-motion` nothing
+travels; it fades in.
 
 ### Home and the course page
 
@@ -849,7 +874,8 @@ included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a 
 five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `tests/e2e/header.test.ts` and
 `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the parts
 of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the page
-again. `pnpm check:size`, part of
+again. `explainer.test.ts`, `quiz.test.ts` and `lesson-end.test.ts` do the same for the other pages of a lesson, and
+read the code under the mark of a thread from what is drawn. `pnpm check:size`, part of
 `pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
@@ -1029,10 +1055,11 @@ set; this is how the platform meets it.
 - **Code headers and change notices.** Adapted code keeps its complete upstream header and
   carries a change notice; original code says so. `content validate` fails otherwise;
   `content upstream` checks "Unmodified" claims byte for byte against the pinned commit.
-- **Attribution where learners read.** The course page and every adapted lesson's footer show
-  the creator, each page's copyright notice, the licence linked to its text, a link to the
-  page at the pinned commit, a pointer to the licences' disclaimers of warranties, what we
-  changed, and which steps are original. The data comes from `course.yaml` and each lesson's
+- **Attribution where learners read.** Below every step of an adapted lesson one line names the work, its
+  creator, the licences linked to their texts, and that it was changed. "What changed" under it opens the
+  rest, which is in the page from the start: each page's copyright notice, a link to the page at the pinned
+  commit, a pointer to the licences' disclaimers of warranties, what we changed, and which steps are
+  original. The course page shows all of it at once. The data comes from `course.yaml` and each lesson's
   `adaptedFrom` (`LessonPage.attribution`).
 - **No endorsement.** Course pages and the credits page say this is an independent
   adaptation, not affiliated with or endorsed by Google. No Google or Rust logos.

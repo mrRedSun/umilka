@@ -419,6 +419,10 @@ fn main() {
 - **Where.** Links work wherever Markdown does, and reach only the code blocks of the same file, or of
   the same text in a quiz. The starter and a question's `code` are not code blocks of the text.
 
+- **What the learner sees.** Pointing at the link, focusing it or tapping it marks the code in the
+  example beside the text. When every point of a list has one link, to at most 18 characters of code, the
+  list becomes a table: the code on the left, the point beside it.
+
 `content validate` refuses a link to code that is not there, a name no block has, a name used twice, a
 link without words, and a link that CommonMark would show as raw text, such as one with a space and no
 angle brackets.
@@ -535,7 +539,7 @@ no upstream header. Expected-output files (`checks/*.out`) are data, not code, a
 
 ### Prose (CC-BY-4.0)
 
-The lesson footer and the course page show, for every adapted page: the creator
+The lesson footer (under "What changed") and the course page show, for every adapted page: the creator
 (`course.yaml` `creator`), the page's copyright notice, the licence name linked to its full
 text (`/licenses/CC-BY-4.0.txt`), a link to the page at the pinned commit, a note that the
 material is provided as is and a pointer to the licence's disclaimer of warranties, and what
