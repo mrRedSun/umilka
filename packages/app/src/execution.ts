@@ -101,6 +101,7 @@ const notCompiled = (output: NotCompiled, shown = (diagnostics: ReadonlyArray<Di
 
 const outcomes = { Compiled: "compiled", CompileFailed: "compile-failed", LimitExceeded: "limit-exceeded" } as const
 
+/** Around all of a Run or a Check, because more than one place in them refuses. */
 const measureRefusals = <A, E extends { readonly _tag: string }, R>(
   purpose: Purpose["purpose"],
   answer: Effect.Effect<A, E | ExecutionRefused, R>,

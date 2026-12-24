@@ -63,6 +63,16 @@ const toDisk = (path: string) => {
   }
 }
 
+/** Half a file must not stay: a full disk is one reason to fail, and the app writes to it too. */
+const orRemove = (file: string, make: () => void) => {
+  try {
+    make()
+  } catch (cause) {
+    rmSync(file, { force: true })
+    throw cause
+  }
+}
+
 /** Every page is sound, and it is this app's database. */
 const check = (file: string) =>
   withDatabase(
@@ -86,15 +96,18 @@ export const backUp = ({ dataDir, backupDir, keep }: Places & { readonly keep: n
       const from = databaseFile(dataDir)
       // Opening it would make an empty one, and an empty copy that looks like a good one.
       if (!existsSync(from)) fail(`no database at ${from}`)
-      for (const name of readdirSync(backupDir)) if (name.endsWith(partial)) rmSync(join(backupDir, name))
+      // Of a run that was killed.
+      for (const name of readdirSync(backupDir)) if (name.includes(partial)) rmSync(join(backupDir, name))
 
       const name = `app-${stamp(now)}.sqlite`
       const unfinished = join(backupDir, name + partial)
       // VACUUM INTO accepts an empty file, and leaves its mode alone.
       writeFileSync(unfinished, "", { mode: 0o600, flag: "wx" })
-      withDatabase(from, (database) => database.prepare("VACUUM INTO ?").run(unfinished))
-      check(unfinished)
-      toDisk(unfinished)
+      orRemove(unfinished, () => {
+        withDatabase(from, (database) => database.prepare("VACUUM INTO ?").run(unfinished))
+        check(unfinished)
+        toDisk(unfinished)
+      })
       renameSync(unfinished, join(backupDir, name))
       toDisk(backupDir)
 
@@ -142,11 +155,14 @@ export const restore = ({
 
       const unfinished = to + partial
       rmSync(unfinished, { force: true })
-      copyFileSync(from, unfinished)
-      chmodSync(unfinished, 0o600)
-      toDisk(unfinished)
-      const aside = existsSync(to) ? setAside(to, now) : null
-      renameSync(unfinished, to)
+      let aside: string | null = null
+      orRemove(unfinished, () => {
+        copyFileSync(from, unfinished)
+        chmodSync(unfinished, 0o600)
+        toDisk(unfinished)
+        if (existsSync(to)) aside = setAside(to, now)
+        renameSync(unfinished, to)
+      })
       toDisk(dataDir)
       return { name, aside }
     }),

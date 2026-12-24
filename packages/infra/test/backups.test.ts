@@ -64,13 +64,15 @@ describe("backup", () => {
       yield* nextDay
       writeFileSync(databaseFile(places.dataDir), "this is no database, whatever its name says")
       yield* Effect.flip(backup(1))
-      expect(yield* copies(places.backupDir)).toEqual([good])
+      expect(readdirSync(places.backupDir)).toEqual([good])
       rmSync(databaseFile(places.dataDir))
       expect(yield* Effect.flip(backup(1))).toMatchObject({ message: expect.stringContaining("no database at") })
       expect(readdirSync(places.dataDir)).not.toContain("app.sqlite")
+      // What a run that was killed leaves.
+      writeFileSync(join(places.backupDir, "app-1970-01-01T09-00-00Z.sqlite.partial-journal"), "")
       yield* nextDay
       yield* whileOpen(Effect.asVoid(backup()))
-      expect(readdirSync(places.backupDir).filter((name) => name.endsWith(".partial"))).toEqual([])
+      expect(readdirSync(places.backupDir).filter((name) => name.includes(".partial"))).toEqual([])
     }),
   )
 })
@@ -107,6 +109,7 @@ describe("restore", () => {
             message: expect.stringContaining("stop the app first"),
           })
           expect(yield* learners).toEqual(["ada", "bob"])
+          expect(readdirSync(places.dataDir)).not.toContain("app.sqlite.partial")
         }),
       )
       const { aside } = yield* putBack("latest", true)
