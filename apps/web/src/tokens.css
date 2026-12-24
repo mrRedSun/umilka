@@ -47,6 +47,7 @@
   --code-input: #7f77c4;
   --code-selection: #453c90;
   --code-cursor: #ffc83a;
+  --code-lens: color-mix(in srgb, var(--code-cursor) 18%, transparent);
   --code-ring: #a4b9ff;
   --code-error: #ff9fab;
   --syntax-comment: #b8b2de;

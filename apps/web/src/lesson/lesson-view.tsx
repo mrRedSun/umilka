@@ -62,16 +62,6 @@ export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; reado
   const saysItsKind = current.view.title.startsWith(`${kind}:`)
   const heading = (
     <header className="pb-4">
-      {index === 0 && page.lesson.objectives.length > 0 && (
-        <section aria-labelledby="objectives" className="mb-10">
-          <h2 id="objectives">After this lesson you can</h2>
-          <ul className="mt-3 list-disc space-y-1.5 pl-5.5 text-muted-foreground">
-            {page.lesson.objectives.map((objective) => (
-              <li key={objective}>{objective}</li>
-            ))}
-          </ul>
-        </section>
-      )}
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
         {!saysItsKind && <span className="font-bold">{kind}</span>}
         {/* Always there, so nothing moves down when the first answer comes. */}
@@ -84,6 +74,16 @@ export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; reado
         <p className="mt-3 text-muted-foreground">
           This step has changed since you finished it. It still counts as done. Do it again if you like.
         </p>
+      )}
+      {index === 0 && page.lesson.objectives.length > 0 && (
+        <section aria-labelledby="objectives" className="mt-6">
+          <h2 id="objectives">After this lesson you can</h2>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5.5 text-muted-foreground">
+            {page.lesson.objectives.map((objective) => (
+              <li key={objective}>{objective}</li>
+            ))}
+          </ul>
+        </section>
       )}
     </header>
   )

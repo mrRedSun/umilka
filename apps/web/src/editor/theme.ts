@@ -44,6 +44,15 @@ const view = EditorView.theme(
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
       backgroundColor: "var(--code-selection)",
     },
+    // What the text beside the code speaks of. It is behind the letters, which keep their contrast on it.
+    ".cm-lens": {
+      border: "2px solid var(--code-cursor)",
+      borderRadius: "5px",
+      backgroundColor: "var(--code-lens)",
+      animation: "appear 160ms linear",
+      transition: ["left", "top", "width", "height"].map((side) => `${side} 240ms var(--ease-out)`).join(","),
+    },
+    "@media (prefers-reduced-motion: reduce)": { ".cm-lens": { transition: "none" } },
     ".cm-selectionMatch": { backgroundColor: "var(--code-raised)" },
     "&.cm-focused .cm-matchingBracket": {
       backgroundColor: "var(--code-selection)",

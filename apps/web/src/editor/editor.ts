@@ -53,6 +53,7 @@ import {
 import type { CodeFile, Diagnostic } from "@workspace/domain"
 import { hiddenLinesLabel, hiddenRanges } from "./hidden-lines.ts"
 import { motion } from "./motion/motion.ts"
+import { showsCode } from "./shown-code.ts"
 import { editorTheme, foldedLines } from "./theme.ts"
 
 /** What the keys reach. Read at the moment of the key press, so an editor never holds old ones. */
@@ -73,6 +74,8 @@ export interface EditorOptions {
   readonly readOnly: boolean
   readonly actions: () => EditorActions
   readonly onChange: (text: string) => void
+  /** The code is drawn somewhere else than before, or is other code. */
+  readonly onMoved: () => void
 }
 
 /** Vim's extension, or null for the standard keys. */
@@ -192,7 +195,7 @@ const foldHidden = (state: EditorState, file: HiddenIn): EditorState => {
 }
 
 /** The state of one file. Kept while the page lives, so undo survives changing steps and files. */
-export const createFileState = (file: HiddenIn, options: EditorOptions): EditorState => {
+export const createFileState = (file: HiddenIn & Pick<CodeFile, "path">, options: EditorOptions): EditorState => {
   const state = EditorState.create({
     doc: file.source,
     extensions: [
@@ -220,6 +223,7 @@ export const createFileState = (file: HiddenIn, options: EditorOptions): EditorS
       lineNumbers(),
       foldedLines,
       lintGutter(),
+      showsCode(file),
       drawSelection(),
       motion,
       rectangularSelection(),
@@ -244,6 +248,7 @@ export const createFileState = (file: HiddenIn, options: EditorOptions): EditorS
       }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) options.onChange(update.state.doc.toString())
+        if (update.docChanged || update.geometryChanged) options.onMoved()
       }),
       editorTheme,
     ],
@@ -303,4 +308,5 @@ export const replaceText = (view: EditorView, file: HiddenIn): void => {
   view.dispatch({ effects: EditorView.scrollIntoView(0, { y: "start" }) })
 }
 
+export { type Box, showCode, shownBox } from "./shown-code.ts"
 export { hiddenLinesLabel }
