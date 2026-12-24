@@ -1,16 +1,28 @@
 /**
- * How much script the browser downloads. Build first (`pnpm build`), then:
+ * How much the browser downloads. Build first (`pnpm build`), then:
  *
  *   node tools/measure-lesson.ts [checkout]
+ *   node tools/measure-lesson.ts --check     # fails when a size is over its budget, as CI does
  *
- * "In total" is every script of the browser build. "Lesson route" is what a lesson page loads before
- * anything lazy: the scripts its route needs by static imports, from the build itself.
+ * "total" is every script of the browser build. "lesson" is what a lesson page loads before anything
+ * lazy: the scripts its route needs by static imports, from the build itself. "styles" is the
+ * stylesheet, "fonts" the files that every page asks for at once.
  */
 import { readdirSync, readFileSync } from "node:fs"
 import { basename, join, resolve } from "node:path"
 import { brotliCompressSync, constants, gzipSync } from "node:zlib"
 
-const checkout = resolve(process.argv[2] ?? ".")
+/**
+ * In bytes as they are sent: gzip, and fonts as they are. About five percent above the sizes of the day
+ * they were set. A change that needs more says why, and raises them here.
+ *
+ * Raised for the header (issue #62): the account menu is on every page and brings Base UI's menu, 17 kB
+ * in a lesson with the header and the key of the palette. The palette's list is in "total" only.
+ */
+const budgets = { total: 575_000, lesson: 292_000, styles: 11_000, fonts: 88_000 }
+
+const isCheck = process.argv.includes("--check")
+const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
 const assets = join(checkout, "apps/web/dist/client/assets")
 const scripts = readdirSync(assets).filter((name) => name.endsWith(".js"))
 
@@ -53,6 +65,33 @@ const sizes = (names: ReadonlyArray<string>) => {
     brotli: sum((file) => brotliCompressSync(file, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length),
   }
 }
-process.stdout.write(
-  `${JSON.stringify({ total: sizes(scripts), lesson: sizes(closure([...new Set(roots)])) }, null, 1)}\n`,
+const named = (pattern: RegExp) => readdirSync(assets).filter((name) => pattern.test(name))
+const preloaded = [
+  ...readFileSync(join(checkout, "apps/web/src/routes/__root.tsx"), "utf8").matchAll(/(\w[\w-]*)\.woff2/g),
+]
+const fonts = [...new Set(preloaded.map(([, name]) => name))].flatMap((name) =>
+  named(new RegExp(`^${name}-[\\w-]{8}\\.woff2$`)),
 )
+const measured = {
+  total: sizes(scripts),
+  lesson: sizes(closure([...new Set(roots)])),
+  styles: sizes(named(/\.css$/)),
+  fonts: sizes(fonts),
+}
+process.stdout.write(`${JSON.stringify(measured, null, 1)}\n`)
+
+if (isCheck) {
+  const sent = {
+    total: measured.total.gzip,
+    lesson: measured.lesson.gzip,
+    styles: measured.styles.gzip,
+    fonts: measured.fonts.raw,
+  }
+  for (const [name, budget] of Object.entries(budgets)) {
+    const size = sent[name as keyof typeof budgets]
+    // Nothing found is a broken measurement and not a small page.
+    const isWithin = size > 0 && size <= budget
+    process.stdout.write(`${isWithin ? "ok  " : "OVER"} ${name}: ${size} of ${budget} bytes\n`)
+    if (!isWithin) process.exitCode = 1
+  }
+}

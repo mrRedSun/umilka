@@ -17,7 +17,7 @@ function AdminDoor() {
   const { signOn } = Route.useLoaderData()
   return (
     <Page>
-      <h1 className="font-semibold text-3xl">Sign in once more</h1>
+      <h1>Sign in once more</h1>
       <p className="mt-3 max-w-prose">
         You are signed in with a password. Admin work on this site needs single sign-on.
       </p>

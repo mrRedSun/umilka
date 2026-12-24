@@ -629,6 +629,20 @@ them, and the ones that move or change something are off while Vim's keys are co
   `Tab`. The editor's accessible description says so, and so does the list of keys in the settings. In
   standard mode a line in the editor says it too while the focus is there.
 - **Search.** With Vim on, `/` is the only search. CodeMirror's panel does not open.
+- **The palette.** `Ctrl+K`, `⌘ K` on a Mac, opens the search for lessons and actions. The editor comes
+  first: the page takes the key only when nothing in the editor has used it (`palette/palette.tsx` listens
+  on the document, last).
+  - With the standard keys, and in Vim's normal and visual mode, it opens. Neovim gives `<C-k>` no
+    meaning there. Closing it goes back to the same place, mode and selection.
+  - In Vim's insert and Replace mode, in the middle of a command such as `f`, and on the `:` or `/`
+    line, the key stays Vim's on Windows and Linux. There it begins a digraph in Neovim, and whoever has
+    that in their fingers types two letters next, which must not end up in a search. The engine has no
+    digraphs, so the key does nothing, and the status line says to press `Esc` first. Without that
+    the browser would take the key and jump to its address bar.
+  - On a Mac `⌘ K` means nothing to Vim, so it opens in every mode. `⌃ K` stays what it is in every text
+    field there: delete to the end of the line.
+- **Run and Check outside the editor.** Their keys work on the whole page while an exercise is open, but not
+  behind a dialog and not on a link, where the same keys open a tab.
 - **Going to a line.** A click on an error's place, or new text from outside, ends in normal mode.
   Choosing a file with the mouse puts the learner in it; with the arrow keys they stay on the tabs.
 - **Keys Chromium keeps.** A normal tab cannot intercept `Ctrl-W`, `Ctrl-N`, `Ctrl-T` (and
@@ -646,6 +660,7 @@ them, and the ones that move or change something are off while Vim's keys are co
   | Action | Windows, Linux | Mac |
   | --- | --- | --- |
   | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
+  | Search lessons and actions | `Ctrl+K` | `⌘ K` |
   | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
   | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
   | Paste, Vim | `Ctrl+Shift+V` | `⌘ V` |
@@ -687,7 +702,7 @@ them, and the ones that move or change something are off while Vim's keys are co
 `tests/browser/vim-keys.test.ts` has about 190 rows of text, keys and result, for motions, operators,
 text objects, repeating, registers, visual mode, search and `:s`; `¦` marks the cursor.
 `tests/browser/vim.test.ts` has the rest, and `tests/browser/mac-keys.test.ts` presses every key that is
-named for a Mac, in an editor that believes it runs on one. What to expect comes from Neovim's
+named for a Mac, in an editor that believes it runs on one. Both have the cases of `Ctrl-K`. What to expect comes from Neovim's
 documentation. These rows are the contract:
 
 | # | Buffer | Keys | Expect |
@@ -724,6 +739,65 @@ keyboard alone, a failed download, the setting in a second browser, and the acce
 Vim on. `tests/e2e/keys.test.ts` reads the lists of keys as a Mac, Windows and Linux get them, in the
 HTML from the server and after hydration.
 
+## Look
+
+The app has the look of prototype C2 (issue #10), with more accent on the code.
+
+- **Colours** are CSS variables in `apps/web/src/tokens.css`, each with `light-dark()`: shadcn/ui's
+  names for the page, `--current`, `--done` and `--failed` for states, `--code-*` and `--syntax-*` for the
+  editor. A component names what a colour is for and never the colour itself.
+- **A colour says a state**: gold in progress, green done, red failed. It never says it alone:
+  `components/state.tsx` puts an icon and a word with it. The gold main button of the dark theme and
+  the gold cursor are the only other uses.
+- **Areas** `.on-code`, `.on-current`, `.on-done` and `.on-failed` (`styles.css`) give the variables
+  other values, so what stands on them needs no variant.
+- **The editor** is a deep indigo surface in both themes. `.on-code` is always dark, so there is one set of
+  syntax colours. Search matches have a gold frame and no gold ground, because Vim's gold cursor stands
+  on them.
+- **Text** has three sizes and one for code. The root size grows with the window, so everything grows
+  with it. `tools/fonts/subset.py` makes the fonts from pinned official files; the OFL reserves the
+  name "Mona", so the subsets are called App Sans, App Mono and App Digits.
+- **Components** in `components/ui/` are shadcn/ui's on Base UI, in our tokens. `:help` in Vim mode
+  stays a native `<dialog>`: it opens within one key press and gives the focus back to the code.
+- **Motion** is CSS. With `prefers-reduced-motion` nothing travels.
+- **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
+  changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
+  menu. In a lesson that is the course and the lesson's name, elsewhere Home and up to three courses. On a
+  phone it is a line of its own that wraps: nothing in the header is ever cut off, so the button
+  says "Account" and the menu has the name.
+- **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
+  takes no clicks, and the new page has the focus on its heading before it has finished fading
+  (`lib/page-start.ts`). There is none between the steps of a lesson: the learner is at work there, and an
+  editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
+
+### The palette
+
+`apps/web/src/palette/`. One field finds the pages, lessons and steps of the learner's courses, the theme,
+signing out, and what the open page can do.
+
+- **What it finds is data.** `getContents` gives the names of all lessons and steps of the learner's courses
+  to whoever may learn, without progress. It is asked once, when the palette first opens, and not at
+  all for somebody who is signed out. The names of the courses come with the visitor, for the header. The
+  admin pages are listed for admins only; the pages themselves check again.
+- **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step.
+- **Nothing is listed until all of it is there**, so `Enter` never means something else a moment later. If
+  the lessons do not load, the rest is listed and the palette says what is missing.
+- **It is loaded when it opens.** Every page has only the key, the dialog and a plain field, which has the
+  focus at once and keeps what is typed until the list arrives. No key reaches the code.
+- **The list** is Base UI's Autocomplete in our own dialog, not shadcn/ui's command: that is built on cmdk,
+  which brings Radix's dialog beside the one we have. Autocomplete says the active entry and the number of
+  results to a screen reader, and writes no style into the server's HTML.
+- **The shortcuts** are in `lib/keyboard.ts`, which already spelled them; `isPressed` is the one function
+  that compares. TanStack Hotkeys had its first stable version on 2026-12-16, too young for our rule
+  of two weeks, and here it would replace about twenty lines.
+
+What holds it: `tests/browser/components.test.ts` opens every component under the real policy, by
+keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
+editor against what is painted behind it: selection, matches, current line, errors.
+`tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
+included. `tests/e2e/header.test.ts` and `palette.test.ts` go from every page to every other by keyboard. `pnpm check:size`, part of
+`pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
+
 ## Web app security
 
 - One wrapper around Start's handler (`apps/web/src/server/request-policy.ts`) does all of the
@@ -742,9 +816,11 @@ HTML from the server and after hydration.
 - The worker script has its own CSP: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'`. Every
   built file carries it; it means something only on a worker's script. Anything else that is not a
   page gets `default-src 'none'`.
-- The CSP also blocks style attributes in markup. That is why dialogs are the browser's own
-  `<dialog>` and not Radix's, which writes them, and why the editor replaces a selection itself when
-  the learner types over it: Chromium would copy the old colour into a style attribute.
+- The CSP also blocks style attributes in markup. Base UI's popups do not exist in the server's HTML and
+  set their place by script, which the CSP allows. Its switch would bring a style attribute, so the
+  server draws a plain button that looks the same. A component that adds a `<style>` without the nonce
+  cannot be used, which is why toasts are Base UI's and not sonner's. The editor replaces a selection
+  itself when the learner types over it: Chromium would copy the old colour into a style attribute.
 - Also: `Cross-Origin-Opener-Policy: same-origin`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer`, an empty `Permissions-Policy`, HSTS in production.
 - Content renders from the Doc tree. There is no `dangerouslySetInnerHTML`; raw HTML in
@@ -891,7 +967,7 @@ Apache-2.0 for everything, a discrepancy NOTICE records). Neither licence depend
 whether anyone profits. COURSE-FORMAT.md, "Attribution and licences", is the author's rule
 set; this is how the platform meets it.
 
-- **Licence texts.** Unmodified copies of both upstream licence files and of the fonts' licence are
+- **Licence texts.** Unmodified copies of both upstream licence files and of the fonts' licences are
   in `LICENSES/`, copied into the image and served at `/licenses/<name>.txt`, with the licences of the
   npm packages in the browser bundle at `/licenses/browser-packages.txt` and one file for each part of
   the two images.
@@ -910,7 +986,8 @@ set; this is how the platform meets it.
 - **Credits page** (`/credits`, public): Comprehensive Rust and its contributors with the
   details above, both licence texts, and the open-source software we distribute: the npm
   packages in the browser bundle (Vite's `build.license` writes their licence file at build
-  time; minification keeps legal comments), fonts (IBM Plex, OFL-1.1, the official files unmodified) and icons, the Rust standard library
+  time; minification keeps legal comments), fonts (Mona Sans, Mona Sans Mono and Handjet, OFL-1.1, subsets under names of
+  our own) and icons, shadcn/ui, whose components we changed, the Rust standard library
   compiled into every program learners download, and everything in the two published images.
 - **Notices of the images.** `tools/notices` makes one list for each image while it is built, from the
   package databases, lock files and licence files of the pinned versions. A part without a licence text,
@@ -988,7 +1065,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
-| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to the nsjail compiler's own https: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, a dev-jail compiler refused, a renewed certificate, no secret in `docker inspect`; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
+| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to the nsjail compiler's own https: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused, a renewed certificate, no secret in `docker inspect`; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
 | Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
@@ -996,7 +1073,8 @@ with its name. Production refuses insecure combinations instead of warning.
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
 licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
 release does, scans them and rehearses the push. The sandbox and browser suites are
-CI jobs of their own, because they need Docker and Chromium.
+CI jobs of their own, because they need Docker and Chromium. `tools/ci.ts` decides which of these jobs a
+change needs. It leaves a job out only when it is certain; a release and the weekly run have all of them.
 
 ## Deployment
 
@@ -1015,7 +1093,8 @@ CI jobs of their own, because they need Docker and Chromium.
   check passes, tagged with the version and the commit SHA. Compose files reference digests. A tag on
   `main` starts it ([RELEASES.md](RELEASES.md)).
 - Backups: a one-shot compose service copies SQLite with `VACUUM INTO` while the app runs, every night
-  from a systemd timer of the host. It has no network and no secret. A copy gets its name after an
+  from a systemd timer of the host. It has no network and no secret, so the call that tells a monitor about
+  a good copy is made by the host's unit. A copy gets its name after an
   integrity check, and the newest 14 are kept. The same service restores, and refuses while the app has
   the database open.
 - Upgrade order: compiler first (profiles are additive), then app. Rollback: the previous digest.

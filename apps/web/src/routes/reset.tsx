@@ -29,7 +29,7 @@ const Reset = ({ link }: { readonly link: WorkingLink }) => {
   if (done) {
     return (
       <>
-        <h1 className="font-semibold text-3xl">Your password is changed</h1>
+        <h1>Your password is changed</h1>
         <p role="status" className="mt-3 max-w-prose">
           Sign in with it and a code from your authenticator app.
         </p>
@@ -52,9 +52,9 @@ const Reset = ({ link }: { readonly link: WorkingLink }) => {
   }
   return (
     <>
-      <h1 className="font-semibold text-3xl">Choose a new password</h1>
+      <h1>Choose a new password</h1>
       <p className="mt-3 max-w-prose">
-        For the account <strong className="font-semibold">{link.username}</strong>. It is signed out everywhere else.
+        For the account <strong>{link.username}</strong>. It is signed out everywhere else.
       </p>
       <Form send={send} submit="Change password">
         {link.username !== null && <KnownUsername username={link.username} />}

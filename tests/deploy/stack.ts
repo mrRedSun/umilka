@@ -79,6 +79,7 @@ export const makeStack = () => {
 
   return {
     project,
+    directory,
     configure,
     pin,
     compose,

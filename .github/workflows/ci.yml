@@ -1,13 +1,17 @@
 name: CI
 
+# The job `check` runs first and decides which of the others a change needs: tools/ci.ts has the rule. A job
+# is left out only when the rule said `skip`. When the rule or `check` fails, the others run.
 on:
   pull_request:
+    # A draft runs `check` alone, so the rest has to start when it is marked ready.
+    types: [opened, reopened, synchronize, ready_for_review]
   push:
     branches: [main]
   schedule:
     # New advisories appear without a commit: check the main branch every Monday.
     - cron: "23 5 * * 1"
-  # Everything here has to pass before release.yml publishes.
+  # Everything here has to pass before release.yml publishes, whatever changed.
   workflow_call:
     inputs:
       version:
@@ -26,42 +30,67 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      # To see what an earlier run passed.
+      actions: read
+    outputs:
+      sandbox: ${{ steps.plan.outputs.sandbox }}
+      nsjail: ${{ steps.plan.outputs.nsjail }}
+      browser: ${{ steps.plan.outputs.browser }}
+      e2e: ${{ steps.plan.outputs.e2e }}
+      deploy: ${{ steps.plan.outputs.deploy }}
+      images: ${{ steps.plan.outputs.images }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The rule compares with earlier commits.
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - id: plan
+        name: Which jobs this change needs
+        # Not through a pipe, which would hide a failure.
+        run: |
+          node tools/ci.ts > "$RUNNER_TEMP/plan.txt"
+          cat "$RUNNER_TEMP/plan.txt"
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
+          GH_TOKEN: ${{ github.token }}
+      # The name says which files this run checks. After the merge, `main` looks for the name and does not
+      # repeat what passed. Without it `main` runs everything, so a failure here is no failure of the change.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        with:
+          name: tree-${{ steps.plan.outputs.tree }}
+          path: ${{ runner.temp }}/plan.txt
+          overwrite: true
+          retention-days: 7
+      - id: install
+        if: steps.plan.outputs.check != 'skip'
+        run: pnpm install --frozen-lockfile
       # Format, lint, types, tests with the layer test, course content, licences, advisories and
       # the web build: the same command a developer runs.
-      - run: pnpm check
+      - if: steps.plan.outputs.check != 'skip'
+        run: pnpm check
       # The runner's image has it.
-      - run: shellcheck deploy/compiler/certificates.sh
-
-  # Attribution against the pinned upstream commit needs the network, so a failure to reach it
-  # does not hide the result of the other checks.
-  upstream:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm content upstream
+      - if: steps.plan.outputs.check != 'skip'
+        run: shellcheck deploy/compiler/certificates.sh
+      # Attribution against the pinned upstream commit needs the network. It has a step of its own, which
+      # runs after a failure too, so neither hides the result of the other.
+      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm content upstream
 
   # Builds the compiler image and runs the escape suite, the Rust harness, content verify and the
   # shutdown tests against it. Nothing is published.
   sandbox:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.sandbox != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -79,6 +108,8 @@ jobs:
   # The same suite against the jail production uses, and its own probes. The containers get exactly
   # what deploy/compiler/compose.yaml gives them: nothing is privileged.
   nsjail:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.nsjail != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -108,6 +139,8 @@ jobs:
 
   # The browser executor and the Vim keys in real Chromium.
   browser:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.browser != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -126,6 +159,8 @@ jobs:
   # The built app, the sandbox and Chromium together: both sample lessons, the raw traffic,
   # accessibility, shutdown.
   e2e:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.e2e != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -144,6 +179,8 @@ jobs:
   # The app's image as deploy/app/compose.yaml starts it, behind TLS and with an nsjail compiler: a
   # lesson, backup and restore, an upgrade and the way back. Nothing is published.
   deploy:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.deploy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -165,6 +202,8 @@ jobs:
   # source code fetched, scanned, and pushed to a registry that lives in this job. A release publishes the
   # files this job made. Nothing here may write to a package.
   images:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.images != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
