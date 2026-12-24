@@ -63,7 +63,8 @@ machine_ssh -n 'ps -eo rss,comm --sort=-rss | head -n 12'
 busy='awk "/^cpu /{print \$2+\$3+\$4+\$6+\$7+\$8+\$9}" /proc/stat'
 before="$(machine_ssh -n "$busy")"
 sleep 300
-echo "$((($(machine_ssh -n "$busy") - before) / 3)) permille of one CPU over five minutes"
+# In hundredths of a second, so 30000 are all of one CPU.
+echo "$((($(machine_ssh -n "$busy") - before) / 3)) hundredths of a percent of one CPU over five minutes"
 
 part "Times"
 times "warm" 1 > /dev/null
@@ -81,6 +82,7 @@ times "first after a restart" 1
 
 part "Every lesson, three times"
 before="$(killed)"
+begin="$(machine_ssh -n date --utc +%FT%TZ)"
 for directory in "${courses[@]}"; do for _ in {1..3}; do
   started="$SECONDS"
   verify "$directory"
@@ -88,9 +90,14 @@ for directory in "${courses[@]}"; do for _ in {1..3}; do
 done; done
 [ "$(killed)" = "$before" ] || { echo "FAILED: the memory limit ended something" >&2; exit 1; }
 echo "ok: the memory limit ended nothing"
-machine_ssh -n docker logs umilka-compiler-compiler-1 2> /dev/null | jq -s -r '
-  [.[].annotations.memoryMiB | numbers] | sort |
-  "\(length) jobs: smallest \(first) MiB, median \(.[length / 2 | floor]) MiB, largest \(last) MiB"'
+# Files that a job is the first to read count as its memory, so jobs from before are listed apart.
+jobs() {
+  machine_ssh -n docker logs "$2" "$3" umilka-compiler-compiler-1 2> /dev/null | jq -s -r --arg which "$1" '
+    [.[].annotations.memoryMiB | numbers] | sort |
+    "\(length) jobs \($which): smallest \(first) MiB, median \(.[length / 2 | floor]) MiB, largest \(last) MiB"'
+}
+jobs "of the lessons" --since "$begin"
+jobs "before them, some with nothing in memory" --until "$begin"
 memory
 
 part "Programs that try to use it up"

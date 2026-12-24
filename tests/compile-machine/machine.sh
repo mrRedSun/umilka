@@ -80,7 +80,8 @@ END
   [ ! -w /dev/kvm ] || accelerator=(-accel kvm -cpu host)
   echo "QEMU with ${accelerator[1]%%,*}: ${cores} CPU, $memory MiB of memory, $disk GB of disk"
   qemu-system-x86_64 "${accelerator[@]}" -smp "$cores" -m "$memory" -display none -monitor none -serial "file:$work/console.log" \
-    -drive file=disk.qcow2,if=virtio,cache=unsafe -drive file=seed.img,if=virtio,format=raw \
+    -device virtio-scsi-pci -drive file=disk.qcow2,if=none,id=disk,cache=unsafe -device scsi-hd,drive=disk \
+    -drive file=seed.img,if=ide,format=raw,media=cdrom \
     -netdev "user,id=net,restrict=on,hostfwd=tcp:$address:$ssh_port-:22,hostfwd=tcp:$address:8787-:8787" \
     -device virtio-net-pci,netdev=net &
   machine=$!
