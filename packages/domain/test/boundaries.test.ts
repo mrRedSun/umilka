@@ -6,6 +6,7 @@ import {
   CheckTicketId,
   type CodeBlock,
   codeBlocksIn,
+  codePlaces,
   Doc,
   FilePath,
   findCode,
@@ -114,6 +115,18 @@ describe("findCode", () => {
     expect(findCode([main], "f")).toEqual({ path: "main.rs", line: 3, column: 13 })
     expect(findCode([file("main.py", "größe = 1")], "gr")).toBeNull()
     expect(findCode([main], "print")).toBeNull()
+  })
+
+  it("has all the other places too, in the order of the files and lines", () => {
+    const places = codePlaces([main, file("more.rs", "fn i() { i }")], "i").map(({ path, line, column }) => [
+      ...[path, line, column],
+    ])
+    expect(places).toEqual([
+      ["main.rs", 3, 9],
+      ["main.rs", 4, 27],
+      ["more.rs", 1, 4],
+      ["more.rs", 1, 10],
+    ])
   })
 
   it("does not find what is hidden, spans lines or is empty", () => {

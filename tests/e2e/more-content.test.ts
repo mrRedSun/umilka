@@ -3,37 +3,20 @@
  * learner-written tests, a diagram, and content that changes after a learner finished it. The
  * course is a copy of the built one with those things put in.
  */
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Course, CourseBundle, FilePath, type Lesson, SourceFiles, type Step } from "@workspace/domain"
+import { FilePath, SourceFiles, type Step } from "@workspace/domain"
 import { Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
 import { catalogDir, exercise, setVim, step, useApp } from "./app.ts"
+import { writeChanged } from "./courses.ts"
 import { right } from "./programs.ts"
 
 const catalog = mkdtempSync(join(tmpdir(), "umilka-e2e-more-"))
-const Bundle = Schema.fromJsonString(CourseBundle)
-const file = join(catalog, "rust-fundamentals.json")
 const asset = "0123456789abcdef.svg"
-
-const write = (change: (step: Step) => Step) => {
-  const bundle = Schema.decodeUnknownSync(Bundle)(readFileSync(join(catalogDir, "rust-fundamentals.json"), "utf8"))
-  const [firstModule, ...modules] = bundle.course.modules
-  // The first sample lesson, wherever it is in the module.
-  const edit = (lesson: Lesson): Lesson => {
-    if (lesson.id !== "types-and-values") return lesson
-    const [firstStep, ...steps] = lesson.steps
-    return { ...lesson, steps: [change(firstStep), ...steps.map(change)] }
-  }
-  const [firstLesson, ...lessons] = firstModule.lessons
-  const course: Course = {
-    ...bundle.course,
-    modules: [{ ...firstModule, lessons: [edit(firstLesson), ...lessons.map(edit)] }, ...modules],
-  }
-  writeFileSync(file, Schema.encodeSync(Bundle)({ ...bundle, course }))
-}
+const write = (change: (step: Step) => Step) => writeChanged(catalog, change)
 
 const files = (entries: Record<string, string>) => Schema.decodeUnknownSync(SourceFiles)(entries)
 const extended = (step: Step): Step => {

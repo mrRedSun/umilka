@@ -15,6 +15,7 @@ Nothing is deployed yet.
 - [Design](docs/DESIGN.md): architecture, extension points, request flows, sandbox threat
   model, auth, persistence, testing and deployment.
 - [Operations](docs/OPERATIONS.md): install, reverse proxy, backups, restore, upgrade, going back.
+- [The compile machine](docs/COMPILE-MACHINE.md): the VM that compiles, from nothing, and looking after it.
 - [Course format](docs/COURSE-FORMAT.md): the author's spec.
 - [Plan](docs/PLAN.md): implementation phases and the Rust lesson map.
 - [Glossary](GLOSSARY.md) and [decisions](docs/adr/).
@@ -54,20 +55,20 @@ app's settings are in [docs/DESIGN.md](docs/DESIGN.md#configuration).
 ```sh
 pnpm check     # everything CI runs: format, lint, types, tests, licences, advisories, web build
 pnpm format    # fix formatting and import order
-pnpm test      # tests only, the layer test included
+pnpm test      # tests only, the layer test included; needs openssl
 pnpm routes    # regenerate the route tree after adding routes
 pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, upstream, build, new
 
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
 pnpm check:nsjail    # the same against the production jail; needs Docker 28 and cgroup v2
 pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
-pnpm check:deploy    # both images as production starts them; needs Docker, nsjail's needs, openssl, Chromium
+pnpm check:deploy    # both images as production starts them; needs Docker, nsjail's needs, openssl, Chromium, systemd
 pnpm check:release   # the push of a release, to a registry on this machine; needs Docker
 pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
 pnpm jail:cost       # what a compile job costs in each jail
 pnpm timings         # Run and Check, from the page to the graded result
-node tools/measure-lesson.ts   # after pnpm build: size of the browser's scripts, all and for a lesson
+pnpm check:size      # after pnpm build: what the browser downloads, against its budget
 ```
 
 On one machine, run `check:sandbox`, `check:e2e` and `check:deploy` one after the other. The first and
@@ -75,9 +76,15 @@ the last add and remove Docker networks, and Chromium drops its open requests wh
 (`net::ERR_NETWORK_CHANGED`). At its end `check:sandbox` also looks for containers left behind, and
 would find those of the others. CI gives each suite a machine of its own.
 
+CI runs a suite only when a change touches something it tests. [tools/ci.ts](tools/ci.ts) has the rule, and
+says what a change starts: `node tools/ci.ts courses/rust/x.md apps/web/src/y.tsx`. A file it does not know
+starts everything. A draft pull request runs `pnpm check` alone, so keep one a draft while you still push to
+it. `main` does not repeat what a pull request passed with exactly the same files. The weekly run and a release
+run everything.
+
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
-needs the network, so CI runs it as its own job.
+needs the network, so it is not part of `pnpm check`. CI runs it after that.
 
 ### Accounts
 
@@ -133,7 +140,7 @@ docker compose -f deploy/dev/compose.yaml down --volumes
 | --- | --- | --- |
 | `COMPILER_TOKEN` | required, 32 characters or more | the bearer token of the service |
 | `COMPILER_PORT` | 8787 | port on 127.0.0.1 |
-| `COMPILER_SLOTS`, `COMPILER_QUEUE` | 2, 16 | compiles at once, and how many may wait |
+| `COMPILER_SLOTS`, `COMPILER_QUEUE` | 2, 0 | compiles at once, and how many may wait here; the app has a queue of its own |
 
 The jail keeps no state, so there is nothing to back up. To go back, check out the earlier
 commit and run `up --build` again.
@@ -143,7 +150,9 @@ dependencies between packages, and `tools/licences.ts` the allowed licences with
 exception and its reason.
 
 Deployment is Docker Compose: the app on one host (`deploy/app`) and the compile service in its own VM
-(`deploy/compiler`). [docs/OPERATIONS.md](docs/OPERATIONS.md) is the way to install and run the app.
+(`deploy/compiler`). [docs/OPERATIONS.md](docs/OPERATIONS.md) is the way to install and run the app, and
+[docs/COMPILE-MACHINE.md](docs/COMPILE-MACHINE.md) the way to the VM. For learners you know, both can also run
+[on one machine](docs/OPERATIONS.md#everything-on-one-machine).
 CI alone publishes the images; [docs/RELEASES.md](docs/RELEASES.md) says how a release is made. To build
 both here: `docker buildx bake`.
 

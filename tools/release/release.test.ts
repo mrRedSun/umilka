@@ -3,6 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { type Facts, mergedLine, notes } from "./notes.ts"
+import { repositoryVisibility } from "./publish.ts"
 import { type Fetch, isPublic } from "./registry.ts"
 import { releaseProblems, type State } from "./release.ts"
 import { type Accepted, type Finding, findingProblems, parseReport, summary } from "./scan.ts"
@@ -127,6 +128,37 @@ describe("whether a stranger can pull", () => {
     await expect(ask(refusal(), new Response("", { status: 503 }))).rejects.toThrow("cannot tell")
     await expect(ask(refusal(), token(), refusal(500))).rejects.toThrow("cannot tell")
     await expect(ask(refusal(), Response.json({}))).rejects.toThrow("cannot tell")
+  })
+})
+
+describe("repository visibility", () => {
+  const ask =
+    (response: Response): Fetch =>
+    async () =>
+      response
+
+  it("tells private from public", async () => {
+    await expect(repositoryVisibility("somebody/umilka", "token", ask(Response.json({ private: true })))).resolves.toBe(
+      "private",
+    )
+    await expect(
+      repositoryVisibility("somebody/umilka", "token", ask(Response.json({ private: false }))),
+    ).resolves.toBe("public")
+  })
+
+  it("stops when GitHub does not answer clearly", async () => {
+    await expect(
+      repositoryVisibility("somebody/umilka", "token", ask(new Response("", { status: 500 }))),
+    ).rejects.toThrow("cannot tell")
+    await expect(
+      repositoryVisibility("somebody/umilka", "token", ask(new Response("", { status: 403 }))),
+    ).rejects.toThrow("cannot tell")
+    await expect(repositoryVisibility("somebody/umilka", "token", ask(Response.json({})))).rejects.toThrow(
+      "cannot tell",
+    )
+    await expect(
+      repositoryVisibility("somebody/umilka", "token", ask(Response.json({ private: "no" }))),
+    ).rejects.toThrow("cannot tell")
   })
 })
 

@@ -2,8 +2,8 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { carry, forms, linkFrom, local, password, seed, setupLink, withDatabase } from "./accounts.ts"
-import { useApp } from "./app.ts"
-import { accessibilityProblems } from "./axe.ts"
+import { fromAccountMenu, useApp } from "./app.ts"
+import { expectFinished, widthInUse } from "./layout.ts"
 
 /** With every way in, so each page shows all it can. Nothing answers at the issuer's address. */
 const app = useApp({
@@ -70,36 +70,72 @@ const states: ReadonlyArray<readonly [name: string, open: () => Promise<{ page: 
     },
   ],
   [
-    "the settings, with TOTP being turned on",
+    "a link that could not be checked",
     async () => {
       const visit = await app.visit("/credits")
-      await carry(visit.page, await signedIn())
-      await visit.page.goto(`${app.server().origin}/settings`)
-      await forms(visit.page).press("Turn on")
-      await visit.page.getByRole("img", { name: /QR code/ }).waitFor()
+      await visit.page.route("**/_serverFn/**", (route) => route.abort())
+      await visit.page.goto(`${app.server().origin}/invite#a-link`)
+      await visit.page.getByRole("heading", { name: "The link could not be checked" }).waitFor()
+      visit.complaints.splice(0)
       return visit
     },
   ],
   [
-    "the settings, signed out meanwhile",
+    "a new password that is set",
+    async () => {
+      seed(app, "ada")
+      // With codes the password alone does not sign in, so the page says what comes next.
+      withDatabase(app, (db) => db.exec("UPDATE users SET totp_enabled = 1, totp_secret = x'00'"))
+      const visit = await app.visit(local(await linkFrom(app, "reset", "ada")))
+      await visit.page.getByLabel("New password", { exact: true }).fill("a much better password")
+      await forms(visit.page).press("Change password")
+      await visit.page.getByRole("heading", { name: "Your password is changed" }).waitFor()
+      return visit
+    },
+  ],
+  [
+    "signed out",
     async () => {
       const visit = await app.visit("/credits")
-      await carry(visit.page, await signedIn())
-      await visit.page.goto(`${app.server().origin}/settings`)
-      withDatabase(app, (db) => db.exec("DELETE FROM sessions"))
-      await forms(visit.page).press("Turn on")
-      await visit.page.getByRole("link", { name: "Sign in to go on" }).waitFor()
+      await carry(visit.page, seed(app, "ada"))
+      await visit.page.goto(app.server().origin)
+      await fromAccountMenu(visit.page, "Sign out")
+      await visit.page.getByText("You are signed out.").waitFor()
+      return visit
+    },
+  ],
+  ["the credits", () => app.visit("/credits")],
+  [
+    "a page that is not there",
+    async () => {
+      const visit = await app.visit("/nope")
+      await visit.page.getByRole("heading", { name: "There is nothing here" }).waitFor()
+      visit.complaints.splice(0)
+      return visit
+    },
+  ],
+  [
+    "a page that did not load",
+    async () => {
+      const visit = await app.visit("/credits")
+      await carry(visit.page, seed(app, "ada"))
+      await visit.page.goto(app.server().origin)
+      await visit.page.waitForLoadState("networkidle")
+      await visit.page.route("**/_serverFn/**", (route) => route.abort())
+      await visit.page.getByRole("link", { name: "Rust fundamentals" }).first().click()
+      await visit.page.getByRole("button", { name: "Try again" }).waitFor()
+      await visit.page.unroute("**/_serverFn/**")
+      visit.complaints.splice(0)
       return visit
     },
   ],
 ]
 
 describe.each(states)("%s", (_name, open) => {
-  it("follows the rules in light, dark and on a phone", async () => {
+  it("follows the rules in light, dark and on a phone, and fits every window", async () => {
     const { page } = await open()
     await page.waitForLoadState("networkidle")
-    expect(await accessibilityProblems(page)).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await expectFinished(page)
   })
 })
 
@@ -153,26 +189,62 @@ describe("the forms", () => {
     ])
   })
 
-  it("change a password and sign the other browsers out", async () => {
+  it("say what is wrong when a field is left, and stop as soon as it is right", async () => {
+    const { page } = await app.visit(local(await linkFrom(app, "invite")))
+    const { field } = forms(page)
+    const username = field("Username")
+    const isWrong = () => username.getAttribute("aria-invalid")
+    // Nobody is told off for going through empty fields.
+    await username.focus()
+    await page.keyboard.press("Tab")
+    expect(await isWrong()).toBeNull()
+    await username.fill("B")
+    expect(await isWrong()).toBeNull()
+    await page.keyboard.press("Tab")
+    await expect.poll(isWrong).toBe("true")
+    // The words are there, and the keyboard is where the learner went.
+    expect(await username.evaluate((input) => input === document.activeElement)).toBe(false)
+    await username.press("End")
+    await page.keyboard.type("!")
+    await expect.poll(() => username.inputValue()).toBe("B!")
+    expect(await isWrong()).toBe("true")
+    await username.fill("bo")
+    await expect.poll(isWrong).toBeNull()
+  })
+
+  it("send what was typed before the page was live", async () => {
+    seed(app, "ada")
     const { page } = await app.visit("/credits")
+    let live = () => {}
+    const held = new Promise<void>((resolve) => {
+      live = resolve
+    })
+    await page.route("**/assets/*.js", async (route) => {
+      await held
+      await route.continue()
+    })
+    await page.goto(`${app.server().origin}/sign-in`, { waitUntil: "commit" })
+    await forms(page).field("Username").fill("ada")
+    await page.locator("input[name=password]").fill(password)
+    live()
+    await forms(page).press("Sign in")
+    await page.getByRole("heading", { name: "Your courses" }).waitFor()
+  })
+})
+
+describe("the window", () => {
+  it.each([
+    [1440, 900],
+    [1920, 1080],
+    [2560, 1440],
+  ])("is used by sign-in and the settings at %i px", async (width, height) => {
+    const { page } = await app.visit("/sign-in", { viewport: { width, height } })
+    expect(await widthInUse(page)).toBeGreaterThan(0.8)
     await carry(page, seed(app, "ada"))
-    const other = await app.visit("/sign-in")
-    await forms(other.page).signIn("ada")
-    await other.page.getByRole("heading", { name: "Your courses" }).waitFor()
     await page.goto(`${app.server().origin}/settings`)
-    await page.getByText("In this browser and 1 other.").waitFor()
-    const change = async (current: string) => {
-      await page.getByLabel("Current password", { exact: true }).fill(current)
-      await page.getByLabel("New password", { exact: true }).fill("a much better password")
-      await forms(page).press("Change password")
-    }
-    await change("wrong password")
-    await page.getByText("That is not your current password.").waitFor()
-    await change(password)
-    await page.getByText("Your password is changed.").waitFor()
-    await page.getByText("In this browser only.").waitFor()
-    expect(await page.getByLabel("New password", { exact: true }).inputValue()).toBe("")
-    await other.page.reload()
-    await other.page.getByRole("heading", { name: "Sign in" }).waitFor()
+    expect(await widthInUse(page)).toBeGreaterThan(0.8)
+    // A field is as wide as what one types into it.
+    const field = await page.getByLabel("Current password", { exact: true }).boundingBox()
+    expect(field?.width).toBeLessThan(480)
   })
 })

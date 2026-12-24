@@ -1,4 +1,4 @@
-/** Bounded concurrency with a bounded queue. A job past both is refused at once, never parked. */
+/** Bounded concurrency with a bounded queue, usually of none. A job past both is refused at once, never parked. */
 import { SandboxBusy } from "@workspace/compiler-protocol"
 import { Effect, Semaphore } from "effect"
 

@@ -5,11 +5,13 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./client": "./src/client.ts"
+    "./client": "./src/client.ts",
+    "./parser": "./src/parser.ts"
   },
   "dependencies": {
     "@codemirror/lang-rust": "6.0.2",
     "@codemirror/state": "6.7.6",
+    "@lezer/rust": "1.0.3",
     "@workspace/domain": "workspace:*",
     "@workspace/runner": "workspace:*",
     "effect": "4.2.1"

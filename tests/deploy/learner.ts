@@ -56,13 +56,13 @@ const doStep = async (page: Page): Promise<boolean> => {
   } else if (isIn(id, answers)) {
     for (const [index, options] of answers[id].entries()) {
       if (index > 0) await page.getByRole("button", { name: "Next question" }).click()
-      for (const option of options) await page.getByLabel(option, { exact: true }).click()
-      await page.getByRole("button", { name: "Check", exact: true }).click()
-      await page.getByText("Correct", { exact: true }).waitFor()
+      for (const option of options) await page.getByRole("radio", { name: option, exact: true }).click()
+      await page.getByRole("button", { name: "Check answer" }).click()
+      await page.getByText("Right", { exact: true }).waitFor()
     }
   }
-  const on = page.getByRole("button", { name: /^(Continue|Next step|Next lesson|Finish)$/ })
-  const last = /lesson|Finish/.test(await on.innerText())
+  const on = page.getByRole("button", { name: /^(Continue|Next step|Finish lesson)$/ })
+  const last = /Finish/.test(await on.innerText())
   await on.click()
   await page.waitForURL((url) => url.searchParams.get("step") !== id)
   return !last

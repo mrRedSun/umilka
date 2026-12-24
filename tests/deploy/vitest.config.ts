@@ -1,4 +1,5 @@
-/** `pnpm check:deploy`: the published shape of the app. Needs Docker, openssl and Playwright's Chromium. */
+/** `pnpm check:deploy`: the published shape of the app. Needs Docker, openssl, Playwright's
+ * Chromium, and systemd as root or through sudo. */
 import { defineConfig } from "vitest/config"
 
 export default defineConfig({

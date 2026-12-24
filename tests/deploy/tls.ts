@@ -1,6 +1,9 @@
-/** The TLS ends of these tests: a private CA with one certificate, and a proxy that speaks https for others. */
+/**
+ * TLS in front of what does not speak it itself: the app, the identity provider and the dev jail's service.
+ * The compile service of production does, with a certificate of a CA of its own (tests/support/sandbox.ts).
+ */
 import { execFileSync } from "node:child_process"
-import { chmodSync, writeFileSync } from "node:fs"
+import { chmodSync } from "node:fs"
 import { request } from "node:http"
 import { createServer } from "node:https"
 import { join } from "node:path"
@@ -10,28 +13,17 @@ export const names = {
   app: "app.test",
   issuer: "issuer.test",
   compiler: "compiler.test",
+  secondCompiler: "second-compiler.test",
   devCompiler: "dev-compiler.test",
 } as const
 
 /** ca.pem, cert.pem and key.pem, for `names`. For one run of the tests, so anybody may read the key. */
 export const makeCertificates = (directory: string): void => {
-  const openssl = (...args: ReadonlyArray<string>) =>
-    execFileSync("openssl", [...args], { cwd: directory, stdio: ["ignore", "ignore", "pipe"] })
-  const newKey = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
-  writeFileSync(
-    join(directory, "names"),
-    `subjectAltName=${Object.values(names)
-      .map((name) => `DNS:${name}`)
-      .join(",")}`,
-  )
-  openssl(..."req -x509 -days 2 -subj /CN=test-ca -keyout ca.key -out ca.pem".split(" "), ...newKey)
-  openssl(..."req -new -subj /CN=test -keyout key.pem -out cert.csr".split(" "), ...newKey)
-  openssl(
-    ..."x509 -req -days 2 -in cert.csr -CA ca.pem -CAkey ca.key -CAcreateserial -extfile names -out cert.pem".split(
-      " ",
-    ),
-  )
-  for (const file of ["ca.pem", "cert.pem", "key.pem"]) chmodSync(join(directory, file), 0o644)
+  const script = join(import.meta.dirname, "../../deploy/compiler/certificates.sh")
+  const { compiler: _, secondCompiler: __, ...proxied } = names
+  execFileSync(script, ["ca", directory], { stdio: "pipe" })
+  execFileSync(script, ["certificate", directory, directory, ...Object.values(proxied)], { stdio: "pipe" })
+  chmodSync(join(directory, "key.pem"), 0o644)
 }
 
 /** Sends each request on to the http address of the name it is for, as a reverse proxy does. */

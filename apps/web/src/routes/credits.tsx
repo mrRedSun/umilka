@@ -6,7 +6,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { SourceNotice } from "../components/attribution.tsx"
 import { PartList } from "../components/part-list.tsx"
-import { Page } from "../components/shell.tsx"
+import { type PageSection, SectionedPage } from "../components/sectioned-page.tsx"
 import { pageTitle } from "../lib/page-title.ts"
 import { call } from "../server/call.ts"
 import { GetCredits, type PartCredit } from "../server/contracts.ts"
@@ -29,67 +29,128 @@ function Credits() {
   const programs = images?.compiler.filter(isInPrograms) ?? []
   const compiler = images?.compiler.filter((part) => !isInPrograms(part)) ?? []
   return (
-    <Page>
-      <h1 className="font-semibold text-3xl">Credits and licences</h1>
-      <p className="mt-3 text-lg text-muted-foreground">
-        This site stands on other people's work. Here is whose, and under which terms.
-      </p>
-
-      <h2 className="mt-12 font-semibold text-xl">Course material</h2>
-      {sources.map((source) => (
-        <section key={source.url} aria-label={source.title} className="mt-3">
-          <SourceNotice source={source} />
-        </section>
-      ))}
-      <p className="mt-3">Each lesson lists the pages it adapts, what changed, and which steps are new.</p>
-
-      <h2 className="mt-12 font-semibold text-xl">Fonts</h2>
-      <p className="mt-3">
-        IBM Plex Sans and IBM Plex Mono. Copyright © 2017 IBM Corp. with Reserved Font Name "Plex". The official files,
-        unmodified, under the{" "}
-        <a href="/licenses/OFL-1.1.txt" className="link">
-          SIL Open Font License 1.1
-        </a>
-        .
-      </p>
-
-      <h2 className="mt-12 font-semibold text-xl">In the programs you compile</h2>
-      <p className="mt-3">
-        Every program you run here contains parts of the Rust standard library, copyright the Rust Project contributors.
-        It is available under the{" "}
-        <a href="/licenses/Apache-2.0.txt" className="link">
-          Apache License 2.0
-        </a>{" "}
-        or the MIT licence.
-      </p>
-      {images !== null && <PartList parts={programs} />}
-
-      <h2 className="mt-12 font-semibold text-xl">Software on this page</h2>
-      <p className="mt-3">
-        The open-source packages your browser downloads.{" "}
-        <a href="/licenses/browser-packages.txt" className="link">
-          All their licence texts
-        </a>
-      </p>
-      <PartList parts={packages} />
-
-      <h2 className="mt-12 font-semibold text-xl">Software on the server</h2>
-      {images === null ? (
-        <p className="mt-3">
-          This is a development build. A release lists here everything in its two container images.
+    <SectionedPage
+      title="Credits and licences"
+      intro={
+        <p className="mt-2 max-w-prose text-muted-foreground">
+          This site stands on other people's work. Here is whose, and under which terms.
         </p>
-      ) : (
-        <>
-          <p className="mt-3">
-            This site runs from two container images. Whoever may download them finds the source code of their Debian
-            packages next to them, under the same version with "-sources" at its end.
-          </p>
-          <h3 className="mt-8 font-semibold">The app</h3>
-          <PartList parts={images.app} />
-          <h3 className="mt-8 font-semibold">The compiler</h3>
-          <PartList parts={compiler} />
-        </>
-      )}
-    </Page>
+      }
+      sections={[
+        {
+          id: "courses",
+          title: "Course material",
+          about: "Each lesson lists the pages it adapts, what changed, and which steps are new.",
+          content: (
+            <div className="space-y-6">
+              {sources.map((source) => (
+                <section key={source.url} aria-label={source.title} className="max-w-prose">
+                  <SourceNotice source={source} />
+                </section>
+              ))}
+            </div>
+          ),
+        },
+        {
+          id: "fonts",
+          title: "Fonts",
+          about:
+            "This site serves parts of them, with fewer characters and styles, under names of their own as the licence asks.",
+          content: <Fonts />,
+        },
+        { id: "components", title: "Components", content: <Components /> },
+        {
+          id: "programs",
+          title: "In the programs you compile",
+          about: (
+            <>
+              Every program you run here contains parts of the Rust standard library, copyright the Rust Project
+              contributors. It is available under the <Text href="/licenses/Apache-2.0.txt">Apache License 2.0</Text> or
+              the MIT licence.
+            </>
+          ),
+          content: images !== null && <PartList parts={programs} />,
+        },
+        {
+          id: "browser",
+          title: "Software on this page",
+          about: (
+            <>
+              The open-source packages your browser downloads.{" "}
+              <Text href="/licenses/browser-packages.txt">All their licence texts</Text>
+            </>
+          ),
+          content: <PartList parts={packages} />,
+        },
+        ...serverSections(images, compiler),
+      ]}
+    />
   )
 }
+
+type Images = ReturnType<typeof Route.useLoaderData>["images"]
+
+const serverSections = (images: Images, compiler: ReadonlyArray<PartCredit>): ReadonlyArray<PageSection> =>
+  images === null
+    ? [
+        {
+          id: "server",
+          title: "Software on the server",
+          about: "This is a development build. A release lists here everything in its two container images.",
+          content: null,
+        },
+      ]
+    : [
+        {
+          id: "server",
+          title: "Software on the server",
+          about:
+            'This site runs from two container images. Whoever may download them finds the source code of their Debian packages next to them, under the same version with "-sources" at its end.',
+          content: (
+            <>
+              <h3>The app</h3>
+              <PartList parts={images.app} />
+            </>
+          ),
+        },
+        {
+          id: "compiler",
+          title: "Software in the compiler",
+          about: "The second image, which builds the programs.",
+          content: <PartList parts={compiler} />,
+        },
+      ]
+
+/** The text of a licence, on this site. */
+const Text = ({ href, children }: { readonly href: string; readonly children: string }) => (
+  <a href={href} className="link">
+    {children}
+  </a>
+)
+
+const Work = ({ href, children }: { readonly href: string; readonly children: string }) => (
+  <a href={href} className="link" rel="noopener noreferrer">
+    {children}
+  </a>
+)
+
+const Fonts = () => (
+  <div className="max-w-prose space-y-3">
+    <p>
+      <Work href="https://github.com/github/mona-sans">Mona Sans and Mona Sans Mono</Work>. Copyright 2022 The Mona Sans
+      Project Authors, with Reserved Font Name "Mona". Under the{" "}
+      <Text href="/licenses/OFL-1.1-Mona-Sans.txt">SIL Open Font License 1.1 of Mona Sans</Text>.
+    </p>
+    <p>
+      <Work href="https://github.com/rosettatype/handjet">Handjet</Work>. Copyright 2018 The Handjet Project Authors.
+      Under the <Text href="/licenses/OFL-1.1-Handjet.txt">SIL Open Font License 1.1 of Handjet</Text>.
+    </p>
+  </div>
+)
+
+const Components = () => (
+  <p className="max-w-prose">
+    The buttons, dialogs and other controls began as <Work href="https://ui.shadcn.com">shadcn/ui</Work>, copyright 2023
+    shadcn, under the <Text href="/licenses/shadcn-ui.txt">MIT licence</Text>.
+  </p>
+)

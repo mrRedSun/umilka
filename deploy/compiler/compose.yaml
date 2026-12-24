@@ -1,21 +1,43 @@
 # The production compile sandbox: every job in an nsjail of its own (docs/adr/0002).
 #
-#   sudo apparmor_parser --replace deploy/compiler/apparmor.profile    # on a host with AppArmor
-#   COMPILER_IMAGE=... COMPILER_TOKEN=... docker compose -f deploy/compiler/compose.yaml up --detach --wait
+# docs/COMPILE-MACHINE.md sets up its machine from nothing and looks after it. There, compile-machine.sh does
+# all that follows from the app's host.
 #
+# It runs in a directory with this file, seccomp.json, .env and secrets/, as root:
+#
+#   apparmor_parser --replace apparmor.profile      on a host with AppArmor
+#   docker compose up --detach --wait
+#
+# .env has COMPILER_IMAGE, and COMPILER_LISTEN when the app is on another machine. No secret belongs in it.
 # COMPILER_IMAGE is in the release notes, as ghcr.io/mrredsun/umilka-compiler:<version>@sha256:<digest>.
-# The host signs in to ghcr.io first, as docs/OPERATIONS.md says for the app.
+# compile-machine.sh checks that digest on the app's host. The machine cannot reach ghcr.io: it gets the image
+# loaded, and names it by its version alone.
+#
+# secrets/ is a directory that only root may enter, with
+#   token      what the app has as COMPILER_TOKEN, 32 characters or more: openssl rand -hex 32
+#   key.pem    the key of the service's certificate
+#   cert.pem   the certificate, which is no secret
+# Compose mounts such files as they are, with the owner and the mode they have on the host. So token and
+# key.pem belong to user 10001, the service's, with mode 0400. Nobody else has to be able to read them:
+#   install -o 10001 -g 10001 -m 0400 <file> secrets/
+#
+# certificates.sh makes the private CA, which the app pins, and the certificate:
+#   ./certificates.sh ca <ca directory>                                      once, on the app's host
+#   ./certificates.sh certificate <ca directory> secrets <name or address>   now, and again to renew
+#
+# The service reads its files when it starts. This puts a new certificate or a new token to use, and
+# interrupts the jobs that run. After a new certificate the app needs no change. After a new token it
+# needs the same one:
+#   docker compose up --detach --wait --force-recreate compiler
 #
 # Two containers from one image, so nothing that handles a job shares a container with the token:
-#   compiler  user 10001, holds the token, answers HTTP, never runs rustc, has no capability
+#   compiler  user 10001, holds the token and the key, answers https, never runs rustc, has no capability
 #   jail      user 65534, runs nsjail, has no network and no secret
 # All they share is the directory with the jail's Unix socket.
 #
 # The host needs cgroup v2, Docker 28 or later (writable-cgroups) and unprivileged user namespaces.
 # No container is privileged, has CAP_SYS_ADMIN or sees the Docker socket. The jail tests itself at
 # every start: when a wall is missing, neither container becomes healthy, and the log says which.
-#
-# Still to come with the VM's runbook: TLS in front of the port, and the token as a secret.
 name: umilka-compiler
 
 x-hardened: &hardened
@@ -42,21 +64,32 @@ services:
       APP_ENV: production
       JAIL: nsjail
       JAIL_SOCKET: /run/jail/jail.sock
-      COMPILER_TOKEN: ${COMPILER_TOKEN:?the bearer token the app sends, 32 characters or more}
-      COMPILER_SLOTS: ${COMPILER_SLOTS:-2}
-      COMPILER_QUEUE: ${COMPILER_QUEUE:-16}
-    ports: ["127.0.0.1:${COMPILER_PORT:-8787}:8080"]
+      # Files, because docker inspect shows everything in this list.
+      COMPILER_TOKEN_FILE: /run/secrets/token
+      TLS_KEY_FILE: /run/secrets/key.pem
+      TLS_CERT_FILE: /run/cert.pem
+      # How many jobs at once. The app asks for the number, so nothing has to be changed there.
+      COMPILER_SLOTS: ${COMPILER_SLOTS:-1}
+      # The queue is in the app, so that nobody waits in two places.
+      COMPILER_QUEUE: ${COMPILER_QUEUE:-0}
+    secrets: [token, key.pem]
+    configs:
+      - { source: certificate, target: /run/cert.pem }
+    # An address of this machine and a port. A firewall in front lets only the app's host reach it.
+    ports: ["${COMPILER_LISTEN:-127.0.0.1:8787}:8080"]
     networks: [compiler]
     volumes: ["jail-socket:/run/jail:ro"]
-    mem_limit: 384m
-    memswap_limit: 384m
+    mem_limit: 256m
+    memswap_limit: 256m
     pids_limit: 64
     healthcheck: &healthcheck
       test: [CMD, /nodejs/bin/node, /app/healthcheck.mjs]
-      interval: 30s
+      # Each one compiles a program in a jail, which is most of what an idle worker costs.
+      interval: 5m
       timeout: 15s
       retries: 3
-      start_period: 30s
+      # Until the first good answer, for a machine that has to read everything from its disk.
+      start_period: 5m
       start_interval: 500ms
 
   jail:
@@ -78,10 +111,10 @@ services:
     environment:
       JAIL_SOCKET: /run/jail/jail.sock
     volumes: ["jail-socket:/run/jail"]
-    # Two jobs of 768 MiB, this container's own processes and the sources in /job. Each job has its own
-    # limit below this one. More COMPILER_SLOTS need more here.
-    mem_limit: ${JAIL_MEMORY:-1920m}
-    memswap_limit: ${JAIL_MEMORY:-1920m}
+    # One job of 256 MiB, this container's own processes, the self test and the sources in /job. Each job has
+    # its own limit below this one. More COMPILER_SLOTS need more here.
+    mem_limit: ${JAIL_MEMORY:-448m}
+    memswap_limit: ${JAIL_MEMORY:-448m}
     pids_limit: 256
     tmpfs:
       # The sources alone: 256 KiB per job. What a job writes is in a tmpfs of its own.
@@ -89,6 +122,13 @@ services:
     healthcheck:
       <<: *healthcheck
       test: [CMD, /nodejs/bin/node, /app/healthcheck.mjs, nsjail]
+
+secrets:
+  token: { file: ./secrets/token }
+  key.pem: { file: ./secrets/key.pem }
+
+configs:
+  certificate: { file: ./secrets/cert.pem }
 
 networks:
   compiler:
