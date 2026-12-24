@@ -8,6 +8,7 @@
     "apps/*/server/**/*",
     "apps/*/test/**/*",
     "apps/*/*.config.ts",
+    "apps/compiler/licences.ts",
     "tests/**/*",
     "tools/**/*",
     "*.config.ts"
