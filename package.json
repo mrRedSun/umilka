@@ -7,7 +7,7 @@
     "node": ">=24.19.0 <25"
   },
   "scripts": {
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:content && pnpm check:licences && pnpm audit && pnpm build",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:content && pnpm check:licences && pnpm audit && pnpm build && pnpm check:size",
     "dev:stack": "node tools/dev-stack.ts",
     "accounts": "node tools/accounts.ts",
     "content": "node apps/web/scripts/content.ts",
@@ -16,12 +16,18 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "check:sandbox": "vitest run --config tests/sandbox/vitest.config.ts",
+    "check:nsjail": "TEST_JAIL=nsjail vitest run --config tests/sandbox/vitest.config.ts",
     "check:e2e": "vitest run --config tests/e2e/vitest.config.ts",
+    "check:deploy": "vitest run --config tests/deploy/vitest.config.ts",
+    "check:release": "vitest run --config tests/release/vitest.config.ts",
+    "release": "node tools/release/release.ts",
     "check:browser": "vitest run --config tests/browser/vitest.config.ts",
     "fixtures": "node tests/support/fixtures.ts",
+    "jail:cost": "node tests/support/jail-cost.ts",
     "timings": "node tests/support/timings.ts",
     "check:content": "pnpm content validate --deny-warnings && pnpm content check-lock && pnpm content notice --check",
     "check:licences": "node tools/licences.ts",
+    "check:size": "node tools/measure-lesson.ts --check",
     "build": "pnpm --filter @workspace/web build",
     "routes": "pnpm --filter @workspace/web routes"
   },

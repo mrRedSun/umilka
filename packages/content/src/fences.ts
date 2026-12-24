@@ -2,10 +2,28 @@
  * Consecutive fences with one `group` become one program with several files (Modules lesson).
  * Grouping is the same for every technology; reading one fence is the technology's business.
  */
-import { type CodeBlock, type Fence, type SourcePolicy, sourcePolicyProblems } from "@workspace/domain"
+import { BlockName, type CodeBlock, type Fence, type SourcePolicy, sourcePolicyProblems } from "@workspace/domain"
+import { Result, Schema } from "effect"
 
 export interface LocatedFence extends Fence {
   readonly line: number
+}
+
+const isName = Schema.is(BlockName)
+
+/**
+ * Takes `name=` out of an info string, before the technology reads the rest: a name means the same
+ * in every language.
+ */
+export const takeName = (
+  info: string,
+): Result.Result<{ readonly info: string; readonly name: string | null }, string> => {
+  const flag = /[,\s]+name=([^,\s]*)/g
+  const [name, other] = [...info.matchAll(flag)].map((match) => match[1] ?? "")
+  if (name === undefined) return Result.succeed({ info, name: null })
+  if (other !== undefined) return Result.fail("this code block has two names: keep one name=")
+  if (!isName(name)) return Result.fail(`the name "${name}" must be kebab-case, such as name=overflow`)
+  return Result.succeed({ info: info.replace(flag, ""), name })
 }
 
 export interface LocatedBlock {
@@ -29,6 +47,11 @@ const merge = (run: readonly [LocatedFence, ...Array<LocatedFence>], policy: Sou
   const [head, ...tail] = first.block.files
   const files: [typeof head, ...Array<typeof head>] = [head, ...tail]
   const paths = new Set(files.map((file) => file.path))
+  for (const { block, line } of run) {
+    if (block.name !== undefined) {
+      refuse(`group "${first.group}" is already the name of this program: remove name=`, line)
+    }
+  }
   for (const { block, line } of rest) {
     if (flags(block) !== flags(first.block)) {
       refuse(`every fence of group "${first.group}" needs the same flags as its first one`, line)
@@ -45,7 +68,7 @@ const merge = (run: readonly [LocatedFence, ...Array<LocatedFence>], policy: Sou
   if (!paths.has(policy.entry)) {
     refuse(`group "${first.group}" needs a ${policy.entry}: add a fence without file=`, first.line)
   }
-  return { line: first.line, block: { ...first.block, files } }
+  return { line: first.line, block: { ...first.block, files, ...(first.group === null ? {} : { name: first.group }) } }
 }
 
 /**
@@ -53,6 +76,7 @@ const merge = (run: readonly [LocatedFence, ...Array<LocatedFence>], policy: Sou
  * every grouped run replaced by one block.
  */
 export const fenceGrouper = (policy: SourcePolicy, refuse: Refuse) => {
+  /** Group names and block names: a link uses either. */
   const seen = new Set<string>()
   return <Other>(
     siblings: ReadonlyArray<{ readonly fence: LocatedFence } | { readonly other: Other }>,
@@ -66,6 +90,11 @@ export const fenceGrouper = (policy: SourcePolicy, refuse: Refuse) => {
         continue
       }
       const { group, line } = sibling.fence
+      const { name } = sibling.fence.block
+      if (group === null && name !== undefined) {
+        if (seen.has(name)) refuse(`the name "${name}" is already used above: give each code block its own`, line)
+        seen.add(name)
+      }
       const run: [LocatedFence, ...Array<LocatedFence>] = [sibling.fence]
       if (group !== null) {
         if (seen.has(group)) {

@@ -53,6 +53,14 @@ _Avoid_: quiz item
 A program shown inside a step. It can be runnable, editable, or expected to fail to compile or to panic.
 _Avoid_: snippet, playground, example
 
+**Code link**:
+A link from a step's text to one of its code blocks, or to a piece of the code in it.
+_Avoid_: reference, anchor
+
+**Task**:
+The part of an exercise's instructions that says what the learner has to do. What stands before it is background.
+_Avoid_: assignment, goal
+
 **Starter**:
 The files an exercise gives the learner to begin with.
 _Avoid_: template, skeleton, scaffold
@@ -169,9 +177,21 @@ _Avoid_: trusted, verified
 The isolated environment where the server compiles learner code. It never runs the programs it builds.
 _Avoid_: jail (except for the per-job mechanism), container, runner
 
+**Compile worker**:
+One running compile service with its jail, usually a small VM. With a single server it can be on the app's machine. The app gives it jobs; it knows nothing of learners or of other compile workers.
+_Avoid_: worker alone (the browser has Web Workers), compile server, node
+
 **Compile job**:
-One request to the sandbox to build one set of files.
+One request to a compile worker to build one set of files.
 _Avoid_: build, task
+
+**Slot**:
+Room for one compile job on a compile worker. A worker says how many it has.
+_Avoid_: permit, thread
+
+**Queue**:
+The compile jobs that wait in the app for a slot. Learners take turns.
+_Avoid_: backlog, pool (that is the compile workers)
 
 **Artifact**:
 A compiled program, identified by a digest of exactly what was compiled.
@@ -188,7 +208,7 @@ The single stand-in learner every request acts as when the app runs without acco
 _Avoid_: test user, guest, demo account
 
 **Admin**:
-A learner who can invite people, create password reset links and disable accounts.
+A learner who can invite people, create password reset links, disable accounts and change roles.
 _Avoid_: moderator, superuser. The owner is somebody else, see below.
 
 **Owner**:

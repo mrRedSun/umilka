@@ -1,10 +1,18 @@
 /** Users, sessions and one-time links in SQLite. Each method is one statement or one transaction. */
-import { AccountStore, LinkInvalid, type NewSession, UsernameTaken, type UserRow } from "@workspace/app"
-import { type Digest, UserId } from "@workspace/domain"
+import {
+  AccountStore,
+  IdentityTaken,
+  LinkInvalid,
+  type NewSession,
+  UsernameTaken,
+  type UserRow,
+  type WaysIn,
+} from "@workspace/app"
+import { Digest, UserId } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Aead, SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
-import { decodeRows, dieOnSqlError } from "./sql.ts"
+import { containing, decodeRows, dieOnSqlError, totalOf } from "./sql.ts"
 import { ulid } from "./ulid.ts"
 
 const Role = Schema.Literals(["admin", "user"])
@@ -34,8 +42,20 @@ const principals = decodeRows(
 )
 const userIds = decodeRows(Schema.Struct({ user_id: UserId }))
 const roles = decodeRows(Schema.Struct({ role: Role }))
-const names = decodeRows(Schema.Struct({ username: Schema.NullOr(Schema.String) }))
-const counts = decodeRows(Schema.Struct({ n: Schema.Int }))
+const names = decodeRows(Schema.Struct({ username: Schema.NullOr(Schema.String), role: Schema.NullOr(Role) }))
+const identities = decodeRows(Schema.Struct({ provider: Schema.String, subject: Schema.String, createdAt: Schema.Int }))
+const listed = decodeRows(
+  Schema.Struct({
+    ...{ id: UserId, username: Schema.String, displayName: Schema.String, role: Role, createdAt: Schema.Int },
+    ...{ disabled: Flag, hasPassword: Flag, totpOn: Flag, linked: Flag },
+  }),
+)
+const invites = decodeRows(
+  Schema.Struct({
+    ...{ tokenHash: Bytes, role: Role, createdBy: Schema.NullOr(Schema.String) },
+    ...{ createdAt: Schema.Int, expiresAt: Schema.Int },
+  }),
+)
 
 const blob = (digest: Digest) => Buffer.from(digest, "hex")
 
@@ -84,6 +104,27 @@ export const AccountStoreSql = (
         return (yield* sql`SELECT id FROM users WHERE role = 'admin' LIMIT 1`).length > 0
       })
 
+      /**
+       * Whether account `u` of the statement around it can get in one of these ways, not counting `without`.
+       * A fragment, so the rule is decided by the statement that changes something.
+       */
+      const getsIn = ({ provider, password }: WaysIn, without = "") => sql`(
+        (${password ? 1 : 0} = 1 AND u.password_hash IS NOT NULL)
+        OR EXISTS (SELECT 1 FROM identities w
+                   WHERE w.user_id = u.id AND w.provider = ${provider ?? ""} AND w.subject <> ${without}))`
+      const otherAdmin = (userId: UserId, ways: WaysIn) => sql`
+        EXISTS (SELECT 1 FROM users u
+                WHERE u.role = 'admin' AND u.disabled = 0 AND u.id <> ${userId} AND ${getsIn(ways)})`
+      /** Whether the site can do without the row of `users` that the statement is at as an admin. */
+      const canBeSpared = (userId: UserId, ways: WaysIn) =>
+        sql`(role <> 'admin' OR disabled = 1 OR ${otherAdmin(userId, ways)})`
+      const isActiveAdmin = (id: UserId | null) =>
+        sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND role = 'admin' AND disabled = 0)`
+
+      /** An invite or a reset link is a way back in for whoever kept it. */
+      const endLinksOf = (creator: UserId) =>
+        sql`DELETE FROM one_time_links WHERE created_by = ${creator} AND used_at IS NULL`
+
       return AccountStore.of({
         userByUsername: (username) =>
           oneUser(sql`
@@ -125,6 +166,22 @@ export const AccountStoreSql = (
             return true
           }).pipe(inTransaction),
 
+        openIdentitySession: (session, { provider, subject }) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const [opened] = yield* userIds(
+              yield* sql`
+              INSERT INTO sessions (token_hash, user_id, method, created_at, expires_at)
+              SELECT ${blob(session.tokenHash)}, u.id, ${session.method}, ${now}, ${session.expiresAt}
+              FROM identities i JOIN users u ON u.id = i.user_id
+              WHERE i.provider = ${provider} AND i.subject = ${subject} AND u.disabled = 0
+              RETURNING user_id`,
+            )
+            if (opened === undefined) return Option.none()
+            yield* makeRoom(session, now)
+            return Option.some(opened.user_id)
+          }).pipe(inTransaction),
+
         endSession: (tokenHash) =>
           Effect.gen(function* () {
             const [row] = yield* userIds(
@@ -141,12 +198,9 @@ export const AccountStoreSql = (
         otherSessions: (userId, keep) =>
           Effect.gen(function* () {
             const now = yield* Clock.currentTimeMillis
-            const [row] = yield* counts(
-              yield* sql`
+            return yield* totalOf(sql`
               SELECT count(*) AS n FROM sessions
-              WHERE user_id = ${userId} AND token_hash <> ${blob(keep)} AND expires_at > ${now}`,
-            )
-            return row?.n ?? 0
+              WHERE user_id = ${userId} AND token_hash <> ${blob(keep)} AND expires_at > ${now}`)
           }).pipe(Effect.orDie),
 
         createLink: ({ tokenHash, purpose, userId, role, createdBy, expiresAt }) =>
@@ -158,9 +212,12 @@ export const AccountStoreSql = (
               WHERE expires_at <= ${now}
                  OR (purpose = ${purpose} AND purpose = 'setup')
                  OR (purpose = ${purpose} AND purpose = 'reset' AND user_id = ${userId})`
-            yield* sql`
+            const made = yield* sql`
               INSERT INTO one_time_links (token_hash, purpose, user_id, role, created_by, created_at, expires_at)
-              VALUES (${blob(tokenHash)}, ${purpose}, ${userId}, ${role}, ${createdBy}, ${now}, ${expiresAt})`
+              SELECT ${blob(tokenHash)}, ${purpose}, ${userId}, ${role}, ${createdBy}, ${now}, ${expiresAt}
+              WHERE ${createdBy} IS NULL OR ${isActiveAdmin(createdBy)}
+              RETURNING purpose`
+            return made.length === 1
           }).pipe(inTransaction),
 
         findLink: (tokenHash, purpose) =>
@@ -168,14 +225,14 @@ export const AccountStoreSql = (
             const now = yield* Clock.currentTimeMillis
             const [row] = yield* names(
               yield* sql`
-              SELECT u.username FROM one_time_links l LEFT JOIN users u ON u.id = l.user_id
+              SELECT u.username, l.role FROM one_time_links l LEFT JOIN users u ON u.id = l.user_id
               WHERE l.token_hash = ${blob(tokenHash)} AND l.purpose = ${purpose}
                 AND l.used_at IS NULL AND l.expires_at > ${now} AND coalesce(u.disabled, 0) = 0`,
             )
             return Option.fromNullishOr(row)
           }).pipe(Effect.orDie),
 
-        createAccount: ({ tokenHash, purpose }, { username, displayName, passwordHash }, session) =>
+        createAccount: ({ tokenHash, purpose }, { username, displayName, passwordHash, identity }, session) =>
           Effect.gen(function* () {
             const now = yield* Clock.currentTimeMillis
             const [link] = yield* roles(
@@ -191,6 +248,13 @@ export const AccountStoreSql = (
               VALUES (${id}, ${username}, ${displayName}, ${passwordHash}, ${link.role}, ${now})
               ON CONFLICT (username) DO NOTHING RETURNING id`
             if (made.length === 0) return yield* new UsernameTaken()
+            if (identity !== null) {
+              const linked = yield* sql`
+                INSERT INTO identities (provider, subject, user_id, created_at)
+                VALUES (${identity.provider}, ${identity.subject}, ${id}, ${now})
+                ON CONFLICT (provider, subject) DO NOTHING RETURNING user_id`
+              if (linked.length === 0) return yield* new IdentityTaken()
+            }
             yield* makeRoom(session, now)
             yield* insertSession(session, id, now)
             return id
@@ -214,8 +278,9 @@ export const AccountStoreSql = (
             )
             if (user === undefined) return yield* new LinkInvalid()
             yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`
-            yield* makeRoom(session, now)
             const signedIn = user.totp_enabled === 0
+            // The browser may be signed in to another account, which goes on unless this one takes its place.
+            yield* makeRoom(signedIn ? session : { ...session, replaces: null }, now)
             if (signedIn) yield* insertSession(session, userId, now)
             return { userId, signedIn }
           }).pipe(inTransaction),
@@ -275,11 +340,131 @@ export const AccountStoreSql = (
             ),
           ),
 
-        setDisabled: (userId, disabled) =>
+        setDisabled: (userId, disabled, lastAdmin) =>
           Effect.gen(function* () {
-            yield* sql`UPDATE users SET disabled = ${disabled ? 1 : 0} WHERE id = ${userId}`
-            if (disabled) yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`
+            const spared = disabled && lastAdmin !== null ? canBeSpared(userId, lastAdmin) : sql`1 = 1`
+            const changed = yield* sql`
+              UPDATE users SET disabled = ${disabled ? 1 : 0} WHERE id = ${userId} AND ${spared} RETURNING id`
+            if (changed.length === 0) {
+              const there = yield* sql`SELECT id FROM users WHERE id = ${userId}`
+              return there.length === 0 ? ("nobody" as const) : ("last-admin" as const)
+            }
+            if (disabled) {
+              yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`
+              yield* endLinksOf(userId)
+            }
+            return "done" as const
           }).pipe(inTransaction),
+
+        setRole: (userId, role, by, admin) =>
+          Effect.gen(function* () {
+            const holds = (condition: ReturnType<typeof canBeSpared>) =>
+              Effect.map(sql`SELECT 1 FROM users u WHERE id = ${userId} AND ${condition}`, ({ length }) => length > 0)
+            const there = yield* sql`SELECT id FROM users WHERE id = ${userId}`
+            if (there.length === 0) return "nobody" as const
+            if (role === "admin") {
+              if (!(yield* holds(isActiveAdmin(by)))) return "not-allowed" as const
+              if (!admin.password && !(yield* holds(getsIn(admin)))) return "not-linked" as const
+            } else if (!(yield* holds(canBeSpared(userId, admin)))) return "last-admin" as const
+            yield* sql`UPDATE users SET role = ${role} WHERE id = ${userId}`
+            if (role === "user") yield* endLinksOf(userId)
+            return "done" as const
+          }).pipe(inTransaction),
+
+        identities: (userId) =>
+          Effect.orDie(
+            Effect.flatMap(
+              sql`
+              SELECT provider, subject, created_at AS createdAt FROM identities
+              WHERE user_id = ${userId} ORDER BY created_at, provider`,
+              identities,
+            ),
+          ),
+
+        linkIdentity: (userId, session, { provider, subject }) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const live = yield* sql`
+              SELECT 1 FROM sessions s JOIN users u ON u.id = s.user_id
+              WHERE s.token_hash = ${blob(session)} AND s.user_id = ${userId} AND s.expires_at > ${now}
+                AND u.disabled = 0`
+            if (live.length === 0) return "signed-out" as const
+            // Also when it is there already: then nothing happens, or it says whose it is.
+            yield* sql`
+              INSERT INTO identities (provider, subject, user_id, created_at)
+              VALUES (${provider}, ${subject}, ${userId}, ${now}) ON CONFLICT DO NOTHING`
+            const [owner] = yield* userIds(
+              yield* sql`SELECT user_id FROM identities WHERE provider = ${provider} AND subject = ${subject}`,
+            )
+            if (owner === undefined) return "another" as const
+            return owner.user_id === userId ? ("linked" as const) : ("taken" as const)
+          }).pipe(inTransaction),
+
+        unlinkIdentity: (userId, { provider, subject }, keep, ways) =>
+          Effect.gen(function* () {
+            const theirs = sql`user_id = ${userId} AND provider = ${provider} AND subject = ${subject}`
+            const found = yield* sql`SELECT 1 FROM identities WHERE ${theirs}`
+            if (found.length === 0) return "none" as const
+            // One of a provider that is not in use lets nobody in, so nothing depends on it.
+            if (provider === ways.own.provider) {
+              const enough = yield* sql`SELECT 1 FROM users u WHERE u.id = ${userId} AND ${getsIn(ways.own, subject)}`
+              if (enough.length === 0) return "last-way-in" as const
+              const safe = yield* sql`
+                SELECT 1 FROM users u WHERE u.id = ${userId}
+                  AND (u.role <> 'admin' OR ${getsIn(ways.admin, subject)} OR ${otherAdmin(userId, ways.admin)})`
+              if (safe.length === 0) return "last-admin" as const
+            }
+            yield* sql`DELETE FROM identities WHERE ${theirs}`
+            yield* sql`
+              DELETE FROM sessions WHERE user_id = ${userId} AND method = 'oidc' AND token_hash <> ${blob(keep)}`
+            return "unlinked" as const
+          }).pipe(inTransaction),
+
+        listUsers: ({ after, limit, search }, provider) =>
+          Effect.gen(function* () {
+            const part = containing(search ?? "")
+            const found = sql`(u.username GLOB ${part} OR u.display_name GLOB ${part})`
+            const total = yield* totalOf(sql`SELECT count(*) AS n FROM users u WHERE ${found}`)
+            const rows = yield* listed(
+              yield* sql`
+              SELECT u.id, u.username, u.display_name AS displayName, u.role, u.disabled, u.created_at AS createdAt,
+                u.password_hash IS NOT NULL AS hasPassword, u.totp_enabled AS totpOn,
+                EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = ${provider ?? ""}) AS linked
+              FROM users u WHERE u.username > ${after ?? ""} AND ${found} ORDER BY u.username LIMIT ${limit}`,
+            )
+            const shown = rows.map((row) => ({
+              ...row,
+              disabled: row.disabled === 1,
+              hasPassword: row.hasPassword === 1,
+              totpOn: row.totpOn === 1,
+              linked: row.linked === 1,
+            }))
+            return { rows: shown, total }
+          }).pipe(Effect.orDie),
+
+        listInvites: (limit) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const rows = yield* invites(
+              yield* sql`
+              SELECT l.token_hash AS tokenHash, l.role, u.username AS createdBy,
+                l.created_at AS createdAt, l.expires_at AS expiresAt
+              FROM one_time_links l LEFT JOIN users u ON u.id = l.created_by
+              WHERE l.purpose = 'invite' AND l.used_at IS NULL AND l.expires_at > ${now}
+              ORDER BY l.created_at DESC, l.token_hash LIMIT ${limit}`,
+            )
+            return rows.map((row) => ({ ...row, tokenHash: Digest.make(Buffer.from(row.tokenHash).toString("hex")) }))
+          }).pipe(Effect.orDie),
+
+        revokeInvite: (tokenHash) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            const gone = yield* sql`
+              DELETE FROM one_time_links
+              WHERE token_hash = ${blob(tokenHash)} AND purpose = 'invite' AND used_at IS NULL AND expires_at > ${now}
+              RETURNING purpose`
+            return gone.length === 1
+          }).pipe(Effect.orDie),
 
         hasAdmin: Effect.orDie(hasAdmin),
       })

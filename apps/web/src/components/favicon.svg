@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
 <title>umilka</title>
 <style>
-path { fill: #1a2024 }
-.run { fill: #0b6b57 }
+path { fill: #1a1740 }
+.run { fill: #0b8a68 }
 @media (prefers-color-scheme: dark) {
-  path { fill: #e4e8ea }
-  .run { fill: #5ecbb0 }
+  path { fill: #f3f0ff }
+  .run { fill: #4fd6a6 }
 }
 </style>
 <path d="M1 1h3v7.5a3 3 0 0 0 4.49 2.6L13.98 7.97A6.5 6.5 0 1 1 1 8.5z"/>

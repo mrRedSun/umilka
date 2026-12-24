@@ -50,7 +50,7 @@ export const pagePolicy = (nonce: string): string =>
     "object-src 'none'",
     "base-uri 'none'",
     "frame-ancestors 'none'",
-    // Phase 7 adds the OIDC issuer.
+    // Leaving for the identity provider is a script's doing, not a form's.
     "form-action 'self'",
   ].join("; ")
 

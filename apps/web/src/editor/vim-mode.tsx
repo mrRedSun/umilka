@@ -1,7 +1,7 @@
 /** Vim for every editor on the page at once: its code, which is downloaded when it is first needed, and its help. */
 import { createClientOnlyFn } from "@tanstack/react-start"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react"
-import { Dialog } from "../components/ui/dialog.tsx"
+import { Note } from "../components/note.tsx"
 import { EditorKeys } from "./editor-keys.tsx"
 import { useVimSetting } from "./vim-setting.ts"
 
@@ -63,9 +63,9 @@ export const VimModeProvider = ({ stored, children }: { readonly stored: boolean
   return (
     <Context value={value}>
       {children}
-      <Dialog open={helping} title="Keys in Vim mode" onClose={() => setHelping(false)}>
+      <Note open={helping} title="Keys in Vim mode" onClose={() => setHelping(false)}>
         <EditorKeys vim />
-      </Dialog>
+      </Note>
     </Context>
   )
 }

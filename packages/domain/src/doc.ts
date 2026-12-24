@@ -4,7 +4,7 @@
  * (no dangerouslySetInnerHTML anywhere, which keeps the CSP strict and XSS out of content).
  */
 import { Schema } from "effect"
-import { CodeBlock, PositiveInt } from "./code.ts"
+import { CodeBlock, NaturalInt, PositiveInt } from "./code.ts"
 
 export type Inline =
   | { readonly _tag: "Text"; readonly text: string }
@@ -16,6 +16,17 @@ export type Inline =
    * decode. `//host` and `/\host` leave the site, so they do not.
    */
   | { readonly _tag: "Link"; readonly href: string; readonly children: ReadonlyArray<Inline> }
+  /**
+   * Text about a code block of the same file, or about a piece of it. `block` counts the file's code
+   * blocks from 0, in reading order (`codeBlocksIn`). `code` is null for the whole block; the content
+   * CLI has checked that `findCode` finds any other. The children read well without the link.
+   */
+  | {
+      readonly _tag: "CodeLink"
+      readonly block: number
+      readonly code: string | null
+      readonly children: ReadonlyArray<Inline>
+    }
 
 export const Inline: Schema.Codec<Inline, unknown> = Schema.Union([
   Schema.TaggedStruct("Text", { text: Schema.String }),
@@ -24,6 +35,11 @@ export const Inline: Schema.Codec<Inline, unknown> = Schema.Union([
   Schema.TaggedStruct("Strong", { children: Schema.Array(Schema.suspend(() => Inline)) }),
   Schema.TaggedStruct("Link", {
     href: Schema.String.pipe(Schema.check(Schema.isPattern(/^(?:https:\/\/|\/$|\/[^/\\]|#)/))),
+    children: Schema.Array(Schema.suspend(() => Inline)),
+  }),
+  Schema.TaggedStruct("CodeLink", {
+    block: NaturalInt,
+    code: Schema.NullOr(Schema.NonEmptyString),
     children: Schema.Array(Schema.suspend(() => Inline)),
   }),
 ])
@@ -98,7 +114,7 @@ export const codeBlocksIn = (doc: Doc): ReadonlyArray<CodeBlock> =>
     }
   })
 
-const inlineText = (inlines: ReadonlyArray<Inline>): string =>
+export const inlineText = (inlines: ReadonlyArray<Inline>): string =>
   inlines.map((inline) => ("text" in inline ? inline.text : inlineText(inline.children))).join("")
 
 /** The words of a document without its formatting, one block per line. Tables and diagrams have none. */

@@ -5,25 +5,36 @@
  */
 
 import {
+  AuditAction,
+  AuditSummary,
   type Capability,
+  CourseContents,
+  CourseName,
   CourseOverview,
-  CourseSummary,
   Draft,
   Forbidden,
+  HomePage,
+  InviteSummary,
   LessonPage,
+  LinkedIdentity,
   LinkInvalid,
   NotFound,
+  NotLinked,
   RateLimited,
   RecordResult,
   SignInFailed,
+  SignOnUnavailable,
   SourceCredit,
+  StillNeeded,
   TotpChanged,
   UsernameTaken,
+  UserSummary,
 } from "@workspace/app"
 import {
   CompileRunRequest,
   CompileRunResult,
   CourseId,
+  Digest,
   DisplayName,
   EditorSettings,
   EvidenceRejected,
@@ -36,6 +47,7 @@ import {
   passwordLength,
   SourceFiles,
   StepId,
+  UserId,
   Username,
 } from "@workspace/domain"
 import { Schema } from "effect"
@@ -56,11 +68,19 @@ export const contract = <const C extends ContractCapability, I, II, A, AE, E, EE
   c: Contract<C, I, II, A, AE, E, EE>,
 ): Contract<C, I, II, A, AE, E, EE> => c
 
-export const GetCourses = contract({
-  name: "GetCourses",
+export const GetHome = contract({
+  name: "GetHome",
   capability: "learn",
   input: Schema.Struct({}),
-  success: Schema.Array(CourseSummary),
+  success: HomePage,
+  errors: Forbidden,
+})
+
+export const GetContents = contract({
+  name: "GetContents",
+  capability: "learn",
+  input: Schema.Struct({}),
+  success: Schema.Array(CourseContents),
   errors: Forbidden,
 })
 
@@ -73,6 +93,19 @@ export const GetCourse = contract({
   errors: NotFound,
 })
 
+/** Somebody else's work that we distribute. `url` is where its licence text is. */
+const PartCredit = Schema.Struct({
+  name: Schema.String,
+  version: Schema.String,
+  licence: Schema.String,
+  url: Schema.String,
+  /** The part it is built into. */
+  within: Schema.optionalKey(Schema.String),
+  /** It ends up in the programs that learners compile. */
+  inPrograms: Schema.optionalKey(Schema.Boolean),
+})
+export type PartCredit = typeof PartCredit.Type
+
 export const GetCredits = contract({
   name: "GetCredits",
   capability: "public",
@@ -80,7 +113,9 @@ export const GetCredits = contract({
   success: Schema.Struct({
     sources: Schema.Array(SourceCredit),
     /** The npm packages in what the browser downloads, from the build's licence file. */
-    packages: Schema.Array(Schema.Struct({ name: Schema.String, version: Schema.String, licence: Schema.String })),
+    packages: Schema.Array(PartCredit),
+    /** Everything in the two images of this release. Null when the app does not run from an image. */
+    images: Schema.NullOr(Schema.Struct({ app: Schema.Array(PartCredit), compiler: Schema.Array(PartCredit) })),
   }),
   errors: Schema.Never,
 })
@@ -145,7 +180,11 @@ export const PrepareCheck = contract({
 // ---------------------------------------------------------------------------------------------
 // Accounts. Secrets are Redacted from here on, and long input is refused before anything reads it.
 
-const Public = Schema.Struct({ username: Schema.String, displayName: Schema.String })
+const Public = Schema.Struct({
+  username: Schema.String,
+  displayName: Schema.String,
+  admin: Schema.Literals(["yes", "needs-sso", "no"]),
+})
 
 /** For the header of every page. */
 export const GetVisitor = contract({
@@ -154,8 +193,15 @@ export const GetVisitor = contract({
   input: Schema.Struct({}),
   success: Schema.Struct({
     learner: Schema.NullOr(Public),
+    /** The learner's courses. Empty for a visitor who is not signed in. */
+    courses: Schema.Array(CourseName),
     /** False with the development learner: then no account page exists. */
     accounts: Schema.Boolean,
+    passwords: Schema.Boolean,
+    /** What to call the identity provider. Null without one. */
+    signOn: Schema.NullOr(Schema.String),
+    /** Read from the headers of the request, so the first HTML already names the right keys. */
+    keyboard: Schema.Literals(["mac", "pc"]),
   }),
   errors: Schema.Never,
 })
@@ -195,7 +241,7 @@ export const InspectLink = contract({
   name: "InspectLink",
   capability: "public",
   input: Schema.Struct({ token: LinkToken, purpose: Schema.Literals(["invite", "setup", "reset"]) }),
-  success: Schema.Struct({ username: Schema.NullOr(Schema.String) }),
+  success: Schema.Struct({ username: Schema.NullOr(Schema.String), password: Schema.Boolean }),
   errors: Schema.Union([LinkInvalid, NotFound]),
 })
 
@@ -210,7 +256,7 @@ export const CreateAccount = contract({
     password: ChosenPassword,
   }),
   success: Schema.Null,
-  errors: Schema.Union([LinkInvalid, UsernameTaken, RateLimited, NotFound]),
+  errors: Schema.Union([LinkInvalid, UsernameTaken, RateLimited, Forbidden, NotFound]),
 })
 
 export const ResetPassword = contract({
@@ -229,7 +275,9 @@ export const GetAccount = contract({
     username: Schema.String,
     displayName: Schema.String,
     totp: Schema.Boolean,
+    password: Schema.Boolean,
     otherSessions: Schema.Int,
+    identities: Schema.Array(LinkedIdentity),
   }),
   errors: Schema.Union([Forbidden, NotFound]),
 })
@@ -272,4 +320,133 @@ export const DisableTotp = contract({
   input: Schema.Struct({ code: Code }),
   success: Schema.Null,
   errors: Schema.Union([Forbidden, SignInFailed, RateLimited, TotpChanged, NotFound]),
+})
+
+// ---------------------------------------------------------------------------------------------
+// Single sign-on. Each answer is the address to go to; the browser gets the sealed ticket as a cookie.
+
+const Leave = Schema.Struct({ redirect: Schema.String })
+
+export const BeginSignOn = contract({
+  name: "BeginSignOn",
+  capability: "public",
+  input: Schema.Struct({ to: Schema.String.pipe(Schema.check(Schema.isMaxLength(1_000))) }),
+  success: Leave,
+  errors: Schema.Union([SignOnUnavailable, RateLimited, NotFound]),
+})
+
+export const BeginAccount = contract({
+  name: "BeginAccount",
+  capability: "public",
+  input: Schema.Struct({
+    token: LinkToken,
+    purpose: Schema.Literals(["invite", "setup"]),
+    username: Username,
+    displayName: DisplayName,
+  }),
+  success: Leave,
+  errors: Schema.Union([SignOnUnavailable, RateLimited, LinkInvalid, UsernameTaken, NotFound]),
+})
+
+export const BeginLink = contract({
+  name: "BeginLink",
+  capability: "account",
+  input: Schema.Struct({}),
+  success: Leave,
+  errors: Schema.Union([SignOnUnavailable, RateLimited, Forbidden, NotFound]),
+})
+
+export const Unlink = contract({
+  name: "Unlink",
+  capability: "account",
+  input: Schema.Struct({
+    provider: Schema.String.pipe(Schema.check(Schema.isMaxLength(2_000))),
+    subject: Schema.String.pipe(Schema.check(Schema.isMaxLength(1_000))),
+  }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, StillNeeded, NotFound]),
+})
+
+// ---------------------------------------------------------------------------------------------
+// Admin pages. NotFound without accounts too.
+
+const Link = Schema.Struct({ url: Schema.RedactedFromValue(Schema.String) })
+const refusedToAdmins = Schema.Union([Forbidden, NotFound])
+
+/** Longer than any username, and as long as a name may be. */
+export const longestFilter = 64
+const Filter = Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(longestFilter))))
+
+export const GetUsers = contract({
+  name: "GetUsers",
+  capability: "admin",
+  input: Schema.Struct({ after: Filter, search: Filter }),
+  success: Schema.Struct({ items: Schema.Array(UserSummary), total: Schema.Int, next: Schema.NullOr(Schema.String) }),
+  errors: refusedToAdmins,
+})
+
+export const GetInvites = contract({
+  name: "GetInvites",
+  capability: "admin",
+  input: Schema.Struct({}),
+  success: Schema.Array(InviteSummary),
+  errors: refusedToAdmins,
+})
+
+export const GetAuditLog = contract({
+  name: "GetAuditLog",
+  capability: "admin",
+  input: Schema.Struct({ before: Schema.NullOr(Schema.Int), user: Filter, action: Schema.NullOr(AuditAction) }),
+  success: Schema.Struct({ items: Schema.Array(AuditSummary), total: Schema.Int, next: Schema.NullOr(Schema.Int) }),
+  errors: refusedToAdmins,
+})
+
+const Role = Schema.Literals(["admin", "user"])
+
+export const CreateInvite = contract({
+  name: "CreateInvite",
+  capability: "admin",
+  input: Schema.Struct({ role: Role }),
+  success: Link,
+  errors: refusedToAdmins,
+})
+
+export const RevokeInvite = contract({
+  name: "RevokeInvite",
+  capability: "admin",
+  input: Schema.Struct({ id: Digest }),
+  success: Schema.Null,
+  errors: refusedToAdmins,
+})
+
+export const CreateReset = contract({
+  name: "CreateReset",
+  capability: "admin",
+  input: Schema.Struct({ userId: UserId }),
+  success: Link,
+  errors: refusedToAdmins,
+})
+
+export const RemoveTotp = contract({
+  name: "RemoveTotp",
+  capability: "admin",
+  input: Schema.Struct({ userId: UserId }),
+  success: Schema.Null,
+  errors: refusedToAdmins,
+})
+
+export const SetDisabled = contract({
+  name: "SetDisabled",
+  capability: "admin",
+  input: Schema.Struct({ userId: UserId, disabled: Schema.Boolean }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, StillNeeded, NotFound]),
+})
+
+export const SetRole = contract({
+  name: "SetRole",
+  capability: "admin",
+  input: Schema.Struct({ userId: UserId, role: Role }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, StillNeeded, NotLinked, NotFound]),
 })

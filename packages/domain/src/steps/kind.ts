@@ -84,6 +84,14 @@ export class MarkdownCompiler extends Context.Service<
   MarkdownCompiler,
   {
     readonly compile: (markdown: string) => Effect.Effect<Doc, SchemaIssue.Issue>
+    /**
+     * The same, cut at the one `## <heading>` of the text, which is in neither part. Without that
+     * heading everything is `after` it.
+     */
+    readonly compileParts: (
+      markdown: string,
+      heading: string,
+    ) => Effect.Effect<{ readonly before: Doc; readonly after: Doc }, SchemaIssue.Issue>
   }
 >()("app/MarkdownCompiler") {}
 
@@ -174,6 +182,11 @@ export const Markdown = Schema.String.pipe(
   }),
 )
 
+/** How long a step takes, when the author says so. No step is longer than the longest lesson. */
+export const StepMinutes = Schema.optionalKey(
+  Schema.Int.pipe(Schema.check(Schema.isBetween({ minimum: 1, maximum: 45 }))),
+)
+
 /**
  * Wire and storage schemas: decodable from plain JSON with no services. Their encoded side is
  * JSON-safe (it differs from the Type only by type-level brands), so a value round-trips
@@ -185,6 +198,14 @@ export type Wire<A> = Schema.Codec<A, unknown>
 // ---------------------------------------------------------------------------------------------
 // The extension point
 
+/** What every compiled step has, whatever its kind. */
+interface AuthoredStep<Tag extends string> {
+  readonly _tag: Tag
+  readonly id: StepId
+  readonly title: string
+  readonly minutes?: number
+}
+
 export interface Applied<State, Feedback> {
   readonly state: State
   readonly feedback: Feedback
@@ -192,13 +213,15 @@ export interface Applied<State, Feedback> {
 
 export interface StepKind<
   Tag extends string,
-  Authored extends { readonly _tag: Tag; readonly id: StepId; readonly title: string },
+  Authored extends AuthoredStep<Tag>,
   View extends { readonly _tag: Tag; readonly id: StepId; readonly title: string },
   Evidence,
   State,
   Feedback,
 > {
   readonly tag: Tag
+  /** How long a step of this kind takes when its author does not say. */
+  readonly usualMinutes: number
   /**
    * Raw step on disk (COURSE-FORMAT.md normalization) -> compiled step. Content CLI only:
    * Markdown becomes Doc, check files become CheckSpecs. Never runs in the web server.
@@ -268,6 +291,8 @@ export class MalformedEvidence extends Schema.TaggedError<MalformedEvidence>()("
  */
 export interface StepBehavior<View> {
   readonly view: () => View
+  /** The author's `minutes`, or the kind's usual time. */
+  readonly minutes: () => number
   readonly fingerprint: () => Digest
   readonly codeBlocks: () => ReadonlyArray<CodeBlock>
   readonly verify: () => Effect.Effect<ReadonlyArray<string>, ContentRunFailed, ContentRunner>
@@ -297,7 +322,7 @@ export interface StepBehavior<View> {
 /** A step kind as the registry holds it: the declaration, plus the way into the generic layers. */
 export interface BoundStepKind<
   Tag extends string,
-  Authored extends { readonly _tag: Tag; readonly id: StepId; readonly title: string },
+  Authored extends AuthoredStep<Tag>,
   View extends { readonly _tag: Tag; readonly id: StepId; readonly title: string },
   Evidence,
   State,
@@ -309,7 +334,7 @@ export interface BoundStepKind<
 /** The single place a kind's shape is declared, and the single place its types are erased. */
 export const defineStepKind = <
   Tag extends string,
-  Authored extends { readonly _tag: Tag; readonly id: StepId; readonly title: string },
+  Authored extends AuthoredStep<Tag>,
   View extends { readonly _tag: Tag; readonly id: StepId; readonly title: string },
   Evidence,
   State,
@@ -332,6 +357,7 @@ export const defineStepKind = <
     ...kind,
     bind: (step) => ({
       view: () => kind.toView(step),
+      minutes: () => step.minutes ?? kind.usualMinutes,
       fingerprint: () => kind.fingerprint(step),
       codeBlocks: () => kind.codeBlocks(step),
       verify: () => kind.verify(step),

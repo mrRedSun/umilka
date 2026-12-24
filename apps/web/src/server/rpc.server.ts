@@ -4,16 +4,26 @@
  * code reaches this file. Every server function is declared at module top level, as in functions.ts.
  */
 import { appendResponseHeader, getCookie, getRequest } from "@tanstack/react-start/server"
-import { Accounts, type Authorized, type Capability, type Client, type IssuedSession, NotFound } from "@workspace/app"
+import {
+  Accounts,
+  Administration,
+  type Authorized,
+  type Capability,
+  type Client,
+  type IssuedSession,
+  NotFound,
+  SingleSignOn,
+} from "@workspace/app"
 import { brand } from "@workspace/brand"
-import { Effect, Option, Redacted } from "effect"
+import { type Context, Effect, Option, Redacted } from "effect"
+import { type Keyboard, keyboardOf } from "../lib/keyboard.ts"
 import { type CallRequest, handle, handlePublic } from "./bridge.ts"
 import type { WireEnvelope } from "./call.ts"
 import { clientOf } from "./client-address.ts"
 import type { Contract } from "./contracts.ts"
 import { nameCall } from "./request-names.ts"
 import { type AppServices, runtime } from "./runtime.ts"
-import { noSessionCookie, sessionCookie } from "./session-cookie.ts"
+import { noSessionCookie, sessionCookie, ticketCookie } from "./session-cookie.ts"
 
 export { decodeInput } from "./bridge.ts"
 
@@ -45,43 +55,53 @@ export const servePublic =
   ({ data }) =>
     handlePublic(runtime, contract, run, data, currentCall(contract.name))
 
-/** Who is looking, for a page's header. Grants nothing. */
+/** Who is looking, and with which keyboard. Grants nothing. */
 export const serveVisitor =
   <I, II, A, AE, E, EE>(
     contract: Contract<"public", I, II, A, AE, E, EE>,
-    run: (input: I, session: CallRequest["session"]) => Effect.Effect<A, E, AppServices>,
+    run: (input: I, session: CallRequest["session"], keyboard: Keyboard) => Effect.Effect<A, E, AppServices>,
   ): Handler<I> =>
   ({ data }) => {
     const request = currentCall(contract.name)
-    return handlePublic(runtime, contract, (input) => run(input, request.session), data, request)
+    const keyboard = keyboardOf(getRequest().headers)
+    return handlePublic(runtime, contract, (input) => run(input, request.session, keyboard), data, request)
   }
 
 /** What a call to do with accounts gets besides its input. */
 export interface Door {
   readonly accounts: Accounts["Service"]
   readonly client: Client
+  /** NotFound without an identity provider. */
+  readonly signOn: Effect.Effect<SingleSignOn["Service"], NotFound>
   /** Gives the browser this session, or takes the one it has. Sent only when the call succeeds. */
   readonly setSession: (session: IssuedSession | null) => Effect.Effect<void>
+  /** For a visitor who leaves for the identity provider. Sent like the session. */
+  readonly setTicket: (ticket: Redacted.Redacted<string>) => Effect.Effect<void>
 }
 
 /** With the development learner there are no accounts, and every one of these calls is a "not found". */
-const accounts = Effect.flatMap(
-  Effect.serviceOption(Accounts),
-  Option.match({ onNone: () => Effect.fail(new NotFound({ what: "accounts" })), onSome: Effect.succeed }),
-)
+const found = <I, S>(service: Context.Service<I, S>, what: string) =>
+  Effect.flatMap(
+    Effect.serviceOption(service),
+    Option.match({ onNone: () => Effect.fail(new NotFound({ what })), onSome: Effect.succeed }),
+  )
 
 const throughTheDoor = async (
   { session }: CallRequest,
   answer: (door: Effect.Effect<Door, NotFound>) => Promise<WireEnvelope>,
 ): Promise<WireEnvelope> => {
-  let cookie: string | null = null
+  const cookies = new Set<string>()
   const client = { address: clientOf(getRequest()), session }
   const setSession = (issued: IssuedSession | null) =>
     Effect.sync(() => {
-      cookie = issued === null ? noSessionCookie : sessionCookie(issued, Date.now())
+      cookies.add(issued === null ? noSessionCookie : sessionCookie(issued, Date.now()))
     })
-  const envelope = await answer(Effect.map(accounts, (service) => ({ accounts: service, client, setSession })))
-  if (envelope.ok && cookie !== null) appendResponseHeader("Set-Cookie", cookie)
+  const setTicket = (ticket: Redacted.Redacted<string>) => Effect.sync(() => cookies.add(ticketCookie(ticket)))
+  const signOn = found(SingleSignOn, "single sign-on")
+  const envelope = await answer(
+    Effect.map(found(Accounts, "accounts"), (accounts) => ({ accounts, client, signOn, setSession, setTicket })),
+  )
+  if (envelope.ok) for (const cookie of cookies) appendResponseHeader("Set-Cookie", cookie)
   return envelope
 }
 
@@ -89,7 +109,7 @@ const throughTheDoor = async (
 export const serveDoor =
   <I, II, A, AE, E, EE>(
     contract: Contract<"public", I, II, A, AE, E | NotFound, EE>,
-    run: (input: I, door: Door) => Effect.Effect<A, E, AppServices>,
+    run: (input: I, door: Door) => Effect.Effect<A, E | NotFound, AppServices>,
   ): Handler<I> =>
   ({ data }) => {
     const request = currentCall(contract.name)
@@ -106,7 +126,7 @@ export const serveAccount =
       input: I,
       auth: Authorized<"account">,
       door: Door & { readonly session: Redacted.Redacted<string> },
-    ) => Effect.Effect<A, E, AppServices>,
+    ) => Effect.Effect<A, E | NotFound, AppServices>,
   ): Handler<I> =>
   ({ data }) => {
     const request = currentCall(contract.name)
@@ -123,5 +143,29 @@ export const serveAccount =
         data,
         request,
       ),
+    )
+  }
+
+/** The admin pages. */
+export const serveAdmin =
+  <I, II, A, AE, E, EE>(
+    contract: Contract<"admin", I, II, A, AE, E | NotFound, EE>,
+    run: (
+      input: I,
+      auth: Authorized<"admin">,
+      admin: Administration["Service"],
+      client: Client,
+    ) => Effect.Effect<A, E | NotFound, AppServices>,
+  ): Handler<I> =>
+  ({ data }) => {
+    const request = currentCall(contract.name)
+    const client = { address: clientOf(getRequest()), session: request.session }
+    return handle(
+      runtime,
+      contract,
+      (input, auth) =>
+        Effect.flatMap(found(Administration, "administration"), (admin) => run(input, auth, admin, client)),
+      data,
+      request,
     )
   }

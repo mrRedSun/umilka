@@ -1,6 +1,6 @@
 {
   "course": "rust-fundamentals",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "steps": {
     "arithmetic": {
       "kind": "explainer",
@@ -14,7 +14,7 @@
     },
     "fibonacci-overflow": {
       "kind": "quiz",
-      "fingerprint": "f3d6c756a5019471dd463bc9c861662ed25de1960e6214bc41221b6c1fd57fe5",
+      "fingerprint": "f3393430e32c1d3477f790e8c920b9afeb2eb30dccc91012d3b8e82108cd6d57",
       "status": "active"
     },
     "hello-world": {
@@ -54,7 +54,7 @@
     },
     "values-quiz": {
       "kind": "quiz",
-      "fingerprint": "6e361815ff0da92130022e91450784ecd1c5a45ed9516e2a1a592672e30efde2",
+      "fingerprint": "6f2cdcef00a377bd6e362ad0b43b6d886f960e29b2f596aa88b73e38b8708da9",
       "status": "active"
     },
     "variables": {

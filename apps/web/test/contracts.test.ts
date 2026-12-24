@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import * as contracts from "../src/server/contracts.ts"
 import { technologyClientIds } from "../src/technologies.client.ts"
+import { parserIds } from "../src/technologies.server.ts"
 import { technologies } from "../src/technologies.ts"
 
 const all = Object.entries(contracts).flatMap(([name, value]) =>
@@ -13,7 +14,7 @@ describe("contracts", () => {
     expect(all.length).toBeGreaterThan(5)
     for (const [name, value] of all) {
       expect(value.name).toBe(name)
-      expect(["learn", "compile", "account", "public"]).toContain(value.capability)
+      expect(["learn", "compile", "account", "admin", "public"]).toContain(value.capability)
     }
   })
 
@@ -29,6 +30,8 @@ describe("contracts", () => {
         "InspectLink",
         "CreateAccount",
         "ResetPassword",
+        "BeginSignOn",
+        "BeginAccount",
       ].sort(),
     )
   })
@@ -36,7 +39,7 @@ describe("contracts", () => {
 
 describe("server functions", () => {
   it("decode and authorize with the same contract, one each", () => {
-    const text = ["functions.ts", "account-functions.ts"]
+    const text = ["functions.ts", "account-functions.ts", "admin-functions.ts"]
       .map((file) => readFileSync(new URL(`../src/server/${file}`, import.meta.url), "utf8"))
       .join("\n")
     const functions = [
@@ -54,6 +57,8 @@ describe("server functions", () => {
 
 describe("technology registries", () => {
   it("list the same technologies for the server and the browser", () => {
-    expect([...technologyClientIds].sort()).toEqual(technologies.map(({ id }) => id).sort())
+    const ids = technologies.map(({ id }) => id).sort()
+    expect([...technologyClientIds].sort()).toEqual(ids)
+    expect([...parserIds].sort()).toEqual(ids)
   })
 })

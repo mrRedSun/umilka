@@ -1,0 +1,51 @@
+# Follows docs/DEPLOY.md on fresh Ubuntu 24.04 machines, with the commands that are written there: everything on
+# one machine (tests/guide/one-machine.sh), and the compiler in VMs (tests/compile-machine/try.sh). It takes long,
+# so it runs by hand, or when a pull request changes what it tries.
+name: Compile machine
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - docs/DEPLOY.md
+      - deploy/**
+      - tests/compile-machine/**
+      - tests/guide/**
+      - .github/workflows/compile-machine.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - run: TAG=try docker buildx bake
+      # The runner's /dev/kvm makes the machine a real VM. TMPDIR, because /tmp may be small.
+      - run: sudo TMPDIR=/var/tmp tests/compile-machine/try.sh umilka/umilka-compiler:try umilka/umilka-app:try
+
+  one-machine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - run: sudo env "PATH=$PATH" pnpm exec playwright install --with-deps chromium
+      - run: sudo env "PATH=$PATH" TMPDIR=/var/tmp tests/guide/one-machine.sh

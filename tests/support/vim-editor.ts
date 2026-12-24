@@ -9,11 +9,11 @@ declare const api: EditorApi
 /** `¦` in a text is the cursor: before the character it is on. */
 export const mark = "¦"
 
-export const useEditor = () => {
+export const useEditor = ({ platform }: { readonly platform?: string } = {}) => {
   let test: TestPage
   const complaints: Array<string> = []
   beforeAll(async () => {
-    test = await openPage(undefined, "../../apps/web/test/editor-page.ts")
+    test = await openPage(undefined, "../../apps/web/test/editor-page.ts", platform)
     await test.page.context().grantPermissions(["clipboard-read", "clipboard-write"])
     test.page.on("console", (message) => {
       if (["error", "warning"].includes(message.type())) complaints.push(message.text())
@@ -36,6 +36,20 @@ export const useEditor = () => {
         { text: text.replace(mark, ""), cursor: Math.max(text.indexOf(mark), 0), ...options },
       ] as const),
     keys: (text: string) => press(test.page, text),
+    /** Presses one combination, such as `Control+k`. Whether the editor used it, or left it for the page. */
+    isUsed: async (combination: string): Promise<boolean> => {
+      await test.page.evaluate((last) => {
+        const see = ({ key, defaultPrevented }: KeyboardEvent) => {
+          if (key !== last) return
+          document.removeEventListener("keydown", see)
+          document.body.dataset.used = String(defaultPrevented)
+        }
+        delete document.body.dataset.used
+        document.addEventListener("keydown", see)
+      }, combination.split("+").at(-1))
+      await test.page.keyboard.press(combination)
+      return (await test.page.evaluate(() => document.body.dataset.used)) === "true"
+    },
     looks,
     calls: (id = "main.rs") => test.page.evaluate((id) => api.calls(id), id),
     shown: async (id?: string) => {

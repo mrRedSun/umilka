@@ -13,7 +13,7 @@ import {
   setupLink,
   withDatabase,
 } from "./accounts.ts"
-import { exercise, step, useApp } from "./app.ts"
+import { exercise, fromAccountMenu, step, useApp } from "./app.ts"
 import { right } from "./programs.ts"
 import { raw } from "./raw.ts"
 
@@ -60,7 +60,7 @@ describe("from an empty server", () => {
     await work.next.waitFor()
 
     // TOTP, by typing the key into an authenticator.
-    await page.getByRole("link", { name: /^Settings/ }).click()
+    await fromAccountMenu(page, "Settings")
     await press("Turn on")
     await page.getByRole("img", { name: "QR code for your authenticator app" }).waitFor()
     const key = await page.locator("code").innerText()
@@ -168,6 +168,42 @@ describe("a session that ends in the middle of an exercise", () => {
     await work.next.waitFor()
   })
 
+  it("keeps trying, saves nothing as somebody else, and saves once the learner is back in another tab", async () => {
+    const { page } = await begin()
+    const drafts = () =>
+      withDatabase(app, (db) =>
+        db
+          .prepare("SELECT u.username, d.files_json FROM drafts d JOIN users u ON u.id = d.user_id")
+          .all()
+          .map(({ username, files_json }) => ({ username, files: String(files_json) })),
+      )
+    const nextTry = () =>
+      page.waitForResponse((response) => response.request().postData()?.includes("// from ada") ?? false, {
+        timeout: 35_000,
+      })
+    withDatabase(app, (db) => db.exec("DELETE FROM sessions"))
+    await page.keyboard.press("ControlOrMeta+End")
+    await page.keyboard.insertText("// from ada")
+    const said = page.getByText("Not saved yet. You are signed out. Trying again.", { exact: true })
+    await said.waitFor()
+
+    // Somebody else signs in first.
+    await carry(page, seed(app, "bob"))
+    await nextTry()
+    await said.waitFor()
+    expect(drafts()).toEqual([{ username: "ada", files: JSON.stringify({ "main.rs": typed }) }])
+
+    await page.context().clearCookies()
+    const tab = await page.context().newPage()
+    await tab.goto(`${app.server().origin}/sign-in`)
+    await forms(tab).signIn("ada")
+    await heading(tab, "Your courses").waitFor()
+    // Nobody touches the first tab.
+    await page.getByText("Saved", { exact: true }).waitFor({ timeout: 35_000 })
+    expect(await notice(page).count()).toBe(0)
+    expect(drafts()).toEqual([{ username: "ada", files: expect.stringContaining("// from ada") }])
+  }, 90_000)
+
   it("does not write into the account of whoever signs in next in this browser", async () => {
     const { page, work } = await begin()
     const other = seed(app, "bob")
@@ -181,8 +217,10 @@ describe("a session that ends in the middle of an exercise", () => {
     expect(drafts()).toHaveLength(1)
     await notice(page).getByRole("link").click()
     // Bob is signed in, so the page opens as his: without ada's code.
-    await page.getByRole("link", { name: "Settings: bob the learner" }).waitFor()
     await work.editor.waitFor()
+    await page.getByRole("button", { name: "Account" }).click()
+    await page.getByRole("menu").getByText("bob the learner").waitFor()
+    await page.keyboard.press("Escape")
     expect(await work.editor.innerText()).not.toContain("from ada")
     expect(drafts()).toEqual([{ username: "ada", files_json: JSON.stringify({ "main.rs": typed }) }])
   })

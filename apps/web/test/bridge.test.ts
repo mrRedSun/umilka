@@ -1,10 +1,10 @@
 import { Auth, DevLearnerAuthLive, Forbidden, LearnerDirectory, Unauthenticated } from "@workspace/app"
-import { UserId } from "@workspace/domain"
+import { CourseId, FilePath, StepId, sourceHardLimits, UserId } from "@workspace/domain"
 import { Deferred, Effect, Layer, ManagedRuntime, Option, Redacted, Schema } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { decodeInput, handle, handlePublic } from "../src/server/bridge.ts"
-import { call } from "../src/server/call.ts"
-import { contract } from "../src/server/contracts.ts"
+import { answerWithinMs, call } from "../src/server/call.ts"
+import { contract, SaveDraft } from "../src/server/contracts.ts"
 
 class Failed extends Schema.TaggedError<Failed>()("Failed", { why: Schema.String }) {}
 
@@ -103,6 +103,18 @@ describe("handle", () => {
     expect(run).toHaveBeenLastCalledWith({ n: 1 }, null)
   })
 
+  it("answers a public page made for another learner as nobody's", async () => {
+    const run = vi.fn((_input: unknown, _auth: unknown) => Effect.succeed({ at: new Date(0) }))
+    const seen = async (learner: string | null) => {
+      expect(await handlePublic(ada, Public, run, { n: 1 }, { ...request("cookie"), learner })).toMatchObject({
+        ok: true,
+      })
+      return run.mock.lastCall?.[1]
+    }
+    expect(await seen("bob")).toBeNull()
+    for (const learner of ["dev-learner", null]) expect(await seen(learner)).not.toBeNull()
+  })
+
   it("sends typed failures encoded", async () => {
     const run = () => Effect.fail(new Failed({ why: "because" }))
     expect(await handlePublic(nobody, Public, run, { n: 1 }, request())).toEqual({
@@ -159,10 +171,54 @@ describe("call", () => {
     expect(!failed.ok && failed.error).toBeInstanceOf(Failed)
   })
 
+  it("sends nothing that the contract does not take, and does not call that a lost connection", async () => {
+    const server = vi.fn()
+    const huge = {
+      courseId: CourseId.make("c"),
+      stepId: StepId.make("s"),
+      files: { [FilePath.make("main.rs")]: "x".repeat(sourceHardLimits.maxTotalBytes + 1) },
+    }
+    // Only the tag: what was refused may be a password.
+    expect(await call(server, SaveDraft, huge)).toEqual({ ok: false, error: { _tag: "InputRefused" } })
+    expect(server).not.toHaveBeenCalled()
+  })
+
   it("has one name for a call that got no answer", async () => {
     const lost = await call(() => Promise.reject(new TypeError("Failed to fetch")), Learn, { n: 1 })
-    expect(lost).toEqual({ ok: false, error: { _tag: "CallFailed", status: null } })
+    expect(lost).toEqual({ ok: false, error: { _tag: "CallFailed", status: null, late: false } })
     const broken = await call(() => Promise.reject(new Response("", { status: 500 })), Learn, { n: 1 })
-    expect(broken).toEqual({ ok: false, error: { _tag: "CallFailed", status: 500 } })
+    expect(broken).toEqual({ ok: false, error: { _tag: "CallFailed", status: 500, late: false } })
+  })
+
+  it.each([
+    ["a value the contract does not know", { ok: true, value: { at: 7 } }],
+    ["an error the contract does not know", { ok: false, error: { _tag: "New" } }],
+    ["no envelope at all", null],
+  ])("ends for %s", async (_name, answer) => {
+    const result = await call(() => Promise.resolve(answer as never), Learn, { n: 1 })
+    expect(result).toMatchObject({ ok: false, error: { _tag: "CallFailed", late: false } })
+  })
+
+  it("ends when no answer comes, and tells the server to stop", async () => {
+    vi.useFakeTimers()
+    try {
+      let signal: AbortSignal | undefined
+      const pending = call(
+        (options) => {
+          signal = options.signal
+          // Listens to nothing, as a promise that is lost would.
+          return new Promise(() => {})
+        },
+        Learn,
+        { n: 1 },
+      )
+      await vi.advanceTimersByTimeAsync(answerWithinMs - 1)
+      expect(signal?.aborted).toBe(false)
+      await vi.advanceTimersByTimeAsync(1)
+      expect(signal?.aborted).toBe(true)
+      expect(await pending).toEqual({ ok: false, error: { _tag: "CallFailed", status: null, late: true } })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

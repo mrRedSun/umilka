@@ -6,14 +6,18 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
-Status: phases 1 to 6 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
-a developer's machine, for one development learner or with accounts. Single sign-on and the admin
-pages come in phase 7, and nothing is deployed before that.
+Status: phases 1 to 7 of the [plan](docs/PLAN.md) are done. Two sample lessons are finished, and
+more are being written. Since 2026-12-24 a first test server runs with release 0.2.0.
+
+**To run it yourself, follow [docs/DEPLOY.md](docs/DEPLOY.md)**, on one server or with the compiler in VMs.
 
 ## Documents
 
+- [Deploy](docs/DEPLOY.md): from an empty server to the first learner.
 - [Design](docs/DESIGN.md): architecture, extension points, request flows, sandbox threat
   model, auth, persistence, testing and deployment.
+- [Operations](docs/OPERATIONS.md): looking after the app: reverse proxy, backups, restore, upgrade, going back.
+- [The compile machines](docs/COMPILE-MACHINE.md): looking after the VMs that compile.
 - [Course format](docs/COURSE-FORMAT.md): the author's spec.
 - [Plan](docs/PLAN.md): implementation phases and the Rust lesson map.
 - [Glossary](GLOSSARY.md) and [decisions](docs/adr/).
@@ -53,31 +57,47 @@ app's settings are in [docs/DESIGN.md](docs/DESIGN.md#configuration).
 ```sh
 pnpm check     # everything CI runs: format, lint, types, tests, licences, advisories, web build
 pnpm format    # fix formatting and import order
-pnpm test      # tests only, the layer test included
+pnpm test      # tests only, the layer test included; needs openssl
 pnpm routes    # regenerate the route tree after adding routes
 pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, upstream, build, new
 
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
+pnpm check:nsjail    # the same against the production jail; needs Docker 28 and cgroup v2
 pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
+pnpm check:deploy    # both images as production starts them; needs Docker, nsjail's needs, openssl, Chromium, systemd
+pnpm check:release   # the push of a release, to a registry on this machine; needs Docker
 pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
+pnpm jail:cost       # what a compile job costs in each jail
 pnpm timings         # Run and Check, from the page to the graded result
+pnpm check:size      # after pnpm build: what the browser downloads, against its budget
 ```
 
-On one machine, run `check:sandbox` and `check:e2e` one after the other. Each file of `check:sandbox`
-adds and removes a Docker network, and Chromium drops its open requests whenever that happens
-(`net::ERR_NETWORK_CHANGED`). At its end it also looks for containers left behind, and would find
-those of `check:e2e`. CI gives each suite a machine of its own.
+On one machine, run `check:sandbox`, `check:e2e` and `check:deploy` one after the other. The first and
+the last add and remove Docker networks, and Chromium drops its open requests whenever that happens
+(`net::ERR_NETWORK_CHANGED`). At its end `check:sandbox` also looks for containers left behind, and
+would find those of the others. CI gives each suite a machine of its own.
+
+CI runs a suite only when a change touches something it tests. [tools/ci.ts](tools/ci.ts) has the rule, and
+says what a change starts: `node tools/ci.ts courses/rust/x.md apps/web/src/y.tsx`. A file it does not know
+starts everything. A draft pull request runs `pnpm check` alone, so keep one a draft while you still push to
+it. `main` does not repeat what a pull request passed with exactly the same files. The weekly run and a release
+run everything.
 
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
-needs the network, so CI runs it as its own job.
+needs the network, so it is not part of `pnpm check`. CI runs it after that.
 
 ### Accounts
 
 ```sh
 AUTH_MODE=accounts pnpm dev:stack    # prints a link that makes the first account, an admin
 ```
+
+The first account manages the others at `/admin`. To try single sign-on, set `OIDC_ISSUER`,
+`OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` as well;
+[docs/DEPLOY.md](docs/DEPLOY.md#3-the-identity-provider) says what the provider needs. An
+admin then needs single sign-on, unless you also set `ADMIN_REQUIRE_SSO=false`.
 
 Open it on `localhost`. At any other address accounts need https, because browsers keep the session
 cookie nowhere else. In a second terminal, while the app runs:
@@ -122,7 +142,7 @@ docker compose -f deploy/dev/compose.yaml down --volumes
 | --- | --- | --- |
 | `COMPILER_TOKEN` | required, 32 characters or more | the bearer token of the service |
 | `COMPILER_PORT` | 8787 | port on 127.0.0.1 |
-| `COMPILER_SLOTS`, `COMPILER_QUEUE` | 2, 16 | compiles at once, and how many may wait |
+| `COMPILER_SLOTS`, `COMPILER_QUEUE` | 2, 0 | compiles at once, and how many may wait here; the app has a queue of its own |
 
 The jail keeps no state, so there is nothing to back up. To go back, check out the earlier
 commit and run `up --build` again.
@@ -131,8 +151,9 @@ commit and run `up --build` again.
 dependencies between packages, and `tools/licences.ts` the allowed licences with each accepted
 exception and its reason.
 
-Deployment is Docker Compose: the app on one host and the compile service in its own VM.
-Images are built and published only by CI. See docs/DESIGN.md, "Deployment".
+Deployment is Docker Compose: `deploy/app` has the app and `deploy/compiler` the compile service.
+CI alone publishes the images; [docs/RELEASES.md](docs/RELEASES.md) says how a release is made. To build
+both here: `docker buildx bake`.
 
 ## Content licences
 

@@ -314,6 +314,28 @@ describe("the cursor", () => {
   })
 })
 
+describe("a panel that is moved", () => {
+  it("takes the editor along in every frame, without a cursor that lags behind", async () => {
+    await open(`${lines(20)}¦\n${lines(200)}`, { height: 300 })
+    await pause(300)
+    const seen = await during(() =>
+      page().evaluate(async () => {
+        const { dom, scrollDOM } = api.view("main.rs")
+        const parent = dom.parentElement
+        if (parent === null) return
+        for (let size = 0; size < 20; size++) {
+          parent.style.width = `${900 - size * 15}px`
+          parent.style.height = `${300 + size * 8}px`
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          if (Math.abs(scrollDOM.clientWidth - parent.clientWidth) > 1) throw new Error("the editor kept its size")
+        }
+      }),
+    )
+    expect(seen.filter(isMoving)).toEqual([])
+    expect(await atRest()).toEqual(onTheRealOne)
+  })
+})
+
 describe("scrolling", () => {
   const steps = [
     "<C-d>",
@@ -475,23 +497,32 @@ describe("highlights", () => {
   const lit = () =>
     page().evaluate(() => {
       const view = api.view("main.rs")
-      return [...document.querySelectorAll(".cm-motionFlash")].flatMap((element) => {
+      const { doc } = view.state
+      // A place can cover several lines, and the places of one range can overlap by a pixel or two.
+      const found = new Map<number, string>()
+      for (const element of document.querySelectorAll(".cm-motionFlash")) {
         const { left, right, top, bottom, width } = element.getBoundingClientRect()
-        if (width === 0) return []
-        const found: Array<string> = []
-        for (let y = top + 6; y < bottom; y += 24) {
-          const from = view.posAtCoords({ x: left + 1, y }) ?? 0
-          const to = view.posAtCoords({ x: right - 1, y }) ?? 0
-          found.push(view.state.sliceDoc(from, to))
+        if (width === 0) continue
+        const from = view.posAtCoords({ x: left + 1, y: top + 4 }) ?? 0
+        const to = view.posAtCoords({ x: right - 1, y: bottom - 4 }) ?? 0
+        for (let number = doc.lineAt(from).number; number <= doc.lineAt(to).number; number++) {
+          const line = doc.line(number)
+          const text = doc.sliceString(Math.max(from, line.from), Math.min(to, line.to))
+          if (text.length > (found.get(number) ?? "").length) found.set(number, text)
         }
-        return found
-      })
+      }
+      return [...found.entries()].sort(([a], [b]) => a - b).map(([, text]) => text)
     })
 
   it.each([
     ["yanked", "one ¦two three\nfour", "yiw", ["two"]],
     ["lines yanked", "¦one\ntwo\nthree", "yj", ["one", "two"]],
     ["yanked in visual mode", "¦one two", "vey", ["one"]],
+    ["yanked by :y", "one\n¦two\nthree", ":y<CR>", ["two"]],
+    ["yanked by :2,5y", "¦one\ntwo\nthree\nfour\nfive\nsix", ":2,5y<CR>", ["two", "three", "four", "five"]],
+    ["yanked by :'<,'>y", "one\n¦two\nthree\nfour", "Vj:y<CR>", ["two", "three"]],
+    ["yanked by :y on the last line", "one\n¦two", ":y<CR>", ["two"]],
+    ["yanked by :2y 2", "¦one\ntwo\nthree\nfour", ":2y 2<CR>", ["two", "three"]],
     ["pasted", "¦one\ntwo", "yy", null],
   ] as const)("light up what was %s, then nothing", async (_name, text, command, expected) => {
     await open(text, { height: 200 })
@@ -505,6 +536,20 @@ describe("highlights", () => {
     } else await pollFor(lit).toEqual(expected)
     await pollFor(async () => (await lit()).length).toBe(0)
     await pollFor(running).toBe(0)
+  })
+
+  it("yank with :y what yy yanks", async () => {
+    await open("one\n¦two\nthree", { height: 200 })
+    await keys(":1,2y<CR>")
+    await keys("Gp")
+    expect(await shown()).toBe("one\ntwo\nthree\n¦one\ntwo")
+  })
+
+  it("yank with :y a count of lines into a register, as Vim does", async () => {
+    await open("¦one\ntwo\nthree\nfour", { height: 200 })
+    await keys(":2y a 2<CR>")
+    await keys('G"ap')
+    expect(await shown()).toBe("one\ntwo\nthree\nfour\n¦two\nthree")
   })
 
   it("light up what undo and redo brought", async () => {
@@ -779,7 +824,7 @@ describe("restraint", () => {
       api.setVim("main.rs", true)
       api.remount("main.rs")
       // Other code in the same editor: everything in it is made anew.
-      api.replace("main.rs", api.view("main.rs").state.sliceDoc())
+      api.replace("main.rs", `${api.view("main.rs").state.sliceDoc()}\n`)
     })
     expect(await page().evaluate(() => document.querySelectorAll(".cm-motionCursors, .cm-motionFlashes").length)).toBe(
       2,

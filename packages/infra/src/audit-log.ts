@@ -1,9 +1,23 @@
 /** Who did what to accounts, kept for a year. */
 import { AuditLog } from "@workspace/app"
-import { Clock, Effect, Layer } from "effect"
+import { Clock, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
+import { decodeRows, totalOf } from "./sql.ts"
 
 const keptMs = 365 * 24 * 60 * 60 * 1000
+
+/** Any words: after going back a version there are entries here that a newer one wrote. */
+const entries = decodeRows(
+  Schema.Struct({
+    id: Schema.Int,
+    at: Schema.Int,
+    action: Schema.String,
+    actor: Schema.NullOr(Schema.String),
+    subject: Schema.NullOr(Schema.String),
+    network: Schema.String,
+    detail: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+  }),
+)
 
 export const AuditLogSql: Layer.Layer<AuditLog, never, SqlClient.SqlClient> = Layer.effect(
   AuditLog,
@@ -17,6 +31,22 @@ export const AuditLogSql: Layer.Layer<AuditLog, never, SqlClient.SqlClient> = La
           yield* sql`
             INSERT INTO audit_events (at, action, actor_id, subject_id, network, detail_json)
             VALUES (${now}, ${action}, ${actor}, ${subject}, ${network}, ${JSON.stringify(detail)})`
+        }).pipe(Effect.orDie),
+      page: ({ before, limit, user, action }) =>
+        Effect.gen(function* () {
+          const them = sql`(SELECT id FROM users WHERE username = ${user})`
+          const found = sql.and([
+            ...(user === null ? [] : [sql`(e.actor_id = ${them} OR e.subject_id = ${them})`]),
+            ...(action === null ? [] : [sql`e.action = ${action}`]),
+          ])
+          const total = yield* totalOf(sql`SELECT count(*) AS n FROM audit_events e WHERE ${found}`)
+          const rows = yield* entries(
+            yield* sql`
+            SELECT e.id, e.at, e.action, a.username AS actor, s.username AS subject, e.network, e.detail_json AS detail
+            FROM audit_events e LEFT JOIN users a ON a.id = e.actor_id LEFT JOIN users s ON s.id = e.subject_id
+            WHERE e.id < ${before ?? Number.MAX_SAFE_INTEGER} AND ${found} ORDER BY e.id DESC LIMIT ${limit}`,
+          )
+          return { rows, total }
         }).pipe(Effect.orDie),
     })
   }),

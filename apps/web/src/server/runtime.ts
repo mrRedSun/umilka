@@ -4,13 +4,14 @@
  *
  * Boot fails (non-zero exit, health check never green) when: configuration is invalid
  * (including AUTH_MODE=dev-learner with APP_ENV=production), migrations fail, a catalog bundle
- * does not decode or index, a licence text is missing, or the compile sandbox answers with the
+ * does not decode or index, a licence text is missing, or every compile worker answers with the
  * wrong jail or without a profile a registered technology needs.
  */
 
 import {
   Accounts,
   AccountsLive,
+  AdministrationLive,
   type Auth,
   AuthLive,
   DevLearnerAuthLive,
@@ -20,6 +21,7 @@ import {
   type LearnerDirectory,
   type Learning,
   LearningLive,
+  SingleSignOnLive,
 } from "@workspace/app"
 import { brand } from "@workspace/brand"
 import {
@@ -30,8 +32,10 @@ import {
   AuditLogSql,
   CatalogFromBundles,
   CompileLogSql,
-  CompilerRemote,
+  CompileWorkersRemote,
   databaseAnswers,
+  databaseFile,
+  IdentityProviderOidc,
   LearnerDirectorySql,
   LearningStoreSql,
   PasswordsLive,
@@ -46,6 +50,8 @@ import {
 } from "@workspace/infra"
 import { Effect, Layer, Logger, ManagedRuntime, Option, Redacted } from "effect"
 import { technologies } from "../technologies.ts"
+import { CodePicturesLive } from "./code-pictures.ts"
+import { signOnCallback } from "./sign-on-path.ts"
 
 export { SiteFiles } from "@workspace/infra"
 
@@ -60,7 +66,7 @@ const Ports = Layer.unwrap(
         LearningStoreSql,
         CompileLogSql,
         ArtifactStoreFs({ directory: `${settings.dataDir}/artifacts`, maxBytes: settings.artifactCacheBytes }),
-        CompilerRemote({
+        CompileWorkersRemote({
           ...settings.compiler,
           production: settings.env === "production",
           profiles: technologies.map(({ compile }) => compile.profile),
@@ -68,20 +74,33 @@ const Ports = Layer.unwrap(
         RateLimitsMemory,
         CatalogFromBundles(settings.catalogDir, technologies),
         TechnologiesStatic(technologies),
-      ).pipe(Layer.provideMerge(sqlLayer(`${settings.dataDir}/app.sqlite`)), Layer.provide(AccountCryptoLive)),
+        CodePicturesLive,
+      ).pipe(Layer.provideMerge(sqlLayer(databaseFile(settings.dataDir))), Layer.provide(AccountCryptoLive)),
     ),
   ),
 )
 
 /**
- * Accounts, or one development learner and no Accounts service at all: the calls that need it look for
+ * Accounts, with single sign-on when an issuer is configured, or one development learner and none of these
+ * services: the calls that need one look for
  * it and say "not found" (rpc.server.ts).
  */
 const AuthByMode = Layer.unwrap(
   Settings.use((settings) => {
+    const { publicOrigin, secretKey } = settings
+    const oidc = Option.getOrNull(settings.oidc)
+    const rules = { ...settings, provider: oidc?.issuer.href ?? null }
+    const SignOn =
+      oidc === null
+        ? Layer.empty
+        : SingleSignOnLive({ ...settings, label: settings.oidcLabel, secretKey }).pipe(
+            Layer.provide(IdentityProviderOidc({ ...oidc, redirectUri: new URL(signOnCallback, publicOrigin) })),
+          )
     const WithAccounts = Layer.mergeAll(
       AuthLive(settings),
-      AccountsLive({ publicOrigin: settings.publicOrigin, issuer: brand.title }),
+      AccountsLive({ ...rules, issuer: brand.title }),
+      AdministrationLive(rules),
+      SignOn,
     ).pipe(Layer.provide([AccountCryptoLive, PasswordsLive]))
     const auth: Layer.Layer<Auth, DevLearnerRefused, Layer.Services<typeof WithAccounts> | LearnerDirectory> =
       settings.authMode === "dev-learner" ? DevLearnerAuthLive(settings.env) : WithAccounts
