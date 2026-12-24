@@ -61,7 +61,8 @@ phase 8 is [#16](https://github.com/mrRedSun/umilka/issues/16), phase 9 is
    ([#17](https://github.com/mrRedSun/umilka/issues/17)). So is the app's side: its image, compose file, backups, restore, upgrade and rollback
    ([#19](https://github.com/mrRedSun/umilka/issues/19)). CI publishes the images to private GHCR with version and SHA tags, scanned, with the notices of everything
    in them on the credits page ([#20](https://github.com/mrRedSun/umilka/issues/20), [RELEASES.md](RELEASES.md)).
-   Left: the first release, and the compile VM runbook (Proxmox VM, firewall, private CA, compose). Every item in "To test on a real VM" below has a
+   Left: the first release, and the compile VM runbook (Proxmox VM, firewall, private CA, compose). The service's own https and its secrets as files are done
+   ([#69](https://github.com/mrRedSun/umilka/issues/69)). Every item in "To test on a real VM" below has a
    recorded result. Shippable: the first deployable release.
 9. **The Rust course ([#23](https://github.com/mrRedSun/umilka/issues/23)).** Lessons below, one module per pull request, each passing `verify`,
    `upstream` and the practice rules with `--deny-warnings`. Can start once phase 4 works and

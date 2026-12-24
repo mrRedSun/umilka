@@ -2,8 +2,8 @@
 
 How to install the app on its own host, and how to look after it: settings behind a reverse proxy,
 backups, restore, upgrade, going back. Addresses here are placeholders. The compile service runs on
-another machine and is `deploy/compiler`; its runbook is
-[#18](https://github.com/mrRedSun/umilka/issues/18).
+another machine and is `deploy/compiler`; the comments in its `compose.yaml` say how to start it, and its
+runbook is [#70](https://github.com/mrRedSun/umilka/issues/70).
 
 Every command runs in the directory that holds `compose.yaml` and `.env`. The examples use
 `/opt/umilka`, which only root can read, so run them as root (`sudo -i`).
