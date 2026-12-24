@@ -70,6 +70,8 @@
     font-family: var(--font-sans);
     background: var(--background);
     color: var(--foreground);
+    /* A page has the same width whether it scrolls or not. lesson.css has the one that never does. */
+    scrollbar-gutter: stable;
   }
   body {
     min-height: 100dvh;
