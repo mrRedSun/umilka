@@ -1,0 +1,108 @@
+/**
+ * The app as an operator has it: a directory with compose.yaml, a filled-in .env and the CA certificate,
+ * and a reverse proxy on the same machine. The commands here are the ones in docs/OPERATIONS.md.
+ */
+import { randomBytes } from "node:crypto"
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import type { AddressInfo } from "node:net"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { type Browser, chromium, type Page } from "playwright"
+import { inject } from "vitest"
+import { client } from "../../packages/infra/test/issuer.ts"
+import { docker } from "../support/sandbox.ts"
+import { makeProxy, names } from "./tls.ts"
+
+const deploy = join(import.meta.dirname, "../../deploy/app")
+export const origin = `https://${names.app}`
+/** Whom the reverse proxy says the visitor is. */
+export const visitor = "203.0.113.7"
+
+export const makeStack = () => {
+  const { images, tls, network, tokens, issuer } = inject("surroundings")
+  const project = `umilka-deploy-test-${randomBytes(4).toString("hex")}`
+  const directory = mkdtempSync(join(tmpdir(), `${project}-`))
+  for (const file of ["compose.yaml", ".env.example"]) cpSync(join(deploy, file), join(directory, file))
+  cpSync(join(tls, "ca.pem"), join(directory, "compiler-ca.pem"))
+  // What is different here from a real installation: a network with the neighbours on it, and an
+  // identity provider whose certificate no public CA signed.
+  writeFileSync(
+    join(directory, "compose.override.yaml"),
+    JSON.stringify({
+      services: {
+        app: { networks: ["default", "neighbours"], environment: { NODE_EXTRA_CA_CERTS: "/run/compiler-ca.pem" } },
+      },
+      networks: { neighbours: { external: true, name: network } },
+    }),
+  )
+
+  const settings: Record<string, string> = {
+    APP_IMAGE: images.app,
+    APP_LISTEN: "127.0.0.1:0",
+    PUBLIC_ORIGIN: origin,
+    SECRET_KEY: randomBytes(32).toString("base64"),
+    COMPILER_URL: `https://${names.compiler}`,
+    COMPILER_TOKEN: tokens.nsjail,
+    OIDC_ISSUER: `https://${names.issuer}`,
+    OIDC_CLIENT_ID: client.id,
+    OIDC_CLIENT_SECRET: client.secret,
+  }
+  /** Fills in .env.example. A setting that is not in it is one an operator would not find. */
+  const configure = (changes: Readonly<Record<string, string>> = {}) => {
+    Object.assign(settings, changes)
+    let text = readFileSync(join(directory, ".env.example"), "utf8")
+    for (const [name, value] of Object.entries(settings)) {
+      const line = new RegExp(`^#?${name}=.*$`, "m")
+      if (!line.test(text)) throw new Error(`.env.example does not name ${name}`)
+      text = text.replace(line, () => `${name}='${value}'`)
+    }
+    writeFileSync(join(directory, ".env"), text, { mode: 0o600 })
+  }
+  configure()
+
+  const compose = (...args: ReadonlyArray<string>) =>
+    docker(["compose", "--project-directory", directory, "--project-name", project, ...args])
+  let port = ""
+  let browser: Browser | undefined
+  const proxy = makeProxy(
+    { cert: readFileSync(join(tls, "cert.pem")), key: readFileSync(join(tls, "key.pem")) },
+    (name) => (name === names.app ? new URL(`http://${port}`) : undefined),
+    { "x-forwarded-for": visitor },
+  )
+
+  return {
+    project,
+    configure,
+    compose,
+    /** Starts what .env names. Returns once it is healthy, and says why when it never is. */
+    up: async () => {
+      try {
+        await compose("up", "--detach", "--wait", "--wait-timeout", "30")
+      } catch (cause) {
+        throw new Error(`the app did not start:\n${await compose("logs", "--no-log-prefix", "app")}`, { cause })
+      }
+      port = await compose("port", "app", "3000")
+    },
+    logs: () => compose("logs", "--no-log-prefix", "app"),
+    /** Runs a script in the app's container. There is no shell in there. */
+    inside: (script: string) => compose("exec", "-T", "app", "/nodejs/bin/node", "--input-type=module", "-e", script),
+    /** One browser profile, which knows the names of these tests. */
+    open: async (): Promise<Page> => {
+      if (!proxy.listening) await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve))
+      const local = `127.0.0.1:${(proxy.address() as AddressInfo).port}`
+      const rules = [`MAP ${names.app}:443 ${local}`, `MAP ${names.issuer}:443 ${issuer}`]
+      browser ??= await chromium.launch({ args: [`--host-resolver-rules=${rules.join(",")}`] })
+      // The CA is the tests' own, and Chromium has no option to trust one more.
+      const page = await browser.newPage({ ignoreHTTPSErrors: true, baseURL: origin })
+      page.setDefaultTimeout(15_000)
+      return page
+    },
+    remove: async () => {
+      await browser?.close()
+      proxy.close()
+      await compose("--profile", "backup", "down", "--volumes", "--timeout", "5")
+      rmSync(directory, { recursive: true, force: true })
+    },
+  }
+}
+export type Stack = ReturnType<typeof makeStack>

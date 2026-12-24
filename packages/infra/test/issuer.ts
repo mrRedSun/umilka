@@ -77,7 +77,8 @@ const bodyOf = async (request: IncomingMessage) => {
   return new URLSearchParams(body)
 }
 
-export const startIssuer = async (port = 0): Promise<Issuer> => {
+/** `publicUrl` is its address when something in front of it speaks TLS. */
+export const startIssuer = async (port = 0, publicUrl?: string): Promise<Issuer> => {
   const knobs = wellBehaved()
   const asked: Array<string> = []
   const grants = new Map<string, Grant>()
@@ -159,7 +160,7 @@ export const startIssuer = async (port = 0): Promise<Issuer> => {
   await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve))
   const address = server.address()
   if (address === null || typeof address === "string") throw new Error("no port")
-  url = `http://127.0.0.1:${address.port}`
+  url = publicUrl ?? `http://127.0.0.1:${address.port}`
   return {
     url,
     knobs,
