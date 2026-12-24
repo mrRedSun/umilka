@@ -1,6 +1,6 @@
 /*
  * Every colour of the app, by what it is for. `light-dark()` picks by color-scheme, which follows the
- * system until the learner chooses. tests/browser/contrast.test.ts measures the pairs that carry text.
+ * system until the learner chooses. tests/e2e/contrast.test.ts measures the code, tests/e2e/accessibility.test.ts the pages.
  */
 :root {
   color-scheme: light dark;
