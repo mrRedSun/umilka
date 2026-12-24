@@ -312,6 +312,10 @@ export class LearningStore extends Context.Service<
       courseId: CourseId,
       steps?: ReadonlyArray<StepId>,
     ) => Effect.Effect<ReadonlyMap<StepId, ProgressRecord>>
+    /** Everything the learner has done, by course, in one read. */
+    readonly allRecords: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, ReadonlyMap<StepId, ProgressRecord>>>
+    /** When the learner last saved a draft in each course. */
+    readonly draftTimes: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, number>>
     /**
      * Read-modify-write in ONE `BEGIN IMMEDIATE` transaction. `f` is the pure domain transition.
      * Two tabs serialize here; kind laws make the result order-independent.
