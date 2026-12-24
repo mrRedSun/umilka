@@ -33,7 +33,7 @@ export const buttonVariants = cva(
   },
 )
 
-type ButtonProps = Omit<ComponentProps<"button">, "disabled" | "ref"> &
+type ButtonProps = Omit<ComponentProps<"button">, "disabled"> &
   VariantProps<typeof buttonVariants> & {
     /** Stays focusable, so the keyboard does not lose its place and screen readers can say why. */
     readonly inactive?: boolean
