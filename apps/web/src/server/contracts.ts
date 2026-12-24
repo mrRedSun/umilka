@@ -5,6 +5,7 @@
  */
 
 import {
+  AuditAction,
   AuditSummary,
   type Capability,
   CourseContents,
@@ -372,11 +373,15 @@ export const Unlink = contract({
 const Link = Schema.Struct({ url: Schema.RedactedFromValue(Schema.String) })
 const refusedToAdmins = Schema.Union([Forbidden, NotFound])
 
+/** Longer than any username, and as long as a name may be. */
+export const longestFilter = 64
+const Filter = Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(longestFilter))))
+
 export const GetUsers = contract({
   name: "GetUsers",
   capability: "admin",
-  input: Schema.Struct({ after: Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(64)))) }),
-  success: Schema.Struct({ items: Schema.Array(UserSummary), next: Schema.NullOr(Schema.String) }),
+  input: Schema.Struct({ after: Filter, search: Filter }),
+  success: Schema.Struct({ items: Schema.Array(UserSummary), total: Schema.Int, next: Schema.NullOr(Schema.String) }),
   errors: refusedToAdmins,
 })
 
@@ -391,8 +396,8 @@ export const GetInvites = contract({
 export const GetAuditLog = contract({
   name: "GetAuditLog",
   capability: "admin",
-  input: Schema.Struct({ before: Schema.NullOr(Schema.Int) }),
-  success: Schema.Struct({ items: Schema.Array(AuditSummary), next: Schema.NullOr(Schema.Int) }),
+  input: Schema.Struct({ before: Schema.NullOr(Schema.Int), user: Filter, action: Schema.NullOr(AuditAction) }),
+  success: Schema.Struct({ items: Schema.Array(AuditSummary), total: Schema.Int, next: Schema.NullOr(Schema.Int) }),
   errors: refusedToAdmins,
 })
 

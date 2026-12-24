@@ -99,7 +99,7 @@ describe("the admin pages", () => {
     await expect.poll(() => rows.count()).toBe(101)
     await page.getByRole("link", { name: "Next page" }).click()
     await expect.poll(() => rows.count()).toBe(22)
-    await page.getByRole("cell", { name: "learner-119", exact: true }).waitFor()
+    await page.getByRole("cell", { name: "What happened to learner-119", exact: true }).waitFor()
     await page.getByRole("link", { name: "First page" }).click()
     await expect.poll(() => rows.count()).toBe(101)
     const width = () => page.getByRole("table").evaluate((table) => table.getBoundingClientRect().width)
@@ -151,6 +151,8 @@ describe("their look", () => {
       },
     ],
     ["the audit log", () => busy("/admin/audit")],
+    ["a search that finds one", () => busy("/admin/users?q=bob")],
+    ["filters that leave nothing", () => busy("/admin/audit?user=nobody&action=sign-in")],
   ]
   it.each(states)("%s: follows the rules in light, dark and on a phone", async (_name, open) => {
     const { page } = await open()

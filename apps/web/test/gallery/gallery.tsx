@@ -11,6 +11,7 @@ import { ConfirmDialog } from "../../src/components/ui/alert-dialog.tsx"
 import { Button } from "../../src/components/ui/button.tsx"
 import { Dialog } from "../../src/components/ui/dialog.tsx"
 import { Menu, MenuChoice, MenuItem, MenuLink, MenuSeparator } from "../../src/components/ui/menu.tsx"
+import { NativeSelect } from "../../src/components/ui/native-select.tsx"
 import { Splitter } from "../../src/components/ui/splitter.tsx"
 import { Switch } from "../../src/components/ui/switch.tsx"
 import { TabStrip } from "../../src/components/ui/tabs.tsx"
@@ -135,6 +136,10 @@ export const Gallery = () => {
         <Button onClick={() => toast("It is gone.", { label: "Undo", go: () => setAnswer("undone") })}>Delete</Button>
       </Group>
       <Group title="Choices">
+        <NativeSelect aria-label="Role" defaultValue="user">
+          <option value="user">Learner</option>
+          <option value="admin">Admin</option>
+        </NativeSelect>
         <Switch label="Vim mode" on={on} onChange={setOn} />
         <TabStrip
           label="Files"

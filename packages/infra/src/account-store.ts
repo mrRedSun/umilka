@@ -12,7 +12,7 @@ import { Digest, UserId } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Aead, SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
-import { decodeRows, dieOnSqlError } from "./sql.ts"
+import { containing, decodeRows, dieOnSqlError, totalOf } from "./sql.ts"
 import { ulid } from "./ulid.ts"
 
 const Role = Schema.Literals(["admin", "user"])
@@ -56,7 +56,6 @@ const invites = decodeRows(
     ...{ createdAt: Schema.Int, expiresAt: Schema.Int },
   }),
 )
-const counts = decodeRows(Schema.Struct({ n: Schema.Int }))
 
 const blob = (digest: Digest) => Buffer.from(digest, "hex")
 
@@ -199,12 +198,9 @@ export const AccountStoreSql = (
         otherSessions: (userId, keep) =>
           Effect.gen(function* () {
             const now = yield* Clock.currentTimeMillis
-            const [row] = yield* counts(
-              yield* sql`
+            return yield* totalOf(sql`
               SELECT count(*) AS n FROM sessions
-              WHERE user_id = ${userId} AND token_hash <> ${blob(keep)} AND expires_at > ${now}`,
-            )
-            return row?.n ?? 0
+              WHERE user_id = ${userId} AND token_hash <> ${blob(keep)} AND expires_at > ${now}`)
           }).pipe(Effect.orDie),
 
         createLink: ({ tokenHash, purpose, userId, role, createdBy, expiresAt }) =>
@@ -424,22 +420,26 @@ export const AccountStoreSql = (
             return "unlinked" as const
           }).pipe(inTransaction),
 
-        listUsers: ({ after, limit }, provider) =>
+        listUsers: ({ after, limit, search }, provider) =>
           Effect.gen(function* () {
+            const part = containing(search ?? "")
+            const found = sql`(u.username GLOB ${part} OR u.display_name GLOB ${part})`
+            const total = yield* totalOf(sql`SELECT count(*) AS n FROM users u WHERE ${found}`)
             const rows = yield* listed(
               yield* sql`
               SELECT u.id, u.username, u.display_name AS displayName, u.role, u.disabled, u.created_at AS createdAt,
                 u.password_hash IS NOT NULL AS hasPassword, u.totp_enabled AS totpOn,
                 EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = ${provider ?? ""}) AS linked
-              FROM users u WHERE u.username > ${after ?? ""} ORDER BY u.username LIMIT ${limit}`,
+              FROM users u WHERE u.username > ${after ?? ""} AND ${found} ORDER BY u.username LIMIT ${limit}`,
             )
-            return rows.map((row) => ({
+            const shown = rows.map((row) => ({
               ...row,
               disabled: row.disabled === 1,
               hasPassword: row.hasPassword === 1,
               totpOn: row.totpOn === 1,
               linked: row.linked === 1,
             }))
+            return { rows: shown, total }
           }).pipe(Effect.orDie),
 
         listInvites: (limit) =>
