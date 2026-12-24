@@ -30,6 +30,8 @@ interface Places {
 const partial = ".partial"
 /** Names sort by age. */
 const isCopy = (name: string) => /^app-\d{4}-\d\d-\d\dT\d\d-\d\d-\d\dZ\.sqlite$/.test(name)
+/** A copy that is being written changes all the time. One that did not for an hour was left by a killed run. */
+const staleAfterMs = 60 * 60 * 1000
 const stamp = (now: number) => `${new Date(now).toISOString().slice(0, 19).replaceAll(":", "-")}Z`
 
 const attempt = <A>(run: () => A): Effect.Effect<A, BackupFailed> =>
@@ -96,8 +98,11 @@ export const backUp = ({ dataDir, backupDir, keep }: Places & { readonly keep: n
       const from = databaseFile(dataDir)
       // Opening it would make an empty one, and an empty copy that looks like a good one.
       if (!existsSync(from)) fail(`no database at ${from}`)
-      // Of a run that was killed.
-      for (const name of readdirSync(backupDir)) if (name.includes(partial)) rmSync(join(backupDir, name))
+      for (const name of readdirSync(backupDir).filter((one) => one.includes(partial))) {
+        // Another backup may be at work, and may finish between these lines.
+        const file = statSync(join(backupDir, name), { throwIfNoEntry: false })
+        if (file && file.mtimeMs < now - staleAfterMs) rmSync(join(backupDir, name), { force: true })
+      }
 
       const name = `app-${stamp(now)}.sqlite`
       const unfinished = join(backupDir, name + partial)

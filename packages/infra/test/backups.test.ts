@@ -1,9 +1,9 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { afterEach, beforeEach, describe, expect, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Clock, Effect } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { backUp, copies, databaseFile, restore, sqlLayer } from "../src/index.ts"
@@ -68,11 +68,24 @@ describe("backup", () => {
       rmSync(databaseFile(places.dataDir))
       expect(yield* Effect.flip(backup(1))).toMatchObject({ message: expect.stringContaining("no database at") })
       expect(readdirSync(places.dataDir)).not.toContain("app.sqlite")
-      // What a run that was killed leaves.
-      writeFileSync(join(places.backupDir, "app-1970-01-01T09-00-00Z.sqlite.partial-journal"), "")
+    }),
+  )
+
+  it.effect("removes what a killed run left, and not what another backup is writing", () =>
+    Effect.gen(function* () {
       yield* nextDay
+      const now = yield* Clock.currentTimeMillis
+      for (const [name, minutes] of [
+        ["app-1970-01-01T09-00-00Z.sqlite.partial-journal", 61],
+        ["app-1970-01-01T23-59-00Z.sqlite.partial", 1],
+      ] as const) {
+        writeFileSync(join(places.backupDir, name), "")
+        utimesSync(join(places.backupDir, name), new Date(now), new Date(now - minutes * 60_000))
+      }
       yield* whileOpen(Effect.asVoid(backup()))
-      expect(readdirSync(places.backupDir).filter((name) => name.includes(".partial"))).toEqual([])
+      expect(readdirSync(places.backupDir).filter((name) => name.includes(".partial"))).toEqual([
+        "app-1970-01-01T23-59-00Z.sqlite.partial",
+      ])
     }),
   )
 })

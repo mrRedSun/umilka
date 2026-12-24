@@ -10,8 +10,9 @@ Every command runs in the directory that holds `compose.yaml` and `.env`. The ex
 
 ## What you need
 
-- A host with Docker 25 or later and Compose v2, about 1 GB of free memory, and a few GB of disk: the artifact
-  cache alone may grow to 1 GiB (`ARTIFACT_CACHE_BYTES`).
+- A host with Docker 28 or later and Compose v2, about 1 GB of free memory, and a few GB of disk: the artifact
+  cache alone may grow to 1 GiB (`ARTIFACT_CACHE_BYTES`). Before 28, other machines on the same network can
+  reach a port that is published on `127.0.0.1`, go around the proxy and claim any address.
 - A reverse proxy that ends https for the app's address.
 - An OpenID Connect provider. The app does not start in production without one, because an admin needs
   single sign-on. [DESIGN.md](DESIGN.md#registering-the-app-at-a-provider) says how to register it.
