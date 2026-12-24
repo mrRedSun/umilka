@@ -42,7 +42,7 @@ const measure = (page: Page): Promise<ReadonlyArray<Measured>> =>
     const measured: Array<Measured> = []
     for (const editor of document.querySelectorAll(".cm-editor")) {
       // Behind the text, whatever element it is in: the library puts these layers below the content.
-      const layers = [...editor.querySelectorAll(".cm-selectionBackground, .cm-motionFlash")]
+      const layers = [...editor.querySelectorAll(".cm-selectionBackground, .cm-motionFlash, .cm-lens")]
       const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT)
       for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
         const parent = node.parentElement
@@ -155,6 +155,17 @@ describe("text in the editor has a contrast of 4.5 or more", () => {
     // What moves has arrived.
     await page.waitForTimeout(700)
     expect(await tooWeak(page)).toEqual([])
+  })
+
+  it("marked by the thread of an explainer", async () => {
+    const { page } = await app.visit(step("values", "variables"))
+    await page.locator(".cm-content").first().waitFor()
+    for (const words of ["i32", "the two lines"]) {
+      await page.locator(".code-link", { hasText: words }).focus()
+      await page.locator(".cm-lens").waitFor()
+      await page.waitForTimeout(300)
+      expect(await tooWeak(page)).toEqual([])
+    }
   })
 })
 

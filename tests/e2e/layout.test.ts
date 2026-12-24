@@ -110,7 +110,10 @@ describe("an exercise", () => {
     const { page } = await open(step("values", "make-it-mutable"))
     const { run, editor } = exercise(page)
     await run.click()
-    await page.getByRole("button", { name: "Go to line 9" }).click()
+    // One plain sentence under the editor, with the way to the line beside it.
+    const strip = page.locator(".strip")
+    await strip.getByText("This does not compile: cannot assign twice to immutable variable count.").waitFor()
+    await strip.getByRole("button", { name: "Go to line 9" }).click()
     expect(await page.locator(".cm-activeLine").innerText()).toBe("    count = count + 1;")
     await page.keyboard.press("Control+Home")
     await page.keyboard.press("Control+k")
@@ -155,6 +158,11 @@ describe("an exercise", () => {
       const seen = await page.evaluate(() => [...((window as unknown as { seen: Set<string> }).seen ?? [])])
       const moved = ["spread", "sew", "fall"].filter((name) => seen.includes(name))
       expect(moved).toEqual(reducedMotion === "reduce" ? [] : ["spread", "sew", "fall"])
+      // The stitches under the checks close one after another, all of them within half a second.
+      const delays = await page
+        .locator(".check.is-sewn")
+        .evaluateAll((checks) => checks.map((check) => getComputedStyle(check, "::after").animationDelay))
+      expect(delays).toEqual(reducedMotion === "reduce" ? Array(4).fill("0s") : ["0s", "0.11s", "0.22s", "0.33s"])
     },
   )
 })

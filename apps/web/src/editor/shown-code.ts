@@ -80,6 +80,9 @@ const lens = layer({
   },
 })
 
+/** The line of the marked code now, or null when it is not in the program. */
+export const shownLine = (view: EditorView): number | null => view.state.field(shown).at?.line ?? null
+
 /** For an editor of this file, which can then be asked to show a piece of it. */
 export const showsCode = (file: Written): Extension => [shown.init(() => unwritten(file)), lens]
 
@@ -104,5 +107,5 @@ export const showCode = (view: EditorView, code: string | null): number | null =
   if (code !== null || view.state.field(shown).code !== null) view.dispatch({ effects: ask.of(code) })
   const { at } = view.state.field(shown)
   if (at !== null) reveal(view, at.from)
-  return at?.line ?? null
+  return shownLine(view)
 }

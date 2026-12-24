@@ -82,7 +82,7 @@ describe("the whole course", () => {
         await page.getByRole("heading", { level: 1, name: "Lesson finished" }).waitFor()
         await tabTo(page, on("Start next lesson"))
         await page.keyboard.press("Enter")
-        await page.locator("[aria-current][href*=\"step=\"]").first().waitFor()
+        await page.locator('[aria-current][href*="step="]').first().waitFor()
       }
     }
     await page.getByRole("heading", { level: 1, name: "Course finished" }).waitFor()

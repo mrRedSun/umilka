@@ -308,5 +308,5 @@ export const replaceText = (view: EditorView, file: HiddenIn): void => {
   view.dispatch({ effects: EditorView.scrollIntoView(0, { y: "start" }) })
 }
 
-export { type Box, showCode, shownBox } from "./shown-code.ts"
+export { type Box, showCode, shownBox, shownLine } from "./shown-code.ts"
 export { hiddenLinesLabel }

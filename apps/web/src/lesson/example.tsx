@@ -38,10 +38,6 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
   const name = exampleName(index, several)
 
   const bench = useRef<HTMLElement>(null)
-  useEffect(() => {
-    session.onMoved = () => moved.current()
-  }, [session, moved])
-
   const mine = thread?.example === index ? thread : null
   // biome-ignore lint/correctness/useExhaustiveDependencies: another file and a loaded editor are new places to look
   useEffect(() => {
@@ -77,7 +73,18 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
     const code = editor.current?.shownBox() ?? null
     if (mine.taps > 0 && code !== null) scrollPageTo(code)
     report({ thread: mine, line, box })
-  }, [mine, path, ready, files, select, editor, report])
+    // While it is shown the learner may write around it, take it out or bring it back.
+    let last = line
+    session.onMoved = () => {
+      const now = editor.current?.shownLine() ?? null
+      if (now !== last) report({ thread: mine, line: now, box })
+      last = now
+      moved.current()
+    }
+    return () => {
+      session.onMoved = () => {}
+    }
+  }, [mine, path, ready, files, select, editor, session, moved, report])
 
   const error = useMemo(() => errorIn(diagnostics, program.paths), [diagnostics, program.paths])
   const isGone = mine !== null && found?.line === null

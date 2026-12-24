@@ -54,8 +54,8 @@ describe("the code a text speaks of", () => {
   it("is found again when it was taken out and written again", () => {
     const line = "    let x: i32 = 10;\n"
     expect(after(program, "i32", [line, ""], ["fn main() {\n", `fn main() {\n\n${line}`])).toEqual([3, 12])
-    // There was only one, so it can only be this one, whatever its line looks like now.
-    expect(after(program, "print(x)", ["    print(x);\n", ""], ["10;", "10; print(x);"])).toEqual([2, 22])
+    // In another line it may be about something else, even when there was only one and is only one.
+    expect(after(program, "print(x)", ["    print(x);\n", ""], ["10;", "10; print(x);"])).toBeNull()
     // Of two lines that look like it, nobody knows which is meant.
     expect(after(program, "i32", [line, ""], ["{\n", `{\n${line}${line}`])).toBeNull()
   })

@@ -21,6 +21,8 @@ export interface CodeEditorHandle {
   readonly show: (code: string | null) => number | null | undefined
   /** Around the marked code, in the window. */
   readonly shownBox: () => Box | null
+  /** The line it is in now, or null when it was taken out. */
+  readonly shownLine: () => number | null
 }
 
 const noDiagnostics: ReadonlyArray<Diagnostic> = []
@@ -134,6 +136,7 @@ export const CodeEditor = ({
     focus: () => view.current?.focus(),
     show: (code) => (kit === null || view.current === null ? undefined : kit.editor.showCode(view.current, code)),
     shownBox: () => (kit === null || view.current === null ? null : kit.editor.shownBox(view.current)),
+    shownLine: () => (kit === null || view.current === null ? null : kit.editor.shownLine(view.current)),
   }))
 
   return (
