@@ -21,7 +21,7 @@ name: umilka-app
 services:
   app:
     environment:
-      # COMPILER_URL stays empty in .env.
+      # COMPILER_URL stays empty in .env. With an address there the app does not start, because it has no CA here.
       COMPILER_URL: ${COMPILER_URL:-unix:/run/compiler/compiler.sock}
       COMPILER_CA_FILE: !reset null
     configs: !reset []
@@ -42,7 +42,7 @@ services:
     volumes: ["compiler-socket:/run/compiler"]
 
   jail:
-    # When the processor is busy, the app gets four times as much of it. Its share is 1024.
+    # When both want the processor, the app gets more of it. Its share is Docker's default, 1024.
     cpu_shares: 256
 
 volumes:

@@ -1,7 +1,8 @@
 /**
- * The compile workers over HTTP: HTTPS with a pinned CA and a bearer token in production, or a Unix socket when
- * the worker is on this machine, and the same protocol to a local container in development. This says what became of one request. What follows from
- * that for the worker is decided in compile-pool.ts, and for the job in the app's queue.
+ * The compile workers over HTTP: HTTPS with a pinned CA and a bearer token in production, or a Unix socket
+ * when the worker is on this machine, and the same protocol to a local container in development. This says
+ * what became of one request. What follows from that for the worker is decided in compile-pool.ts, and for
+ * the job in the app's queue.
  */
 import { readFileSync } from "node:fs"
 import { Agent as HttpAgent } from "node:http"

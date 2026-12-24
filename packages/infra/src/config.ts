@@ -3,7 +3,8 @@
  * key name. Insecure combinations are refused, never warned about (`refusals`):
  *   APP_ENV=production refuses AUTH_MODE=dev-learner, and requires PUBLIC_ORIGIN https,
  *   every COMPILER_URL https with COMPILER_CA_FILE, or a Unix socket of this machine, ADMIN_REQUIRE_SSO=true
- *   and an https OIDC_ISSUER with its client, and gives no job to a compile worker whose health check reports the dev jail.
+ *   and an https OIDC_ISSUER with its client, and gives no job to a compile worker whose health check reports
+ *   the dev jail.
  * What is accepted has a way to sign in, and lets an admin do admin work.
  * Env names carry no product name, so renaming the product never touches deployments.
  */
