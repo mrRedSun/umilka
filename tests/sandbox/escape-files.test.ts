@@ -37,7 +37,11 @@ describe("the service token", () => {
   it("is where the service needs it, so this suite would see a leak", async () => {
     const inService = await sandbox.inside(
       "compiler",
-      `import { readFileSync } from "node:fs"; process.stdout.write(readFileSync("/proc/1/environ") + JSON.stringify(process.env))`,
+      `
+      import { readFileSync } from "node:fs"
+      const file = process.env.COMPILER_TOKEN_FILE
+      const read = file === undefined ? "" : readFileSync(file, "utf8")
+      process.stdout.write(readFileSync("/proc/1/environ") + JSON.stringify(process.env) + read)`,
     )
     expect(inService).toContain(sandbox.token)
   })

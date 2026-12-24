@@ -19,19 +19,26 @@ export const origin = `https://${names.app}`
 export const visitor = "203.0.113.7"
 
 export const makeStack = () => {
-  const { images, tls, network, tokens, issuer } = inject("surroundings")
+  const { images, tls, network, tokens, issuer, compiler } = inject("surroundings")
   const project = `umilka-deploy-test-${randomBytes(4).toString("hex")}`
   const directory = mkdtempSync(join(tmpdir(), `${project}-`))
   for (const file of ["compose.yaml", ".env.example"]) cpSync(join(deploy, file), join(directory, file))
-  cpSync(join(tls, "ca.pem"), join(directory, "compiler-ca.pem"))
+  /** Puts the CA whose compile service the app takes where compose.yaml expects it. */
+  const pin = (ca: string) => cpSync(ca, join(directory, "compiler-ca.pem"))
+  pin(join(compiler.directory, "ca/ca.pem"))
   // What is different here from a real installation: a network with the neighbours on it, and an
-  // identity provider whose certificate no public CA signed.
+  // identity provider whose certificate no public CA signed, set up as docs/OPERATIONS.md says.
   writeFileSync(
     join(directory, "compose.override.yaml"),
     JSON.stringify({
       services: {
-        app: { networks: ["default", "neighbours"], environment: { NODE_EXTRA_CA_CERTS: "/run/compiler-ca.pem" } },
+        app: {
+          networks: ["default", "neighbours"],
+          environment: { NODE_EXTRA_CA_CERTS: "/run/issuer-ca.pem" },
+          configs: [{ source: "issuer-ca", target: "/run/issuer-ca.pem" }],
+        },
       },
+      configs: { "issuer-ca": { file: join(tls, "ca.pem") } },
       networks: { neighbours: { external: true, name: network } },
     }),
   )
@@ -41,7 +48,7 @@ export const makeStack = () => {
     APP_LISTEN: "127.0.0.1:0",
     PUBLIC_ORIGIN: origin,
     SECRET_KEY: randomBytes(32).toString("base64"),
-    COMPILER_URL: `https://${names.compiler}`,
+    COMPILER_URL: `https://${names.compiler}:8080`,
     COMPILER_TOKEN: tokens.nsjail,
     OIDC_ISSUER: `https://${names.issuer}`,
     OIDC_CLIENT_ID: client.id,
@@ -73,6 +80,7 @@ export const makeStack = () => {
   return {
     project,
     configure,
+    pin,
     compose,
     /** Starts what .env names. Returns once it is healthy, and says why when it never is. */
     up: async () => {
