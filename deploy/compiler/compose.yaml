@@ -1,21 +1,39 @@
 # The production compile sandbox: every job in an nsjail of its own (docs/adr/0002).
 #
-#   sudo apparmor_parser --replace deploy/compiler/apparmor.profile    # on a host with AppArmor
-#   COMPILER_IMAGE=... COMPILER_TOKEN=... docker compose -f deploy/compiler/compose.yaml up --detach --wait
+# It runs in a directory with this file, seccomp.json, .env and secrets/, as root:
 #
+#   apparmor_parser --replace apparmor.profile      on a host with AppArmor
+#   docker compose up --detach --wait
+#
+# .env has COMPILER_IMAGE, and COMPILER_LISTEN when the app is on another machine. No secret belongs in it.
 # COMPILER_IMAGE is in the release notes, as ghcr.io/mrredsun/umilka-compiler:<version>@sha256:<digest>.
 # The host signs in to ghcr.io first, as docs/OPERATIONS.md says for the app.
 #
+# secrets/ is a directory that only root may enter, with
+#   token      what the app has as COMPILER_TOKEN, 32 characters or more: openssl rand -hex 32
+#   key.pem    the key of the service's certificate
+#   cert.pem   the certificate, which is no secret
+# Compose mounts such files as they are, with the owner and the mode they have on the host. So token and
+# key.pem belong to user 10001, the service's, with mode 0400. Nobody else has to be able to read them:
+#   install -o 10001 -g 10001 -m 0400 <file> secrets/
+#
+# certificates.sh makes the private CA, which the app pins, and the certificate:
+#   ./certificates.sh ca <ca directory>                                      once, on another machine
+#   ./certificates.sh certificate <ca directory> secrets <name or address>   now, and again to renew
+#
+# The service reads its files when it starts. This puts a new certificate or a new token to use, and
+# interrupts the jobs that run. After a new certificate the app needs no change. After a new token it
+# needs the same one:
+#   docker compose up --detach --wait --force-recreate compiler
+#
 # Two containers from one image, so nothing that handles a job shares a container with the token:
-#   compiler  user 10001, holds the token, answers HTTP, never runs rustc, has no capability
+#   compiler  user 10001, holds the token and the key, answers https, never runs rustc, has no capability
 #   jail      user 65534, runs nsjail, has no network and no secret
 # All they share is the directory with the jail's Unix socket.
 #
 # The host needs cgroup v2, Docker 28 or later (writable-cgroups) and unprivileged user namespaces.
 # No container is privileged, has CAP_SYS_ADMIN or sees the Docker socket. The jail tests itself at
 # every start: when a wall is missing, neither container becomes healthy, and the log says which.
-#
-# Still to come with the VM's runbook: TLS in front of the port, and the token as a secret.
 name: umilka-compiler
 
 x-hardened: &hardened
@@ -42,10 +60,17 @@ services:
       APP_ENV: production
       JAIL: nsjail
       JAIL_SOCKET: /run/jail/jail.sock
-      COMPILER_TOKEN: ${COMPILER_TOKEN:?the bearer token the app sends, 32 characters or more}
+      # Files, because docker inspect shows everything in this list.
+      COMPILER_TOKEN_FILE: /run/secrets/token
+      TLS_KEY_FILE: /run/secrets/key.pem
+      TLS_CERT_FILE: /run/cert.pem
       COMPILER_SLOTS: ${COMPILER_SLOTS:-2}
       COMPILER_QUEUE: ${COMPILER_QUEUE:-16}
-    ports: ["127.0.0.1:${COMPILER_PORT:-8787}:8080"]
+    secrets: [token, key.pem]
+    configs:
+      - { source: certificate, target: /run/cert.pem }
+    # An address of this machine and a port. A firewall in front lets only the app's host reach it.
+    ports: ["${COMPILER_LISTEN:-127.0.0.1:8787}:8080"]
     networks: [compiler]
     volumes: ["jail-socket:/run/jail:ro"]
     mem_limit: 384m
@@ -89,6 +114,13 @@ services:
     healthcheck:
       <<: *healthcheck
       test: [CMD, /nodejs/bin/node, /app/healthcheck.mjs, nsjail]
+
+secrets:
+  token: { file: ./secrets/token }
+  key.pem: { file: ./secrets/key.pem }
+
+configs:
+  certificate: { file: ./secrets/cert.pem }
 
 networks:
   compiler:

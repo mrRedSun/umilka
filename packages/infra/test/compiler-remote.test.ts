@@ -1,8 +1,14 @@
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { createServer, type Server } from "node:http"
+import { createServer as createTlsServer } from "node:https"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { Compiler } from "@workspace/app"
 import { CompileProfileId, FilePath, SourceFiles } from "@workspace/domain"
 import { Effect, Option, Redacted, Result, Schema } from "effect"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, onTestFinished } from "vitest"
 import { CompilerRemote } from "../src/index.ts"
 
 const profile = CompileProfileId.make("rust-wasip1-v1")
@@ -23,9 +29,9 @@ interface Reply {
 const healthy: Reply = { status: 200, body: { profiles: [profile], jail: "dev" } }
 
 /** A sandbox that answers as told and records the credentials it was given. */
-const sandbox = async (replies: { health: Reply; compile: Reply }) => {
+const sandbox = async (replies: { health: Reply; compile: Reply }, tls?: { cert: Buffer; key: Buffer }) => {
   const seen: Array<string> = []
-  const running = createServer((request, response) => {
+  const running = (tls === undefined ? createServer() : createTlsServer(tls)).on("request", (request, response) => {
     seen.push(`${request.method} ${request.url} ${request.headers.authorization}`)
     const reply = request.url === "/v1/health" ? replies.health : replies.compile
     response.writeHead(reply.status, { "content-type": "application/json" }).end(JSON.stringify(reply.body))
@@ -34,10 +40,10 @@ const sandbox = async (replies: { health: Reply; compile: Reply }) => {
   await new Promise<void>((resolve) => running.listen(0, "127.0.0.1", resolve))
   const address = running.address()
   if (address === null || typeof address === "string") throw new Error("no port")
-  return { url: new URL(`http://127.0.0.1:${address.port}`), seen, replies }
+  return { url: new URL(`${tls === undefined ? "http" : "https"}://127.0.0.1:${address.port}`), seen, replies }
 }
 
-const compile = (url: URL, production = false) =>
+const compile = (url: URL, production = false, caFile: string | null = null) =>
   Effect.runPromise(
     Effect.result(
       Compiler.use((c) => Effect.result(c.compile(unit))).pipe(
@@ -45,7 +51,7 @@ const compile = (url: URL, production = false) =>
           CompilerRemote({
             url,
             token: Redacted.make("secret"),
-            caFile: Option.none(),
+            caFile: Option.fromNullishOr(caFile),
             production,
             profiles: [profile],
           }),
@@ -90,5 +96,36 @@ describe("CompilerRemote", () => {
     const result = Result.getOrThrow(await compile(url))
     expect(Result.isFailure(result) ? result.failure._tag : "compiled").toBe("CompilerUnavailable")
     expect(seen.some((line) => line.startsWith("POST"))).toBe(false)
+  })
+
+  it("gives the token only to a sandbox whose certificate the pinned CA signed for its name", async () => {
+    const script = fileURLToPath(new URL("../../../deploy/compiler/certificates.sh", import.meta.url))
+    const work = mkdtempSync(join(tmpdir(), "umilka-remote-"))
+    onTestFinished(() => rmSync(work, { recursive: true, force: true }))
+    const run = (...args: ReadonlyArray<string>) => execFileSync(script, [...args], { stdio: "pipe" })
+    const certificate = (ca: string, name: string) => {
+      const directory = join(work, `${ca}-${name}`)
+      run("certificate", join(work, ca), directory, name)
+      return { cert: readFileSync(join(directory, "cert.pem")), key: readFileSync(join(directory, "key.pem")) }
+    }
+    for (const ca of ["pinned", "other"]) run("ca", join(work, ca))
+
+    const replies = () => ({
+      health: healthy,
+      compile: { status: 200, body: { _tag: "Compiled", wasm: "", warnings: [] } },
+    })
+    const outcome = async (tls: { cert: Buffer; key: Buffer }) => {
+      const { url, seen } = await sandbox(replies(), tls)
+      const result = Result.getOrThrow(await compile(url, false, join(work, "pinned", "ca.pem")))
+      server?.close()
+      return { result: Result.isFailure(result) ? result.failure._tag : "compiled", seen }
+    }
+    expect(await outcome(certificate("pinned", "127.0.0.1"))).toEqual({
+      result: "compiled",
+      seen: ["GET /v1/health Bearer secret", "POST /v1/compile Bearer secret"],
+    })
+    const refused = { result: "CompilerUnavailable", seen: [] }
+    expect(await outcome(certificate("other", "127.0.0.1"))).toEqual(refused)
+    expect(await outcome(certificate("pinned", "somebody-else.test"))).toEqual(refused)
   })
 })

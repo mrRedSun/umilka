@@ -439,9 +439,9 @@ start in production against it.
 | | `compiler` (the service) | `jail` (nsjail) |
 | --- | --- | --- |
 | User | 10001 | 65534; root only until `jail-init` has handed over the cgroup |
-| Holds | the bearer token | no secret; it refuses to start when it sees `COMPILER_TOKEN` |
+| Holds | the bearer token and the key of its certificate, as files | no secret; it refuses to start when it sees a setting for one |
 | Capabilities | none | CHOWN, SETGID, SETUID, SETPCAP for `jail-init`, then none |
-| Network | a bridge without NAT, published on 127.0.0.1 only | none |
+| Network | https on a bridge without NAT, published on `COMPILER_LISTEN`, 127.0.0.1 by default | none |
 | Limits | 384 MiB, 64 pids | 1920 MiB, 256 pids; each job 768 MiB, 32 pids, 2 CPUs, tmpfs 64 MiB |
 
 Inside its jail a job has an empty read-only root with the toolchain, two of our helper programs and
@@ -452,6 +452,25 @@ has to offer.
 `JAIL=nsjail` with a jail that does not isolate never starts, and there is no fallback. The jail
 tests itself before it opens its socket and at every health check, and the service asks it before it
 listens, so `/v1/health` says `nsjail` only when a job was in one a moment ago.
+
+**TLS and secrets.** The service ends TLS itself (1.3 only), so there is no proxy container to scan and
+update. `deploy/compiler/certificates.sh` makes the private CA, good for ten years, and the service's
+certificate, good for 90 days. Renewing takes a new certificate from the same CA and a new container; the
+app pins the CA, so it needs no change. The CA's key is needed for that alone and stays off the VM.
+
+The token and the certificate's key are compose secrets. Compose mounts those as the host's own files, owner
+and mode included, so they belong to user 10001 with mode 0400 and nobody else has to read them. The
+health check asks over https with the token, and trusts exactly the certificate the service was given. It
+fails once that has expired.
+
+| Variable of the service | Default | Notes |
+| --- | --- | --- |
+| `APP_ENV` | `production` | `production` or `development` |
+| `JAIL`, `JAIL_SOCKET` | required | `dev` or `nsjail`, and the jail's socket; `dev` is refused in production |
+| `COMPILER_TOKEN_FILE` | required in production | a file with the token, 32 characters or more |
+| `COMPILER_TOKEN` | unset | the token itself, for development; refused in production, because `docker inspect` shows it |
+| `TLS_CERT_FILE`, `TLS_KEY_FILE` | required in production | PEM files. Without them the service speaks http |
+| `PORT`, `COMPILER_SLOTS`, `COMPILER_QUEUE` | 8080, 2, 16 | |
 
 `pnpm check:nsjail` runs the escape suite against these containers, in CI too. Every file the dev
 jail leaks is "not found" there. It adds a probe in the compiler's place, for system calls and limits
@@ -743,8 +762,8 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 - **Text** has three sizes and one for code. The root size grows with the window, so everything grows
   with it. `tools/fonts/subset.py` makes the fonts from pinned official files; the OFL reserves the
   name "Mona", so the subsets are called App Sans, App Mono and App Digits.
-- **Components** in `components/ui/` are shadcn/ui's on Base UI, in our tokens. `:help` in Vim mode
-  stays a native `<dialog>`: it opens within one key press and gives the focus back to the code.
+- **Components** in `components/ui/` are shadcn/ui's on Base UI, in our tokens. A choice from a list is the
+  browser's own `<select>`, so a phone shows its own picker. `:help` in Vim mode stays a native `<dialog>`: it opens within one key press and gives the focus back to the code.
 - **Motion** is CSS. With `prefers-reduced-motion` nothing travels.
 - **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
   changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
@@ -845,6 +864,34 @@ the words for a state or a duration, is in `course/words.ts`.
 - **Who is signed out** sees the course without a state, and signing in leads back to it. The credits are
   below the lessons, and a link at the top of the page leads there.
 
+### Account, settings and admin pages
+
+- **Sign-in, invites, setup and resets** share `account/entrance.tsx`: the form on the left, and what umilka is on
+  the right. On a phone the form comes first.
+- **Settings and credits** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
+  the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
+  stays as wide as what one types into it, and the page is as wide as the window.
+- **The admin lists** (`admin/table.tsx`) are tables from 1024 px. Below that every row is a card with the names of the
+  columns in it, so every action is in view and nothing scrolls sideways. It is one piece of HTML with table
+  roles, so a screen reader hears a table at every size.
+- **What takes something away asks first.** Disable, Make a learner, Turn off codes, Revoke, Unlink, and turning
+  off one's own two-step sign-in, which asks for a code. The answer that changes nothing comes first and has the
+  focus. Such a button is red and never the main one. A screen has one main button at most.
+- **What an admin's action came to** stays in view at the top until it is closed or the next one, because it can
+  be a link that is shown once. When the server gives no answer, the list stays as it is.
+- **The keyboard keeps its place** (`components/ui/focus.ts`). When the button that was pressed is gone afterwards,
+  the row or section it was in has the focus.
+- **The palette** offers what these pages can do. What takes something away asks there too.
+
+**Forms** are our own (`components/form.tsx`, about 230 lines with the field). A field is checked when it is left
+with something in it, and all of them when the form is sent. The words go as soon as the text is right. After a
+refusal the focus is on the first field with a problem. We tried TanStack Form 1.33.6 and left it out:
+
+- What is typed before the page is live was shown in its fields and sent as nothing. Our fields hold their own
+  text, and the form reads it when it is sent.
+- It would add 13.7 kB (gzip) to what the router loads already. The largest form here has three fields, and none
+  depends on another. It is worth another look for a form with lists of fields or fields that depend on each other.
+
 ### The palette
 
 `apps/web/src/palette/`. One field finds the pages, lessons and steps of the learner's courses, the theme,
@@ -871,11 +918,12 @@ keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.t
 editor against what is painted behind it: selection, matches, current line, errors.
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
 included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
-five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `tests/e2e/header.test.ts` and
-`palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the parts
-of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the page
-again. `explainer.test.ts`, `quiz.test.ts` and `lesson-end.test.ts` do the same for the other pages of a lesson, and
-read the code under the mark of a thread from what is drawn. `pnpm check:size`, part of
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `accounts-pages.test.ts`,
+`settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
+and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
+parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
+page again. `explainer.test.ts`, `quiz.test.ts` and `lesson-end.test.ts` do the same for the other pages of a lesson,
+and read the code under the mark of a thread from what is drawn. `pnpm check:size`, part of
 `pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
@@ -937,13 +985,19 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Admins work at `/admin`: users (disable, enable, a reset link, TOTP off), invites (make one with a
-  role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
+- Admins work at `/admin`: users (disable, enable, change the role, a reset link, TOTP off), invites (make
+  one with a role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
   once. Their data and actions are in `apps/web/src/admin`, apart from the markup.
-- Disabling a user ends their sessions and deletes the unused invites they made. No admin action may
-  leave the site without an admin who can get in: disabling or unlinking the last one is refused, in
-  the transaction that would do it. "Can get in" follows the configuration: where admins need single
-  sign-on, only an admin with an identity at the configured issuer counts.
+- Disabling a user ends their sessions and deletes the unused links they made. No admin action may
+  leave the site without an admin who can get in: disabling, unlinking or making a learner of the last
+  one is refused, in the transaction that would do it. "Can get in" follows the configuration: where
+  admins need single sign-on, only an admin with an identity at the configured issuer counts.
+- A role changes in the account somebody has, so progress and sessions stay. The next call sees the new
+  role, because every call looks the session up again. Taking the role away deletes the unused links that
+  person made. Where admins need single sign-on, only somebody with an identity at the configured issuer
+  can be made one: an admin with a password session may not link, so the link has to come first. An admin
+  who has just lost the role cannot give it to anybody, not even with a call that was already under way.
+  The page offers no role change and no disabling for one's own account.
 - The server's owner has `pnpm accounts` (`apps/web/scripts/accounts.ts`), which runs the same service
   and store code on the server's database, also while the app runs. It has no such limits, and is the
   way back when no admin can get in: `pnpm accounts invite --admin`.
@@ -999,6 +1053,15 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   flood of one sort of key never makes another forgotten; keys over 64 bytes are stored as their
   SHA-256. Client addresses come from `TRUSTED_PROXIES` and `TRUSTED_PROXY_HOPS`; the socket address
   otherwise.
+- Admins search users by any part of a username or name, and filter the audit log by a whole username, as
+  the one who acted or the one it was done to, and by action. A username on the users page leads to that
+  person's log. Search and filters are in the address (`q`, `user`, `action`), so a reload, "back" and the
+  links between pages keep them. Both run in SQL. The search is a `GLOB` with both cases of each letter,
+  because SQLite's `LIKE` knows the case of a to z only; every character stands for itself, `%` and `_`
+  too. It reads every account, which took 1.4 ms for 5,000 when measured. The log's filters have indexes.
+- `apps/web/src/admin/filters.tsx` takes what is typed to the address 0.3 s after the last key, or at once
+  with Enter. The router gives up a page nobody waits for, so an older answer never replaces a newer one.
+  The number of matches is a status line, which screen readers read out when it changes.
 - The audit log holds the action, who, about whom, the network (/24 or /64) and a closed set of
   details, for a year. A name that no account has is not written down: it may be a password typed in
   the wrong field.
@@ -1007,7 +1070,7 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   when an issuer is configured; `Administration`, whose methods take an `Authorized<"admin">`; and
   `AccountsOwner`, which only the command uses.
 - `/settings` is the learner's one page about themselves: the editor and, with accounts, sessions,
-  linked identities, password and TOTP. Its form, field, notice, section and dialog are shared components.
+  linked identities, password and TOTP. How these pages look is in "Look".
 
 ### Without accounts: the development learner
 
@@ -1084,8 +1147,9 @@ set; this is how the platform meets it.
 SQLite under `DATA_DIR`, WAL, `foreign_keys=ON`, `STRICT` tables, epoch-millisecond times.
 Migrations are numbered Effect programs run at boot in a transaction. They only add, so the previous
 version can use the schema of the next one ([the rule](OPERATIONS.md#migrations)). Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
-indexes that let expired sessions and links be deleted whenever a new one is made, and
-`0003_single_sign_on.ts` the rule of one identity of each issuer for an account.
+indexes that let expired sessions and links be deleted whenever a new one is made,
+`0003_single_sign_on.ts` the rule of one identity of each issuer for an account, and
+`0004_audit_filters.ts` the indexes behind the filters of the audit log.
 
 | Table | Key | Holds |
 | --- | --- | --- |
@@ -1147,7 +1211,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
-| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to an nsjail compiler: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
+| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to the nsjail compiler's own https: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused, a renewed certificate, no secret in `docker inspect`; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
 | Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
@@ -1169,8 +1233,8 @@ change needs. It leaves a job out only when it is certain; a release and the wee
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
   about 625 MB unpacked, of which rustc and LLVM are 325 MB and the target's libraries 106 MB). Proxmox firewall: inbound from the app host
-  only, outbound denied. TLS with a private CA the app pins; bearer token from a compose
-  secret.
+  only, outbound denied. The service speaks https with a certificate of a private CA that the app pins;
+  its key and the bearer token are compose secrets ("Production sandbox").
 - Images are built, scanned and pushed to private GHCR only by GitHub Actions, after every
   check passes, tagged with the version and the commit SHA. Compose files reference digests. A tag on
   `main` starts it ([RELEASES.md](RELEASES.md)).

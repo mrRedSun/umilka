@@ -25,10 +25,15 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * "styles" raised for the lesson's layout (issue #64): the frame at four widths, panels that are resized
  * and the motion of the checks are CSS, so that they need no script and no library.
  *
- * "styles" raised again for the other steps in that frame (issue #65): examples beside their text, the
- * thread, answers with their states, and the end of a lesson with the mark that is sewn, 1.2 kB together.
+ * "styles" raised once more for the account and admin pages (issue #66): lists that are cards on a phone
+ * and tables in a window, the way in, and pages of sections, 0.7 kB together.
+ *
+ * "lesson" and "styles" raised for the other steps in the frame of a lesson (issue #65): examples beside
+ * their text, the thread and finding its code again after a change, answers with their states, and the end
+ * of a lesson with the mark that is sewn. 6.3 kB of scripts and 1.2 kB of styles. "total" raised because the
+ * account and admin pages (issue #66) and these came together, 17 kB since it was last set.
  */
-const budgets = { total: 575_000, lesson: 292_000, styles: 14_600, fonts: 88_000 }
+const budgets = { total: 582_000, lesson: 296_000, styles: 15_500, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

@@ -4,8 +4,8 @@ import type { ModuleOverview, Resume } from "@workspace/app"
 import type { CourseId } from "@workspace/domain"
 import { useEffect, useState } from "react"
 import { Button } from "../components/ui/button.tsx"
+import { useSectionInView } from "../lib/use-section-in-view.ts"
 import { ModuleSection } from "./lesson-table.tsx"
-import { useModuleInView } from "./use-module-in-view.ts"
 import { isShort, moduleAnchor } from "./words.ts"
 
 /** A short course is open. Of a long one, the module to go on with is. */
@@ -25,7 +25,7 @@ export const CourseContents = ({
   readonly resume: Resume | null
 }) => {
   const [open, setOpen] = useState(() => openAtFirst(modules, resume))
-  const inView = useModuleInView(modules)
+  const { inView, choose } = useSectionInView(modules.map(({ id }) => moduleAnchor(id)))
   const toggle = (id: string, isOpen: boolean) =>
     setOpen((before) => {
       if (before.has(id) === isOpen) return before
@@ -55,8 +55,11 @@ export const CourseContents = ({
             <li key={id}>
               <a
                 href={`#${moduleAnchor(id)}`}
-                aria-current={id === inView ? "true" : undefined}
-                onClick={() => toggle(id, true)}
+                aria-current={moduleAnchor(id) === inView ? "true" : undefined}
+                onClick={() => {
+                  toggle(id, true)
+                  choose(moduleAnchor(id))
+                }}
                 className="module-link"
               >
                 {title}

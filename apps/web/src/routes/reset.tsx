@@ -28,7 +28,7 @@ const Reset = ({ link }: { readonly link: WorkingLink }) => {
   const [done, setDone] = useState(false)
   if (done) {
     return (
-      <>
+      <div className="settle">
         <h1>Your password is changed</h1>
         <p role="status" className="mt-3 max-w-prose">
           Sign in with it and a code from your authenticator app.
@@ -36,14 +36,12 @@ const Reset = ({ link }: { readonly link: WorkingLink }) => {
         <Link to="/sign-in" className={buttonVariants({ variant: "primary", className: "mt-8" })}>
           Sign in
         </Link>
-      </>
+      </div>
     )
   }
   const send = async (value: (name: string) => string): Promise<Problems | null> => {
-    const password = value("password")
-    const problem = passwordProblem(password)
-    if (problem !== null) return { password: problem }
-    const result = await call(resetPassword, ResetPassword, { token: link.token, password: Redacted.make(password) })
+    const password = Redacted.make(value("password"))
+    const result = await call(resetPassword, ResetPassword, { token: link.token, password })
     if (result.ok && result.value === "signed-in") return enter("/")
     if (result.ok) setDone(true)
     else if (result.error._tag === "LinkInvalid") link.onInvalid()
@@ -54,9 +52,9 @@ const Reset = ({ link }: { readonly link: WorkingLink }) => {
     <>
       <h1>Choose a new password</h1>
       <p className="mt-3 max-w-prose">
-        For the account <strong>{link.username}</strong>. It is signed out everywhere else.
+        For the account <strong className="wrap-anywhere">{link.username}</strong>. It is signed out everywhere else.
       </p>
-      <Form send={send} submit="Change password">
+      <Form send={send} checks={{ password: passwordProblem }} submit="Change password">
         {link.username !== null && <KnownUsername username={link.username} />}
         <NewPasswordField label="New password" />
       </Form>
