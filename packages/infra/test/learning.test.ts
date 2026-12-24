@@ -46,12 +46,22 @@ describe("lesson", () => {
         "half NotStarted",
       ])
       expect(page.prev).toBeNull()
-      expect(page.next).toEqual({ lessonId: second, title: "Second" })
+      expect(page.course).toMatchObject({ lessons: 2, steps: 3 })
+      expect(page.lesson.number).toBe(1)
       expect(page.editor).toEqual({ vimMode: false })
       const next = yield* lesson(second)
       expect(next.prev).toEqual({ lessonId: first, title: "First" })
-      expect(next.next).toBeNull()
+      expect(next.lesson.number).toBe(2)
       expect(JSON.stringify([page, next, yield* course])).not.toContain("SECRET")
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("says where to go on: later in the course, then what was skipped, then nowhere", () =>
+    Effect.gen(function* () {
+      expect((yield* lesson()).next).toEqual({ lessonId: second, title: "Second", minutes: 5, wasSkipped: false })
+      expect((yield* lesson(second)).next).toEqual({ lessonId: first, title: "First", minutes: 10, wasSkipped: true })
+      yield* record(quiz, { _tag: "Answer", questionId: "one", selected: ["b"] })
+      expect((yield* lesson()).next).toBeNull()
     }).pipe(Effect.provide(App)),
   )
 
@@ -95,7 +105,23 @@ describe("lesson", () => {
       yield* record(quiz, { _tag: "Answer", questionId: "one", selected: ["a"] })
       expect((yield* slot(quiz, second)).recall).toEqual([])
       yield* record(quiz, { _tag: "Answer", questionId: "one", selected: ["b"] })
-      expect((yield* slot(quiz, second)).recall).toMatchObject([{ _tag: "Correct", questionId: "one" }])
+      expect((yield* slot(quiz, second)).recall).toMatchObject([{ _tag: "Correct", questionId: "one", chosen: ["b"] }])
+    }).pipe(Effect.provide(App)),
+  )
+})
+
+describe("the lesson page", () => {
+  it.effect("says how long each step takes, and tells the task from the text before it", () =>
+    Effect.gen(function* () {
+      expect((yield* lesson()).steps.map(({ minutes }) => minutes)).toEqual([2, 7])
+      expect((yield* lesson(second)).steps.map(({ minutes }) => minutes)).toEqual([3])
+      const { view } = yield* slot(half)
+      expect(view).toMatchObject({
+        instructions: {
+          background: [{ children: [{ text: "A half is one of two equal parts" }] }],
+          task: [{ children: [{ text: "Halve it" }] }],
+        },
+      })
     }).pipe(Effect.provide(App)),
   )
 })
@@ -108,14 +134,15 @@ describe("course", () => {
       const overview = yield* course
       expect(overview.progress).toMatchObject({
         tally: { done: 1, total: 3 },
-        resume: { lessonId: first, lessonTitle: "First", stepId: half, stepTitle: "Half" },
+        resume: {
+          ...{ lessonId: first, lessonTitle: "First", lessonSteps: [true, false] },
+          ...{ stepId: half, stepTitle: "Half", stepKind: "exercise", stepNumber: 2, stepMinutes: 7 },
+        },
       })
       expect(overview.modules[0]?.lessons).toMatchObject([
-        { id: "first", done: 1, steps: 2, exercises: 1 },
-        { id: "second", done: 0, steps: 1, exercises: 0 },
+        { id: "first", done: 1, steps: ["explainer", "exercise"], objectives: ["Learn"] },
+        { id: "second", done: 0, steps: ["quiz"], objectives: [] },
       ])
-      const a = yield* learner("learn")
-      expect(yield* Learning.use((l) => l.courses(a))).toMatchObject([{ id: "course", tally: { done: 1, total: 3 } }])
     }).pipe(Effect.provide(App)),
   )
 
@@ -134,6 +161,158 @@ describe("course", () => {
       yield* record(intro, { _tag: "Continue" })
       const other = yield* someoneElse("learn")
       expect((yield* Learning.use((l) => l.course(other, courseId))).progress?.tally.done).toBe(0)
+    }).pipe(Effect.provide(App)),
+  )
+})
+
+describe("home", () => {
+  const home = Effect.flatMap(learner("learn"), (a) => Learning.use((l) => l.home(a)))
+  const saveIn = (id: string, files: Record<string, string>) =>
+    Effect.flatMap(learner("learn"), (a) =>
+      Learning.use((l) => l.saveDraft(a, { courseId: CourseId.make(id), stepId: half, files: sourceFiles(files) })),
+    )
+  const finish = (id: string) =>
+    Effect.gen(function* () {
+      const a = yield* learner("learn")
+      const x = yield* learner("compile")
+      const course = CourseId.make(id)
+      const send = (stepId: StepId, evidence: unknown) =>
+        Learning.use((l) => l.record(a, { courseId: course, stepId, evidence }))
+      yield* send(intro, { _tag: "Continue" })
+      const files = sourceFiles({ "main.rs": `done ${id}` })
+      const prepared = yield* Execution.use((e) => e.prepareCheck(x, { courseId: course, stepId: half, files }))
+      if (prepared._tag !== "Ready") throw new Error("not compiled")
+      yield* send(half, checksRun(prepared.ticket, "passed", "passed"))
+      yield* send(quiz, { _tag: "Answer", questionId: "one", selected: ["b"] })
+    })
+  const copies = (...ids: ReadonlyArray<string>) =>
+    makeApp({ catalog: catalogOf(...ids.map((id) => ({ ...courseSource, id, title: `Course ${id}` }))) })
+
+  it.effect("begins at the first step, and lists what comes after it", () =>
+    Effect.gen(function* () {
+      const page = yield* home
+      expect(page.courses).toMatchObject([
+        { id: "course", tally: { done: 0, total: 3 }, resume: { stepId: intro, stepKind: "explainer", stepNumber: 1 } },
+      ])
+      expect(page.modules).toMatchObject([{ title: "Basics", lessons: [{ id: "first", done: 0 }, { id: "second" }] }])
+      expect(page.code).toBeNull()
+      expect(page.upNext).toEqual([
+        { _tag: "Step", lessonId: "first", stepId: "half", title: "Half", kind: "exercise", minutes: 7 },
+        { _tag: "Lesson", lessonId: "second", title: "Second", minutes: 5 },
+      ])
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("shows the starter until the learner has saved something else, and nobody else's code", () =>
+    Effect.gen(function* () {
+      yield* record(intro, { _tag: "Continue" })
+      const code = Effect.map(home, ({ code }) => code)
+      const line = (text: string) => [[{ text, kind: null }]]
+      expect(yield* code).toMatchObject({ path: "main.rs", whose: "starter", lines: line("starter") })
+      yield* saveIn("course", { "main.rs": "starter" })
+      expect(yield* code).toMatchObject({ whose: "starter" })
+      yield* saveIn("course", { "main.rs": "mine" })
+      expect(yield* code).toMatchObject({ path: "main.rs", whose: "learner", from: null, lines: line("mine") })
+
+      const other = yield* someoneElse("learn")
+      yield* Learning.use((l) => l.record(other, { courseId, stepId: intro, evidence: { _tag: "Continue" } }))
+      const theirs = yield* Learning.use((l) => l.home(other))
+      expect(theirs.code).toMatchObject({ whose: "starter" })
+      expect(JSON.stringify(theirs)).not.toContain("mine")
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("shows no code for a quiz, and gives away nothing", () =>
+    Effect.gen(function* () {
+      yield* record(intro, { _tag: "Continue" })
+      yield* record(half, checksRun(yield* prepare(), "passed", "passed"))
+      const page = yield* home
+      expect(page.courses[0]?.resume).toMatchObject({ stepId: quiz, stepKind: "quiz" })
+      expect(page).toMatchObject({ code: null, upNext: [] })
+      expect(JSON.stringify(page)).not.toContain("SECRET")
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("without code in the step, shows what the learner wrote last in the lesson, or else its example", () => {
+    const [module] = courseSource.modules
+    const [one, two] = module?.lessons ?? []
+    const example = {
+      ...{ _tag: "Code", technology: "rust", files: [{ path: "main.rs", source: "example", hidden: [] }] },
+      ...{ editable: false, runnable: false, expect: { _tag: "Runs" }, showWarnings: false },
+    }
+    const [first, ...rest] = [...(one?.steps ?? []), ...(two?.steps ?? [])]
+    const steps = [{ ...first, body: [example] }, ...rest]
+    const inOneLesson = { ...courseSource, modules: [{ ...module, lessons: [{ ...one, steps }] }] }
+    return Effect.gen(function* () {
+      yield* record(intro, { _tag: "Continue" })
+      yield* record(half, checksRun(yield* prepare(), "passed", "passed"))
+      expect((yield* home).code).toMatchObject({ whose: "example", from: "Intro" })
+      yield* saveIn("course", { "main.rs": "mine" })
+      const shown = { whose: "learner", from: "Half", lines: [[{ text: "mine", kind: null }]] }
+      expect((yield* home).code).toMatchObject(shown)
+      yield* record(quiz, { _tag: "Answer", questionId: "one", selected: ["b"] })
+      const page = yield* home
+      expect(page.courses[0]?.resume).toBeNull()
+      expect(page.code).toMatchObject(shown)
+    }).pipe(Effect.provide(makeApp({ catalog: catalogOf(inOneLesson) })))
+  })
+
+  it.effect("puts the course worked on last first, a saved draft included, and finished ones last", () =>
+    Effect.gen(function* () {
+      const order = Effect.map(home, ({ courses }) => courses.map(({ id }) => id))
+      expect(yield* order).toEqual(["a", "b", "c"])
+      yield* TestClock.adjust(1_000)
+      yield* saveIn("c", { "main.rs": "mine" })
+      expect(yield* order).toEqual(["c", "a", "b"])
+      yield* TestClock.adjust(1_000)
+      yield* finish("b")
+      expect(yield* order).toEqual(["c", "a", "b"])
+      yield* TestClock.adjust(1_000)
+      yield* finish("a")
+      expect(yield* order).toEqual(["c", "a", "b"])
+      yield* TestClock.adjust(1_000)
+      yield* finish("c")
+      const page = yield* home
+      expect(page.courses.map(({ id, resume }) => [id, resume])).toEqual([
+        ["c", null],
+        ["a", null],
+        ["b", null],
+      ])
+      expect(page.upNext).toEqual([])
+    }).pipe(Effect.provide(copies("a", "b", "c"))),
+  )
+
+  it.effect("is empty without a course", () =>
+    Effect.gen(function* () {
+      expect(yield* home).toEqual({ courses: [], modules: [], code: null, upNext: [] })
+    }).pipe(Effect.provide(makeApp({ catalog: new Map() }))),
+  )
+})
+
+describe("contents", () => {
+  it.effect("name every lesson and step in course order, and nothing of what is in them", () =>
+    Effect.gen(function* () {
+      const a = yield* learner("learn")
+      const contents = yield* Learning.use((l) => l.contents(a))
+      expect(contents).toEqual([
+        {
+          ...{ id: "course", title: "A course" },
+          lessons: [
+            {
+              ...{ id: "first", title: "First", module: "Basics" },
+              steps: [
+                { id: "intro", title: "Intro", kind: "explainer" },
+                { id: "half", title: "Half", kind: "exercise" },
+              ],
+            },
+            {
+              ...{ id: "second", title: "Second", module: "Basics" },
+              steps: [{ id: "quiz", title: "Quiz", kind: "quiz" }],
+            },
+          ],
+        },
+      ])
+      expect(yield* Learning.use((l) => l.names)).toEqual([{ id: "course", title: "A course" }])
     }).pipe(Effect.provide(App)),
   )
 })

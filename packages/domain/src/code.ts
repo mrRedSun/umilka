@@ -22,14 +22,17 @@ export const sourceBytes = (files: Readonly<Record<string, string>>): number => 
   return Object.values(files).reduce((total, text) => total + utf8.encode(text).length, 0)
 }
 
-/** A learner workspace or authored file set. The record shape makes duplicate paths unrepresentable. */
-export const SourceFiles = strictRecord(FilePath, Schema.String).pipe(
+/** Files of any size: what a learner has typed so far. The record shape makes duplicate paths unrepresentable. */
+export const TypedFiles = strictRecord(FilePath, Schema.String)
+
+/** A learner workspace or authored file set, small enough to be sent and stored. */
+export const SourceFiles = TypedFiles.pipe(
   Schema.check(
     Schema.isMaxProperties(sourceHardLimits.maxFiles),
     Schema.makeFilter((files: Readonly<Record<string, string>>) =>
       sourceBytes(files) <= sourceHardLimits.maxTotalBytes
         ? undefined
-        : `the files are larger than ${sourceHardLimits.maxTotalBytes} bytes in total`,
+        : `the files are larger than ${sourceHardLimits.maxTotalBytes / 1024} KiB in total`,
     ),
   ),
 )
@@ -45,6 +48,10 @@ export const Expectation = Schema.TaggedUnion({
 })
 export type Expectation = typeof Expectation.Type
 
+/** A name an author gives to a code block, or to a group of fences that form one. */
+export const BlockName = Schema.String.pipe(Schema.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/)))
+
+export const NaturalInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(0)))
 export const PositiveInt = Schema.Int.pipe(Schema.check(Schema.isGreaterThanOrEqualTo(1)))
 
 /** First and last line of a range, 1-based and inclusive. */
@@ -69,6 +76,8 @@ export type CodeFile = typeof CodeFile.Type
  * Consecutive fences with the same `group` become one block with several files (Modules lesson).
  */
 export const CodeBlock = Schema.TaggedStruct("Code", {
+  /** Unique among the code blocks of one file. Absent when the author gave none. */
+  name: Schema.optionalKey(BlockName),
   technology: TechnologyId,
   files: Schema.NonEmptyArray(CodeFile),
   editable: Schema.Boolean,
@@ -77,6 +86,43 @@ export const CodeBlock = Schema.TaggedStruct("Code", {
   showWarnings: Schema.Boolean,
 })
 export type CodeBlock = typeof CodeBlock.Type
+
+/** A place in a program. `line` and `column` start at 1, and `column` counts UTF-16 units. */
+export interface CodePlace {
+  readonly path: FilePath
+  readonly line: number
+  readonly column: number
+}
+
+const wordCharacter = /[\p{L}\p{N}_]/u
+
+/**
+ * Every place where `code` stands in the lines a learner sees, in reading order. It never starts or ends
+ * inside a longer word: `i` is not found in `main`.
+ */
+export const codePlaces = (files: ReadonlyArray<CodeFile>, code: string): ReadonlyArray<CodePlace> => {
+  if (code === "") return []
+  const splitsWord = (line: string, at: number) =>
+    at > 0 && at < line.length && wordCharacter.test(line[at - 1] ?? "") && wordCharacter.test(line[at] ?? "")
+  const places: Array<CodePlace> = []
+  for (const { path, source, hidden } of files) {
+    for (const [index, line] of source.split("\n").entries()) {
+      if (hidden.some(([first, last]) => first <= index + 1 && index + 1 <= last)) continue
+      for (let at = line.indexOf(code); at >= 0; at = line.indexOf(code, at + 1)) {
+        if (!splitsWord(line, at) && !splitsWord(line, at + code.length))
+          places.push({ path, line: index + 1, column: at + 1 })
+      }
+    }
+  }
+  return places
+}
+
+/**
+ * The place a link to `code` means: the first one, or null. The content CLI refuses a link to code that
+ * this does not find.
+ */
+export const findCode = (files: ReadonlyArray<CodeFile>, code: string): CodePlace | null =>
+  codePlaces(files, code)[0] ?? null
 
 export const Diagnostic = Schema.Struct({
   severity: Schema.Literals(["error", "warning", "note"]),

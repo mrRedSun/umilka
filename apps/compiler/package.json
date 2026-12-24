@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.ts src/dev-jail-main.ts src/healthcheck.ts --bundle --platform=node --target=node24 --format=esm --out-extension:.js=.mjs --minify-syntax --legal-comments=linked --outdir=dist --banner:js=\"import{createRequire as nodeRequire}from'node:module';const require=nodeRequire(import.meta.url);\""
+    "build": "esbuild src/main.ts src/dev-jail-main.ts src/nsjail-main.ts src/nsjail-probe.ts src/healthcheck.ts --bundle --platform=node --target=node24 --format=esm --out-extension:.js=.mjs --minify-syntax --legal-comments=linked --outdir=dist --metafile=dist.meta.json --banner:js=\"import{createRequire as nodeRequire}from'node:module';const require=nodeRequire(import.meta.url);\" && node ../../tools/notices/bundles.ts compiler"
   },
   "dependencies": {
     "@effect/platform-node": "4.2.1",

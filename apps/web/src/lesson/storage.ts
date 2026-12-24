@@ -10,8 +10,13 @@ const attempt = <A>(run: () => A, fallback: A): A => {
 }
 
 export const readLocal = (key: string): string | null => attempt(() => localStorage.getItem(key), null)
-export const writeLocal = (key: string, value: string | null): void =>
-  attempt(() => (value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value)), undefined)
+/** Whether it was kept. */
+export const writeLocal = (key: string, value: string | null): boolean =>
+  attempt(() => {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+    return true
+  }, false)
 
 /** Per learner, because several can use one browser. */
 export const crashBuffer = (username: string, courseId: string, stepId: string): BufferStore => {

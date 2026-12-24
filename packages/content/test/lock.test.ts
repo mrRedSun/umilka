@@ -52,6 +52,19 @@ const edit = (path: string, from: string, to: string): Files => {
 
 const unchanged: ReadonlyArray<readonly [string, Files]> = [
   ["prose", { [step("02-first/instructions.md")]: "Print it, please.\n" }],
+  ["a task heading", { [step("02-first/instructions.md")]: "Lines end.\n\n## Task\n\nPrint it.\n" }],
+  ["minutes of an explainer", edit(step("01-intro.md"), "title: Intro", "title: Intro\nminutes: 3")],
+  ["minutes of an exercise", edit(step("02-first/step.yaml"), "kind: exercise", "kind: exercise\nminutes: 9")],
+  ["minutes of a quiz", edit(step("04-check-up.yaml"), "kind: quiz", "kind: quiz\nminutes: 9")],
+  [
+    "a named code block and links to it",
+    {
+      [step("01-intro.md")]: `${text(step("01-intro.md"))}\n[\`main\`](code:) of [it](block:hello)\n`.replace(
+        "rust,editable",
+        "rust,editable,name=hello",
+      ),
+    },
+  ],
   ["a title", edit(step("02-first/step.yaml"), "Print first", "Print it")],
   ["hints", { [step("02-first/hints/01.md")]: "Use println.\n" }],
   ["an editable starter file", { [step("02-first/starter/main.rs")]: "fn main() { /* here */ }\n" }],
@@ -101,6 +114,30 @@ describe("lock rules", () => {
       const course = yield* compiled(changes)
       expect(checkLock(course, lock)).toEqual([])
       expect(Result.getOrThrow(nextLock(course, lock, [])).lock).toEqual(lock)
+    }),
+  )
+
+  it.effect("needs no version bump for a heading over a question's code", () =>
+    Effect.gen(function* () {
+      const quiz = (title: string): Files => ({
+        [step("05-code.yaml")]: `id: code
+kind: quiz
+title: Code
+questions:
+  - id: letter
+    type: does-it-compile
+    prompt: Does this compile?
+${title}    code: |
+      # // Original to this course.
+      fn main() {}
+    answer: true
+    explanation: It does.
+`,
+      })
+      const lock = lockOf(yield* compiled(quiz("")))
+      const titled = yield* compiled(quiz("    codeTitle: An empty program\n"))
+      expect(JSON.stringify(titled)).toContain("An empty program")
+      expect(lockOf(titled)).toEqual(lock)
     }),
   )
 

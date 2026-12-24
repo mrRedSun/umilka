@@ -1,17 +1,28 @@
 /** The job directory and the process under limits, with a small script in the compiler's place. */
-import { mkdtemp, readdir, rm } from "node:fs/promises"
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { CompileProfileId, FilePath } from "@workspace/domain"
 import { Effect, Exit, Fiber } from "effect"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
-import { type JobHost, runJob } from "../src/run-job.ts"
+import type { Refusals } from "../src/cgroup.ts"
+import { devJobHost } from "../src/dev-host.ts"
+import { attempt, type JobHost, readProgram, runJob } from "../src/run-job.ts"
 
 let root = ""
+let cgroup = ""
+const setCounters = async (memory: number, pids: number) => {
+  await writeFile(join(cgroup, "memory.events"), `max 9\noom_kill ${memory}\n`)
+  await writeFile(join(cgroup, "pids.events"), `max ${pids}\n`)
+}
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "run-job-"))
+  cgroup = await mkdtemp(join(tmpdir(), "run-job-cgroup-"))
+  await setCounters(7, 3)
 })
-afterEach(() => rm(root, { recursive: true, force: true }))
+afterEach(async () => {
+  for (const directory of [root, cgroup]) await rm(directory, { recursive: true, force: true })
+})
 
 const job = {
   profile: CompileProfileId.make("rust-wasip1-v1"),
@@ -20,12 +31,18 @@ const job = {
   files: { [FilePath.make("main.rs")]: "fn main() {}", [FilePath.make("garden/plant.rs")]: "// é" },
 } as const
 
-/** `script` sees the compiler's argv from process.argv[1] on. */
-const host = (script: string, limits: Partial<JobHost["limits"]> = {}, refusals?: JobHost["refusals"]): JobHost => ({
+/** The dev jail's host with a script in place of `limited`. It sees the compiler's argv from process.argv[1] on. */
+const host = (script: string, limits: Partial<JobHost["limits"]> = {}, refused?: Refusals): JobHost => ({
   root,
-  wrap: (argv) => [process.execPath, "-e", script, "--", ...argv],
   limits: { wallMs: 10_000, fileBytes: 1024, diagnosticBytes: 1024, ...limits },
-  refusals: refusals ?? Effect.succeed({ memory: 0, pids: 0 }),
+  cell: (jobDir) =>
+    Effect.map(devJobHost(root, cgroup).cell(jobDir), (cell) => ({
+      ...cell,
+      wrap: (argv) => [process.execPath, "-e", script, "--", ...argv],
+      program: () =>
+        attempt("cannot read the program", () => readProgram(join(jobDir, "out/main.wasm"), limits.fileBytes ?? 1024)),
+      ...(refused === undefined ? {} : { refusals: Effect.succeed(refused) }),
+    })),
 })
 
 const writeProgram = `require("fs").writeFileSync("out/main.wasm", "wasm");`
@@ -97,10 +114,18 @@ describe("runJob", () => {
   })
 
   it("counts only what the cgroup refused during the job", async () => {
-    let reads = 0
-    const refusals = Effect.sync(() => ({ memory: 7 + reads++, pids: 3 }))
-    const exit = await Effect.runPromise(runJob(host("process.exit(1)", {}, refusals), job))
-    expect(exit).toMatchObject({ refused: ["memory"] })
+    // The counters stood at 7 and 3 before. The script raises one of them, as the kernel would.
+    const script = `require("fs").writeFileSync(${JSON.stringify(join(cgroup, "memory.events"))}, "oom_kill 8"); process.exit(1)`
+    expect(await Effect.runPromise(runJob(host(script), job))).toMatchObject({ refused: ["memory"] })
+  })
+
+  it("calls a kill by the kernel a memory limit only when the cgroup refused memory", async () => {
+    const killed = `process.kill(process.pid, "SIGKILL")`
+    expect(await Effect.runPromise(runJob(host(killed, {}, { memory: 1, pids: 0 }), job))).toEqual({
+      _tag: "Killed",
+      limit: "memory",
+    })
+    expect(await Effect.runPromise(Effect.flip(runJob(host(killed), job)))).toMatchObject({ _tag: "SandboxFault" })
   })
 
   it.each([
@@ -143,7 +168,11 @@ describe("runJob", () => {
   })
 
   it("says the sandbox is at fault when the compiler is missing or crashes", async () => {
-    const missing = { ...host(""), wrap: () => ["/does/not/exist"] as const }
+    const working = host("")
+    const missing: JobHost = {
+      ...working,
+      cell: (jobDir) => Effect.map(working.cell(jobDir), (cell) => ({ ...cell, wrap: () => ["/does/not/exist"] })),
+    }
     for (const broken of [missing, host(`process.kill(process.pid, "SIGSEGV")`)]) {
       const exit = await Effect.runPromise(Effect.flip(runJob(broken, job)))
       expect(exit._tag).toBe("SandboxFault")

@@ -1,8 +1,8 @@
 /** Builds the image once, and at the end fails if any container, network or volume of ours is left. */
-import { buildImage, docker } from "../support/sandbox.ts"
+import { buildImage, docker, projectPrefix } from "../support/sandbox.ts"
 
 const leftovers = async (): Promise<ReadonlyArray<string>> => {
-  const ours = ["--filter", "name=umilka-dev-test-"]
+  const ours = ["--filter", `name=${projectPrefix}`]
   const lists = [
     docker(["ps", "--all", "--quiet", ...ours]),
     docker(["network", "ls", "--quiet", ...ours]),

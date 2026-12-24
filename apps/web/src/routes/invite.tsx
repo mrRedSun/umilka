@@ -12,7 +12,7 @@ export const Route = createFileRoute("/invite")({
     <WithLink purpose="invite" newLink="Ask whoever sent it for a new one.">
       {(link) => (
         <>
-          <h1 className="font-semibold text-3xl">Create your account</h1>
+          <h1>Create your account</h1>
           <p className="mt-3 max-w-prose">You are invited. Your progress and your code are kept in your account.</p>
           <NewAccount link={link} purpose="invite" />
         </>

@@ -1,0 +1,71 @@
+# The app in production. docs/OPERATIONS.md says how to install, upgrade, roll back and restore.
+#
+#   docker compose up --detach --wait            in this directory, with .env and compiler-ca.pem in it
+#   docker compose run --rm backup               one copy of the database; the timer does this every night
+#   docker compose run --rm backup restore latest
+#
+# The compiler is not here: compile workers run on machines of their own (deploy/compiler), and the app
+# reaches them over https alone. one-machine.yaml puts one on this machine instead. The app gives no job to
+# one whose jail is not nsjail, and does not start when there is no other.
+name: umilka-app
+
+x-hardened: &hardened
+  image: ${APP_IMAGE:?the app image, by digest}
+  user: "10001:10001"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  app:
+    <<: *hardened
+    restart: unless-stopped
+    # The app takes 9 s at most (apps/web/server/main.ts).
+    stop_grace_period: 30s
+    # Every setting and secret, as docs/DESIGN.md lists them. The app checks them all before it listens.
+    env_file: [.env]
+    environment:
+      APP_ENV: production
+      COMPILER_CA_FILE: /run/compiler-ca.pem
+      # Without it every visitor has the proxy's address, and they share one sign-in budget.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:?the address the reverse proxy connects from, or its network}
+    configs:
+      - { source: compiler-ca, target: /run/compiler-ca.pem }
+    ports: ["${APP_LISTEN:-127.0.0.1:3000}:3000"]
+    volumes: ["data:/data"]
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=16m"]
+    mem_limit: 768m
+    memswap_limit: 768m
+    pids_limit: 128
+    healthcheck:
+      test: [CMD, /nodejs/bin/node, server/healthcheck.ts]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 500ms
+
+  # No network and no secret. It works while the app runs, and also when the app does not start.
+  backup:
+    <<: *hardened
+    profiles: [backup]
+    network_mode: none
+    entrypoint: [/nodejs/bin/node, commands/database.mjs]
+    command: [backup]
+    environment:
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes: ["data:/data", "${BACKUP_DIR:-backups}:/backups"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 32
+
+configs:
+  compiler-ca:
+    file: ./compiler-ca.pem
+
+volumes:
+  data:
+  backups:

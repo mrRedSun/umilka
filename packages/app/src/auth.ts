@@ -7,14 +7,12 @@ import { Principal } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, type Redacted } from "effect"
 import type { Digest, SecureRandom } from "effect/crypto"
 import { Authorized } from "./authorized.ts"
+import type { SignInRules } from "./common.ts"
 import { AccountStore } from "./ports.ts"
-import { Auth, Forbidden, Unauthenticated } from "./services.ts"
+import { Auth, Forbidden, Unauthenticated, type Visitor } from "./services.ts"
 import { makeTokens } from "./tokens.ts"
 
-export interface AuthOptions {
-  /** Admin work needs a session that began with single sign-on. */
-  readonly adminRequireSso: boolean
-}
+export type AuthOptions = Pick<SignInRules, "adminRequireSso">
 
 export const AuthLive = ({
   adminRequireSso,
@@ -45,7 +43,11 @@ export const AuthLive = ({
         whoami: (session) =>
           Effect.map(
             principalOf(session),
-            Option.map(({ username, displayName }) => ({ username, displayName })),
+            Option.map((principal): Visitor => {
+              const { username, displayName } = principal
+              const admin = principal.canAdmin(adminRequireSso) ? "yes" : principal.canAdmin(false) ? "needs-sso" : "no"
+              return { username, displayName, admin }
+            }),
           ),
       })
     }),

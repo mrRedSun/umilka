@@ -11,8 +11,8 @@ export const SignedOut = () => {
   const { href, pathname } = useLocation()
   if (!signedOut || pathname === "/sign-in") return null
   return (
-    <div className="fixed inset-x-0 top-0 z-30 p-2">
-      <Notice tone="problem" className="mx-auto max-w-2xl">
+    <div className="fixed inset-x-0 top-0 z-40 p-2">
+      <Notice tone="problem" className="settle mx-auto max-w-2xl">
         You are signed out. Code you wrote is kept in this browser.{" "}
         <Link to="/sign-in" search={{ to: href }} className="link">
           Sign in to go on

@@ -1,122 +1,205 @@
 @import "tailwindcss";
 @import "./fonts.css";
+@import "./tokens.css";
+@import "./lesson.css";
 
-/*
- * shadcn/ui's token names over one neutral scale and one accent. `light-dark()` picks by
- * color-scheme, which follows the system until the learner chooses.
- */
 :root {
-  color-scheme: light dark;
-
-  --background: light-dark(#ffffff, #15181b);
-  --surface: light-dark(#f5f7f7, #1c2024);
-  --foreground: light-dark(#1a2024, #e4e8ea);
-  --muted-foreground: light-dark(#566068, #a1abb2);
-  --border: light-dark(#dce1e3, #2e353a);
-  --border-strong: light-dark(#838d94, #6d7880);
-
-  --primary: light-dark(#0b6b57, #5ecbb0);
-  --primary-hover: light-dark(#085343, #82dac4);
-  --primary-foreground: light-dark(#ffffff, #0d1f1b);
-  --primary-quiet: light-dark(#e7f3f0, #1a2f2b);
-
-  --destructive: light-dark(#b3261e, #ff9a90);
-  --destructive-quiet: light-dark(#fcefee, #33201f);
-  --ring: var(--primary);
-
-  --code: light-dark(#f8f9f9, #1a1e21);
-  --code-active: light-dark(#eef1f2, #22272b);
-  --code-selection: light-dark(#cfe6e0, #2c4a44);
-  --syntax-comment: light-dark(#5d6870, #98a3aa);
-  --syntax-keyword: light-dark(#0b6b57, #5ecbb0);
-  --syntax-literal: light-dark(#8a4b08, #e3b877);
-  --syntax-type: light-dark(#2f5d9b, #93bdf0);
-
-  --header: 3.5rem;
+  --header: 4rem;
   --bar: 4.5rem;
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
-
 @theme inline {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: "App Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "App Mono", ui-monospace, monospace;
+  --font-digits: "App Digits", ui-monospace, monospace;
 
+  /* Three sizes, and one for code. They grow with the window: see html below. */
+  --text-*: initial;
+  --text-base: 1rem;
+  --text-base--line-height: 1.6;
+  --text-heading: 1.3125rem;
+  --text-heading--line-height: 1.25;
+  --text-title: 2.2rem;
+  --text-title--line-height: 1.1;
+  --text-mono: 0.9375rem;
+  --text-mono--line-height: 1.625rem;
+  --font-weight-normal: 450;
+  --font-weight-semibold: 650;
+  --font-weight-bold: 750;
+
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
   --color-background: var(--background);
-  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
   --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
-  --color-primary-quiet: var(--primary-quiet);
   --color-destructive: var(--destructive);
-  --color-destructive-quiet: var(--destructive-quiet);
   --color-ring: var(--ring);
+  --color-backdrop: var(--backdrop);
+  --color-working: var(--current);
+  --color-working-foreground: var(--current-foreground);
+  --color-working-mark: var(--current-mark);
+  --color-done: var(--done);
+  --color-done-mark: var(--done-mark);
   --color-code: var(--code);
+  --color-stitch-done: var(--stitch-done);
+  --color-stitch-current: var(--stitch-current);
+  --color-stitch-open: var(--stitch-open);
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+
+  --ease-out: var(--ease-out);
+  --ease-tug: var(--ease-tug);
 }
 
 @layer base {
   html {
+    /* 16 px on a phone, 18 px on the widest screens; larger when the reader's own setting is. */
+    font-size: clamp(100%, 84% + 0.1786vw, 112.5%);
     font-family: var(--font-sans);
     background: var(--background);
     color: var(--foreground);
   }
   body {
     min-height: 100dvh;
+    font-weight: 450;
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
   }
   h1,
-  h2,
-  h3 {
+  .title {
+    font-size: 2.2rem;
+    font-stretch: 125%;
+    font-weight: 850;
+    line-height: 1.1;
+    letter-spacing: -0.022em;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  h2 {
+    font-size: 1.3125rem;
+    font-weight: 750;
+    line-height: 1.25;
+    letter-spacing: -0.012em;
     text-wrap: balance;
   }
-  :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+  h3,
+  h4 {
+    font-weight: 700;
   }
-  button:not(:disabled),
+  b,
+  strong {
+    font-weight: 700;
+  }
+  code,
+  kbd,
+  pre {
+    font-variant-ligatures: none;
+  }
+  /* A key, as it looks on a keyboard. */
+  kbd {
+    padding: 0.125em 0.45em;
+    border: 1.5px solid var(--border);
+    border-bottom-width: 3px;
+    border-radius: 6px;
+    background: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 0.9375rem;
+    font-weight: 550;
+    white-space: nowrap;
+  }
+  /* Between words it keeps to its line. */
+  dd kbd {
+    padding-block: 0;
+    border-bottom-width: 2px;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+  /* Where a page starts (lib/page-start.ts): a place to go on from, not something to press. */
+  h1[tabindex="-1"]:focus-visible {
+    outline: none;
+  }
+  button:not(:disabled, [aria-disabled="true"]),
   summary,
   label:has(input) {
     cursor: pointer;
   }
+  ::selection {
+    background: light-dark(#ffe59a, #383069);
+    color: var(--foreground);
+  }
+  @media (max-width: 47.5rem) {
+    h1,
+    .title {
+      font-size: 2rem;
+    }
+  }
+}
+/* Numbers that count something: which step, how many are left. */
+@utility digits {
+  font-family: var(--font-digits);
+  font-size: 1.45em;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  margin-inline: 0.08em;
+  vertical-align: -0.03em;
+}
+
+.on-code ::selection {
+  background: var(--code-selection);
+  /* The colours of the code stay. */
+  color: currentColor;
+}
+/* A state on an area in its own colour: the drawing inside the mark is cut out of it. */
+.on-current ::selection,
+.on-done ::selection,
+.on-failed ::selection {
+  background: color-mix(in srgb, currentColor 25%, transparent);
 }
 
 /*
- * Whatever gets focus in a lesson scrolls clear of the bar above and the bar below. On the elements,
- * not as scroll-padding on the page: that would also move the page when focus enters the bars.
+ * Whatever gets focus in a lesson scrolls clear of the bars above and below it. On the elements, not as
+ * scroll-padding on the page: that would also move the page when focus enters the bars.
  */
-.lesson-content :is(a, button, input, summary, [tabindex]) {
+.lesson-content :is(a, button, input, summary, details, section, .given, [tabindex]) {
   scroll-margin-block: calc(var(--header) + 1rem) calc(var(--bar) + 1rem);
+}
+@media (min-width: 68.75rem) {
+  .desk :is(a, button, input, summary, details, section, .given, [tabindex]) {
+    scroll-margin-block: 1rem;
+  }
 }
 
 /* Prose from the Doc tree: one measure, one rhythm. */
 .prose {
   max-width: 42rem;
-  font-size: 1.0625rem;
-  line-height: 1.7;
+}
+.prose p {
+  text-wrap: pretty;
 }
 .prose > * + * {
-  margin-top: 1.125rem;
+  margin-top: 1rem;
 }
-.prose :is(h2, h3, h4) {
-  margin-top: 2rem;
-  font-weight: 600;
-  line-height: 1.35;
+.prose > :is(h2, h3, h4) {
+  margin-top: 2.25rem;
 }
-.prose h2 {
-  font-size: 1.25rem;
+.prose > :is(h2, h3, h4):first-child {
+  margin-top: 0;
 }
-.prose :is(h3, h4) {
-  font-size: 1.0625rem;
+.prose > :is(h2, h3, h4) + * {
+  margin-top: 0.625rem;
 }
 .prose :is(ul, ol) {
   padding-left: 1.375rem;
@@ -135,76 +218,580 @@
 }
 .prose a,
 .link {
-  color: var(--primary);
+  font-weight: 550;
   text-decoration: underline;
-  text-underline-offset: 0.2em;
-  text-decoration-thickness: 1px;
+  text-decoration-color: var(--input);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.25em;
+  transition: text-decoration-color 120ms;
 }
 .prose a:hover,
 .link:hover {
-  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 2.5px;
+}
+/* The page one is on, in a list of pages. */
+.link[aria-current="page"] {
+  font-weight: 750;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 3px;
+}
+/* The same in the header: the bar under the one is there for eyes that do not see the weight. */
+.page-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 7px;
+  font-weight: 600;
+  outline-offset: -2px;
+  transition: background-color 120ms;
+}
+.page-link::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.75rem 0.375rem;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--current-mark);
+  opacity: 0;
+  scale: 0.4 1;
+  transition:
+    opacity 140ms,
+    scale 180ms var(--ease-out);
+}
+.page-link[aria-current="page"] {
+  font-weight: 750;
+}
+.page-link[aria-current="page"]::after {
+  opacity: 1;
+  scale: none;
+}
+@media (hover: hover) {
+  .page-link:hover {
+    background: var(--muted);
+  }
+}
+.page-link:active {
+  background: var(--border);
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-link::after {
+    scale: none;
+  }
+}
+.prose a:active,
+.link:active {
+  text-decoration-thickness: 1.5px;
+}
+.prose a:focus-visible,
+.link:focus-visible {
+  border-radius: 2px;
 }
 .prose code:not(.not-prose *) {
   font-family: var(--font-mono);
-  font-size: 0.9em;
+  font-size: 0.94em;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .prose :not(pre, .not-prose *) > code {
-  padding: 0.1em 0.3em;
-  border-radius: 3px;
-  background: var(--code-active);
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--muted);
 }
 .prose table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9375rem;
-  line-height: 1.6;
 }
 .prose :is(th, td) {
-  padding: 0.5rem 1rem 0.5rem 0;
+  padding: 0.625rem 1.25rem 0.625rem 0;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
 }
 .prose th {
-  font-weight: 600;
+  font-weight: 650;
+}
+
+/* The card on Home, in the colour of a state: words on the left, code or a list on the right. */
+.home-card {
+  display: grid;
+  gap: 1.5rem 2rem;
+  padding: 1.25rem;
+  border-radius: 14px;
+}
+@media (min-width: 48rem) {
+  .home-card {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+    min-height: 23rem;
+    padding: 1.75rem 2rem 2rem;
+  }
+}
+
+/* A high window has room for larger words and code in the card, and for a list that fills its panel. */
+@media (min-height: 64rem) and (min-width: 64rem) {
+  .home-card .title {
+    font-size: 3.25rem;
+  }
+  .home-card pre {
+    font-size: 1.125rem;
+    line-height: 1.75;
+  }
+  .objectives-panel {
+    flex: 1;
+    max-height: 36rem;
+  }
+  .objectives {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: space-evenly;
+    font-size: 1.3125rem;
+    line-height: 1.4;
+  }
+}
+
+/* A row of a list with one link in it, which is as wide as the row. */
+.row {
+  position: relative;
+  display: grid;
+  align-items: center;
+  column-gap: 1.25rem;
+  isolation: isolate;
+  line-height: 1.35;
+}
+/* What lights up is a little wider than the row, so the text keeps its line with everything above it. */
+.row::before,
+.row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0 -0.75rem;
+  border-radius: 4px;
+}
+.row::before {
+  z-index: -1;
+  transition: background-color 120ms;
+}
+.row-link {
+  font-weight: 650;
+}
+.row-link:focus-visible {
+  outline: none;
+}
+.row-link:focus-visible::after {
+  outline: 3px solid var(--ring);
+  outline-offset: -3px;
+}
+.row-arrow {
+  transition: translate 160ms var(--ease-out);
+}
+@media (hover: hover) {
+  .row:hover::before {
+    background: var(--muted);
+  }
+  .row:hover > .row-arrow {
+    translate: 3px 0;
+  }
+}
+.row.is-next::before {
+  background: var(--muted);
+}
+.row:active::before {
+  background: var(--border);
+}
+@media (prefers-reduced-motion: reduce) {
+  .row:hover > .row-arrow {
+    translate: none;
+  }
+}
+
+/* The modules of a course, beside its lessons. */
+.module-link {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 8px;
+  font-weight: 550;
+  line-height: 1.3;
+  outline-offset: -3px;
+  transition: background-color 160ms;
+}
+.module-link[aria-current] {
+  background: var(--muted);
+  font-weight: 750;
+}
+@media (hover: hover) {
+  .module-link:hover {
+    background: var(--muted);
+  }
+}
+.module-link:active {
+  background: var(--border);
+}
+
+/* A module that opens and closes. It can be turned back half way. */
+.unfolds {
+  interpolate-size: allow-keywords;
+}
+.unfolds > summary {
+  list-style: none;
+  outline-offset: -3px;
+}
+.unfolds > summary::-webkit-details-marker {
+  display: none;
+}
+.unfolds::details-content {
+  height: 0;
+  overflow: clip;
+  /* Rows and their focus are a little wider than the list. */
+  overflow-clip-margin: 0.75rem;
+  transition:
+    height 200ms var(--ease-out),
+    content-visibility 200ms allow-discrete;
+}
+.unfolds[open]::details-content {
+  height: auto;
+}
+.unfolds-arrow {
+  transition: rotate 180ms var(--ease-out);
+}
+.unfolds[open] > summary > .unfolds-arrow {
+  rotate: 90deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .unfolds::details-content,
+  .unfolds-arrow {
+    transition: none;
+  }
+}
+
+/*
+ * The lists of the admin pages (admin/table.tsx). Each row is a card, and from 1024 px a row of a table
+ * as wide as the window.
+ */
+.admin-table,
+.admin-table tbody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.admin-table thead {
+  display: none;
+}
+.admin-table tbody tr {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 1rem;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+}
+.admin-table td {
+  display: grid;
+  grid-template-columns: 8.75rem minmax(0, 1fr);
+  gap: 0.75rem;
+  line-height: 1.4;
+}
+.admin-table td.title-cell {
+  display: block;
+  order: -1;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+.admin-table td.actions-cell {
+  display: block;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+.admin-table td.is-empty {
+  display: none;
+}
+.column-name {
+  color: var(--muted-foreground);
+}
+@media (min-width: 40rem) {
+  .admin-table tbody {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 64rem) {
+  .admin-table {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+  .admin-table thead {
+    display: table-header-group;
+  }
+  .admin-table tbody {
+    display: table-row-group;
+  }
+  .admin-table tr,
+  .admin-table tbody tr {
+    display: table-row;
+    border: solid var(--border);
+    border-width: 0 0 1px;
+    transition: background-color 120ms;
+  }
+  .admin-table thead tr {
+    border-color: var(--input);
+  }
+  .admin-table :is(th, td),
+  .admin-table td:is(.title-cell, .actions-cell, .is-empty) {
+    display: table-cell;
+    padding: 0.625rem 1.5rem 0.625rem 0;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .admin-table :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .admin-table th {
+    font-weight: 650;
+  }
+  .admin-table td.is-long {
+    min-width: 7rem;
+    white-space: normal;
+  }
+  .column-name {
+    display: none;
+  }
+}
+@media (min-width: 64rem) and (hover: hover) {
+  .admin-table tbody tr:hover {
+    background: var(--muted);
+  }
+}
+
+/* Code that goes on below its frame. */
+.fades-out {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 3rem), transparent);
+}
+
+/* Cloth nobody has sewn on yet. */
+.linen {
+  background-image: radial-gradient(circle, var(--stitch-open) 1px, transparent 1.5px);
+  background-size: 1.25rem 1.25rem;
+}
+
+/* What folds away: a chevron that turns, instead of the browser's triangle. */
+.fold > summary {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding-block: 0.625rem;
+  border-radius: 7px;
+  list-style: none;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: 0.125rem 0.25rem;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+  translate: 0 -0.125rem;
+  transition: rotate 160ms var(--ease-out);
+}
+.fold[open] > summary::before {
+  rotate: 135deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold > summary::before {
+    transition: none;
+  }
+}
+@media (hover: hover) {
+  .fold > summary:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--input);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.25em;
+  }
+}
+.fold > summary:active {
+  color: var(--muted-foreground);
+}
+
+.state-half {
+  fill: var(--current-mark);
+}
+.on-current .state-half {
+  fill: currentColor;
+}
+/* Cut out of the mark, so it has the colour of what is behind it. */
+.cut {
+  stroke: var(--background);
+}
+.on-done .cut {
+  stroke: var(--done);
+}
+.on-failed .cut {
+  stroke: var(--failed);
+}
+.on-current .cut {
+  stroke: var(--current);
 }
 
 /* The one moment of celebration: a check mark that draws itself. */
 @keyframes draw {
   from {
-    stroke-dashoffset: 24;
+    stroke-dashoffset: 12;
   }
 }
-.draw-check path {
-  stroke-dasharray: 24;
-  animation: draw 420ms cubic-bezier(0.65, 0, 0.35, 1) 60ms backwards;
+@keyframes pop {
+  from {
+    scale: 0.4;
+  }
+}
+.draw-check {
+  animation: pop 420ms var(--ease-tug);
+}
+.draw-check .cut {
+  stroke-dasharray: 12;
+  animation: draw 320ms var(--ease-pull) 140ms backwards;
 }
 @keyframes settle {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    translate: 0 6px;
   }
 }
 .settle {
-  animation: settle 240ms ease-out;
+  animation: settle 260ms var(--ease-out);
 }
-
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .settle,
-  .draw-check path {
-    animation: none;
+  .draw-check,
+  .draw-check .cut {
+    animation: appear 120ms linear;
+  }
+  *,
+  ::before,
+  ::after {
+    scroll-behavior: auto;
+  }
+}
+/* Around a spinner: an answer that comes at once shows nothing of it. */
+.comes-late {
+  animation: appear 150ms 350ms backwards;
+}
+/* Turns while something is on its way. Without motion it breathes instead of turning. */
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+.spinner {
+  animation: turn 800ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: breathe 1600ms ease-in-out infinite;
   }
 }
 
-dialog::backdrop {
-  background: rgb(0 0 0 / 0.45);
+/*
+ * From one page to the next (router.tsx says when). The header stays as it is, and the page under the
+ * picture can be used at once.
+ */
+.site-header {
+  view-transition-name: site-header;
+}
+@keyframes page-leaves {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-comes {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+::view-transition {
+  background: var(--background);
+  pointer-events: none;
+}
+::view-transition-old(root) {
+  animation: page-leaves 90ms ease-in both;
+}
+::view-transition-new(root) {
+  animation: page-comes 200ms var(--ease-out) both;
+}
+::view-transition-group(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) {
+    animation: appear 120ms linear;
+  }
 }
 
 /*
- * A dialog that only tells something, such as `:help`, comes and goes like the editor's popup: the
- * numbers are those of `panel` in editor/motion/tuning.ts. The focus is back in the code at once.
+ * What opens over the page, on Base UI: it says when something starts and ends, and these are the only
+ * numbers. It comes a little from where it belongs and leaves faster than it came.
  */
+.floats {
+  transition:
+    opacity 140ms var(--ease-out),
+    scale 180ms var(--ease-out),
+    translate 180ms var(--ease-out);
+}
+.floats[data-starting-style] {
+  opacity: 0;
+  scale: var(--floats-scale, 0.97);
+  translate: 0 var(--floats-shift, 0);
+}
+.floats[data-ending-style] {
+  opacity: 0;
+  scale: var(--floats-scale, 0.97);
+  transition-duration: 90ms;
+  transition-timing-function: ease-in;
+}
+.floats[data-instant] {
+  transition-duration: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .floats {
+    transition-property: opacity;
+  }
+  .floats:is([data-starting-style], [data-ending-style]) {
+    scale: none;
+    translate: none;
+  }
+}
+
+/*
+ * The browser's own dialog, for what the editor opens and only tells something, such as `:help`. It
+ * comes and goes like the editor's popup: the numbers are those of `panel` in editor/motion/tuning.ts.
+ * The focus is back in the code at once.
+ */
+dialog::backdrop {
+  background: var(--backdrop);
+}
 dialog.note {
   /* A dialog that is closing is no longer modal, and would lose its place. */
   position: fixed;
@@ -246,4 +833,52 @@ dialog.note[open]::backdrop {
   dialog.note:not([open]) {
     translate: none;
   }
+}
+
+/* A button is a pill that lights up under the pointer and gives way when pressed. It is back at once. */
+.press {
+  transition:
+    box-shadow 120ms,
+    background-color 120ms;
+}
+.press-line {
+  box-shadow: inset 0 0 0 1.5px var(--input);
+}
+@media (hover: hover) {
+  .press:not([aria-disabled="true"]):hover {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--press) 35%, transparent);
+  }
+  .press-line:not([aria-disabled="true"]):hover {
+    box-shadow: inset 0 0 0 2.5px var(--foreground);
+  }
+}
+.press:not([aria-disabled="true"]):active {
+  translate: 0 1px;
+  scale: 0.98;
+  transition:
+    translate 80ms var(--ease-out),
+    scale 80ms var(--ease-out);
+}
+.press[aria-disabled="true"]:not(.arriving, [aria-busy="true"]) {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .press:not([aria-disabled="true"]):active {
+    translate: none;
+    scale: none;
+  }
+}
+@media (forced-colors: active) {
+  .press {
+    border: 1px solid;
+  }
+}
+/* The page is there and its code is not yet. Only a connection slow enough to notice shows it. */
+@keyframes arriving {
+  to {
+    opacity: 0.55;
+  }
+}
+.arriving {
+  animation: arriving 200ms 700ms forwards;
 }

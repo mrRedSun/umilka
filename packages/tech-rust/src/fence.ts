@@ -57,7 +57,7 @@ const applyFlag = (flags: Flags, flag: string): string | null => {
         return null
     }
   }
-  return `unknown flag "${flag}": use editable, compile_fail[=E0000], should_panic, warnunused, ignore, noplayground, group= or file=`
+  return `unknown flag "${flag}": use editable, compile_fail[=E0000], should_panic, warnunused, ignore, noplayground, group=, file= or name=`
 }
 
 /**

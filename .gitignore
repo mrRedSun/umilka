@@ -9,3 +9,7 @@ coverage/
 .env.*
 !.env.example
 /data/
+/apps/compiler/dist.meta.json
+/apps/compiler/licences.json
+/images/
+/deploy/compiler/secrets/

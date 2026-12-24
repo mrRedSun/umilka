@@ -1,46 +1,75 @@
 /**
- * The bottom bar of every step: what just happened on the left, what to do next on the right. It
- * is always in the same place, so the next action never has to be looked for.
+ * The bottom bar of every step: back, which step of how many, and on. It is always in the same place, so the
+ * next thing to do never has to be looked for, and it is green once the step is done.
  */
-import type { ReactNode } from "react"
+import { ArrowRight } from "lucide-react"
+import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react"
+import { StateIcon } from "../components/state.tsx"
 import { cn } from "../lib/cn.ts"
 
 export const StepBar = ({
-  message,
-  wide = false,
+  place,
+  problem = null,
+  done,
+  spreadsFrom,
   children,
 }: {
-  readonly message?: ReactNode
-  /** As wide as the page, for a step in two columns. Otherwise as wide as the text above it. */
-  readonly wide?: boolean
+  /** The left and the middle of the bar: <LessonPlace>. */
+  readonly place: ReactNode
+  readonly problem?: string | null
+  readonly done: boolean
+  /** The button that has just finished the step. The green comes from there, once. */
+  readonly spreadsFrom?: RefObject<HTMLElement | null> | null
+  /** The way on. */
   readonly children: ReactNode
-}) => (
-  <div className="sticky bottom-0 z-10 border-border border-t bg-background">
-    <div
-      className={cn(
-        "mx-auto flex min-h-(--bar) flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3",
-        wide ? "sm:px-6" : "max-w-2xl",
+}) => {
+  const bar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const from = spreadsFrom?.current?.getBoundingClientRect()
+    if (from === undefined || bar.current === null) return
+    // A share of the bar, so the green still reaches both ends when the window changes afterwards.
+    const share = (from.left + from.width / 2) / bar.current.offsetWidth
+    bar.current.style.setProperty("--spread-from", `${Math.round(share * 1000) / 10}%`)
+  }, [spreadsFrom])
+  return (
+    <div ref={bar} className={cn("step-bar", done && "on-done", done && spreadsFrom != null && "turns-done")}>
+      {problem !== null && (
+        <div className="col-span-full pt-3">
+          <Problem>{problem}</Problem>
+        </div>
       )}
-    >
-      <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">{message}</div>
-      <div className="flex w-full gap-3 *:last:flex-1 sm:w-auto sm:*:last:flex-none">{children}</div>
+      {place}
+      <div className="justify-self-end">{children}</div>
     </div>
-  </div>
+  )
+}
+
+/** What a button that leads on says. On a phone there is no room for all of it, and it keeps its whole name. */
+export const Onward = ({ children }: { readonly children: string }) => {
+  const [first = "", ...rest] = children.split(" ")
+  return (
+    <>
+      <span className="whitespace-nowrap">
+        {first}
+        {rest.length > 0 && <span className="max-sm:sr-only"> {rest.join(" ")}</span>}
+      </span>
+      <ArrowRight aria-hidden="true" className="size-4.5" />
+    </>
+  )
+}
+
+/** What went wrong. */
+export const Problem = ({ children }: { readonly children: string }) => (
+  <p role="alert" className="flex items-center gap-2 font-semibold leading-snug">
+    <StateIcon is="failed" className="text-current" />
+    {children}
+  </p>
 )
 
 /** Short, calm and once: a check mark that draws itself, and what was achieved. */
 export const Passed = ({ children, moving }: { readonly children: string; readonly moving: boolean }) => (
-  <p className={cn("flex items-center gap-2 font-semibold text-primary", moving && "settle")}>
-    <svg viewBox="0 0 20 20" aria-hidden="true" className={cn("size-5 shrink-0", moving && "draw-check")}>
-      <path
-        d="M4 10.5l4 4 8-9"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.25"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
+  <p className={cn("flex items-center gap-2.5 font-bold text-done-mark", moving && "settle")}>
+    <StateIcon is="done" className={cn("size-6 text-current", moving && "draw-check")} />
     {children}
   </p>
 )

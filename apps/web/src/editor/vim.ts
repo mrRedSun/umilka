@@ -16,6 +16,7 @@ import { indentUnit } from "@codemirror/language"
 import { EditorSelection, type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { CodeMirror, type CodeMirrorV, type ExParams, getCM, Vim, vim } from "@replit/codemirror-vim"
+import { inWords, isPressed, type Keyboard } from "../lib/keyboard.ts"
 import { commanding, completion } from "./editor.ts"
 import { beforeScroll, lightRanges, lightSelection, modeChanged } from "./motion/motion.ts"
 import { defineCommands } from "./vim/commands.ts"
@@ -41,6 +42,8 @@ export interface VimHost {
   /** Saves now. Resolves to null when the server has it, or to why it has not. Null when nothing is kept. */
   readonly save: (() => Promise<string | null>) | null
   readonly memory: VimMemory
+  /** For the keys that a message names. */
+  readonly keyboard: Keyboard
   /** Shows the keys, in a dialog that gives the focus back to where it was. */
   readonly help: () => void
 }
@@ -119,6 +122,10 @@ class Editor {
     view.contentDOM.addEventListener("focus", this.#enter)
     view.contentDOM.addEventListener("mousedown", this.#move)
     view.contentDOM.addEventListener("mouseup", this.#ontoCharacter)
+    // For the `:` and `/` prompts, which are not in the code.
+    this.status.dom.addEventListener("keydown", (event) => {
+      if (this.#isDigraph(event)) event.preventDefault()
+    })
     if (view.hasFocus) this.#enter()
     this.sync()
   }
@@ -186,9 +193,30 @@ class Editor {
     this.#ontoCharacter()
     this.#cursor = this.#view.state.selection.main.head
     lookAtFolds(this.#view)
+    if (this.#isDigraph(event) && this.#waitsForText()) {
+      event.preventDefault()
+      const keys = inWords("palette", this.#host.keyboard)
+      this.status.say(`${keys} searches in normal mode. Press Esc first.`)
+      return
+    }
     if (!this.#changed) return
     const moves = cursorKeys.has(event.key) && completionStatus(this.#view.state) !== "active"
     if (moves || !this.#vim.insertMode) this.#finishStep()
+  }
+
+  /**
+   * Where Vim takes text, Ctrl-K begins a digraph, and the two letters after it must not end up in the
+   * search for lessons. The engine has no digraphs and would leave the key to the browser. On a Mac
+   * the search is on another key.
+   */
+  #isDigraph(event: KeyboardEvent): boolean {
+    return this.#host.keyboard === "pc" && isPressed(event, "palette", "pc")
+  }
+
+  /** Inserting, or in the middle of a command such as `f`. */
+  #waitsForText(): boolean {
+    const { insertMode, status, inputState } = this.#vim
+    return insertMode || status !== "" || inputState.registerName !== undefined
   }
 
   update(update: ViewUpdate): void {
@@ -260,6 +288,11 @@ class Editor {
     )
   }
 
+  clipboardIsEmpty(): void {
+    const keys = inWords("paste", this.#host.keyboard)
+    this.status.say(`The browser gave nothing from the clipboard. ${keys} pastes too.`)
+  }
+
   /** `:help`. The prompt it was typed in is about to go, so the focus goes back to the code first. */
   readonly help = (): void => {
     this.#view.focus()
@@ -298,11 +331,16 @@ const yankLines = (cm: CodeMirrorV, params: ExParams): void => {
   const first = params.selectionLine
   const last =
     params.selectionLineEnd === undefined || Number.isNaN(params.selectionLineEnd) ? first : params.selectionLineEnd
-  const [top, bottom] = first <= last ? [first, last] : [last, first]
+  const [start, end] = first <= last ? [first, last] : [last, first]
   const { doc } = cm.cm6.state
+  // `:y [x] [count]`: a count yanks that many lines from the last line of the range, as in Vim.
+  const args = params.args ?? []
+  const counted = /^\d+$/.test(args.at(-1) ?? "") ? Number(args.at(-1)) : undefined
+  const register = (counted === undefined ? args[0] : args.length > 1 ? args[0] : undefined) ?? "0"
+  const [top, bottom] =
+    counted === undefined || counted < 1 ? [start, end] : [end, Math.min(end + counted - 1, doc.lines - 1)]
   const from = doc.line(top + 1).from
   const to = bottom + 1 < doc.lines ? doc.line(bottom + 2).from : doc.length
-  const register = params.args?.[0] ?? "0"
   Vim.getRegisterController().pushText(register, "yank", doc.sliceString(from, to), true, false)
   lightRanges(cm.cm6, [{ from, to }])
   editorOf(cm)?.status.say(inNeovimsWords(`${bottom - top + 1} lines yanked`, ""))
@@ -312,7 +350,7 @@ const yankLines = (cm: CodeMirrorV, params: ExParams): void => {
 const configure = (): void => {
   defineCommands()
   shareClipboard(
-    (cm, message) => editorOf(cm)?.status.say(message),
+    (cm) => editorOf(cm)?.clipboardIsEmpty(),
     (text) => current?.light(text),
   )
   Object.assign(Vim.getVimGlobalState_(), { jumpList: jumpLists() })

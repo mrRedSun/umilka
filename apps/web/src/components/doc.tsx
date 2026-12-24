@@ -1,6 +1,6 @@
 /** Renders the Doc tree. Everything is an element: there is no HTML string anywhere. */
-import type { Block, Doc, Inline } from "@workspace/domain"
-import { Fragment, type ReactNode } from "react"
+import type { Block, CodeBlock, Doc, Inline } from "@workspace/domain"
+import { createContext, Fragment, type ReactNode, useContext } from "react"
 import { CodeBlockView } from "../lesson/code-block.tsx"
 import { cn } from "../lib/cn.ts"
 
@@ -11,7 +11,27 @@ const each = <A,>(items: ReadonlyArray<A>, render: (item: A) => ReactNode): Reac
     <Fragment key={index}>{render(item)}</Fragment>
   ))
 
+export type CodeLink = Extract<Inline, { _tag: "CodeLink" }>
+export type List = Extract<Block, { _tag: "List" }>
+
+/**
+ * How the parts of a text that have to do with code are shown. By itself a program stands in the text, and
+ * a link to code is words like any others.
+ */
+export interface CodeInText {
+  readonly program: (block: CodeBlock) => ReactNode
+  readonly link: (link: CodeLink, words: ReactNode) => ReactNode
+  /** Null for a list like any other. */
+  readonly list: (list: List) => ReactNode
+}
+export const CodeInText = createContext<CodeInText>({
+  program: (block) => <CodeBlockView block={block} />,
+  link: (_link, words) => words,
+  list: () => null,
+})
+
 const InlineView = ({ inline }: { readonly inline: Inline }): ReactNode => {
+  const { link } = useContext(CodeInText)
   switch (inline._tag) {
     case "Text":
       return inline.text
@@ -20,20 +40,27 @@ const InlineView = ({ inline }: { readonly inline: Inline }): ReactNode => {
     case "Emphasis":
       return <em>{inlines(inline.children)}</em>
     case "Strong":
-      return <strong className="font-semibold">{inlines(inline.children)}</strong>
+      return <strong>{inlines(inline.children)}</strong>
     case "Link":
       return (
         <a href={inline.href} {...(inline.href.startsWith("https:") ? { rel: "noopener noreferrer" } : {})}>
           {inlines(inline.children)}
         </a>
       )
+    case "CodeLink":
+      return link(inline, inlines(inline.children))
   }
 }
 const inlines = (children: ReadonlyArray<Inline>) => each(children, (inline) => <InlineView inline={inline} />)
 
 const tones = { note: "Note", tip: "Tip", warning: "Warning" } as const
 
+/** What stands behind one bullet or number. */
+export const itemView = (item: Doc): ReactNode =>
+  each(item, (child) => (child._tag === "Paragraph" ? inlines(child.children) : <BlockView block={child} />))
+
 const BlockView = ({ block }: { readonly block: Block }): ReactNode => {
+  const { program, list } = useContext(CodeInText)
   switch (block._tag) {
     case "Heading": {
       const Tag = `h${block.level}` as const
@@ -44,15 +71,13 @@ const BlockView = ({ block }: { readonly block: Block }): ReactNode => {
     case "List": {
       const Tag = block.ordered ? "ol" : "ul"
       return (
-        <Tag>
-          {each(block.items, (item) => (
-            <li>
-              {each(item, (child) =>
-                child._tag === "Paragraph" ? inlines(child.children) : <BlockView block={child} />,
-              )}
-            </li>
-          ))}
-        </Tag>
+        list(block) ?? (
+          <Tag>
+            {each(block.items, (item) => (
+              <li>{itemView(item)}</li>
+            ))}
+          </Tag>
+        )
       )
     }
     case "Table":
@@ -77,18 +102,18 @@ const BlockView = ({ block }: { readonly block: Block }): ReactNode => {
         </section>
       )
     case "Code":
-      return <CodeBlockView block={block} />
+      return program(block)
     case "Preformatted":
       return (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: long lines scroll, so the keyboard has to reach it
-        <pre tabIndex={0} className="overflow-x-auto rounded bg-code px-4 py-3 text-[0.875rem] leading-6">
+        <pre tabIndex={0} className="on-code overflow-x-auto rounded-lg px-5 py-4 text-mono">
           <code>{block.text}</code>
         </pre>
       )
     case "Callout":
       return (
-        <aside className="border-border-strong border-l-2 pl-4">
-          <p className="font-semibold text-muted-foreground text-sm">{tones[block.tone]}</p>
+        <aside className="rounded-lg bg-muted px-5 py-4 [&_code]:bg-background!">
+          <p className="font-bold">{tones[block.tone]}</p>
           <DocView doc={block.children} className="mt-1" />
         </aside>
       )
@@ -104,9 +129,9 @@ const BlockView = ({ block }: { readonly block: Block }): ReactNode => {
       )
     case "Details":
       return (
-        <details>
+        <details className="fold">
           <summary className="font-semibold">{block.summary}</summary>
-          <DocView doc={block.children} className="mt-3" />
+          <DocView doc={block.children} className="mt-1 mb-3" />
         </details>
       )
   }

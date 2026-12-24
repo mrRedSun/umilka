@@ -18,15 +18,18 @@ adaptedFrom:
     steps: [type-inference, one-type-per-variable, fibonacci-overflow]
     changes: >-
       The compile_fail example moved from the instructor notes into the step; passing one
-      variable to both functions became an exercise; a `takes_u8` variant became a quiz question.
+      variable to both functions became an exercise; a call that decides the type of a
+      variable became a quiz question.
   - path: src/types-and-values/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [fibonacci]
-    changes: Added checks and hints; the panic question moved to the quiz.
+    changes: Added checks and hints; the panic question was left out.
   - path: src/types-and-values/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [fibonacci, fibonacci-overflow]
-    changes: The solution discussion became the notes shown with the solution, and the first quiz question.
+    changes: >-
+      The solution discussion became the notes shown with the solution; the overflow became a quiz
+      question about how to fix it.
 # Original to this course: seconds-in-days, and the second question of fibonacci-overflow.
