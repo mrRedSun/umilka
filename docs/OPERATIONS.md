@@ -3,7 +3,8 @@
 How to install the app on its own host, and how to look after it: settings behind a reverse proxy,
 backups, restore, upgrade, going back. Addresses here are placeholders. The compile service, called a compile
 worker here, runs on another machine, which has a document of its own: [COMPILE-MACHINE.md](COMPILE-MACHINE.md).
-Set that one up first. You do it from this host.
+Set that one up first. You do it from this host. With a single server, and learners you know, it can run
+[on the same machine](#everything-on-one-machine) instead.
 
 Every command runs in the directory that holds `compose.yaml` and `.env`. The examples use
 `/opt/umilka`, which only root can read, so run them as root (`sudo -i`).
@@ -194,6 +195,90 @@ Nothing has to be done in the app. A worker that does not answer gets no jobs, a
 that is there again within 10 seconds. So with two workers you can upgrade or restart one after the other,
 and learners only wait a little longer. With one, those who press Run in the meantime are told that the compiler
 does not answer, once it is away for more than 10 seconds. Lessons can be read all the time.
+
+## Everything on one machine
+
+With a single server, the app and one compile worker can run side by side on it, without a VM. One command starts
+both.
+
+### What you give up
+
+The jail around each program is the same as in a VM, and so are the walls of the worker's containers. They have no
+network at all, and see nothing of the app: not its data, not its settings, not its port.
+
+What is missing is the VM, a second kernel around the jail. If somebody finds a fault in this machine's kernel and
+uses it from inside a jail, they get out onto your server. The app's database, its secrets and everything else on
+the server are then theirs. In a VM they would have an empty machine that reaches nothing.
+
+- **Fine for people you know**: yourself, friends, colleagues, a class.
+- **Not for strangers**, and not on a server with something on it that you cannot afford to lose. Set up a
+  [compile machine](COMPILE-MACHINE.md) for that.
+
+In both cases, install the kernel's security updates soon, and restart the server when they need it. The app writes a
+warning to its log at every start, `The compiler shares this machine with the app`, so that nobody forgets.
+
+### Install it
+
+You need what [the app needs](#what-you-need), without the compile service. Allow 2 GB of free memory instead of
+1 GB, and 1 GB more disk for the compiler's image. The kernel has to have cgroup v2, as Ubuntu 24.04 does.
+
+Follow [Install](#install), with these differences:
+
+1. There is no `compiler-ca.pem`. Copy three more files. The worker's `compose.yaml` gets another name:
+
+   ```sh
+   sudo cp deploy/app/one-machine.yaml deploy/compiler/seccomp.json /opt/umilka/
+   sudo cp deploy/compiler/compose.yaml /opt/umilka/compiler.yaml
+   ```
+
+   On a host with AppArmor, such as Ubuntu, load the jail's profile. From then on it is loaded at every boot:
+
+   ```sh
+   sudo install -m 0644 deploy/compiler/apparmor.profile /etc/apparmor.d/umilka-jail
+   sudo apparmor_parser --replace /etc/apparmor.d/umilka-jail
+   ```
+
+2. In `.env`, leave `COMPILER_URL` and `COMPILER_TOKEN` empty and take away the `#` of these two lines. The
+   first one turns this setup on. The image is in the release notes, next to the app's:
+
+   ```sh
+   COMPOSE_FILE=compose.yaml:compiler.yaml:one-machine.yaml
+   COMPILER_IMAGE=ghcr.io/mrredsun/umilka-compiler:<version>@sha256:<digest>
+   ```
+
+   With `COMPOSE_FILE`, Compose does not read a `compose.override.yaml` by itself. If you have one, add
+   `:compose.override.yaml` to the end of the line.
+
+`docker compose up --detach --wait` now starts the app and the worker, and every other command in this document
+stays the same. It returns once a program was compiled in the jail. If it does not, the reason is in
+`docker compose logs jail compiler`.
+
+There is no certificate to renew and no token. The app reaches the worker through a Unix socket, which cannot lead
+to another machine. `http://` is refused as before, so a worker on another machine always needs https.
+
+### Upgrade it
+
+As in [Upgrade](#upgrade), with these differences:
+
+- Compare `one-machine.yaml`, `compiler.yaml`, `seccomp.json` and the AppArmor profile too. Load the profile again
+  after a change to it.
+- Change `APP_IMAGE` and `COMPILER_IMAGE` together, to the lines of the same release, and leave out the `app` in
+  `docker compose pull app`.
+
+To go back, put both images back.
+
+### Move the compiler to a machine of its own
+
+Learners' accounts and progress stay where they are.
+
+1. Set up the [compile machine](COMPILE-MACHINE.md). It ends with `compiler-ca.pem`, `COMPILER_URL` and
+   `COMPILER_TOKEN`.
+2. Put a `#` before `COMPOSE_FILE` and `COMPILER_IMAGE` in `.env`.
+3. Start the app again. The option removes the worker that ran here:
+
+   ```sh
+   docker compose up --detach --wait --remove-orphans
+   ```
 
 ## Backups
 
@@ -386,7 +471,7 @@ previous version can read, and no test holds that.
 
 `docker compose ps` shows whether the app is healthy. The check asks `/healthz`, which reads from the
 database. A container that is unhealthy is not restarted by Docker; one that exits is. The compile
-workers have a health check of their own and do not count here.
+workers have a health check of their own and do not count here. One on this machine has its own lines there.
 
 ### When the app is not healthy
 

@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { CompileWorkers } from "@workspace/app"
 import { CompileProfileId, FilePath, SourceFiles } from "@workspace/domain"
-import { Effect, Option, Redacted, Result, Schema } from "effect"
+import { Effect, Layer, Logger, Option, Redacted, Result, Schema } from "effect"
 import { afterEach, describe, expect, it, onTestFinished } from "vitest"
 import { CompileWorkersRemote } from "../src/index.ts"
 
@@ -38,7 +38,11 @@ const healthy: Reply = { status: 200, body: { profiles: [profile], jail: "dev" }
 type ByHand = (response: ServerResponse) => void
 
 /** A worker that answers as told and records the credentials it was given. */
-const sandbox = async (replies: { health: Reply; compile: Reply | ByHand }, tls?: { cert: Buffer; key: Buffer }) => {
+const sandbox = async (
+  replies: { health: Reply; compile: Reply | ByHand },
+  tls?: { cert: Buffer; key: Buffer },
+  socket?: string,
+) => {
   const seen: Array<string> = []
   const running = (tls === undefined ? createServer() : createTlsServer(tls)).on("request", (request, response) => {
     seen.push(`${request.method} ${request.url} ${request.headers.authorization}`)
@@ -47,14 +51,22 @@ const sandbox = async (replies: { health: Reply; compile: Reply | ByHand }, tls?
     response.writeHead(reply.status, { "content-type": "application/json" }).end(JSON.stringify(reply.body))
   })
   servers.push(running)
-  await new Promise<void>((resolve) => running.listen(0, "127.0.0.1", resolve))
+  await new Promise<void>((resolve) =>
+    socket === undefined ? running.listen(0, "127.0.0.1", resolve) : running.listen(socket, resolve),
+  )
+  if (socket !== undefined) return { url: new URL(`unix:${socket}`), seen, replies }
   const address = running.address()
   if (address === null || typeof address === "string") throw new Error("no port")
   return { url: new URL(`${tls === undefined ? "http" : "https"}://127.0.0.1:${address.port}`), seen, replies }
 }
 
 /** One job for the workers at these addresses: as the app starts, and when it is up. */
-const compile = (url: URL | ReadonlyArray<URL>, production = false, caFile: string | null = null) =>
+const compile = (
+  url: URL | ReadonlyArray<URL>,
+  production = false,
+  caFile: string | null = null,
+  logger: Layer.Layer<never> = Layer.empty,
+) =>
   Effect.runPromise(
     Effect.result(
       CompileWorkers.use((workers) =>
@@ -74,7 +86,7 @@ const compile = (url: URL | ReadonlyArray<URL>, production = false, caFile: stri
             caFile: Option.fromNullishOr(caFile),
             production,
             profiles: [profile],
-          }),
+          }).pipe(Layer.provideMerge(logger)),
         ),
       ),
     ),
@@ -152,6 +164,30 @@ describe("CompileWorkersRemote", () => {
     replies.health = { status: 200, body: { profiles: [], jail: "nsjail" } }
     const bare = await compile(url, true)
     expect(Result.isFailure(bare) ? bare.failure.message : "booted").toContain(profile)
+  })
+
+  it("asks a worker on this machine through its socket, without the token, and says so once", async () => {
+    const work = mkdtempSync(join(tmpdir(), "umilka-socket-"))
+    onTestFinished(() => rmSync(work, { recursive: true, force: true }))
+    const answer = { status: 200, body: { _tag: "CompileFailed", diagnostics: [] } }
+    const nsjail = { status: 200, body: { profiles: [profile], jail: "nsjail" } }
+    const here = await sandbox({ health: nsjail, compile: answer }, undefined, join(work, "compiler.sock"))
+    const remote = await sandbox({ health: nsjail, compile: answer })
+    const outcome = async (url: URL) => {
+      const logs: Array<string> = []
+      const logger = Logger.layer([Logger.map(Logger.formatJson, (line) => logs.push(line))])
+      const result = Result.getOrThrow(await compile(url, true, null, logger))
+      const said = logs.filter((line) => line.includes("The compiler shares this machine with the app"))
+      return { result: Result.isSuccess(result) ? result.success._tag : result.failure._tag, said: said.length }
+    }
+    expect(await outcome(here.url)).toEqual({ result: "CompileFailed", said: 1 })
+    expect(here.seen).toEqual(["GET /v1/health undefined", "POST /v1/compile undefined"])
+    expect(await outcome(remote.url)).toEqual({ result: "CompileFailed", said: 0 })
+
+    // The rule about the jail is the same here.
+    here.replies.health = healthy
+    const dev = await compile(here.url, true)
+    expect(Result.isFailure(dev) ? dev.failure.message : "booted").toContain("dev jail")
   })
 
   it("starts while the sandbox is down, and compiles nothing until it has answered", async () => {

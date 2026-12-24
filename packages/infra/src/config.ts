@@ -2,8 +2,9 @@
  * Every runtime setting, validated at boot. A missing required value fails startup with the
  * key name. Insecure combinations are refused, never warned about (`refusals`):
  *   APP_ENV=production refuses AUTH_MODE=dev-learner, and requires PUBLIC_ORIGIN https,
- *   every COMPILER_URL https with COMPILER_CA_FILE, ADMIN_REQUIRE_SSO=true and an https OIDC_ISSUER with its
- *   client, and gives no job to a compile worker whose health check reports the dev jail.
+ *   every COMPILER_URL https with COMPILER_CA_FILE, or a Unix socket of this machine, ADMIN_REQUIRE_SSO=true
+ *   and an https OIDC_ISSUER with its client, and gives no job to a compile worker whose health check reports
+ *   the dev jail.
  * What is accepted has a way to sign in, and lets an admin do admin work.
  * Env names carry no product name, so renaming the product never touches deployments.
  */
@@ -57,10 +58,12 @@ const Variables = Config.all({
   compiler: Config.all({
     /**
      * The addresses of the compile workers, with commas between them. Logs name a worker by its place in
-     * this list, from 1. How many jobs one takes at once is something the worker says itself.
+     * this list, from 1. How many jobs one takes at once is something the worker says itself. One on this
+     * machine is a Unix socket, as `unix:/run/compiler/compiler.sock`: it cannot lead to another machine.
      */
     urls: Config.Array(Schema.URL, "COMPILER_URL"),
-    token: Config.Redacted("COMPILER_TOKEN"),
+    /** For every worker but one behind a socket, which has none. */
+    token: Config.Redacted("COMPILER_TOKEN").pipe(Config.withDefault(Redacted.make(""))),
     caFile: Config.String("COMPILER_CA_FILE").pipe(Config.option),
     /** How many jobs may wait for a worker. One job waits 30 s at most, whatever this is. */
     queue: between("COMPILE_QUEUE", 0, 1024, 16),
@@ -117,6 +120,10 @@ export const parseProxies = (proxies: ReadonlyArray<string>): Option.Option<Bloc
 const isPrivate = ({ protocol, hostname }: URL): boolean =>
   protocol === "https:" || (protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname))
 
+/** A path and nothing else. `unix://host/path` has a host, which would be silently ignored. */
+const isSocket = (url: URL): boolean =>
+  url.protocol === "unix:" && url.href === `unix:${url.pathname}` && url.pathname.startsWith("/")
+
 /** The rules between variables, each broken one in words. */
 const refusals = (config: Given): ReadonlyArray<string> => {
   const problems: Array<string> = []
@@ -132,14 +139,19 @@ const refusals = (config: Given): ReadonlyArray<string> => {
     problems.push("SECRET_KEY must be 32 bytes in base64: openssl rand -base64 32")
   }
   if (compiler.urls.length === 0) problems.push("COMPILER_URL is empty, and no compile worker has an address")
-  if (compiler.urls.some(({ protocol }) => protocol !== "https:" && protocol !== "http:")) {
-    problems.push("COMPILER_URL is one https address for each compile worker, with commas between them")
+  const remote = compiler.urls.filter((url) => !isSocket(url))
+  if (remote.some(({ protocol }) => protocol !== "https:" && protocol !== "http:")) {
+    problems.push(
+      "COMPILER_URL is one https address for each compile worker, with commas between them, or unix:/<path> for one on this machine",
+    )
   }
   // The app would give it twice as many jobs as it takes.
-  if (new Set(compiler.urls.map(({ origin }) => origin)).size < compiler.urls.length) {
+  if (new Set(compiler.urls.map((url) => (isSocket(url) ? url.href : url.origin))).size < compiler.urls.length) {
     problems.push("COMPILER_URL names the same compile worker twice")
   }
-  if (Redacted.value(compiler.token).length < 32) problems.push("COMPILER_TOKEN must be at least 32 characters")
+  if (remote.length > 0 && Redacted.value(compiler.token).length < 32) {
+    problems.push("COMPILER_TOKEN must be at least 32 characters")
+  }
   if (Option.isSome(compiler.caFile) && !existsSync(compiler.caFile.value)) {
     problems.push("COMPILER_CA_FILE names a file that does not exist")
   }
@@ -177,10 +189,10 @@ const refusals = (config: Given): ReadonlyArray<string> => {
 
   if (config.authMode === "dev-learner") problems.push("AUTH_MODE=dev-learner is refused with APP_ENV=production")
   if (publicOrigin.protocol !== "https:") problems.push("PUBLIC_ORIGIN must be https in production")
-  if (compiler.urls.some(({ protocol }) => protocol !== "https:")) {
-    problems.push("COMPILER_URL must be https in production, for every compile worker")
+  if (remote.some(({ protocol }) => protocol !== "https:")) {
+    problems.push("COMPILER_URL must be https in production, for every compile worker without a unix: socket")
   }
-  if (Option.isNone(compiler.caFile)) problems.push("COMPILER_CA_FILE is required in production")
+  if (remote.length > 0 && Option.isNone(compiler.caFile)) problems.push("COMPILER_CA_FILE is required in production")
   if (!config.adminRequireSso) problems.push("ADMIN_REQUIRE_SSO must be true in production")
   if (parts === 0) problems.push("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required")
   return problems

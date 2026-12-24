@@ -7,7 +7,14 @@ import { request } from "node:http"
 import { request as requestTls } from "node:https"
 import { jailPath } from "./jail-path.ts"
 
-const { JAIL_SOCKET, PORT = "8080", COMPILER_TOKEN = "", COMPILER_TOKEN_FILE, TLS_CERT_FILE } = process.env
+const {
+  JAIL_SOCKET,
+  COMPILER_SOCKET,
+  PORT = "8080",
+  COMPILER_TOKEN = "",
+  COMPILER_TOKEN_FILE,
+  TLS_CERT_FILE,
+} = process.env
 const kind = process.argv[2]
 
 /** Longer than a jail's self test may take (self-test.ts), and shorter than the `timeout` in the compose files. */
@@ -24,6 +31,7 @@ const ask = () => {
     }
     return request({ socketPath: JAIL_SOCKET, path: jailPath(kind, "ready"), timeout })
   }
+  if (COMPILER_SOCKET) return request({ socketPath: COMPILER_SOCKET, path: "/v1/health", timeout })
   const token = COMPILER_TOKEN_FILE ? readFileSync(COMPILER_TOKEN_FILE, "utf8").trim() : COMPILER_TOKEN
   const headers = { authorization: `Bearer ${token}` }
   const service = { host: "127.0.0.1", port: PORT, path: "/v1/health", headers, timeout }

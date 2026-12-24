@@ -151,7 +151,8 @@ exception and its reason.
 
 Deployment is Docker Compose: the app on one host (`deploy/app`) and the compile service in its own VM
 (`deploy/compiler`). [docs/OPERATIONS.md](docs/OPERATIONS.md) is the way to install and run the app, and
-[docs/COMPILE-MACHINE.md](docs/COMPILE-MACHINE.md) the way to the VM.
+[docs/COMPILE-MACHINE.md](docs/COMPILE-MACHINE.md) the way to the VM. For learners you know, both can also run
+[on one machine](docs/OPERATIONS.md#everything-on-one-machine).
 CI alone publishes the images; [docs/RELEASES.md](docs/RELEASES.md) says how a release is made. To build
 both here: `docker buildx bake`.
 
