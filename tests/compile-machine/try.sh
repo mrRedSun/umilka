@@ -5,7 +5,8 @@
 #   sudo tests/compile-machine/try.sh <compiler image>
 #
 # Needs Docker, 2 GB of memory, 10 GB in TMPDIR, qemu-system-x86, qemu-utils and cloud-image-utils. With
-# /dev/kvm the machine is a real VM. Without it QEMU emulates one, and all of this takes over an hour.
+# /dev/kvm the machine is a real VM. Without it QEMU emulates one, and all of this takes over an hour. Then this host
+# has to be quiet when the service starts: its self test must end within ten seconds.
 #
 # QEMU stands in for Proxmox. It starts the same image with the same settings for cloud-init, and
 # `restrict=on` lets nothing out of the machine, names included, from the first boot on. This host is the
