@@ -11,6 +11,7 @@ import { heading } from "../e2e/accounts.ts"
 import { docker } from "../support/sandbox.ts"
 import { goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
 import { makeStack } from "./stack.ts"
+import { names } from "./tls.ts"
 
 const run = promisify(execFile)
 const asRoot = async (...command: ReadonlyArray<string>): Promise<string> => {
@@ -57,6 +58,23 @@ describe("the app in production", () => {
       import { readFileSync } from "node:fs"
       console.log(JSON.stringify(${JSON.stringify(files)}.map((file) => readFileSync("/app/" + file, "utf8").length > 1000)))`
     expect(JSON.parse(await stack.inside(read))).toEqual(files.map(() => true))
+  })
+
+  it("serves the files that its pages name", async () => {
+    const read = `
+      const get = (path) => fetch("http://127.0.0.1:3000" + path, { headers: { host: "${names.app}" } })
+      const page = await (await get("/sign-in")).text()
+      const files = [...new Set(page.match(/\\/assets\\/[\\w.-]+/g))]
+      const types = await Promise.all(files.map(async (file) => {
+        const { status, headers } = await get(file)
+        return [file.split(".").pop(), status, headers.get("content-type")]
+      }))
+      console.log(JSON.stringify(types))`
+    const served: ReadonlyArray<readonly [ending: string, status: number, type: string]> = JSON.parse(
+      await stack.inside(read),
+    )
+    expect(served.filter(([, status]) => status !== 200)).toEqual([])
+    expect(served.find(([ending]) => ending === "css")?.[2]).toMatch(/^text\/css/)
   })
 
   it("lets a learner finish a lesson, and puts it back from last night's copy into an empty volume", async () => {
