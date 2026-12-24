@@ -1,5 +1,6 @@
 /** Whom this page was made for. The root route loads it once; signing in or out loads a new page. */
 import { getRouteApi } from "@tanstack/react-router"
+import type { Keyboard } from "./keyboard.ts"
 
 export interface Visitor {
   readonly learner: {
@@ -13,9 +14,11 @@ export interface Visitor {
   readonly passwords: boolean
   /** What to call the identity provider. Null without one. */
   readonly signOn: string | null
+  /** The one the page names keys for. */
+  readonly keyboard: Keyboard
 }
 
-const nobody: Visitor = { learner: null, accounts: false, passwords: false, signOn: null }
+const nobody: Visitor = { learner: null, accounts: false, passwords: false, signOn: null, keyboard: "pc" }
 const root = getRouteApi("__root__")
 
 export const useVisitor = (): Visitor => {
