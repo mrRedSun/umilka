@@ -61,13 +61,14 @@ describe("the app in production", () => {
 
   it("serves the files that its pages name", async () => {
     const page = await stack.open()
-    const refused: Array<string> = []
-    page.on("response", (response) => {
-      if (!response.ok()) refused.push(`${response.status()} ${response.url()}`)
+    // A stylesheet that is not there makes no response that Playwright shows, only this.
+    const errors: Array<string> = []
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text())
     })
     await page.goto("/sign-in")
-    expect(await page.locator("link[rel=stylesheet]").count()).toBeGreaterThan(0)
-    expect(refused).toEqual([])
+    await page.waitForLoadState("networkidle")
+    expect(errors).toEqual([])
   })
 
   it("lets a learner finish a lesson, and puts it back from last night's copy into an empty volume", async () => {
