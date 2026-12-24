@@ -4,7 +4,7 @@
 #
 #   sudo tests/compile-machine/try.sh <compiler image>
 #
-# Needs Docker, 2 GB of memory, 10 GB in TMPDIR, qemu-system-x86, qemu-utils and cloud-image-utils. With
+# Needs Docker, 10 GB in TMPDIR, qemu-system-x86, qemu-utils and cloud-image-utils. With
 # /dev/kvm the machine is a real VM. Without it QEMU emulates one, and all of this takes over an hour. Then
 # this host has to be quiet when the service starts: its self test must end within ten seconds.
 #
@@ -14,22 +14,15 @@
 set -euo pipefail
 
 source_image="${1:?usage: try.sh <compiler image>}"
-repository="$(cd "$(dirname "$0")/../.." && pwd)"
-address=127.0.0.77
-ssh_port=2222
+# shellcheck source=tests/compile-machine/machine.sh
+. "$(dirname "$0")/machine.sh"
 registry="$address:5055"
-work="$(mktemp -d)"
-control="$work/umilka-compiler" app="$work/umilka"
-machine="" monitor=""
-machine_ssh() { "$control/compile-machine.sh" ssh "$@"; }
+app="$work/umilka"
+monitor=""
 
 clean_up() {
   local result=$?
-  if [ "$result" != 0 ] && [ -e "$work/console.log" ]; then
-    echo "--- the end of the machine's console"
-    tail -n 30 "$work/console.log"
-  fi
-  [ -z "$machine" ] || { kill "$machine" && wait "$machine"; } 2> /dev/null || true
+  end_machine "$result"
   [ -z "$monitor" ] || kill "$monitor" 2> /dev/null || true
   systemctl stop compile-machine-try.timer compile-machine-try.service > /dev/null 2>&1 || true
   rm -f /run/systemd/system/compile-machine-try.* /var/lib/systemd/timers/stamp-compile-machine-try.timer
@@ -42,7 +35,6 @@ clean_up() {
 }
 trap clean_up EXIT
 
-part() { printf '\n##### %s (%d s)\n' "$1" "$SECONDS"; }
 expect() {
   [ "$2" = "$3" ] || { echo "FAILED: $1: expected $2, got $3" >&2; exit 1; }
   echo "ok: $1"
@@ -53,68 +45,12 @@ refused() {
   [[ "$said" == *"$2"* ]] || { echo "FAILED: $1: it said $said" >&2; exit 1; }
   echo "ok: $1"
 }
-health_with() {
-  printf 'header = "authorization: Bearer %s"\n' "$1" | curl --config - --silent --output /dev/null \
-    --write-out '%{http_code}' --cacert "$control/ca/ca.pem" "https://$address:8787/v1/health"
-}
 running_image() { machine_ssh -n docker inspect --format '{{.Config.Image}}' umilka-compiler-compiler-1 umilka-compiler-jail-1; }
 served_until() { openssl s_client -connect "$address:8787" < /dev/null 2> /dev/null | openssl x509 -noout -enddate; }
-# In .env, as an operator changes it.
-set_image() { sed -i "s|^COMPILER_IMAGE=.*|COMPILER_IMAGE=$1|" "$control/.env"; }
-
-# A machine nobody has used: the image as Ubuntu ships it, and what Proxmox gives cloud-init.
-new_machine() {
-  cd "$work"
-  if [ -n "$machine" ]; then kill "$machine"; wait "$machine" || true; fi
-  rm -f disk.qcow2 console.log
-  cat > user-data <<END
-#cloud-config
-hostname: umilka-compiler
-manage_etc_hosts: true
-user: root
-disable_root: False
-ssh_authorized_keys:
-  - $(< "$control/ssh/id_ed25519.pub")
-chpasswd:
-  expire: False
-users:
-  - default
-package_upgrade: false
-END
-  echo "instance-id: machine-$SECONDS" > meta-data
-  cloud-localds seed.img user-data meta-data
-  qemu-img create -q -f qcow2 -b "$image" -F qcow2 disk.qcow2 20G
-  local accelerator=(-accel "tcg,thread=multi,tb-size=384" -cpu max)
-  [ ! -w /dev/kvm ] || accelerator=(-accel kvm -cpu host)
-  echo "QEMU with ${accelerator[1]%%,*}, 4 CPUs, 2 GB"
-  qemu-system-x86_64 "${accelerator[@]}" -smp 4 -m 2048 -display none -monitor none -serial "file:$work/console.log" \
-    -drive file=disk.qcow2,if=virtio,cache=unsafe -drive file=seed.img,if=virtio,format=raw \
-    -netdev "user,id=net,restrict=on,hostfwd=tcp:$address:$ssh_port-:22,hostfwd=tcp:$address:8787-:8787" \
-    -device virtio-net-pci,netdev=net &
-  machine=$!
-  # The host's key comes from the console, which is where an operator compares its fingerprint.
-  local waited=0
-  until grep -q 'END SSH HOST KEY KEYS' console.log 2> /dev/null; do
-    kill -0 "$machine" || { machine=""; echo "FAILED: QEMU ended" >&2; exit 1; }
-    waited=$((waited + 1))
-    [ "$waited" -lt 600 ] || { echo "FAILED: the machine did not boot" >&2; exit 1; }
-    sleep 1
-  done
-  tr -d '\r' < console.log | sed -n "s/^\(ssh-ed25519 [^ ]*\).*/[$address]:$ssh_port \1/p" > "$control/ssh/known_hosts"
-  cd - > /dev/null
-}
 
 part "The host: two versions in a registry, a stand-in for the app"
-mkdir "$work/bin" "$control" "$app"
-# This host has an sshd of its own on port 22. The script always uses 22, so the way to the machine is here.
-printf '#!/bin/sh\nexec %s -p %s "$@"\n' "$(command -v ssh)" "$ssh_port" > "$work/bin/ssh"
-chmod +x "$work/bin/ssh"
-export PATH="$work/bin:$PATH"
-image="${UBUNTU_IMAGE:-$work/ubuntu.img}"
-if [ ! -e "$image" ]; then
-  (cd "$work" && ubuntu=https://cloud-images.ubuntu.com/noble/current && name=noble-server-cloudimg-amd64.img &&
-    curl -fsSO "$ubuntu/$name" && curl -fsS "$ubuntu/SHA256SUMS" | sha256sum --check --ignore-missing && mv "$name" "$image")
-fi
+mkdir "$app"
+prepare_host
 docker run --detach --name compile-machine-registry --network host --env "REGISTRY_HTTP_ADDR=$registry" \
   registry@sha256:5632e29d4a6e320ed59c1a137df0eb5180f5902d27f737f7ff0e337b5c4efa04 > /dev/null
 declare -A lines
@@ -129,11 +65,8 @@ for version in 0.0.1 0.0.2; do
 done
 
 part "Install"
-(cd "$repository/deploy/compiler" && cp compile-machine.sh certificates.sh compose.yaml seccomp.json apparmor.profile "$control/" &&
-  install -m 0600 .env.example "$control/.env")
-sed -i "s|^MACHINE=.*|MACHINE=$address|; s|^#APP_DIRECTORY=.*|APP_DIRECTORY=$app|" "$control/.env"
-set_image "${lines[0.0.1]}"
-"$control/compile-machine.sh" keys
+new_control "${lines[0.0.1]}"
+sed -i "s|^#APP_DIRECTORY=.*|APP_DIRECTORY=$app|" "$control/.env"
 cp "$control/ca/ca.pem" "$app/compiler-ca.pem"
 new_machine
 machine_ssh -n 'grep PRETTY /etc/os-release; uname -r'
