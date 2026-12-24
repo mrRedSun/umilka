@@ -10,6 +10,7 @@ import {
   RemoveTotp,
   RevokeInvite,
   SetDisabled,
+  SetRole,
 } from "./contracts.ts"
 import { decodeInput, serveAdmin } from "./rpc.server.ts"
 
@@ -18,7 +19,7 @@ const asLink = <E, R>(made: Effect.Effect<Redacted.Redacted<URL>, E, R>) =>
 
 export const getUsers = createServerFn({ method: "POST" })
   .validator(decodeInput(GetUsers))
-  .handler(serveAdmin(GetUsers, ({ after }, auth, admin) => admin.users(auth, after)))
+  .handler(serveAdmin(GetUsers, (page, auth, admin) => admin.users(auth, page)))
 
 export const getInvites = createServerFn({ method: "POST" })
   .validator(decodeInput(GetInvites))
@@ -26,7 +27,7 @@ export const getInvites = createServerFn({ method: "POST" })
 
 export const getAuditLog = createServerFn({ method: "POST" })
   .validator(decodeInput(GetAuditLog))
-  .handler(serveAdmin(GetAuditLog, ({ before }, auth, admin) => admin.auditLog(auth, before)))
+  .handler(serveAdmin(GetAuditLog, (page, auth, admin) => admin.auditLog(auth, page)))
 
 export const createInvite = createServerFn({ method: "POST" })
   .validator(decodeInput(CreateInvite))
@@ -57,5 +58,13 @@ export const setDisabled = createServerFn({ method: "POST" })
   .handler(
     serveAdmin(SetDisabled, ({ userId, disabled }, auth, admin, client) =>
       Effect.as(admin.setDisabled(auth, userId, disabled, client), null),
+    ),
+  )
+
+export const setRole = createServerFn({ method: "POST" })
+  .validator(decodeInput(SetRole))
+  .handler(
+    serveAdmin(SetRole, ({ userId, role }, auth, admin, client) =>
+      Effect.as(admin.setRole(auth, userId, role, client), null),
     ),
   )

@@ -738,8 +738,8 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 - **Text** has three sizes and one for code. The root size grows with the window, so everything grows
   with it. `tools/fonts/subset.py` makes the fonts from pinned official files; the OFL reserves the
   name "Mona", so the subsets are called App Sans, App Mono and App Digits.
-- **Components** in `components/ui/` are shadcn/ui's on Base UI, in our tokens. `:help` in Vim mode
-  stays a native `<dialog>`: it opens within one key press and gives the focus back to the code.
+- **Components** in `components/ui/` are shadcn/ui's on Base UI, in our tokens. A choice from a list is the
+  browser's own `<select>`, so a phone shows its own picker. `:help` in Vim mode stays a native `<dialog>`: it opens within one key press and gives the focus back to the code.
 - **Motion** is CSS. With `prefers-reduced-motion` nothing travels.
 - **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
   changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
@@ -861,13 +861,19 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Admins work at `/admin`: users (disable, enable, a reset link, TOTP off), invites (make one with a
-  role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
+- Admins work at `/admin`: users (disable, enable, change the role, a reset link, TOTP off), invites (make
+  one with a role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
   once. Their data and actions are in `apps/web/src/admin`, apart from the markup.
-- Disabling a user ends their sessions and deletes the unused invites they made. No admin action may
-  leave the site without an admin who can get in: disabling or unlinking the last one is refused, in
-  the transaction that would do it. "Can get in" follows the configuration: where admins need single
-  sign-on, only an admin with an identity at the configured issuer counts.
+- Disabling a user ends their sessions and deletes the unused links they made. No admin action may
+  leave the site without an admin who can get in: disabling, unlinking or making a learner of the last
+  one is refused, in the transaction that would do it. "Can get in" follows the configuration: where
+  admins need single sign-on, only an admin with an identity at the configured issuer counts.
+- A role changes in the account somebody has, so progress and sessions stay. The next call sees the new
+  role, because every call looks the session up again. Taking the role away deletes the unused links that
+  person made. Where admins need single sign-on, only somebody with an identity at the configured issuer
+  can be made one: an admin with a password session may not link, so the link has to come first. An admin
+  who has just lost the role cannot give it to anybody, not even with a call that was already under way.
+  The page offers no role change and no disabling for one's own account.
 - The server's owner has `pnpm accounts` (`apps/web/scripts/accounts.ts`), which runs the same service
   and store code on the server's database, also while the app runs. It has no such limits, and is the
   way back when no admin can get in: `pnpm accounts invite --admin`.
@@ -923,6 +929,15 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   flood of one sort of key never makes another forgotten; keys over 64 bytes are stored as their
   SHA-256. Client addresses come from `TRUSTED_PROXIES` and `TRUSTED_PROXY_HOPS`; the socket address
   otherwise.
+- Admins search users by any part of a username or name, and filter the audit log by a whole username, as
+  the one who acted or the one it was done to, and by action. A username on the users page leads to that
+  person's log. Search and filters are in the address (`q`, `user`, `action`), so a reload, "back" and the
+  links between pages keep them. Both run in SQL. The search is a `GLOB` with both cases of each letter,
+  because SQLite's `LIKE` knows the case of a to z only; every character stands for itself, `%` and `_`
+  too. It reads every account, which took 1.4 ms for 5,000 when measured. The log's filters have indexes.
+- `apps/web/src/admin/filters.tsx` takes what is typed to the address 0.3 s after the last key, or at once
+  with Enter. The router gives up a page nobody waits for, so an older answer never replaces a newer one.
+  The number of matches is a status line, which screen readers read out when it changes.
 - The audit log holds the action, who, about whom, the network (/24 or /64) and a closed set of
   details, for a year. A name that no account has is not written down: it may be a password typed in
   the wrong field.
@@ -1007,8 +1022,9 @@ set; this is how the platform meets it.
 SQLite under `DATA_DIR`, WAL, `foreign_keys=ON`, `STRICT` tables, epoch-millisecond times.
 Migrations are numbered Effect programs run at boot in a transaction. They only add, so the previous
 version can use the schema of the next one ([the rule](OPERATIONS.md#migrations)). Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
-indexes that let expired sessions and links be deleted whenever a new one is made, and
-`0003_single_sign_on.ts` the rule of one identity of each issuer for an account.
+indexes that let expired sessions and links be deleted whenever a new one is made,
+`0003_single_sign_on.ts` the rule of one identity of each issuer for an account, and
+`0004_audit_filters.ts` the indexes behind the filters of the audit log.
 
 | Table | Key | Holds |
 | --- | --- | --- |

@@ -12,7 +12,7 @@ import { Digest, UserId } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Redacted, Schema } from "effect"
 import { Aead, SecureRandom } from "effect/crypto"
 import { SqlClient } from "effect/sql"
-import { decodeRows, dieOnSqlError } from "./sql.ts"
+import { containing, decodeRows, dieOnSqlError, totalOf } from "./sql.ts"
 import { ulid } from "./ulid.ts"
 
 const Role = Schema.Literals(["admin", "user"])
@@ -56,7 +56,6 @@ const invites = decodeRows(
     ...{ createdAt: Schema.Int, expiresAt: Schema.Int },
   }),
 )
-const counts = decodeRows(Schema.Struct({ n: Schema.Int }))
 
 const blob = (digest: Digest) => Buffer.from(digest, "hex")
 
@@ -116,6 +115,15 @@ export const AccountStoreSql = (
       const otherAdmin = (userId: UserId, ways: WaysIn) => sql`
         EXISTS (SELECT 1 FROM users u
                 WHERE u.role = 'admin' AND u.disabled = 0 AND u.id <> ${userId} AND ${getsIn(ways)})`
+      /** Whether the site can do without the row of `users` that the statement is at as an admin. */
+      const canBeSpared = (userId: UserId, ways: WaysIn) =>
+        sql`(role <> 'admin' OR disabled = 1 OR ${otherAdmin(userId, ways)})`
+      const isActiveAdmin = (id: UserId | null) =>
+        sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND role = 'admin' AND disabled = 0)`
+
+      /** An invite is a way back in for whoever kept its link. */
+      const endLinksOf = (creator: UserId) =>
+        sql`DELETE FROM one_time_links WHERE created_by = ${creator} AND used_at IS NULL`
 
       return AccountStore.of({
         userByUsername: (username) =>
@@ -190,12 +198,9 @@ export const AccountStoreSql = (
         otherSessions: (userId, keep) =>
           Effect.gen(function* () {
             const now = yield* Clock.currentTimeMillis
-            const [row] = yield* counts(
-              yield* sql`
+            return yield* totalOf(sql`
               SELECT count(*) AS n FROM sessions
-              WHERE user_id = ${userId} AND token_hash <> ${blob(keep)} AND expires_at > ${now}`,
-            )
-            return row?.n ?? 0
+              WHERE user_id = ${userId} AND token_hash <> ${blob(keep)} AND expires_at > ${now}`)
           }).pipe(Effect.orDie),
 
         createLink: ({ tokenHash, purpose, userId, role, createdBy, expiresAt }) =>
@@ -210,8 +215,7 @@ export const AccountStoreSql = (
             const made = yield* sql`
               INSERT INTO one_time_links (token_hash, purpose, user_id, role, created_by, created_at, expires_at)
               SELECT ${blob(tokenHash)}, ${purpose}, ${userId}, ${role}, ${createdBy}, ${now}, ${expiresAt}
-              WHERE ${createdBy} IS NULL
-                 OR EXISTS (SELECT 1 FROM users WHERE id = ${createdBy} AND role = 'admin' AND disabled = 0)
+              WHERE ${createdBy} IS NULL OR ${isActiveAdmin(createdBy)}
               RETURNING purpose`
             return made.length === 1
           }).pipe(inTransaction),
@@ -338,10 +342,7 @@ export const AccountStoreSql = (
 
         setDisabled: (userId, disabled, lastAdmin) =>
           Effect.gen(function* () {
-            const spared =
-              disabled && lastAdmin !== null
-                ? sql`(role <> 'admin' OR disabled = 1 OR ${otherAdmin(userId, lastAdmin)})`
-                : sql`1 = 1`
+            const spared = disabled && lastAdmin !== null ? canBeSpared(userId, lastAdmin) : sql`1 = 1`
             const changed = yield* sql`
               UPDATE users SET disabled = ${disabled ? 1 : 0} WHERE id = ${userId} AND ${spared} RETURNING id`
             if (changed.length === 0) {
@@ -350,9 +351,23 @@ export const AccountStoreSql = (
             }
             if (disabled) {
               yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`
-              // An invite is a way back in for whoever kept its link.
-              yield* sql`DELETE FROM one_time_links WHERE created_by = ${userId} AND used_at IS NULL`
+              yield* endLinksOf(userId)
             }
+            return "done" as const
+          }).pipe(inTransaction),
+
+        setRole: (userId, role, by, admin) =>
+          Effect.gen(function* () {
+            const holds = (condition: ReturnType<typeof canBeSpared>) =>
+              Effect.map(sql`SELECT 1 FROM users u WHERE id = ${userId} AND ${condition}`, ({ length }) => length > 0)
+            const there = yield* sql`SELECT id FROM users WHERE id = ${userId}`
+            if (there.length === 0) return "nobody" as const
+            if (role === "admin") {
+              if (!(yield* holds(isActiveAdmin(by)))) return "not-allowed" as const
+              if (!admin.password && !(yield* holds(getsIn(admin)))) return "not-linked" as const
+            } else if (!(yield* holds(canBeSpared(userId, admin)))) return "last-admin" as const
+            yield* sql`UPDATE users SET role = ${role} WHERE id = ${userId}`
+            if (role === "user") yield* endLinksOf(userId)
             return "done" as const
           }).pipe(inTransaction),
 
@@ -405,22 +420,26 @@ export const AccountStoreSql = (
             return "unlinked" as const
           }).pipe(inTransaction),
 
-        listUsers: ({ after, limit }, provider) =>
+        listUsers: ({ after, limit, search }, provider) =>
           Effect.gen(function* () {
+            const part = containing(search ?? "")
+            const found = sql`(u.username GLOB ${part} OR u.display_name GLOB ${part})`
+            const total = yield* totalOf(sql`SELECT count(*) AS n FROM users u WHERE ${found}`)
             const rows = yield* listed(
               yield* sql`
               SELECT u.id, u.username, u.display_name AS displayName, u.role, u.disabled, u.created_at AS createdAt,
                 u.password_hash IS NOT NULL AS hasPassword, u.totp_enabled AS totpOn,
                 EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id AND i.provider = ${provider ?? ""}) AS linked
-              FROM users u WHERE u.username > ${after ?? ""} ORDER BY u.username LIMIT ${limit}`,
+              FROM users u WHERE u.username > ${after ?? ""} AND ${found} ORDER BY u.username LIMIT ${limit}`,
             )
-            return rows.map((row) => ({
+            const shown = rows.map((row) => ({
               ...row,
               disabled: row.disabled === 1,
               hasPassword: row.hasPassword === 1,
               totpOn: row.totpOn === 1,
               linked: row.linked === 1,
             }))
+            return { rows: shown, total }
           }).pipe(Effect.orDie),
 
         listInvites: (limit) =>
