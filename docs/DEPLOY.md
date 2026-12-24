@@ -371,9 +371,10 @@ cd /opt/umilka
 docker compose logs --no-log-prefix app | grep 'a compile worker'
 ```
 
-The first answer is `ok`. The second is a line with `a compile worker is up`. A "compile worker" is the app's name for
-a place where the compiler runs. If the line says `does not answer` or
-`must not be used`, the reason is in the same line, under `detail`.
+The first answer is `ok`. Then look at the **last** line. It has to say `a compile worker is up`. A "compile worker" is
+the app's name for a place where the compiler runs. A line before it with `does not answer` is normal, because the app
+can start before the compiler does. If the last line says `does not answer` or `must not be used`, the reason is in the
+same line, under `detail`.
 
 If the app does not start, `docker compose logs app` has a line that begins with `cannot start:` or names the setting
 that is wrong. Correct it in `.env` and start the app again with `docker compose up --detach --wait`.
