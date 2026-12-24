@@ -187,7 +187,7 @@ OIDC_CLIENT_ID=<the client ID>
 OIDC_CLIENT_SECRET='<the client secret>'
 ```
 
-Leave `COMPILER_URL` and `COMPILER_TOKEN` empty. Step 5 fills them in.
+Leave everything else as it is. The lines about the compiler are for step 5.
 
 **Copy `SECRET_KEY` to another place now,** such as your password manager. Without it nobody who uses an
 authenticator app can sign in after you restored a backup.
@@ -196,7 +196,23 @@ authenticator app can sign in after you restored a backup.
 
 ### 5a. The compiler on the same machine
 
-<!-- #92 -->
+```sh
+cd /opt/umilka-source/deploy
+cp compiler/compose.yaml /opt/umilka/compiler.yaml
+cp compiler/seccomp.json app/one-machine.yaml /opt/umilka/
+install -m 0644 compiler/apparmor.profile /etc/apparmor.d/umilka-jail
+apparmor_parser --replace /etc/apparmor.d/umilka-jail
+editor /opt/umilka/.env
+```
+
+Take away the `#` of these two lines, and fill in the second one with the compiler's image from step 2:
+
+```sh
+COMPOSE_FILE=compose.yaml:compiler.yaml:one-machine.yaml
+COMPILER_IMAGE=umilka/umilka-compiler:v0.1.0
+```
+
+`COMPILER_URL` and `COMPILER_TOKEN` stay empty. Go on with [step 6](#6-start-the-app).
 
 ### 5b. The compiler in small VMs
 
@@ -327,7 +343,10 @@ The `start` runs it once, now, and takes a minute or so. The end of the log is t
 
 **Everything on one machine:**
 
-<!-- #92 -->
+```sh
+cd /opt/umilka
+docker compose up --detach --wait
+```
 
 **The compiler in small VMs.** This writes the address of the VM and its secrets into the app's settings, and
 starts the app:
@@ -336,7 +355,7 @@ starts the app:
 /opt/umilka-compiler/compile-machine.sh app
 ```
 
-**Both.** The command returns when the app is healthy. See for yourself:
+**Both.** The command returns when the app is healthy, after half a minute at most. See for yourself:
 
 ```sh
 cd /opt/umilka

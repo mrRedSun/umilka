@@ -199,6 +199,8 @@ app_has_settings() {
     grep -q "^$name=" "$app/.env" || fail "$app/.env has no line $name="
   done
 }
+# .env sets MACHINES.
+# shellcheck disable=SC2153
 give_app() {
   app_has_settings
   say "Starting the app with ${machines[*]}"

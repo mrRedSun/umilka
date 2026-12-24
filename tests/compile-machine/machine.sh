@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # Machines in QEMU as deploy/compiler/create-vm.sh makes them on Proxmox, and the directory that looks after them.
-# try.sh and measure.sh source this.
+# try.sh and measure.sh source this, and tests/guide/one-machine.sh for its server.
 #
 # QEMU stands in for Proxmox. It starts the same image with the same settings for cloud-init, and
 # `restrict=on` lets nothing out of the machine, names included, from the first boot on.
@@ -21,6 +21,26 @@ memory="${MEMORY:-$(of_vm '.*--memory ([0-9]+).*')}"
 disk="${DISK:-$(of_vm '^qm disk resize .* ([0-9]+)G$')}"
 ubuntu="${UBUNTU:-$(of_vm '^images=(.*)$')}"
 name="${UBUNTU_NAME:-$(of_vm '^image=(.*)$')}"
+
+# What the machine may reach, and which of its ports this host reaches at its address, besides ssh.
+way_out="restrict=on"
+ports=(8787)
+
+# The commands of docs/DEPLOY.md, so that what runs here is what is written there: guide <heading> [number] prints
+# that block of commands below the heading.
+guide() {
+  awk -v heading="$1" -v wanted="${2:-1}" '
+    /^ *```/ {
+      if (inside) { if (printing) exit; inside = 0; next }
+      inside = 1
+      if (here && $1 == "```sh" && ++found == wanted) { printing = 1; indent = index($0, "`") }
+      next
+    }
+    printing { print substr($0, indent) }
+    !inside && /^#+ / { sub(/^#+ /, ""); here = ($0 == heading) }
+    END { if (!printing) { print "FAILED: DEPLOY.md has no block " wanted " under " heading > "/dev/stderr"; exit 1 } }
+  ' "$repository/docs/DEPLOY.md"
+}
 
 part() { printf '\n##### %s (%d s)\n' "$1" "$SECONDS"; }
 
@@ -69,7 +89,7 @@ stop_machine() {
 new_machine() {
   local address="${1:-$address}" machine
   [ -z "${running[$address]:-}" ] || stop_machine "$address"
-  rm -rf "$work/$address"
+  rm -rf "$work/${address:?}"
   mkdir "$work/$address"
   cd "$work/$address" || exit
   cat > user-data <<END
@@ -89,13 +109,15 @@ END
   echo "instance-id: machine-$SECONDS" > meta-data
   cloud-localds seed.img user-data meta-data
   qemu-img create -q -f qcow2 -b "$image" -F qcow2 disk.qcow2 "${disk}G"
+  local port forwards="hostfwd=tcp:$address:$ssh_port-:22"
+  for port in "${ports[@]}"; do forwards+=",hostfwd=tcp:$address:$port-:$port"; done
   local accelerator=(-accel "tcg,thread=multi,tb-size=384" -cpu max)
   [ ! -w /dev/kvm ] || accelerator=(-accel kvm -cpu host)
   echo "QEMU with ${accelerator[1]%%,*}: ${cores} CPU, $memory MiB of memory, $disk GB of disk"
   qemu-system-x86_64 "${accelerator[@]}" -smp "$cores" -m "$memory" -display none -monitor none -serial "file:$work/console.log" \
     -device virtio-scsi-pci -drive file=disk.qcow2,if=none,id=disk,cache=unsafe -device scsi-hd,drive=disk \
     -drive file=seed.img,if=ide,format=raw,media=cdrom \
-    -netdev "user,id=net,restrict=on,hostfwd=tcp:$address:$ssh_port-:22,hostfwd=tcp:$address:8787-:8787" \
+    -netdev "user,id=net,$way_out,$forwards" \
     -device virtio-net-pci,netdev=net &
   machine=$!
   running[$address]=$machine
@@ -107,7 +129,9 @@ END
     [ "$waited" -lt 600 ] || { echo "FAILED: the machine did not boot" >&2; exit 1; }
     sleep 1
   done
-  tr -d '\r' < console.log | sed -n "s/^\(ssh-ed25519 [^ ]*\).*/[$address]:$ssh_port \1/p" >> "$control/ssh/known_hosts"
+  tr -d '\r' < console.log | sed -n "s/^\(ssh-ed25519 [^ ]*\).*/[$address]:$ssh_port \1/p" >> "$control/ssh/known_hosts.new"
+  [ ! -e "$control/ssh/known_hosts" ] || grep -vF "[$address]:" "$control/ssh/known_hosts" >> "$control/ssh/known_hosts.new" || true
+  mv "$control/ssh/known_hosts.new" "$control/ssh/known_hosts"
   cd "$OLDPWD" || exit
 }
 

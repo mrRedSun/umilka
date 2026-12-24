@@ -17,7 +17,8 @@ Whoever may use Docker on this host can read the secrets in `.env`.
 ## An identity provider with a private CA
 
 If the certificate of your identity provider comes from a CA of your own, the app needs that CA. Put it next to
-`compose.yaml` as `issuer-ca.pem`, and this next to it as `compose.override.yaml`. Then start the app again.
+`compose.yaml` as `issuer-ca.pem`, and this next to it as `compose.override.yaml`. If `.env` has a line
+`COMPOSE_FILE=`, add `:compose.override.yaml` at its end. Then start the app again.
 
 ```yaml
 services:

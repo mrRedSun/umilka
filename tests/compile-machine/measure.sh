@@ -49,7 +49,7 @@ part "Install"
 prepare_host
 docker tag "$source_image" umilka-compiler:0.0.1
 new_control umilka-compiler:0.0.1
-new_machine
+new_machine "$address"
 "$control/compile-machine.sh" update > "$work/update.log" 2>&1 || { tail -n 40 "$work/update.log"; exit 1; }
 "$control/compile-machine.sh" apply
 machine_ssh -n 'df -h / | tail -1; uname -r'
