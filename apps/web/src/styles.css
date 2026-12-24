@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "./fonts.css";
 @import "./tokens.css";
+@import "./lesson.css";
 
 :root {
   --header: 4rem;
@@ -164,11 +165,16 @@
 }
 
 /*
- * Whatever gets focus in a lesson scrolls clear of the bar above and the bar below. On the elements,
- * not as scroll-padding on the page: that would also move the page when focus enters the bars.
+ * Whatever gets focus in a lesson scrolls clear of the bars above and below it. On the elements, not as
+ * scroll-padding on the page: that would also move the page when focus enters the bars.
  */
-.lesson-content :is(a, button, input, summary, [tabindex]) {
+.lesson-content :is(a, button, input, summary, details, section, .given, [tabindex]) {
   scroll-margin-block: calc(var(--header) + 1rem) calc(var(--bar) + 1rem);
+}
+@media (min-width: 68.75rem) {
+  .desk :is(a, button, input, summary, details, section, .given, [tabindex]) {
+    scroll-margin-block: 1rem;
+  }
 }
 
 /* Prose from the Doc tree: one measure, one rhythm. */
@@ -668,48 +674,4 @@ dialog.note[open]::backdrop {
 }
 .arriving {
   animation: arriving 200ms 700ms forwards;
-}
-
-/* One step in the bar of a lesson. The one on screen is taller and framed. */
-.segment {
-  width: 100%;
-  height: 0.5rem;
-  border-radius: 99px;
-  transition:
-    height 160ms var(--ease-out),
-    background-color 200ms;
-}
-/* Hollow until the step has been touched, so the bar reads without its colours. */
-.segment.is-open {
-  box-shadow: inset 0 0 0 1.5px var(--input);
-}
-.segment.is-here {
-  height: 0.875rem;
-  outline: 2px solid var(--foreground);
-  outline-offset: 1.5px;
-}
-@media (hover: hover) {
-  .group:hover > .segment {
-    height: 0.875rem;
-  }
-}
-
-/* The gold of the bar is drawn away to the right, and the green is what stays. */
-@keyframes turns-done {
-  from {
-    clip-path: inset(0);
-  }
-}
-.turns-done::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: var(--current);
-  clip-path: inset(0 0 0 100%);
-  animation: turns-done 520ms var(--ease-pull);
-}
-@media (prefers-reduced-motion: reduce) {
-  .turns-done::before {
-    content: none;
-  }
 }

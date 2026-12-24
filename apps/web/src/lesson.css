@@ -1,0 +1,511 @@
+/*
+ * The lesson page. Every step stands between the header and the bottom bar. An exercise is a desk: from 1100 px
+ * it fills the window, and each of its panels scrolls by itself; from 1600 px the output is a column of its own.
+ * Below 1100 px the same parts are one page, in the order of the work.
+ */
+:root {
+  --edge: 1.125rem;
+  --sewn: var(--done-mark);
+  --sewing: var(--current-mark);
+  --unsewn: var(--input);
+}
+@media (min-width: 47.5rem) {
+  :root {
+    --edge: 1.75rem;
+  }
+}
+@media (min-width: 68.75rem) {
+  :root {
+    --edge: 2rem;
+  }
+}
+
+body:has(> .lesson) {
+  display: flex;
+  flex-direction: column;
+}
+.lesson {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  outline: none;
+}
+/* One column of text. */
+.page {
+  flex: 1;
+  width: 100%;
+  max-width: 42rem;
+  margin-inline: auto;
+  padding: 1.75rem 1rem 3rem;
+}
+
+/* The bottom bar. Its parts are drawn over the green that spreads in it. */
+.step-bar {
+  position: sticky;
+  z-index: 10;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0 0.625rem;
+  align-items: center;
+  min-height: var(--bar);
+  padding-inline: var(--edge);
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+.step-bar > * {
+  position: relative;
+}
+.step-bar.on-done {
+  --sewn: currentColor;
+  --unsewn: currentColor;
+  border-color: transparent;
+  background: var(--done);
+}
+@media (min-width: 40rem) {
+  .step-bar {
+    gap: 0 1.25rem;
+  }
+}
+
+/* A piece of the seam. Its thread is drawn, so nothing has to be loaded and the colours are the page's. */
+.stitches {
+  --thread: linear-gradient(to bottom right, transparent 36%, currentColor 36% 64%, transparent 64%);
+  flex: 1;
+  width: 100%;
+  height: 0.9375rem;
+  background: var(--thread) 0 0 / 0.3125rem 0.3125rem round;
+  color: var(--sewn);
+  transition: color 200ms;
+}
+.stitches.is-current {
+  color: var(--sewing);
+}
+.stitches.is-failed {
+  color: var(--destructive);
+}
+.stitches.is-open {
+  --thread: radial-gradient(circle, currentColor 0.05rem, transparent 0.07rem);
+  color: var(--unsewn);
+}
+.on-done .stitches.is-current {
+  color: currentColor;
+}
+/* The step on screen has a line under it. */
+.stitches.is-here {
+  position: relative;
+}
+.stitches.is-here::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -0.375rem;
+  height: 2px;
+  border-radius: 99px;
+  background: var(--foreground);
+}
+
+/* The desk of an exercise. */
+.reading {
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+.code-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  min-height: 4.25rem;
+  padding: 0.75rem var(--edge);
+  transition: background-color 200ms;
+}
+.strip-words {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin-left: 0.5rem;
+  line-height: 1.35;
+}
+.desk .output {
+  min-width: 0;
+  padding-inline: var(--edge);
+}
+.credits {
+  color: var(--muted-foreground);
+}
+/* The keys in a button are words in it, not keys to look at. */
+.key-hint kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+}
+@media (max-width: 47.4375rem), (pointer: coarse) {
+  .key-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 68.6875rem) {
+  .desk {
+    display: grid;
+    /* The keyboard follows the order on screen, where a browser can. */
+    reading-flow: grid-order;
+  }
+  .reading,
+  .work {
+    display: contents;
+  }
+  .about,
+  .task,
+  .results,
+  .credits {
+    padding: 1.5rem var(--edge);
+  }
+  .about {
+    padding-bottom: 0;
+  }
+  .code-pane {
+    order: 1;
+    height: clamp(24rem, 48dvh, 40rem);
+  }
+  .strip {
+    order: 2;
+  }
+  .desk .output {
+    order: 3;
+    height: 13rem;
+    padding-block: 1.5rem;
+  }
+  .results {
+    order: 4;
+    border-top: 1px solid var(--border);
+  }
+  .credits {
+    order: 5;
+    border-top: 1px solid var(--border);
+  }
+  .credits > * {
+    margin-top: 0;
+    padding-top: 0;
+    border: 0;
+  }
+  .splitter {
+    display: none;
+  }
+}
+@media (max-width: 47.4375rem) {
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .strip > button {
+    flex: 1;
+  }
+  .strip-words {
+    flex: 1 0 100%;
+    order: -1;
+    margin: 0;
+  }
+  .strip-words:empty {
+    display: none;
+  }
+}
+@media (min-width: 47.5rem) and (max-width: 68.6875rem) {
+  .desk {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .code-pane,
+  .strip,
+  .credits {
+    grid-column: 1 / -1;
+  }
+  .about {
+    padding-right: 0;
+    padding-bottom: 1.5rem;
+  }
+  /* As high as the checks beside it, and it scrolls. */
+  .desk .output {
+    height: 0;
+    min-height: max(100%, 13rem);
+  }
+  .results {
+    border-top: 0;
+  }
+}
+
+/*
+ * The limits of the panels are here and nowhere else. lib/panels.ts sets what the learner chose, and reads
+ * what became of it.
+ */
+@media (min-width: 68.75rem) {
+  body:has(> .lesson) > .site-header {
+    position: sticky;
+    top: 0;
+  }
+  body:has(> .lesson > .desk) {
+    height: 100dvh;
+  }
+  .lesson:has(> .desk) {
+    min-height: 34rem;
+  }
+  .desk {
+    display: grid;
+    flex: 1;
+    grid-template-columns:
+      clamp(20rem, var(--panel-reading, clamp(30rem, 36%, 40rem)), 60%)
+      1px
+      minmax(0, 1fr);
+    min-height: 0;
+  }
+  .reading {
+    overflow-y: auto;
+    padding: 1.75rem var(--edge) 2rem;
+    outline-offset: -3px;
+  }
+  .task,
+  .results {
+    margin-top: 2.25rem;
+  }
+  .work {
+    display: grid;
+    grid-template-rows:
+      minmax(0, 1fr)
+      auto
+      1px
+      clamp(6rem, var(--panel-output-height, 24%), 60%);
+    min-width: 0;
+    min-height: 0;
+  }
+  .is-wide {
+    display: none;
+  }
+}
+@media (min-width: 100rem) {
+  .desk {
+    grid-template-columns:
+      clamp(20rem, var(--panel-reading, 30%), 60%)
+      1px
+      minmax(0, 1fr);
+  }
+  .work {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 1px clamp(15rem, var(--panel-output-width, 36%), 60%);
+  }
+  .code-pane,
+  .strip {
+    grid-column: 1;
+  }
+  .is-low {
+    display: none;
+  }
+  .is-wide {
+    display: block;
+    grid-row: 1 / -1;
+    grid-column: 2;
+  }
+  .desk .output {
+    grid-row: 1 / -1;
+    grid-column: 3;
+  }
+  /* Run and Check are right above the bottom bar there, and a message must not cover them. */
+  :root:has(.desk) {
+    --above-bar: 4.25rem;
+  }
+}
+@media (min-width: 137.5rem) {
+  .desk {
+    grid-template-columns:
+      clamp(20rem, var(--panel-reading, 27.5%), 60%)
+      1px
+      minmax(0, 1fr);
+  }
+}
+
+/* The line between two panels. It is thin, and what can be taken hold of is wider. */
+.splitter {
+  position: relative;
+  z-index: 5;
+  outline: none;
+  background: var(--border);
+  touch-action: none;
+  user-select: none;
+}
+.splitter::before,
+.splitter::after {
+  content: "";
+  position: absolute;
+}
+.splitter::after {
+  border-radius: 99px;
+  background: var(--input);
+  transition: background-color 120ms;
+}
+.splitter[aria-orientation="vertical"] {
+  cursor: col-resize;
+}
+.splitter[aria-orientation="vertical"]::before {
+  inset: 0 -5px;
+}
+.splitter[aria-orientation="vertical"]::after {
+  inset: calc(50% - 1.125rem) -2px;
+}
+.splitter[aria-orientation="horizontal"] {
+  cursor: row-resize;
+}
+.splitter[aria-orientation="horizontal"]::before {
+  inset: -5px 0;
+}
+.splitter[aria-orientation="horizontal"]::after {
+  inset: -2px calc(50% - 1.125rem);
+}
+@media (pointer: coarse) {
+  .splitter[aria-orientation="vertical"]::before {
+    inset: 0 -12px;
+  }
+  .splitter[aria-orientation="horizontal"]::before {
+    inset: -12px 0;
+  }
+}
+@media (hover: hover) {
+  .splitter:hover::after {
+    background: var(--foreground);
+  }
+}
+.splitter:active::after {
+  background: var(--foreground);
+}
+.splitter:focus-visible {
+  background: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+.splitter:focus-visible::after {
+  background: var(--ring);
+}
+
+/* The checks. A seam closes under one that passed, and the stitches of one that failed come off. */
+.check {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+.check-row,
+.check .fold > .check-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  line-height: 1.35;
+}
+.check.is-loose {
+  border-bottom-color: var(--destructive);
+}
+@keyframes sew {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+.check.is-sewn::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--done-mark) 0 9px, transparent 9px 13px);
+  animation: sew 170ms var(--ease-out) backwards;
+}
+.check.is-sewn:nth-child(2)::after {
+  animation-delay: 60ms;
+}
+.check.is-sewn:nth-child(3)::after {
+  animation-delay: 120ms;
+}
+.check.is-sewn:nth-child(n + 4)::after {
+  animation-delay: 180ms;
+}
+.falling {
+  position: absolute;
+  inset: auto 0 -2px;
+  display: flex;
+  justify-content: space-around;
+  pointer-events: none;
+}
+.falling i {
+  --turn: 70deg;
+  --drift: 14px;
+  width: 9px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--destructive);
+  opacity: 0;
+  animation: fall 480ms cubic-bezier(0.4, 0, 0.9, 0.6);
+}
+.falling i:nth-child(2n) {
+  --turn: -110deg;
+  --drift: -18px;
+  animation-delay: 28ms;
+}
+.falling i:nth-child(3n) {
+  --turn: 160deg;
+  --drift: 6px;
+  animation-delay: 56ms;
+}
+@keyframes fall {
+  from {
+    opacity: 1;
+  }
+  25% {
+    opacity: 1;
+    translate: calc(var(--drift) / 2) -10px;
+    rotate: calc(var(--turn) / 3);
+  }
+  to {
+    opacity: 0;
+    translate: var(--drift) 56px;
+    rotate: var(--turn);
+  }
+}
+
+/* The step is done: the green runs from the button that did it into the bottom bar. */
+@property --spread {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes spread {
+  from {
+    --spread: 0px;
+  }
+  to {
+    --spread: 100vw;
+  }
+}
+.turns-done::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  mask: radial-gradient(circle at var(--spread-from, 90%) 0, transparent var(--spread), #000 var(--spread));
+  --spread: 100vw;
+  animation: spread 480ms var(--ease-pull);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .falling {
+    display: none;
+  }
+  .check.is-sewn::after,
+  .turns-done > * {
+    animation: appear 120ms linear;
+  }
+  .turns-done::before {
+    content: none;
+  }
+}
+@media (forced-colors: active) {
+  .splitter::after {
+    background: ButtonText;
+  }
+}
