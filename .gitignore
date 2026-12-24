@@ -12,3 +12,4 @@ coverage/
 /apps/compiler/dist.meta.json
 /apps/compiler/licences.json
 /images/
+/deploy/compiler/secrets/

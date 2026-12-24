@@ -78,6 +78,9 @@ jobs:
       # the web build: the same command a developer runs.
       - if: steps.plan.outputs.check != 'skip'
         run: pnpm check
+      # The runner's image has it.
+      - if: steps.plan.outputs.check != 'skip'
+        run: shellcheck deploy/compiler/certificates.sh
       # Attribution against the pinned upstream commit needs the network. It has a step of its own, which
       # runs after a failure too, so neither hides the result of the other.
       - if: ${{ !cancelled() && steps.install.outcome == 'success' }}

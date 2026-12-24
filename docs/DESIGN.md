@@ -439,9 +439,9 @@ start in production against it.
 | | `compiler` (the service) | `jail` (nsjail) |
 | --- | --- | --- |
 | User | 10001 | 65534; root only until `jail-init` has handed over the cgroup |
-| Holds | the bearer token | no secret; it refuses to start when it sees `COMPILER_TOKEN` |
+| Holds | the bearer token and the key of its certificate, as files | no secret; it refuses to start when it sees a setting for one |
 | Capabilities | none | CHOWN, SETGID, SETUID, SETPCAP for `jail-init`, then none |
-| Network | a bridge without NAT, published on 127.0.0.1 only | none |
+| Network | https on a bridge without NAT, published on `COMPILER_LISTEN`, 127.0.0.1 by default | none |
 | Limits | 384 MiB, 64 pids | 1920 MiB, 256 pids; each job 768 MiB, 32 pids, 2 CPUs, tmpfs 64 MiB |
 
 Inside its jail a job has an empty read-only root with the toolchain, two of our helper programs and
@@ -452,6 +452,25 @@ has to offer.
 `JAIL=nsjail` with a jail that does not isolate never starts, and there is no fallback. The jail
 tests itself before it opens its socket and at every health check, and the service asks it before it
 listens, so `/v1/health` says `nsjail` only when a job was in one a moment ago.
+
+**TLS and secrets.** The service ends TLS itself (1.3 only), so there is no proxy container to scan and
+update. `deploy/compiler/certificates.sh` makes the private CA, good for ten years, and the service's
+certificate, good for 90 days. Renewing takes a new certificate from the same CA and a new container; the
+app pins the CA, so it needs no change. The CA's key is needed for that alone and stays off the VM.
+
+The token and the certificate's key are compose secrets. Compose mounts those as the host's own files, owner
+and mode included, so they belong to user 10001 with mode 0400 and nobody else has to read them. The
+health check asks over https with the token, and trusts exactly the certificate the service was given. It
+fails once that has expired.
+
+| Variable of the service | Default | Notes |
+| --- | --- | --- |
+| `APP_ENV` | `production` | `production` or `development` |
+| `JAIL`, `JAIL_SOCKET` | required | `dev` or `nsjail`, and the jail's socket; `dev` is refused in production |
+| `COMPILER_TOKEN_FILE` | required in production | a file with the token, 32 characters or more |
+| `COMPILER_TOKEN` | unset | the token itself, for development; refused in production, because `docker inspect` shows it |
+| `TLS_CERT_FILE`, `TLS_KEY_FILE` | required in production | PEM files. Without them the service speaks http |
+| `PORT`, `COMPILER_SLOTS`, `COMPILER_QUEUE` | 8080, 2, 16 | |
 
 `pnpm check:nsjail` runs the escape suite against these containers, in CI too. Every file the dev
 jail leaks is "not found" there. It adds a probe in the compiler's place, for system calls and limits
@@ -1046,7 +1065,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
-| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to an nsjail compiler: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
+| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to the nsjail compiler's own https: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused, a renewed certificate, no secret in `docker inspect`; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
 | Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
@@ -1068,8 +1087,8 @@ change needs. It leaves a job out only when it is certain; a release and the wee
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
   about 625 MB unpacked, of which rustc and LLVM are 325 MB and the target's libraries 106 MB). Proxmox firewall: inbound from the app host
-  only, outbound denied. TLS with a private CA the app pins; bearer token from a compose
-  secret.
+  only, outbound denied. The service speaks https with a certificate of a private CA that the app pins;
+  its key and the bearer token are compose secrets ("Production sandbox").
 - Images are built, scanned and pushed to private GHCR only by GitHub Actions, after every
   check passes, tagged with the version and the commit SHA. Compose files reference digests. A tag on
   `main` starts it ([RELEASES.md](RELEASES.md)).
