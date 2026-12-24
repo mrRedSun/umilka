@@ -61,7 +61,7 @@ pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, ups
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
 pnpm check:nsjail    # the same against the production jail; needs Docker 28 and cgroup v2
 pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
-pnpm check:deploy    # both images as production starts them; needs Docker, nsjail's needs, openssl, Chromium
+pnpm check:deploy    # both images as production starts them; needs Docker, nsjail's needs, openssl, Chromium, systemd
 pnpm check:release   # the push of a release, to a registry on this machine; needs Docker
 pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
@@ -75,9 +75,15 @@ the last add and remove Docker networks, and Chromium drops its open requests wh
 (`net::ERR_NETWORK_CHANGED`). At its end `check:sandbox` also looks for containers left behind, and
 would find those of the others. CI gives each suite a machine of its own.
 
+CI runs a suite only when a change touches something it tests. [tools/ci.ts](tools/ci.ts) has the rule, and
+says what a change starts: `node tools/ci.ts courses/rust/x.md apps/web/src/y.tsx`. A file it does not know
+starts everything. A draft pull request runs `pnpm check` alone, so keep one a draft while you still push to
+it. `main` does not repeat what a pull request passed with exactly the same files. The weekly run and a release
+run everything.
+
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
-needs the network, so CI runs it as its own job.
+needs the network, so it is not part of `pnpm check`. CI runs it after that.
 
 ### Accounts
 

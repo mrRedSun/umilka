@@ -121,6 +121,10 @@
     outline: 3px solid var(--ring);
     outline-offset: 3px;
   }
+  /* Where a page starts (lib/page-start.ts): a place to go on from, not something to press. */
+  h1[tabindex="-1"]:focus-visible {
+    outline: none;
+  }
   button:not(:disabled, [aria-disabled="true"]),
   summary,
   label:has(input) {
@@ -221,6 +225,51 @@
   text-decoration-color: currentColor;
   text-decoration-thickness: 3px;
 }
+/* The same in the header: the bar under the one is there for eyes that do not see the weight. */
+.page-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border-radius: 7px;
+  font-weight: 600;
+  outline-offset: -2px;
+  transition: background-color 120ms;
+}
+.page-link::after {
+  content: "";
+  position: absolute;
+  inset: auto 0.75rem 0.375rem;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--current-mark);
+  opacity: 0;
+  scale: 0.4 1;
+  transition:
+    opacity 140ms,
+    scale 180ms var(--ease-out);
+}
+.page-link[aria-current="page"] {
+  font-weight: 750;
+}
+.page-link[aria-current="page"]::after {
+  opacity: 1;
+  scale: none;
+}
+@media (hover: hover) {
+  .page-link:hover {
+    background: var(--muted);
+  }
+}
+.page-link:active {
+  background: var(--border);
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-link::after {
+    scale: none;
+  }
+}
 .prose a:active,
 .link:active {
   text-decoration-thickness: 1.5px;
@@ -280,6 +329,11 @@
 }
 .fold[open] > summary::before {
   rotate: 135deg;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold > summary::before {
+    transition: none;
+  }
 }
 @media (hover: hover) {
   .fold > summary:hover {
@@ -444,6 +498,47 @@
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation: breathe 1600ms ease-in-out infinite;
+  }
+}
+
+/*
+ * From one page to the next (router.tsx says when). The header stays as it is, and the page under the
+ * picture can be used at once.
+ */
+.site-header {
+  view-transition-name: site-header;
+}
+@keyframes page-leaves {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes page-comes {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+::view-transition {
+  background: var(--background);
+  pointer-events: none;
+}
+::view-transition-old(root) {
+  animation: page-leaves 90ms ease-in both;
+}
+::view-transition-new(root) {
+  animation: page-comes 200ms var(--ease-out) both;
+}
+::view-transition-group(site-header),
+::view-transition-new(site-header) {
+  animation: none;
+}
+::view-transition-old(site-header) {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root) {
+    animation: appear 120ms linear;
   }
 }
 

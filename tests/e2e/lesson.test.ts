@@ -296,7 +296,8 @@ describe("progress", () => {
     await app.server().restart()
     await page.goto(app.server().origin)
     await page.getByText("2 of 12 steps done. Next: Print two lines, in Types and values.").waitFor()
-    await page.getByRole("link", { name: "Rust fundamentals" }).click()
+    // The header has a link of the same name.
+    await page.getByRole("main").getByRole("link", { name: "Rust fundamentals" }).click()
     await page.getByText("18 minutes, 2 exercises, 2 of 6 steps done").waitFor()
     await page.getByRole("link", { name: "Continue" }).click()
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
@@ -369,7 +370,7 @@ describe("the lesson footer", () => {
 })
 
 describe("the logo", () => {
-  it("is named, follows the theme switch, and is the mark alone where a phone's header is full", async () => {
+  it("is named, follows the theme choice, and is as large on a phone", async () => {
     const { page } = await app.visit(step("values", "two-lines"), { colorScheme: "light" })
     const home = page.getByRole("banner").getByRole("link", { name: "umilka" })
     const width = async () => (await home.boundingBox())?.width ?? 0
@@ -377,10 +378,11 @@ describe("the logo", () => {
       home.evaluate((link) => [...link.querySelectorAll("path")].map((path) => getComputedStyle(path).fill).slice(0, 2))
     expect(Math.round(await width())).toBe(139)
     expect(await colours()).toEqual(["rgb(26, 23, 64)", "rgb(11, 138, 104)"])
-    await page.getByRole("combobox", { name: "Theme" }).selectOption("dark")
+    await page.getByRole("button", { name: "Account" }).click()
+    await page.getByRole("menuitemradio", { name: "Dark" }).click()
     expect(await colours()).toEqual(["rgb(243, 240, 255)", "rgb(79, 214, 166)"])
     await page.setViewportSize({ width: 390, height: 844 })
-    expect(await width()).toBeLessThan(33)
+    expect(Math.round(await width())).toBe(139)
     expect(await home.count()).toBe(1)
   })
 

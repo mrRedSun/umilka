@@ -1,55 +1,7 @@
-/** What every page has: a way to the top, a way home, the theme, and the credits. */
+/** What pages are made of below the header (site-header.tsx): the content and the credits. */
 import { Link } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { cn } from "../lib/cn.ts"
-import { useVisitor } from "../lib/visitor.ts"
-import { Logo } from "./logo.tsx"
-import { ThemeToggle } from "./theme-toggle.tsx"
-
-export const SiteHeader = ({ children }: { readonly children?: ReactNode }) => {
-  const isAdmin = (useVisitor().learner?.admin ?? "no") !== "no"
-  return (
-    <header className="flex h-(--header) items-center gap-2.5 border-border border-b px-4 sm:gap-4 sm:px-8">
-      <Link to="/" className="flex h-11 shrink-0 items-center rounded-sm">
-        <Logo compact={children !== undefined || isAdmin} />
-      </Link>
-      <div className={cn("min-w-0 flex-1 truncate text-muted-foreground", children !== undefined && "p-1")}>
-        {children}
-      </div>
-      <Profile />
-      <ThemeToggle />
-    </header>
-  )
-}
-
-const Profile = () => {
-  const { accounts, learner } = useVisitor()
-  if (learner === null) {
-    return accounts ? (
-      <Link to="/sign-in" className="link shrink-0">
-        Sign in
-      </Link>
-    ) : null
-  }
-  // The development learner has no name that says anything.
-  const name = accounts ? learner.displayName : null
-  return (
-    <>
-      {learner.admin !== "no" && (
-        <Link to="/admin" className="link shrink-0">
-          Admin
-        </Link>
-      )}
-      <Link
-        to="/settings"
-        aria-label={name === null ? undefined : `Settings: ${name}`}
-        className="link min-w-0 max-w-32 truncate"
-      >
-        {name ?? "Settings"}
-      </Link>
-    </>
-  )
-}
 
 export const SiteFooter = ({ className }: { readonly className?: string }) => (
   <footer className={cn("mx-auto w-full max-w-3xl px-4 py-10 text-muted-foreground sm:px-6", className)}>
@@ -72,7 +24,6 @@ export const SkipLink = () => (
 /** A page that is one column of text, or as wide as the window for tables. */
 export const Page = ({ children, wide = false }: { readonly children: ReactNode; readonly wide?: boolean }) => (
   <>
-    <SiteHeader />
     <main
       id="main"
       tabIndex={-1}

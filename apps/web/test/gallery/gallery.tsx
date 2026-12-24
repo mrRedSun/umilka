@@ -10,7 +10,7 @@ import { type Progress, Spinner, State } from "../../src/components/state.tsx"
 import { ConfirmDialog } from "../../src/components/ui/alert-dialog.tsx"
 import { Button } from "../../src/components/ui/button.tsx"
 import { Dialog } from "../../src/components/ui/dialog.tsx"
-import { Menu, MenuItem, MenuLink, MenuSeparator } from "../../src/components/ui/menu.tsx"
+import { Menu, MenuChoice, MenuItem, MenuLink, MenuSeparator } from "../../src/components/ui/menu.tsx"
 import { NativeSelect } from "../../src/components/ui/native-select.tsx"
 import { Switch } from "../../src/components/ui/switch.tsx"
 import { TabStrip } from "../../src/components/ui/tabs.tsx"
@@ -58,6 +58,7 @@ export const Gallery = () => {
   const [asking, setAsking] = useState(false)
   const [reading, setReading] = useState(false)
   const [answer, setAnswer] = useState("nothing yet")
+  const [size, setSize] = useState<"small" | "large">("small")
   const [on, setOn] = useState(false)
   const [file, setFile] = useState("one.rs")
   return (
@@ -95,6 +96,13 @@ export const Gallery = () => {
           <MenuItem onClick={() => setAnswer("first")}>First</MenuItem>
           <MenuItem disabled>Not now</MenuItem>
           <MenuSeparator />
+          <MenuChoice
+            label="Size"
+            value={size}
+            onChange={setSize}
+            options={(["small", "large"] as const).map((value) => ({ value, content: value }))}
+          />
+          <MenuSeparator />
           <MenuLink href="#elsewhere">Elsewhere</MenuLink>
         </Menu>
         <TooltipProvider>
@@ -117,6 +125,10 @@ export const Gallery = () => {
           }}
           tabs={["one.rs", "two.rs", "three.rs"].map((value) => ({ value, content: value }))}
         />
+        <details className="fold">
+          <summary>More</summary>
+          <p>What was folded.</p>
+        </details>
       </Group>
       <Group title="States">
         <States />

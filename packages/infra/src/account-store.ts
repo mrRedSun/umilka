@@ -121,7 +121,7 @@ export const AccountStoreSql = (
       const isActiveAdmin = (id: UserId | null) =>
         sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND role = 'admin' AND disabled = 0)`
 
-      /** An invite is a way back in for whoever kept its link. */
+      /** An invite or a reset link is a way back in for whoever kept it. */
       const endLinksOf = (creator: UserId) =>
         sql`DELETE FROM one_time_links WHERE created_by = ${creator} AND used_at IS NULL`
 

@@ -154,6 +154,34 @@ describe("course", () => {
   )
 })
 
+describe("contents", () => {
+  it.effect("name every lesson and step in course order, and nothing of what is in them", () =>
+    Effect.gen(function* () {
+      const a = yield* learner("learn")
+      const contents = yield* Learning.use((l) => l.contents(a))
+      expect(contents).toEqual([
+        {
+          ...{ id: "course", title: "A course" },
+          lessons: [
+            {
+              ...{ id: "first", title: "First", module: "Basics" },
+              steps: [
+                { id: "intro", title: "Intro", kind: "explainer" },
+                { id: "half", title: "Half", kind: "exercise" },
+              ],
+            },
+            {
+              ...{ id: "second", title: "Second", module: "Basics" },
+              steps: [{ id: "quiz", title: "Quiz", kind: "quiz" }],
+            },
+          ],
+        },
+      ])
+      expect(yield* Learning.use((l) => l.names)).toEqual([{ id: "course", title: "A course" }])
+    }).pipe(Effect.provide(App)),
+  )
+})
+
 describe("record", () => {
   it.effect("completes an exercise with a passing check run, and keeps the attempts", () =>
     Effect.gen(function* () {
