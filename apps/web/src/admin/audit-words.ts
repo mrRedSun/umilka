@@ -1,5 +1,5 @@
 /** The audit log's own words, for people. */
-import type { AuditAction, AuditSummary } from "@workspace/app"
+import { AuditAction, type AuditSummary } from "@workspace/app"
 
 const actions: Readonly<Record<AuditAction, string>> = {
   "sign-in": "Signed in",
@@ -36,6 +36,12 @@ const details: Readonly<Record<string, string>> = {
   "sessions others": "other sessions ended",
   "sessions all": "all sessions ended",
 }
+
+/** The action by this name, or none. */
+export const actionIn = (name: unknown): AuditAction | undefined =>
+  AuditAction.literals.find((action) => action === name)
+/** For a list to choose from. */
+export const allActions = Object.entries(actions)
 
 export const actionWords = (action: string): string => (actions as Readonly<Record<string, string>>)[action] ?? action
 export const detailWords = ({ action, detail }: AuditSummary): string =>

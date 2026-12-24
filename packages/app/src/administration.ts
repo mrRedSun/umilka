@@ -4,7 +4,7 @@ import { Effect, Layer, Option } from "effect"
 import type { Digest as Hashes, SecureRandom } from "effect/crypto"
 import type { Authorized } from "./authorized.ts"
 import { type AccountsOptions, makeCommon, networkOf, type SignInRules, waysIn } from "./common.ts"
-import { type AccountStore, type AuditAction, type AuditDetail, AuditLog } from "./ports.ts"
+import { type AccountStore, type AuditAction, type AuditDetail, AuditLog, type Listed } from "./ports.ts"
 import { Administration, type Client, Forbidden, NotFound, NotLinked, type PageOf, StillNeeded } from "./services.ts"
 
 export const pageSize = 100
@@ -12,10 +12,10 @@ export const pageSize = 100
 const invitesShown = 500
 
 /** `more` was asked for with one row over the size: that one says there is a next page. */
-const pageOf = <A, B, C>(rows: ReadonlyArray<A>, show: (row: A) => B, cursor: (row: A) => C): PageOf<B, C> => {
+const pageOf = <A, B, C>({ rows, total }: Listed<A>, show: (row: A) => B, cursor: (row: A) => C): PageOf<B, C> => {
   const shown = rows.slice(0, pageSize)
   const last = shown.at(-1)
-  return { items: shown.map(show), next: rows.length > pageSize && last !== undefined ? cursor(last) : null }
+  return { items: shown.map(show), total, next: rows.length > pageSize && last !== undefined ? cursor(last) : null }
 }
 
 export const AdministrationLive = (
@@ -47,10 +47,10 @@ export const AdministrationLive = (
         Option.isSome(link) ? Effect.succeed(link.value) : Effect.fail(notAnyMore)
 
       return Administration.of({
-        users: (_a, after) =>
-          Effect.map(store.listUsers({ after, limit: pageSize + 1 }, options.provider), (rows) =>
+        users: (_a, page) =>
+          Effect.map(store.listUsers({ ...page, limit: pageSize + 1 }, options.provider), (listed) =>
             pageOf(
-              rows,
+              listed,
               ({ hasPassword, totpOn, ...user }) => ({ ...user, password: hasPassword, totp: totpOn }),
               ({ username }) => username,
             ),
@@ -59,10 +59,10 @@ export const AdministrationLive = (
           Effect.map(store.listInvites(invitesShown), (rows) =>
             rows.map(({ tokenHash, ...invite }) => ({ id: tokenHash, ...invite })),
           ),
-        auditLog: (_a, before) =>
-          Effect.map(log.page({ before, limit: pageSize + 1 }), (rows) =>
+        auditLog: (_a, page) =>
+          Effect.map(log.page({ ...page, limit: pageSize + 1 }), (listed) =>
             pageOf(
-              rows,
+              listed,
               ({ detail, ...entry }) => ({ ...entry, detail: { ...detail } }),
               ({ id }) => id,
             ),

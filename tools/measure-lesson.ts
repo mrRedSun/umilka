@@ -24,8 +24,11 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  *
  * "styles" raised for the lesson's layout (issue #64): the frame at four widths, panels that are resized
  * and the motion of the checks are CSS, so that they need no script and no library.
+ *
+ * "styles" raised once more for the account and admin pages (issue #66): lists that are cards on a phone
+ * and tables in a window, the way in, and pages of sections, 0.7 kB together.
  */
-const budgets = { total: 575_000, lesson: 292_000, styles: 13_800, fonts: 88_000 }
+const budgets = { total: 575_000, lesson: 292_000, styles: 14_500, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

@@ -37,6 +37,7 @@ import {
 import { Context, type Effect, type Option, type Redacted, Schema } from "effect"
 import type { Authorized, Capability } from "./authorized.ts"
 import {
+  type AuditFilter,
   CodePicture,
   type Identity,
   type LinkInvalid,
@@ -614,6 +615,8 @@ export type AuditSummary = typeof AuditSummary.Type
 /** Part of a list that may be long. `next` asks for the part after it; null at the end. */
 export interface PageOf<A, C> {
   readonly items: ReadonlyArray<A>
+  /** In all parts together. */
+  readonly total: number
   readonly next: C | null
 }
 
@@ -621,9 +624,15 @@ export interface PageOf<A, C> {
 export class Administration extends Context.Service<
   Administration,
   {
-    readonly users: (a: Authorized<"admin">, after: string | null) => Effect.Effect<PageOf<UserSummary, string>>
+    readonly users: (
+      a: Authorized<"admin">,
+      page: { readonly after: string | null; readonly search: string | null },
+    ) => Effect.Effect<PageOf<UserSummary, string>>
     readonly invites: (a: Authorized<"admin">) => Effect.Effect<ReadonlyArray<InviteSummary>>
-    readonly auditLog: (a: Authorized<"admin">, before: number | null) => Effect.Effect<PageOf<AuditSummary, number>>
+    readonly auditLog: (
+      a: Authorized<"admin">,
+      page: { readonly before: number | null } & AuditFilter,
+    ) => Effect.Effect<PageOf<AuditSummary, number>>
     readonly createInvite: (
       a: Authorized<"admin">,
       role: Role,

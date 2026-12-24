@@ -21,20 +21,6 @@ export const SkipLink = () => (
   </a>
 )
 
-/** A page that is one column of text, or as wide as the window for tables. */
-export const Page = ({ children, wide = false }: { readonly children: ReactNode; readonly wide?: boolean }) => (
-  <>
-    <main
-      id="main"
-      tabIndex={-1}
-      className={cn("mx-auto w-full px-4 pt-10 pb-8 outline-none sm:px-6 sm:pt-12", !wide && "max-w-3xl")}
-    >
-      {children}
-    </main>
-    <SiteFooter {...(wide ? { className: "max-w-none" } : {})} />
-  </>
-)
-
 /** A page that uses the whole window: its edges are the header's, and the credits are at the bottom of it. */
 export const FullPage = ({ children, className }: { readonly children: ReactNode; readonly className?: string }) => (
   <div className="flex min-h-[calc(100dvh-var(--header))] flex-col">
@@ -45,7 +31,7 @@ export const FullPage = ({ children, className }: { readonly children: ReactNode
   </div>
 )
 
-/** Not found, broken and empty pages: what happened, and one thing to do about it. */
+/** Not found, broken and empty pages: what happened, and what to do about it. */
 export const Message = ({
   title,
   children,
@@ -53,11 +39,15 @@ export const Message = ({
 }: {
   readonly title: string
   readonly children: ReactNode
-  readonly action: ReactNode
+  readonly action?: ReactNode
 }) => (
-  <Page>
-    <h1>{title}</h1>
-    <div className="mt-4 max-w-prose text-muted-foreground">{children}</div>
-    <div className="mt-8">{action}</div>
-  </Page>
+  <FullPage className="grid">
+    <section className="linen grid content-center justify-items-start rounded-xl bg-muted p-4 sm:p-10 lg:p-16">
+      <div className="w-full max-w-xl rounded-lg bg-background px-5 py-6 sm:px-8 sm:py-7">
+        <h1>{title}</h1>
+        <div className="mt-3 text-muted-foreground">{children}</div>
+        {action !== undefined && <div className="mt-6 flex flex-wrap items-center gap-3">{action}</div>}
+      </div>
+    </section>
+  </FullPage>
 )
