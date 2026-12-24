@@ -5,7 +5,7 @@
 #   docker compose run --rm backup restore latest
 #
 # The compiler is not here: compile workers run on machines of their own (deploy/compiler), and the app
-# reaches them over https alone. It gives no job to one whose jail is not nsjail, and does not start when
+# reaches them over https alone. one-machine.yaml puts one on this machine instead. The app gives no job to one whose jail is not nsjail, and does not start when
 # there is no other.
 name: umilka-app
 
