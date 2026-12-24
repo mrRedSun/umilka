@@ -16,8 +16,10 @@ const root = join(import.meta.dirname, "../..")
 export interface Surroundings {
   /** `next` is the same code with one more migration. */
   readonly images: { readonly app: string; readonly next: string; readonly compiler: string }
-  /** The directory with ca.pem, cert.pem and key.pem. */
+  /** The directory with ca.pem, cert.pem and key.pem, for all but the nsjail compile service. */
   readonly tls: string
+  /** The nsjail compile service: its compose project, and the directory that is installed in. */
+  readonly compiler: { readonly project: string; readonly directory: string }
   /** The Docker network on which the app finds the others by name. */
   readonly network: string
   readonly tokens: { readonly nsjail: string; readonly dev: string }
@@ -61,34 +63,22 @@ const buildNext = async (context: string, tag: string) => {
   await bake(context, { app: tag })
 }
 
-/** One container that is the identity provider and the TLS in front of both compile services. */
+/** One container that is the identity provider and the TLS in front of the dev jail's service. */
 const startNeighbours = async (
   name: string,
   { image, tls, network }: { readonly image: string; readonly tls: string; readonly network: string },
-  compilers: { readonly nsjail: Sandbox; readonly dev: Sandbox },
+  dev: Sandbox,
 ) => {
-  const container = ({ project }: Sandbox) => `${project}-compiler-1`
+  const container = `${dev.project}-compiler-1`
   const code = ["tests/deploy/neighbours.ts", "tests/deploy/tls.ts", "packages/infra/test/issuer.ts"]
   await docker([
     ...["create", "--name", name, "--read-only", "--cap-drop", "ALL", "--publish", "127.0.0.1:0:443"],
-    ...[
-      "--network",
-      network,
-      ...[names.issuer, names.compiler, names.devCompiler].flatMap((alias) => ["--network-alias", alias]),
-    ],
-    ...["--env", `COMPILER=${container(compilers.nsjail)}`, "--env", `DEV_COMPILER=${container(compilers.dev)}`],
+    ...["--network", network, ...[names.issuer, names.devCompiler].flatMap((alias) => ["--network-alias", alias])],
+    ...["--env", `DEV_COMPILER=${container}`],
     ...["--volume", `${tls}:/tls:ro`, ...code.flatMap((file) => ["--volume", `${join(root, file)}:/repo/${file}:ro`])],
     ...["--entrypoint", "/nodejs/bin/node", image, "/repo/tests/deploy/neighbours.ts"],
   ])
-  for (const sandbox of Object.values(compilers)) {
-    const networks = [
-      "inspect",
-      container(sandbox),
-      "--format",
-      "{{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}",
-    ]
-    await docker(["network", "connect", await docker(networks), name])
-  }
+  await docker(["network", "connect", `${dev.project}_compiler`, name])
   await docker(["start", name])
   return docker(["port", name, "443"])
 }
@@ -109,8 +99,8 @@ export default async ({ provide }: TestProject) => {
     await docker(["rmi", "--force", ...Object.values(built)]).catch(() => undefined)
     rmSync(work, { recursive: true, force: true })
   }
-  const start = async (kind: "nsjail" | "dev") => {
-    const sandbox = await startSandbox(kind, images.compiler)
+  const start = async (kind: "nsjail" | "dev", joins?: Parameters<typeof startSandbox>[2]) => {
+    const sandbox = await startSandbox(kind, images.compiler, joins)
     sandboxes.push(sandbox)
     return sandbox
   }
@@ -121,11 +111,13 @@ export default async ({ provide }: TestProject) => {
     }
     // The second build finds the first one's installed packages in Docker's cache.
     const next = buildNext(copy, images.next)
-    const [nsjail, dev] = await Promise.all([start("nsjail"), start("dev"), next])
     await docker(["network", "create", id])
-    const issuer = await startNeighbours(id, { image: images.app, tls, network: id }, { nsjail, dev })
+    const [nsjail, dev] = await Promise.all([start("nsjail", { network: id, as: names.compiler }), start("dev"), next])
+    const issuer = await startNeighbours(id, { image: images.app, tls, network: id }, dev)
+    if (nsjail.directory === undefined) throw new Error("nsjail runs in a directory of its own")
     provide("surroundings", {
       ...{ images, tls, network: id, issuer },
+      compiler: { project: nsjail.project, directory: nsjail.directory },
       tokens: { nsjail: nsjail.token, dev: dev.token },
     })
     return stop
