@@ -1,4 +1,5 @@
 /** SQLite under DATA_DIR: the connection, its pragmas and the migrations that run at boot. */
+import { join } from "node:path"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
@@ -19,6 +20,9 @@ const Pragmas = Layer.effectDiscard(
     yield* sql`PRAGMA synchronous = NORMAL`
   }),
 )
+
+/** Where the app, the owner's command and the backup find it. */
+export const databaseFile = (dataDir: string): string => join(dataDir, "app.sqlite")
 
 /** `filename` is a path, or ":memory:" in tests. */
 export const sqlLayer = (filename: string) =>

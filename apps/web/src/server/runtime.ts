@@ -34,6 +34,7 @@ import {
   CompileLogSql,
   CompilerRemote,
   databaseAnswers,
+  databaseFile,
   IdentityProviderOidc,
   LearnerDirectorySql,
   LearningStoreSql,
@@ -72,7 +73,7 @@ const Ports = Layer.unwrap(
         RateLimitsMemory,
         CatalogFromBundles(settings.catalogDir, technologies),
         TechnologiesStatic(technologies),
-      ).pipe(Layer.provideMerge(sqlLayer(`${settings.dataDir}/app.sqlite`)), Layer.provide(AccountCryptoLive)),
+      ).pipe(Layer.provideMerge(sqlLayer(databaseFile(settings.dataDir))), Layer.provide(AccountCryptoLive)),
     ),
   ),
 )
