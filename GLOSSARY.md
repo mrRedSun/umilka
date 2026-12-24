@@ -177,9 +177,21 @@ _Avoid_: trusted, verified
 The isolated environment where the server compiles learner code. It never runs the programs it builds.
 _Avoid_: jail (except for the per-job mechanism), container, runner
 
+**Compile worker**:
+One running compile service with its jail, usually a small VM. The app gives it jobs; it knows nothing of learners or of other compile workers.
+_Avoid_: worker alone (the browser has Web Workers), compile server, node
+
 **Compile job**:
-One request to the sandbox to build one set of files.
+One request to a compile worker to build one set of files.
 _Avoid_: build, task
+
+**Slot**:
+Room for one compile job on a compile worker. A worker says how many it has.
+_Avoid_: permit, thread
+
+**Queue**:
+The compile jobs that wait in the app for a slot. Learners take turns.
+_Avoid_: backlog, pool (that is the compile workers)
 
 **Artifact**:
 A compiled program, identified by a digest of exactly what was compiled.
