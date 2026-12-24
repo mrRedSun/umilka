@@ -382,7 +382,7 @@ Docker 29.
 | `update` | 60 s, with a restart |
 | `apply` | 24 s, with the image on its way over ssh |
 | after `qm start` | 22 s until it compiles again. The app gave it jobs again by itself |
-| memory in use, after 40 compiles and all the bombs below | 399 MiB of 961 |
+| memory in use, after 66 compiles, all the bombs below among them | 399 MiB of 961 |
 | two learners at the same moment | the second one waited 0.14 s. Both had their answer in less than half a second |
 
 - **The firewall.** Port 8787 answered the app's host. The Proxmox host and three other machines on the same network
