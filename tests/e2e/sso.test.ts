@@ -119,6 +119,29 @@ describe("with single sign-on and passwords", () => {
     await other.getByText("You could not sign in any more.").waitFor()
   })
 
+  it("makes an admin only of somebody who has linked single sign-on", async () => {
+    const admin = (await open("/admin/users", linked("ada", "person-1", { role: "admin", method: "oidc" }))).page
+    const bob = (await open("/settings", seed(app, "bob"))).page
+    await admin.reload()
+    const promote = async () => {
+      await admin.getByRole("button", { name: "Make an admin of bob" }).click()
+      await admin.getByRole("alertdialog").getByRole("button", { name: "Make an admin" }).click()
+    }
+    await promote()
+    await admin.getByRole("alert").getByText("They have to link it in their settings first.").waitFor()
+    await admin.getByRole("button", { name: "Make an admin of bob" }).waitFor()
+
+    issuer.knobs.person = "person-2"
+    await forms(bob).press("Link Example ID")
+    await bob.getByText("person-2").waitFor()
+    await promote()
+    await admin.getByText("bob is an admin now.").waitFor()
+    await bob.goto(`${app.server().origin}/admin`)
+    await heading(bob, "Sign in once more")
+    await forms(bob).press("Sign in with Example ID")
+    await heading(bob, "Users")
+  })
+
   it("sends an admin who came in with a password through single sign-on first", async () => {
     const { page } = await open("/admin/invites", linked("ada", "person-1", { role: "admin" }))
     await heading(page, "Sign in once more")

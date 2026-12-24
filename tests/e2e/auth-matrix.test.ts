@@ -54,6 +54,7 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   CreateReset: { userId: "0".repeat(26) },
   RemoveTotp: { userId: "0".repeat(26) },
   SetDisabled: { userId: "0".repeat(26), disabled: true },
+  SetRole: { userId: "0".repeat(26), role: "admin" },
 }
 const isContract = (name: string): name is ContractName => name in inputs
 const all = Object.values(contracts).flatMap((contract) =>
@@ -222,6 +223,7 @@ describe("with accounts", () => {
       ["CreateInvite", { role: "owner" }],
       ["RevokeInvite", { id: "0".repeat(63) }],
       ["SetDisabled", { userId: "ada", disabled: true }],
+      ["SetRole", { userId: "0".repeat(26), role: "owner" }],
       ["GetUsers", { after: "x".repeat(65) }],
       ["GetAuditLog", { before: 1.5 }],
     ]
