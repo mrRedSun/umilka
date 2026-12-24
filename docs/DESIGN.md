@@ -1120,7 +1120,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
-| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to an nsjail compiler: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, a dev-jail compiler refused; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
+| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to an nsjail compiler: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
 | Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
@@ -1128,7 +1128,8 @@ with its name. Production refuses insecure combinations instead of warning.
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
 licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
 release does, scans them and rehearses the push. The sandbox and browser suites are
-CI jobs of their own, because they need Docker and Chromium.
+CI jobs of their own, because they need Docker and Chromium. `tools/ci.ts` decides which of these jobs a
+change needs. It leaves a job out only when it is certain; a release and the weekly run have all of them.
 
 ## Deployment
 
@@ -1147,7 +1148,8 @@ CI jobs of their own, because they need Docker and Chromium.
   check passes, tagged with the version and the commit SHA. Compose files reference digests. A tag on
   `main` starts it ([RELEASES.md](RELEASES.md)).
 - Backups: a one-shot compose service copies SQLite with `VACUUM INTO` while the app runs, every night
-  from a systemd timer of the host. It has no network and no secret. A copy gets its name after an
+  from a systemd timer of the host. It has no network and no secret, so the call that tells a monitor about
+  a good copy is made by the host's unit. A copy gets its name after an
   integrity check, and the newest 14 are kept. The same service restores, and refuses while the app has
   the database open.
 - Upgrade order: compiler first (profiles are additive), then app. Rollback: the previous digest.

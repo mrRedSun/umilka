@@ -505,6 +505,11 @@
 .fold[open] > summary::before {
   rotate: 135deg;
 }
+@media (prefers-reduced-motion: reduce) {
+  .fold > summary::before {
+    transition: none;
+  }
+}
 @media (hover: hover) {
   .fold > summary:hover {
     text-decoration: underline;
