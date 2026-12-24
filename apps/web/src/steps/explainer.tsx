@@ -25,7 +25,7 @@ export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status
       <StepBar
         tone={isDone(status) ? "done" : "plain"}
         message={
-          problem !== null ? <Problem>{problem}</Problem> : isDone(status) && <Passed moving={false}>Done</Passed>
+          problem !== null ? <Problem>{problem}</Problem> : isDone(status) && <Passed moving={false}>Step done</Passed>
         }
       >
         <Button variant="primary" inactive={busy} aria-busy={busy || undefined} onClick={proceed}>

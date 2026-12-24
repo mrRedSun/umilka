@@ -177,7 +177,7 @@ const QuestionView = ({
       <StepBar
         tone={right && done ? "done" : "plain"}
         message={
-          problem !== null ? <Problem>{problem}</Problem> : right && done && <Passed moving={false}>Done</Passed>
+          problem !== null ? <Problem>{problem}</Problem> : right && done && <Passed moving={false}>Step done</Passed>
         }
       >
         <Button variant="primary" type="submit" inactive={busy} aria-busy={busy || undefined}>

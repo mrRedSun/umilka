@@ -154,7 +154,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
           ? "Done, with the solution."
           : justPassed
             ? "All checks passed. Well done."
-            : "Done"}
+            : "Step done"}
       </Passed>
     ) : (
       // On a phone the line above the title says it, and the room is for the code.
@@ -166,7 +166,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   return (
     <>
       <div className="lesson-content lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="space-y-12 px-4 pb-12 sm:px-8 lg:pb-16">
+        <div className="space-y-12 px-4 pb-14 sm:px-8 lg:pb-16">
           <div>
             {heading}
             <DocView doc={view.instructions} />

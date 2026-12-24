@@ -532,11 +532,9 @@ dialog.note[open]::backdrop {
   }
 }
 
-/* A button is a pill that rises under the pointer and gives way when pressed. */
+/* A button is a pill that lights up under the pointer and gives way when pressed. It is back at once. */
 .press {
   transition:
-    translate 120ms var(--ease-out),
-    scale 120ms var(--ease-out),
     box-shadow 120ms,
     background-color 120ms;
 }
@@ -545,7 +543,6 @@ dialog.note[open]::backdrop {
 }
 @media (hover: hover) {
   .press:not([aria-disabled="true"]):hover {
-    translate: 0 -1px;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--press) 35%, transparent);
   }
   .press-line:not([aria-disabled="true"]):hover {
@@ -555,15 +552,15 @@ dialog.note[open]::backdrop {
 .press:not([aria-disabled="true"]):active {
   translate: 0 1px;
   scale: 0.98;
+  transition:
+    translate 80ms var(--ease-out),
+    scale 80ms var(--ease-out);
 }
 .press[aria-disabled="true"]:not(.arriving, [aria-busy="true"]) {
   opacity: 0.55;
 }
 @media (prefers-reduced-motion: reduce) {
-  .press {
-    transition-property: box-shadow, background-color;
-  }
-  .press:not([aria-disabled="true"]):is(:hover, :active) {
+  .press:not([aria-disabled="true"]):active {
     translate: none;
     scale: none;
   }
