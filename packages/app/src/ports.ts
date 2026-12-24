@@ -98,6 +98,12 @@ export interface WaysIn {
   readonly password: boolean
 }
 
+/** Part of a list, and how long all of it is. */
+export interface Listed<A> {
+  readonly rows: ReadonlyArray<A>
+  readonly total: number
+}
+
 export interface UserListed extends Omit<UserRow, "passwordHash" | "totp"> {
   readonly hasPassword: boolean
   readonly totpOn: boolean
@@ -233,11 +239,11 @@ export class AccountStore extends Context.Service<
       ways: { readonly own: WaysIn; readonly admin: WaysIn },
     ) => Effect.Effect<"unlinked" | "none" | "last-way-in" | "last-admin">
 
-    /** In the order of their names, after `after`. */
+    /** In the order of their usernames, after `after`. `search` is part of a username or name, in any case. */
     readonly listUsers: (
-      page: { readonly after: string | null; readonly limit: number },
+      page: { readonly after: string | null; readonly limit: number; readonly search: string | null },
       provider: string | null,
-    ) => Effect.Effect<ReadonlyArray<UserListed>>
+    ) => Effect.Effect<Listed<UserListed>>
     /** The ones that can still be used, newest first. */
     readonly listInvites: (limit: number) => Effect.Effect<ReadonlyArray<InviteListed>>
     /** False when there is no such invite any more. */
@@ -455,24 +461,26 @@ export class CompileLog extends Context.Service<
 // ---------------------------------------------------------------------------------------------
 // Cross-cutting
 
-export type AuditAction =
-  | "sign-in"
-  | "sign-in-failed"
-  | "sign-out"
-  | "password-changed"
-  | "password-reset"
-  | "totp-enabled"
-  | "totp-disabled"
-  | "identity-linked"
-  | "identity-unlinked"
-  | "invite-created"
-  | "invite-accepted"
-  | "invite-revoked"
-  | "reset-created"
-  | "user-disabled"
-  | "user-enabled"
-  | "role-changed"
-  | "setup-completed"
+export const AuditAction = Schema.Literals([
+  "sign-in",
+  "sign-in-failed",
+  "sign-out",
+  "password-changed",
+  "password-reset",
+  "totp-enabled",
+  "totp-disabled",
+  "identity-linked",
+  "identity-unlinked",
+  "invite-created",
+  "invite-accepted",
+  "invite-revoked",
+  "reset-created",
+  "user-disabled",
+  "user-enabled",
+  "role-changed",
+  "setup-completed",
+])
+export type AuditAction = typeof AuditAction.Type
 
 /** Words from this list only, so no token, password, code or typed name can end up in the log. */
 export interface AuditDetail {
@@ -483,6 +491,13 @@ export interface AuditDetail {
   /** `owner`: at the server's command line. */
   readonly by?: "owner"
   readonly sessions?: "others" | "all"
+}
+
+/** Null leaves nothing out. */
+export interface AuditFilter {
+  /** A whole username: whoever did it, or whom it was done to. */
+  readonly user: string | null
+  readonly action: AuditAction | null
 }
 
 /** An entry with the names the accounts have now. */
@@ -508,10 +523,9 @@ export class AuditLog extends Context.Service<
       readonly detail: AuditDetail
     }) => Effect.Effect<void>
     /** Newest first, before the entry with id `before`. */
-    readonly page: (page: {
-      readonly before: number | null
-      readonly limit: number
-    }) => Effect.Effect<ReadonlyArray<AuditListed>>
+    readonly page: (
+      page: { readonly before: number | null; readonly limit: number } & AuditFilter,
+    ) => Effect.Effect<Listed<AuditListed>>
   }
 >()("app/AuditLog") {}
 

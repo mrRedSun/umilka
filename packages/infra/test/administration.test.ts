@@ -1,9 +1,9 @@
 /** What admins may do to accounts. Who counts as an admin is in auth.test.ts. */
 import { describe, expect, it } from "@effect/vitest"
-import { Administration, Auth, type Authorized, pageSize } from "@workspace/app"
+import { Administration, type AuditAction, Auth, type Authorized, pageSize } from "@workspace/app"
 import { Digest, type Role, UserId } from "@workspace/domain"
 import { Effect, type Layer, Option, Redacted } from "effect"
-import { SqlClient } from "effect/sql"
+import { SqlClient, type Statement } from "effect/sql"
 import { TestClock } from "effect/testing"
 import {
   accept,
@@ -103,7 +103,7 @@ describe("users", () => {
       yield* sql`
         INSERT INTO identities (provider, subject, user_id, created_at)
         SELECT 'https://old.example.org/', 'x', id, 0 FROM users WHERE username = 'ada'`
-      const { items, next } = yield* admin((s) => s.users(a, null))
+      const { items, next } = yield* admin((s) => s.users(a, { after: null, search: null }))
       expect(next).toBeNull()
       expect(items).toEqual([
         {
@@ -127,10 +127,68 @@ describe("users", () => {
           INSERT INTO users (id, username, display_name, role, created_at)
           VALUES (${String(i).padStart(26, "0")}, ${name}, ${name}, 'user', 0)`
       }
-      const first = yield* admin((s) => s.users(a, null))
-      const second = yield* admin((s) => s.users(a, first.next))
+      const first = yield* admin((s) => s.users(a, { after: null, search: null }))
+      const second = yield* admin((s) => s.users(a, { after: first.next, search: null }))
       expect([first.items.length, second.items.length, second.next]).toEqual([pageSize, 1, null])
       expect(new Set([...first.items, ...second.items].map(({ id }) => id)).size).toBe(pageSize + 1)
+    }))
+
+  /** Accounts straight in the database, by username. */
+  const people = (names: Readonly<Record<string, string>>) =>
+    SqlClient.SqlClient.use((sql) =>
+      Effect.forEach(Object.entries(names), ([username, name], i) => {
+        const id = String(i).padStart(26, "0")
+        return sql`
+          INSERT INTO users (id, username, display_name, role, created_at) VALUES (${id}, ${username}, ${name}, 'user', 0)`
+      }),
+    )
+
+  test("are found by any part of their username or name, whatever the case and the script", () =>
+    Effect.gen(function* () {
+      const a = yield* root
+      yield* people({
+        ...{ anna: "Grace", bea: "Joanna Doe", cyr: "Роман", umlaut: "Ärne", sharp: "Weiß" },
+        ...{ under_score: "One", underxscore: "Two", percent: "100% sure", hundred: "1000 sure" },
+        ...{ marks: "a*b?c[d]e^f", plain: "axbxcxd" },
+      })
+      const found = (search: string) =>
+        Effect.map(
+          admin((s) => s.users(a, { after: null, search })),
+          ({ items, total }) => {
+            expect(total, search).toBe(items.length)
+            return items.map(({ username }) => username)
+          },
+        )
+      for (const [search, names] of [
+        ["ANNA", ["anna", "bea"]],
+        ["doe", ["bea"]],
+        ["рОМ", ["cyr"]],
+        ["äR", ["umlaut"]],
+        ["weiß", ["sharp"]],
+        ["_", ["under_score"]],
+        ["0%", ["percent"]],
+        ["%", ["percent"]],
+        ["*", ["marks"]],
+        ["?C[D]e^", ["marks"]],
+        ["[a-z]", []],
+        ["' OR 1=1 --", []],
+      ] as const) {
+        expect(yield* found(search), search).toEqual(names)
+      }
+      expect(yield* found("")).toHaveLength(12)
+    }))
+
+  test("are found page by page, each once, with the number of all of them", () =>
+    Effect.gen(function* () {
+      const a = yield* root
+      const names = Array.from({ length: 2 * (pageSize + 5) }, (_, i) => `user-${String(i).padStart(3, "0")}`)
+      yield* people(Object.fromEntries(names.map((name, i) => [name, i % 2 === 0 ? "Even" : "Odd"])))
+      const first = yield* admin((s) => s.users(a, { after: null, search: "even" }))
+      const second = yield* admin((s) => s.users(a, { after: first.next, search: "even" }))
+      expect([first.items.length, second.items.length, second.next]).toEqual([pageSize, 5, null])
+      expect([first.total, second.total]).toEqual([pageSize + 5, pageSize + 5])
+      const seen = [...first.items, ...second.items].map(({ username }) => username)
+      expect(seen).toEqual(names.filter((_, i) => i % 2 === 0))
     }))
 
   test("get a reset link, unless they are disabled or not there", () =>
@@ -292,6 +350,8 @@ describe.each(fewerAdmins)("the last admin, to $what", ({ take }) => {
   )
 })
 
+const everything = { user: null, action: null }
+
 describe("the audit log", () => {
   test("says who did what to whom, newest first, in pages", () =>
     Effect.gen(function* () {
@@ -308,7 +368,7 @@ describe("the audit log", () => {
       yield* admin((s) => s.setDisabled(a, ada, true, there))
       yield* admin((s) => s.setDisabled(a, ada, false, there))
       yield* admin((s) => s.setRole(a, ada, "admin", there))
-      const log = yield* admin((s) => s.auditLog(a, null))
+      const log = yield* admin((s) => s.auditLog(a, { before: null, ...everything }))
       const line = ({ action, actor, subject, network, detail }: (typeof log.items)[number]) =>
         `${action} ${actor} ${subject} ${network} ${JSON.stringify(detail)}`
       expect(log.items.slice(0, 7).map(line)).toEqual([
@@ -321,10 +381,78 @@ describe("the audit log", () => {
         'invite-created root null 203.0.113.0/24 {"role":"admin"}',
       ])
       for (let i = 0; i < pageSize; i++) yield* admin((s) => s.setDisabled(a, ada, false, there))
-      const first = yield* admin((s) => s.auditLog(a, null))
-      const second = yield* admin((s) => s.auditLog(a, first.next))
+      const first = yield* admin((s) => s.auditLog(a, { before: null, ...everything }))
+      const second = yield* admin((s) => s.auditLog(a, { before: first.next, ...everything }))
       expect(first.items).toHaveLength(pageSize)
       expect(second.items.map(({ id }) => id)).toEqual(log.items.map(({ id }) => id))
       expect(second.next).toBeNull()
+    }))
+
+  test("shows what somebody did and what was done to them, page by page, each once", () =>
+    Effect.gen(function* () {
+      const a = yield* root
+      const token = yield* join("ada", "admin")
+      yield* join("bob")
+      const [ada, bob] = [yield* idOf("ada"), yield* idOf("bob")]
+      const theirs = yield* asAdmin(token)
+      for (let i = 0; i < pageSize; i++) {
+        yield* admin((s) => s.setDisabled(theirs, i % 2 === 0 ? bob : ada, false, home))
+        yield* admin((s) => s.setDisabled(a, i % 2 === 0 ? ada : bob, false, home))
+      }
+      const about = { user: "ada", action: null }
+      const first = yield* admin((s) => s.auditLog(a, { before: null, ...about }))
+      const second = yield* admin((s) => s.auditLog(a, { before: first.next, ...about }))
+      const seen = [...first.items, ...second.items]
+      // By ada: every round. To ada, by root: every other. And the account that began.
+      expect(seen).toHaveLength(pageSize + pageSize / 2 + 1)
+      expect([first.items.length, first.total, second.total, second.next]).toEqual([
+        pageSize,
+        seen.length,
+        seen.length,
+        null,
+      ])
+      expect(new Set(seen.map(({ id }) => id)).size).toBe(seen.length)
+      expect(seen.map(({ id }) => id)).toEqual(seen.map(({ id }) => id).toSorted((x, y) => y - x))
+      expect(seen.every(({ actor, subject }) => actor === "ada" || subject === "ada")).toBe(true)
+      expect(seen.some(({ actor }) => actor === "root")).toBe(true)
+    }))
+
+  test("is filtered by action, alone and with a user, and by nobody's name", () =>
+    Effect.gen(function* () {
+      const a = yield* root
+      yield* join("ada")
+      yield* join("adam")
+      const [ada, adam] = [yield* idOf("ada"), yield* idOf("adam")]
+      for (const id of [ada, adam]) yield* admin((s) => s.setDisabled(a, id, true, home))
+      yield* admin((s) => s.setDisabled(a, ada, false, home))
+      const lines = (user: string | null, action: AuditAction | null) =>
+        Effect.map(
+          admin((s) => s.auditLog(a, { before: null, user, action })),
+          ({ items, total }) => {
+            expect(total).toBe(items.length)
+            return items.map(({ action, subject }) => `${action} ${subject}`)
+          },
+        )
+      expect(yield* lines(null, "user-disabled")).toEqual(["user-disabled adam", "user-disabled ada"])
+      expect(yield* lines("ada", "user-disabled")).toEqual(["user-disabled ada"])
+      expect(yield* lines("ADA", null)).toEqual(["user-enabled ada", "user-disabled ada", "invite-accepted ada"])
+      expect(yield* lines("ad%", null)).toEqual([])
+      expect(yield* lines("nobody", null)).toEqual([])
+      expect(yield* lines("ada", "totp-enabled")).toEqual([])
+    }))
+
+  test("is filtered with an index, however long it is", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const plan = (condition: Statement.Fragment) =>
+        Effect.map(
+          sql<{ detail: string }>`
+            EXPLAIN QUERY PLAN SELECT id FROM audit_events WHERE id < 9 AND ${condition} ORDER BY id DESC LIMIT 9`,
+          (rows) => rows.map(({ detail }) => detail).join("\n"),
+        )
+      const byUser = yield* plan(sql`(actor_id = 'x' OR subject_id = 'x')`)
+      expect(byUser).toContain("audit_actor")
+      expect(byUser).toContain("audit_subject")
+      expect(yield* plan(sql`action = 'sign-in'`)).toContain("audit_action")
     }))
 })
