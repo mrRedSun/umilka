@@ -89,6 +89,10 @@ To fix one, take a newer base image: Dependabot proposes them each week. The two
 To live with one for a while, add it to `accepted` in that file with a reason and a last day. After that day, or once
 nothing matches it, the scan fails until somebody decides again.
 
+The scan does not see the Node that builds the images. That one moves by hand, in `.nvmrc`, `package.json` and
+the build stages together: a Dependabot pull request for the stages alone fails
+[a test](../tools/node-version.test.ts) until the other two follow.
+
 ## Whose work is in the images
 
 Both images are built from files that name their authors, and [tools/notices](../tools/notices) turns those
