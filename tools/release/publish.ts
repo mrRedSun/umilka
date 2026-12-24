@@ -3,7 +3,8 @@
  * scanned and tested, byte for byte, and writes published.json next to them. Only the last job of
  * .github/workflows/release.yml runs it. In this order:
  *
- *   1. The repository is private, and so is what the registry already has.
+ *   1. What the registry already has is private; if the repository is public, both packages must already
+ *      exist, because a workflow of a public repository creates a new package as public.
  *   2. No tag of this release belongs to other images. A release that stopped half way can go on; a
  *      version never changes.
  *   3. Push, the version last, so a version stands for a complete release.
@@ -12,7 +13,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
-import { type Image, images, isLocal, isPublic, nameOf, type Registry } from "./registry.ts"
+import { type Fetch, type Image, images, isLocal, isPublic, nameOf, type Registry } from "./registry.ts"
 import { main, run, skopeo } from "./tools.ts"
 import { isVersion } from "./version.ts"
 
@@ -30,6 +31,7 @@ export interface Release {
 }
 
 export type Digests = Readonly<Record<Image | "sources", string>>
+export type Visibility = "private" | "public"
 
 interface Push {
   readonly archive: string
@@ -45,7 +47,12 @@ const plan = ({ version, commit }: Release, digests: Digests): ReadonlyArray<Pus
     ...images.map((image) => ({ archive: `${image.slice("umilka-".length)}.tar`, image, tag, digest: digests[image] })),
   ])
 
-export const publish = async (registry: Registry, credentials: Credentials, release: Release): Promise<Digests> => {
+export const publish = async (
+  registry: Registry,
+  credentials: Credentials,
+  release: Release,
+  repository: Visibility = "public",
+): Promise<Digests> => {
   const { archives, version, commit } = release
   if (!isVersion(version)) throw new Error(`${version} is not a version like 1.2.3`)
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error(`${commit} is not a full commit`)
@@ -73,6 +80,24 @@ export const publish = async (registry: Registry, credentials: Credentials, rele
       }
     }
 
+    /** Whether the package already exists with at least one tag and these credentials can read it. */
+    const packageExists = (image: Image): boolean => {
+      const target = `docker://${nameOf(registry, image)}`
+      try {
+        const { Tags }: { Tags?: ReadonlyArray<string> | null } = JSON.parse(
+          call("list-tags", ...tls("tls-verify"), target),
+        )
+        return Array.isArray(Tags) && Tags.length > 0
+      } catch (cause) {
+        if (
+          cause instanceof Error &&
+          /manifest unknown|name unknown|not known to registry|\bnot found\b|\bdenied\b/i.test(cause.message)
+        )
+          return false
+        throw cause
+      }
+    }
+
     const digests = digestsOf(archives)
     for (const [image, archive] of [
       ["umilka-app", "app.tar"],
@@ -91,6 +116,16 @@ export const publish = async (registry: Registry, credentials: Credentials, rele
     for (const image of images)
       if (await isPublic(registry, image))
         throw new Error(`${nameOf(registry, image)} is public. Nothing was pushed. Make the package private first.`)
+    if (repository === "public")
+      for (const image of images)
+        if (!packageExists(image))
+          throw new Error(
+            `${nameOf(registry, image)} does not exist yet, or this workflow cannot read it. Nothing was pushed, ` +
+              "because a workflow of a public repository creates a new package as public. Push a first image by " +
+              "hand with a personal access token (no org.opencontainers.image.source label), check that the " +
+              'package is private, grant this repository write access under "Manage Actions access", and run ' +
+              "this job again.",
+          )
     const pushes = plan(release, digests)
     const present = pushes.map((push) => ({ ...push, now: digestAt(push.image, push.tag) }))
     for (const { image, tag, digest, now } of present)
@@ -139,15 +174,24 @@ export const digestsOf = (archives: string): Digests => {
   }
 }
 
-/** The packages take the repository's side when it is public, so this comes before anything else. */
-const requirePrivateRepository = async (repository: string, token: string): Promise<void> => {
-  const answer = await fetch(`https://api.github.com/repos/${repository}`, {
+/**
+ * Whether GitHub says the repository is private or public. A workflow of a public repository creates new
+ * packages as public, so `publish` refuses to create one unless GitHub explicitly says private.
+ */
+export const repositoryVisibility = async (
+  repository: string,
+  token: string,
+  request: Fetch = fetch,
+): Promise<Visibility> => {
+  const answer = await request(`https://api.github.com/repos/${repository}`, {
     headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json" },
     signal: AbortSignal.timeout(30_000),
   })
   if (!answer.ok) throw new Error(`cannot tell whether the repository is private: GitHub answered ${answer.status}`)
   const { private: isPrivate }: { private?: unknown } = await answer.json()
-  if (isPrivate !== true) throw new Error("the repository is not private. Nothing was pushed.")
+  if (typeof isPrivate !== "boolean")
+    throw new Error("cannot tell whether the repository is private: GitHub did not say")
+  return isPrivate ? "private" : "public"
 }
 
 if (import.meta.main) {
@@ -158,12 +202,13 @@ if (import.meta.main) {
       throw new Error("usage: publish.ts <directory of archives> <version> <commit>")
     if (!GITHUB_REPOSITORY || !GITHUB_ACTOR || !GITHUB_TOKEN)
       throw new Error("this runs in .github/workflows/release.yml; docs/RELEASES.md says how a release is made")
-    await requirePrivateRepository(GITHUB_REPOSITORY, GITHUB_TOKEN)
+    const repository = await repositoryVisibility(GITHUB_REPOSITORY, GITHUB_TOKEN)
     const registry = { host: "ghcr.io", owner: GITHUB_REPOSITORY.split("/")[0]?.toLowerCase() ?? "" }
     const digests = await publish(
       registry,
       { user: GITHUB_ACTOR, password: GITHUB_TOKEN },
       { archives, version, commit },
+      repository,
     )
     writeFileSync(join(archives, "published.json"), `${JSON.stringify({ registry, digests }, null, 1)}\n`)
     process.stdout.write(`${readFileSync(join(archives, "published.json"), "utf8")}`)

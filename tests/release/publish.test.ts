@@ -6,11 +6,14 @@
 import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { digestsOf, publish } from "../../tools/release/publish.ts"
 import { images, manifestTypes, nameOf, type Registry } from "../../tools/release/registry.ts"
+import { skopeo } from "../../tools/release/tools.ts"
 import { writeArchives } from "./archives.ts"
 
 const registryImage =
@@ -72,7 +75,7 @@ describe("a release", () => {
     async ([from, version, revision]) => {
       const archives = from === "small ones" ? writeArchives(work, version, revision) : from
       const registry = await startPrivate()
-      const digests = await publish(registry, credentials, { archives, version, commit: revision })
+      const digests = await publish(registry, credentials, { archives, version, commit: revision }, "private")
       expect(digests).toEqual(digestsOf(archives))
       for (const image of images)
         for (const tag of [version, revision]) {
@@ -82,14 +85,52 @@ describe("a release", () => {
     },
   )
 
+  it("from a public repository goes on when both packages exist and are private", async () => {
+    const registry = await startPrivate()
+    const first = writeArchives(work, "0.1.0", commit)
+    await publish(registry, credentials, { archives: first, version: "0.1.0", commit }, "private")
+
+    const nextCommit = "d".repeat(40)
+    const second = writeArchives(work, "0.2.0", nextCommit, "second")
+    const digests = await publish(registry, credentials, { archives: second, version: "0.2.0", commit: nextCommit })
+    expect(digests).toEqual(digestsOf(second))
+    for (const image of images)
+      for (const tag of ["0.2.0", nextCommit]) {
+        expect(await pull(registry, image, tag), `${image}:${tag}`).toBe(digests[image])
+        expect(await pull(registry, image, `${tag}-sources`), `${image}:${tag}-sources`).toBe(digests.sources)
+      }
+  })
+
+  it("from a public repository stops before pushing when a package is missing", async () => {
+    const registry = await startPrivate()
+    const archives = writeArchives(work, "1.0.0", commit)
+    const missingBoth = publish(registry, credentials, { archives, version: "1.0.0", commit }, "public")
+    await expect(missingBoth).rejects.toThrow(/does not exist yet[\s\S]*Nothing was pushed[\s\S]*by hand/)
+    expect(await pull(registry, "umilka-app", "1.0.0")).toBe(404)
+
+    // Even when the first package exists privately, a missing second package stops before anything is pushed.
+    docker(
+      ...["run", "--rm", "--network", "host", "--volume", `${archives}:/archives:ro`, skopeo, "copy"],
+      ...["--dest-tls-verify=false", "--dest-creds", `${credentials.user}:${credentials.password}`],
+      "oci-archive:/archives/app.tar",
+      `docker://${nameOf(registry, "umilka-app")}:seed`,
+    )
+    const missingOne = publish(registry, credentials, { archives, version: "1.0.0", commit }, "public")
+    await expect(missingOne).rejects.toThrow(`${nameOf(registry, "umilka-compiler")} does not exist yet`)
+    expect(await pull(registry, "umilka-app", "1.0.0")).toBe(404)
+    expect(await pull(registry, "umilka-compiler", "1.0.0")).toBe(404)
+  })
+
   it("that stopped half way goes on, and never replaces what is there", async () => {
     const [registry, archives] = [await startPrivate(), writeArchives(work, "1.0.0", commit)]
     const release = { archives, version: "1.0.0", commit }
-    const digests = await publish(registry, credentials, release)
-    await expect(publish(registry, credentials, release)).resolves.toEqual(digests)
+    const digests = await publish(registry, credentials, release, "private")
+    await expect(publish(registry, credentials, release, "public")).resolves.toEqual(digests)
 
     const other = writeArchives(work, "1.0.0", commit, "second")
-    await expect(publish(registry, credentials, { ...release, archives: other })).rejects.toThrow("is another image")
+    await expect(publish(registry, credentials, { ...release, archives: other }, "public")).rejects.toThrow(
+      "is another image",
+    )
     expect(await pull(registry, "umilka-app", "1.0.0")).toBe(digests["umilka-app"])
   })
 
@@ -100,7 +141,7 @@ describe("a release", () => {
       { version: "1.0.0", commit: "d".repeat(40) },
     ]
     for (const release of wrong)
-      await expect(publish(registry, credentials, { archives, ...release })).rejects.toThrow(
+      await expect(publish(registry, credentials, { archives, ...release }, "private")).rejects.toThrow(
         "app.tar is umilka-app 1.0.0",
       )
     expect(await pull(registry, "umilka-app", "1.0.1")).toBe(404)
@@ -109,17 +150,47 @@ describe("a release", () => {
   it("fails when a stranger can pull it, and pushes nothing to a package that is public already", async () => {
     const registry = await startRegistry()
     const archives = writeArchives(work, "1.0.0", commit)
-    const pushed = publish(registry, credentials, { archives, version: "1.0.0", commit })
+    const pushed = publish(registry, credentials, { archives, version: "1.0.0", commit }, "private")
     await expect(pushed).rejects.toThrow(`${nameOf(registry, "umilka-app")} IS PUBLIC`)
     const next = { version: "1.0.1", commit: "d".repeat(40) }
-    const again = publish(registry, credentials, { archives: writeArchives(work, next.version, next.commit), ...next })
-    await expect(again).rejects.toThrow("Nothing was pushed")
+    const again = publish(
+      registry,
+      credentials,
+      { archives: writeArchives(work, next.version, next.commit), ...next },
+      "public",
+    )
+    await expect(again).rejects.toThrow("is public. Nothing was pushed")
     for (const tag of [next.version, next.commit]) expect(await pull(registry, "umilka-app", tag)).toBe(404)
+  })
+
+  it("stops before pushing when package visibility cannot be told", async () => {
+    const methods: Array<string> = []
+    const server = createServer((request, response) => {
+      methods.push(request.method ?? "")
+      response.writeHead(503).end()
+    })
+    await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready))
+    try {
+      const { port } = server.address() as AddressInfo
+      const registry = { host: `localhost:${port}`, owner: "somebody" }
+      const archives = writeArchives(work, "1.0.0", commit)
+      await expect(publish(registry, credentials, { archives, version: "1.0.0", commit }, "public")).rejects.toThrow(
+        `cannot tell whether ${nameOf(registry, "umilka-app")} is private: the registry answered 503`,
+      )
+      expect(methods).toEqual(["GET"])
+    } finally {
+      await new Promise<void>((closed) => server.close(() => closed()))
+    }
   })
 
   it("fails with a wrong password", async () => {
     const [registry, archives] = [await startPrivate(), writeArchives(work, "1.0.0", commit)]
-    const pushed = publish(registry, { ...credentials, password: "wrong" }, { archives, version: "1.0.0", commit })
+    const pushed = publish(
+      registry,
+      { ...credentials, password: "wrong" },
+      { archives, version: "1.0.0", commit },
+      "public",
+    )
     await expect(pushed).rejects.toThrow(/unauthorized|authentication required/i)
   })
 })
