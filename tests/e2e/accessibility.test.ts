@@ -55,11 +55,37 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
     },
   ],
   [
+    "a thread to the code",
+    step("values", "variables"),
+    async (page) => {
+      await page.locator(".cm-content").first().waitFor()
+      await page.locator(".code-link").first().focus()
+      await page.locator(".cm-lens").waitFor()
+    },
+  ],
+  [
+    "an example of several that does not compile",
+    step("arithmetic", "type-inference"),
+    async (page) => {
+      await page.getByRole("tab", { name: "Example 2" }).click()
+      await page.getByRole("region", { name: "Example 2" }).getByRole("button", { name: "Run" }).click()
+      await page.getByText("This does not compile, on purpose:").waitFor()
+    },
+  ],
+  [
+    "everything that is folded, open",
+    step("arithmetic", "arithmetic"),
+    async (page) => {
+      await page.getByText("More to explore", { exact: true }).click()
+      await page.getByText("What changed", { exact: true }).click()
+    },
+  ],
+  [
     "compile error",
     step("values", "make-it-mutable"),
     async (page) => {
       await exercise(page).run.click()
-      await page.getByText("does not compile:").waitFor()
+      await page.getByRole("button", { name: /^Go to line/ }).waitFor()
     },
   ],
   [
@@ -143,8 +169,8 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
     step("values", "values-quiz"),
     async (page) => {
       await page.getByRole("radio", { name: "let temperature = 20;" }).check()
-      await page.getByRole("button", { name: "Check" }).click()
-      await page.getByText("Not quite").waitFor()
+      await page.getByRole("button", { name: "Check answer" }).click()
+      await page.getByText("Not right", { exact: true }).waitFor()
     },
   ],
 ]

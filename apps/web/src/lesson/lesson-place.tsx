@@ -1,5 +1,6 @@
 /** Where the learner is in the lesson, in the bottom bar: the way back, and every step with its state. */
 import { Link } from "@tanstack/react-router"
+import type { StepSlot } from "@workspace/app"
 import { ArrowLeft } from "lucide-react"
 import { State, StateIcon } from "../components/state.tsx"
 import { Seam, stepColumns } from "../components/stitches.tsx"
@@ -7,10 +8,10 @@ import { buttonVariants } from "../components/ui/button.tsx"
 import { Tooltip, TooltipProvider } from "../components/ui/tooltip.tsx"
 import { cn } from "../lib/cn.ts"
 import { isDone } from "../steps/types.ts"
-import type { OpenLesson } from "./open-lesson.tsx"
 import { progressOf, statusWords } from "./status.tsx"
+import type { Lesson } from "./use-lesson.ts"
 
-export const LessonPlace = ({ lesson, current }: OpenLesson) => {
+export const LessonPlace = ({ lesson, current }: { readonly lesson: Lesson; readonly current: StepSlot }) => {
   const { page, statusOf } = lesson
   const { steps } = page
   const index = steps.indexOf(current)

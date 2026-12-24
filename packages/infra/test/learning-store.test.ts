@@ -57,7 +57,6 @@ describe("LearningStore", () => {
         firstCompletedAt: null,
         updatedAt: 1,
       })
-      expect((yield* store((s) => s.records(ada, courseId, [other]))).size).toBe(0)
       expect((yield* store((s) => s.records(ada, CourseId.make("python")))).size).toBe(0)
     }).pipe(Effect.provide(Store)),
   )

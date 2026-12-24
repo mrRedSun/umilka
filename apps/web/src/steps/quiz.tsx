@@ -1,14 +1,22 @@
-/** One question at a time, graded on the server. Wrong answers cost nothing and can be tried again. */
+/**
+ * One question at a time, graded on the server: the question and its code on one side, the answers on the
+ * other. What is said about an answer is said in it. Wrong answers cost nothing and can be tried again.
+ */
 import type { FeedbackOf, OptionId, QuestionId, ViewOf } from "@workspace/domain"
-import { type FormEvent, useId, useState } from "react"
+import { ArrowRight, CornerDownLeft } from "lucide-react"
+import { type FormEvent, useEffect, useId, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { State, StateIcon } from "../components/state.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { CodeBlockView } from "../lesson/code-block.tsx"
-import { Onward, Passed, StepBar } from "../lesson/step-bar.tsx"
+import { Desk } from "../lesson/desk.tsx"
+import { FallingStitches } from "../lesson/falling-stitches.tsx"
+import { Onward, Problem, StepBar } from "../lesson/step-bar.tsx"
+import { behaviour } from "../lib/calm.ts"
 import { cn } from "../lib/cn.ts"
 import { usePageActions } from "../palette/page-actions.ts"
-import { isDone, type StepRenderer, type StepRendererProps } from "./types.ts"
+import { letterAt, useLetters } from "./quiz-letters.ts"
+import { isDone, type StepRenderer } from "./types.ts"
 
 type Question = ViewOf<"quiz">["questions"][number]
 type Feedback = FeedbackOf<"quiz">
@@ -26,33 +34,58 @@ export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, credits, place, 
       0,
     ),
   )
+  /** The learner went from question to question, so this one comes in. */
+  const [moved, setMoved] = useState(false)
+  const [justDone, setJustDone] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
+
+  const done = isDone(status)
+  const onward = done ? next.label : "Next"
+  usePageActions([{ title: onward, run: next.go }])
+
   const question = questions[index]
   if (question === undefined) return null
-
-  const following = questions[index + 1]
+  const number = index + 1
+  const isLast = number === questions.length
   return (
-    <QuestionView
-      key={question.id}
-      {...{ heading, credits, place }}
-      question={question}
-      position={`Question ${index + 1} of ${questions.length}`}
-      feedback={feedback.get(question.id) ?? null}
-      answer={async (selected) => {
-        const sent = await send({ _tag: "Answer", questionId: question.id, selected })
-        if (!sent.ok) return sent.message
-        setFeedback((before) => new Map(before).set(question.id, sent.feedback))
-        return null
-      }}
-      retry={() =>
-        setFeedback((before) => {
-          const after = new Map(before)
-          after.delete(question.id)
-          return after
-        })
-      }
-      done={isDone(status)}
-      next={following === undefined ? next : { label: "Next question", go: () => setIndex(index + 1) }}
-    />
+    <>
+      <QuestionView
+        key={question.id}
+        {...{ heading, credits, moved, button }}
+        question={question}
+        position={`Question ${number} of ${questions.length}`}
+        feedback={feedback.get(question.id) ?? null}
+        answer={async (selected) => {
+          const sent = await send({ _tag: "Answer", questionId: question.id, selected })
+          if (!sent.ok) return sent.message
+          setFeedback((before) => new Map(before).set(question.id, sent.feedback))
+          if (!done && isDone(sent.status)) setJustDone(true)
+          return null
+        }}
+        retry={() =>
+          setFeedback((before) => {
+            const after = new Map(before)
+            after.delete(question.id)
+            return after
+          })
+        }
+        ending={
+          isLast
+            ? { words: done ? `All ${questions.length} questions answered.` : "", go: next.go }
+            : {
+                go: () => {
+                  setMoved(true)
+                  setIndex(index + 1)
+                },
+              }
+        }
+      />
+      <StepBar place={place} done={done} spreadsFrom={justDone ? button : null}>
+        <Button variant={done ? "primary" : "outline"} className="max-sm:px-4" onClick={next.go}>
+          <Onward>{onward}</Onward>
+        </Button>
+      </StepBar>
+    </>
   )
 }
 
@@ -68,12 +101,12 @@ const QuestionView = ({
   feedback,
   answer,
   retry,
-  done,
-  next,
+  ending,
+  moved,
+  button,
   heading,
   credits,
-  place,
-}: Pick<StepRendererProps<"quiz">, "heading" | "credits" | "place"> & {
+}: Pick<Parameters<typeof QuizStep>[0], "heading" | "credits"> & {
   readonly question: Question
   readonly position: string
   readonly feedback: Feedback | null
@@ -81,110 +114,173 @@ const QuestionView = ({
   readonly answer: (selected: ReadonlyArray<OptionId>) => Promise<string | null>
   /** Another option was chosen after a wrong answer. */
   readonly retry: () => void
-  /** The whole step, not this question. */
-  readonly done: boolean
-  readonly next: { readonly label: string; readonly go: () => void }
+  /** After the right answer: the next question, or the words that this was the last one. */
+  readonly ending: { readonly words?: string; readonly go: () => void }
+  readonly moved: boolean
+  readonly button: React.RefObject<HTMLButtonElement | null>
 }) => {
   const id = useId()
   const several = question.type === "multiple-choice"
-  const [selected, setSelected] = useState<ReadonlyArray<OptionId>>([])
+  const right = feedback?._tag === "Correct"
+  const wrong = feedback?._tag === "Incorrect"
+  const [selected, setSelected] = useState<ReadonlyArray<OptionId>>(() => (right ? feedback.chosen : []))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  /** Only an answer given just now is celebrated, not one from an earlier visit. */
-  const [fresh, setFresh] = useState(false)
-  const right = feedback?._tag === "Correct"
 
-  usePageActions(right ? [{ title: next.label, run: next.go }] : [])
+  const title = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (!moved) return
+    title.current?.focus({ preventScroll: true })
+    title.current?.scrollIntoView({ block: "nearest" })
+  }, [moved])
+
+  const isLastRight = right && ending.words !== undefined
+  usePageActions(right && !isLastRight ? [{ title: "Next question", run: ending.go }] : [])
 
   const choose = (option: OptionId, on: boolean) => {
+    // It is answered. The answers stay where they are, and so does the focus.
+    if (right || busy) return
     setProblem(null)
-    if (feedback?._tag === "Incorrect") retry()
+    if (wrong) retry()
     setSelected((before) => (several ? [...before.filter((o) => o !== option), ...(on ? [option] : [])] : [option]))
+    // In a small window the way on may be below.
+    button.current?.scrollIntoView({ block: "nearest", behavior: behaviour() })
   }
+  const options = useRef<HTMLFieldSetElement>(null)
+  useLetters(options)
+
   const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (right) return next.go()
-    if (selected.length === 0) return setProblem("Choose an answer first.")
+    if (right) return ending.go()
+    if (busy) return
+    if (selected.length === 0) {
+      setProblem("Choose an answer first.")
+      options.current?.querySelector("input")?.focus()
+      return
+    }
     setBusy(true)
-    setFresh(true)
     setProblem(await answer(selected))
     setBusy(false)
   }
 
+  /** In the answer it is about, or under all of them when several belong together. */
+  const verdict =
+    feedback === null ? null : (
+      <div className="settle">
+        <p className={several ? "flex items-center gap-2.5 font-bold" : "sr-only"}>
+          {several && <StateIcon is={right ? "done" : "failed"} className="text-current" />}
+          {right ? "Right." : "Not right."}
+        </p>
+        {right ? (
+          <DocView doc={feedback.explanation} />
+        ) : feedback._tag === "Incorrect" && feedback.hint !== null ? (
+          <DocView doc={feedback.hint} />
+        ) : (
+          several && <p>Look at each answer again.</p>
+        )}
+      </div>
+    )
+
   return (
-    <form onSubmit={submit} noValidate className="contents">
-      <div className="lesson-content page">
-        {heading}
-        <fieldset aria-describedby={`${id}-feedback`}>
-          <legend className="w-full">
-            <span className="block text-muted-foreground">{position}</span>
-            <DocView doc={question.prompt} className="mt-1 font-bold text-heading leading-snug" />
-          </legend>
-          {question.code !== null && (
-            <div className="mt-4">
-              <CodeBlockView block={question.code} />
+    <Desk
+      label="Question"
+      className={cn("for-quiz", moved && "slides-in")}
+      reading={
+        <>
+          <div className="about">{heading}</div>
+          <div className="question">
+            <h2 ref={title} id={`${id}position`} tabIndex={-1} className="outline-none">
+              {position}
+            </h2>
+            <div id={`${id}prompt`}>
+              <DocView doc={question.prompt} className="ask mt-2.5 font-semibold text-heading leading-snug" />
+            </div>
+            {question.code !== null && (
+              <section aria-labelledby={`${id}code`} className="mt-9">
+                <h2 id={`${id}code`}>{question.code.title ?? "The program"}</h2>
+                <div className="mt-3">
+                  <CodeBlockView block={question.code} />
+                </div>
+              </section>
+            )}
+          </div>
+        </>
+      }
+    >
+      <div className="answers">
+        <form onSubmit={submit} noValidate>
+          <h2 id={`${id}how`}>{several ? "Choose every answer that is right" : "Choose one answer"}</h2>
+          <fieldset
+            ref={options}
+            aria-labelledby={`${id}position ${id}prompt`}
+            aria-describedby={`${id}how`}
+            className="mt-4 grid gap-3"
+          >
+            {question.options.map((option, index) => {
+              const chosen = selected.includes(option.id)
+              const says = chosen && feedback !== null && !several
+              return (
+                <div key={option.id} className={cn("choice", chosen && tone(feedback, several), right && "is-over")}>
+                  <label>
+                    <input
+                      type={several ? "checkbox" : "radio"}
+                      name={`${id}option`}
+                      value={option.id}
+                      checked={chosen}
+                      aria-disabled={right || undefined}
+                      aria-keyshortcuts={letterAt(index)}
+                      onChange={({ target }) => choose(option.id, target.checked)}
+                    />
+                    <span aria-hidden="true" className="letter">
+                      {letterAt(index)}
+                    </span>
+                    <DocView doc={option.text} className="min-w-0 flex-1 font-semibold" />
+                    {/* The input says that it is chosen, and the text below how it went. */}
+                    {chosen && (
+                      <span aria-hidden="true" className="ml-auto shrink-0 font-bold max-sm:[&_span>span]:sr-only">
+                        <State is={right ? "done" : says ? "failed" : "current"}>
+                          {right ? "Right" : says ? "Not right" : "Chosen"}
+                        </State>
+                      </span>
+                    )}
+                  </label>
+                  <div aria-live="polite" className="choice-words">
+                    {says && verdict}
+                  </div>
+                  {says && wrong && <FallingStitches />}
+                </div>
+              )
+            })}
+          </fieldset>
+          {several && (
+            <div aria-live="polite" className={cn("verdict", right && "on-done", wrong && "on-failed")}>
+              {verdict}
             </div>
           )}
-          {several && <p className="mt-5 text-muted-foreground">Choose every answer that is right.</p>}
-          <div className="mt-4 grid gap-3">
-            {question.options.map((option) => (
-              <label
-                key={option.id}
-                className={cn(
-                  "choice flex min-h-14 items-center gap-4 px-4 py-3",
-                  selected.includes(option.id) && tone(feedback, several),
-                )}
-              >
-                <input
-                  type={several ? "checkbox" : "radio"}
-                  name={`${id}-option`}
-                  value={option.id}
-                  checked={selected.includes(option.id)}
-                  disabled={right && selected.length > 0}
-                  onChange={({ target }) => choose(option.id, target.checked)}
-                />
-                <DocView doc={option.text} className="min-w-0 flex-1" />
-                {/* What is said below, once more where the eyes are. */}
-                {feedback !== null && selected.includes(option.id) && (right || !several) && (
-                  <span aria-hidden="true" className="settle shrink-0 font-bold max-sm:[&_span]:sr-only">
-                    <State is={right ? "done" : "failed"}>{right ? "Right" : "Not this one"}</State>
-                  </span>
-                )}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {/* Room for the answer is kept free, so nothing jumps when it comes. */}
-        <div id={`${id}-feedback`} aria-live="polite" className="mt-6 min-h-32">
-          {feedback?._tag === "Correct" && (
-            <>
-              <Passed moving={fresh}>Correct</Passed>
-              <DocView doc={feedback.explanation} className="mt-2" />
-            </>
-          )}
-          {feedback?._tag === "Incorrect" && (
-            <>
-              <p className="settle flex items-center gap-2.5 font-bold text-destructive">
-                <StateIcon is="failed" className="size-6" />
-                Not quite
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <Button
+              ref={button}
+              variant={isLastRight ? "outline" : "primary"}
+              type="submit"
+              inactive={busy || isLastRight}
+              aria-busy={busy || undefined}
+            >
+              {isLastRight ? "Answered" : right ? "Next question" : "Check answer"}
+              {right && !isLastRight && <ArrowRight aria-hidden="true" className="size-4.5" />}
+              {!right && <CornerDownLeft aria-hidden="true" className="key-hint size-4.5" />}
+            </Button>
+            {problem !== null ? (
+              <Problem>{problem}</Problem>
+            ) : (
+              <p className="font-semibold">
+                {wrong ? (several ? "Change your answer." : "Choose another answer.") : right ? ending.words : null}
               </p>
-              {feedback.hint === null ? (
-                <p className="mt-2">
-                  {several ? "Look at each answer again." : "Look again, then choose another answer."}
-                </p>
-              ) : (
-                <DocView doc={feedback.hint} className="mt-2" />
-              )}
-            </>
-          )}
-        </div>
-        {credits}
+            )}
+          </div>
+        </form>
+        {/* Not under the question: with the Tab key the answers come next. */}
+        <div className="credits">{credits}</div>
       </div>
-      <StepBar place={place} problem={problem} done={right && done}>
-        <Button variant="primary" className="max-sm:px-4" type="submit" inactive={busy} aria-busy={busy || undefined}>
-          {right ? <Onward>{next.label}</Onward> : "Check"}
-        </Button>
-      </StepBar>
-    </form>
+    </Desk>
   )
 }

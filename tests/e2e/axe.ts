@@ -22,6 +22,12 @@ export const accessibilityProblems = async (page: Page): Promise<ReadonlyArray<s
     await page.emulateMedia({ colorScheme: theme })
     await page.setViewportSize({ width, height: 844 })
     await page.waitForTimeout(250)
+    // The colours fade into the other theme, and on a busy machine that begins late.
+    await page.evaluate(() =>
+      Promise.allSettled(
+        document.getAnimations().flatMap((each) => (each instanceof CSSTransition ? [each.finished] : [])),
+      ),
+    )
     found.push(...(await problems(page)).map((problem) => `${theme} ${width}: ${problem}`))
   }
   return found

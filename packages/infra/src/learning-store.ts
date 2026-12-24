@@ -54,12 +54,12 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
       const sql = yield* SqlClient.SqlClient
       const random = yield* SecureRandom.SecureRandom
 
-      const readRecords = (userId: string, courseId: CourseId, steps?: ReadonlyArray<StepId>) =>
+      const readRecords = (userId: string, courseId: CourseId, stepId?: StepId) =>
         Effect.gen(function* () {
           const rows = yield* sql`
           SELECT course_id, step_id, kind, state_json, first_completed_at, updated_at FROM step_progress
           WHERE user_id = ${userId} AND course_id = ${courseId}
-          ${steps === undefined ? sql`` : sql`AND ${sql.in("step_id", steps)}`}`
+          ${stepId === undefined ? sql`` : sql`AND step_id = ${stepId}`}`
           return new Map((yield* records(rows)).map(recordOf))
         })
 
@@ -72,7 +72,7 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
         first_completed_at = excluded.first_completed_at, updated_at = excluded.updated_at`
 
       return LearningStore.of({
-        records: (userId, courseId, steps) => Effect.orDie(readRecords(userId, courseId, steps)),
+        records: (userId, courseId) => Effect.orDie(readRecords(userId, courseId)),
 
         allRecords: (userId) =>
           Effect.gen(function* () {
@@ -102,7 +102,7 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
           sql
             .withTransaction(
               Effect.gen(function* () {
-                const current = yield* Effect.orDie(readRecords(key.userId, key.courseId, [key.stepId]))
+                const current = yield* Effect.orDie(readRecords(key.userId, key.courseId, key.stepId))
                 const [next, result] = yield* f(current.get(key.stepId))
                 yield* Effect.orDie(write(key, next))
                 return result

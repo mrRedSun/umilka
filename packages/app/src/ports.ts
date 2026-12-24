@@ -325,11 +325,7 @@ export interface StoredDraft {
 export class LearningStore extends Context.Service<
   LearningStore,
   {
-    readonly records: (
-      userId: UserId,
-      courseId: CourseId,
-      steps?: ReadonlyArray<StepId>,
-    ) => Effect.Effect<ReadonlyMap<StepId, ProgressRecord>>
+    readonly records: (userId: UserId, courseId: CourseId) => Effect.Effect<ReadonlyMap<StepId, ProgressRecord>>
     /** Everything the learner has done, by course, in one read. */
     readonly allRecords: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, ReadonlyMap<StepId, ProgressRecord>>>
     /** When the learner last saved a draft in each course. */

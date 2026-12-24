@@ -46,12 +46,22 @@ describe("lesson", () => {
         "half NotStarted",
       ])
       expect(page.prev).toBeNull()
-      expect(page.next).toEqual({ lessonId: second, title: "Second" })
+      expect(page.course).toMatchObject({ lessons: 2, steps: 3 })
+      expect(page.lesson.number).toBe(1)
       expect(page.editor).toEqual({ vimMode: false })
       const next = yield* lesson(second)
       expect(next.prev).toEqual({ lessonId: first, title: "First" })
-      expect(next.next).toBeNull()
+      expect(next.lesson.number).toBe(2)
       expect(JSON.stringify([page, next, yield* course])).not.toContain("SECRET")
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("says where to go on: later in the course, then what was skipped, then nowhere", () =>
+    Effect.gen(function* () {
+      expect((yield* lesson()).next).toEqual({ lessonId: second, title: "Second", minutes: 5, wasSkipped: false })
+      expect((yield* lesson(second)).next).toEqual({ lessonId: first, title: "First", minutes: 10, wasSkipped: true })
+      yield* record(quiz, { _tag: "Answer", questionId: "one", selected: ["b"] })
+      expect((yield* lesson()).next).toBeNull()
     }).pipe(Effect.provide(App)),
   )
 
@@ -95,7 +105,7 @@ describe("lesson", () => {
       yield* record(quiz, { _tag: "Answer", questionId: "one", selected: ["a"] })
       expect((yield* slot(quiz, second)).recall).toEqual([])
       yield* record(quiz, { _tag: "Answer", questionId: "one", selected: ["b"] })
-      expect((yield* slot(quiz, second)).recall).toMatchObject([{ _tag: "Correct", questionId: "one" }])
+      expect((yield* slot(quiz, second)).recall).toMatchObject([{ _tag: "Correct", questionId: "one", chosen: ["b"] }])
     }).pipe(Effect.provide(App)),
   )
 })

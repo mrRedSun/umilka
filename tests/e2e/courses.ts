@@ -84,6 +84,22 @@ export const makeCatalog = (courses: ReadonlyArray<TestCourse>, { alone = false 
   return directory
 }
 
+/** Puts the built course into a catalog, with something changed in its steps. */
+export const writeChanged = (directory: string, change: (step: Step) => Step): void => {
+  const bundle = Schema.decodeUnknownSync(Bundle)(readFileSync(join(catalogDir, "rust-fundamentals.json"), "utf8"))
+  const [firstModule, ...modules] = bundle.course.modules
+  const [firstLesson, ...lessons] = firstModule.lessons
+  const changed = (lesson: Lesson): Lesson => {
+    const [first, ...rest] = lesson.steps
+    return { ...lesson, steps: [change(first), ...rest.map(change)] }
+  }
+  const course: Course = {
+    ...bundle.course,
+    modules: [{ ...firstModule, lessons: [changed(firstLesson), ...lessons.map(changed)] }, ...modules],
+  }
+  writeFileSync(join(directory, "rust-fundamentals.json"), Schema.encodeSync(Bundle)({ ...bundle, course }))
+}
+
 /** As long as a whole course will be, with names of every length. */
 export const longCourse: TestCourse = {
   id: "all-of-rust",

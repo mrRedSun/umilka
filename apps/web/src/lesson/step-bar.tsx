@@ -27,7 +27,9 @@ export const StepBar = ({
   useLayoutEffect(() => {
     const from = spreadsFrom?.current?.getBoundingClientRect()
     if (from === undefined || bar.current === null) return
-    bar.current.style.setProperty("--spread-from", `${from.left + from.width / 2}px`)
+    // A share of the bar, so the green still reaches both ends when the window changes afterwards.
+    const share = (from.left + from.width / 2) / bar.current.offsetWidth
+    bar.current.style.setProperty("--spread-from", `${Math.round(share * 1000) / 10}%`)
   }, [spreadsFrom])
   return (
     <div ref={bar} className={cn("step-bar", done && "on-done", done && spreadsFrom != null && "turns-done")}>
@@ -47,7 +49,7 @@ export const Onward = ({ children }: { readonly children: string }) => {
   const [first = "", ...rest] = children.split(" ")
   return (
     <>
-      <span>
+      <span className="whitespace-nowrap">
         {first}
         {rest.length > 0 && <span className="max-sm:sr-only"> {rest.join(" ")}</span>}
       </span>

@@ -159,8 +159,8 @@ describe("secrets", () => {
 
     await page.goto(`${app.server().origin}${step("arithmetic", "fibonacci-overflow")}`)
     await page.getByRole("radio", { name: /wrapping_add/ }).check()
-    await page.getByRole("button", { name: "Check" }).click()
-    await page.getByText("Not quite").waitFor()
+    await page.getByRole("button", { name: "Check answer" }).click()
+    await page.getByText("Not right", { exact: true }).waitFor()
     expect((await kinds()).sort()).toEqual(["fibonacci-overflow: feedback fix-the-overflow b", "fibonacci: hint 1"])
   })
 })

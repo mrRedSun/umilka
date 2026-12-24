@@ -6,6 +6,7 @@ import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRe
 import { useTechnology } from "../lesson/technology.tsx"
 import { cn } from "../lib/cn.ts"
 import { useVisitor } from "../lib/visitor.ts"
+import type { Box } from "./editor.ts"
 import { hiddenLinesLabel, plainRows } from "./hidden-lines.ts"
 import type { EditorSession } from "./session.ts"
 import { useVimMode } from "./vim-mode.tsx"
@@ -13,6 +14,15 @@ import { useVimMode } from "./vim-mode.tsx"
 export interface CodeEditorHandle {
   readonly goToLine: (line: number) => void
   readonly focus: () => void
+  /**
+   * Marks a piece of the code as it was written, or nothing. Returns the line where it is now, null when the
+   * learner took it out, and undefined as long as there is no editor.
+   */
+  readonly show: (code: string | null) => number | null | undefined
+  /** Around the marked code, in the window. */
+  readonly shownBox: () => Box | null
+  /** The line it is in now, or null when it was taken out. */
+  readonly shownLine: () => number | null
 }
 
 const noDiagnostics: ReadonlyArray<Diagnostic> = []
@@ -78,6 +88,7 @@ export const CodeEditor = ({
         readOnly,
         actions: () => session.actions,
         onChange: (text) => session.onChange(path, text),
+        onMoved: () => session.onMoved(),
       })
     keysInUse.current = wantedKeys.current
     const mode = latestKeymode.current(wantedKeys.current)
@@ -123,6 +134,9 @@ export const CodeEditor = ({
       kit.editor.goToLine(view.current, line)
     },
     focus: () => view.current?.focus(),
+    show: (code) => (kit === null || view.current === null ? undefined : kit.editor.showCode(view.current, code)),
+    shownBox: () => (kit === null || view.current === null ? null : kit.editor.shownBox(view.current)),
+    shownLine: () => (kit === null || view.current === null ? null : kit.editor.shownLine(view.current)),
   }))
 
   return (

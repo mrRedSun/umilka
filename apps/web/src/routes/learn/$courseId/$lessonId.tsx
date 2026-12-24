@@ -1,5 +1,5 @@
 /**
- * Lesson page: /learn/<course>/<lesson>?step=<step id>
+ * Lesson page: /learn/<course>/<lesson>?step=<step id>, and ?end=true once every step is done.
  * SSR renders the lesson and the current step from loader data; the editor and the technology's
  * runtime load after hydration. Without `step`, the page opens the first step that is not done.
  */
@@ -19,8 +19,8 @@ const decodeStep = Schema.decodeUnknownOption(StepId)
 
 export const Route = createFileRoute("/learn/$courseId/$lessonId")({
   // A step id that makes no sense opens the lesson all the same.
-  validateSearch: ({ step }: Record<string, unknown>): { step?: StepId } =>
-    Option.match(decodeStep(step), { onNone: () => ({}), onSome: (id) => ({ step: id }) }),
+  validateSearch: ({ step, end }: Record<string, unknown>): { step?: StepId; end?: true } =>
+    end === true ? { end } : Option.match(decodeStep(step), { onNone: () => ({}), onSome: (id) => ({ step: id }) }),
   loader: async ({ params, location, abortController: { signal } }) => {
     const input = Schema.decodeUnknownOption(Params)(params)
     if (Option.isNone(input)) throw notFound()
