@@ -32,7 +32,7 @@ const isTentative = (line: string) => (Number.parseInt(line.trim().split(/\s+/).
  * container is long healthy. Chromium then drops every connection it is about to make, with
  * ERR_NETWORK_CHANGED.
  */
-const networkIsSettled = async () => {
+export const networkIsSettled = async () => {
   const end = Date.now() + 15_000
   let [seen, since] = [addresses(), Date.now()]
   while (Date.now() - since < 1000 || seen.split("\n").some(isTentative)) {
