@@ -46,9 +46,10 @@ html:not([data-view=exercise]) #p-fix{display:none}
 .ed-no{flex:none;width:var(--gut);padding-right:1.6ch;text-align:right;user-select:none}
 .ed textarea,.ed[data-mode] textarea{position:absolute;inset:0;width:100%;height:100%;padding:0 0 0 var(--gut);margin:0;border:0;resize:none;background:none;color:transparent;caret-color:transparent;font:inherit;line-height:var(--lh);white-space:pre;overflow:hidden;outline:0;letter-spacing:inherit}
 .ed textarea::selection{background:var(--sel);color:transparent}
+.ed-tx.is-sel{background:linear-gradient(var(--sel),var(--sel)) calc(var(--a)*1ch) 0/calc(var(--w)*1ch) 100% no-repeat;min-width:calc((var(--a) + var(--w))*1ch)}
 .ed-cursor{position:absolute;top:0;left:var(--gut);width:1ch;height:var(--lh);line-height:var(--lh);pointer-events:none;white-space:pre;translate:calc(var(--c)*1ch) calc(var(--l)*var(--lh));overflow:clip;transition:translate var(--glide,90ms) var(--glide-ease,cubic-bezier(.2,.9,.3,1)),clip-path 140ms cubic-bezier(.2,.8,.2,1)}
 /* one element, three shapes: block, bar while inserting, half block while an operator waits */
-.ed[data-mode=normal] .ed-cursor,.ed[data-mode=command] .ed-cursor{clip-path:inset(0)}
+.ed[data-mode=normal] .ed-cursor,.ed[data-mode^=visual] .ed-cursor,.ed[data-mode=command] .ed-cursor{clip-path:inset(0)}
 .ed[data-pending=yes] .ed-cursor{clip-path:inset(55% 0 0 0)}
 .ed[data-mode=insert] .ed-cursor,.ed[data-mode=standard] .ed-cursor{clip-path:inset(8% calc(100% - 2px) 8% 0)}
 .ed:not(.is-focused) .ed-cursor{background:none!important;color:transparent!important;box-shadow:inset 0 0 0 1px var(--caret)}

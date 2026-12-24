@@ -58,9 +58,10 @@ html:not([data-view=exercise]) #p-fix{display:none}
 .ed-no{flex:none;width:var(--gut);padding-right:1.6ch;text-align:right;user-select:none}
 .ed textarea,.ed[data-mode] textarea{position:absolute;inset:0;width:100%;height:100%;padding:0 0 0 var(--gut);margin:0;border:0;resize:none;background:none;color:transparent;caret-color:transparent;font:inherit;line-height:var(--lh);white-space:pre;overflow:hidden;outline:0;letter-spacing:inherit}
 .ed textarea::selection{background:var(--sel);color:transparent}
+.ed-tx.is-sel{background:linear-gradient(var(--sel),var(--sel)) calc(var(--a)*1ch) 0/calc(var(--w)*1ch) 100% no-repeat;min-width:calc((var(--a) + var(--w))*1ch)}
 .ed-cursor{position:absolute;top:0;left:var(--gut);width:1ch;height:var(--lh);line-height:var(--lh);pointer-events:none;white-space:pre;translate:calc(var(--c)*1ch) calc(var(--l)*var(--lh));overflow:clip;transition:translate var(--glide,90ms) var(--glide-ease,cubic-bezier(.2,.9,.3,1)),clip-path 140ms cubic-bezier(.2,.8,.2,1)}
 /* one element, three shapes: block, bar while inserting, half block while an operator waits */
-.ed[data-mode=normal] .ed-cursor,.ed[data-mode=command] .ed-cursor{clip-path:inset(0)}
+.ed[data-mode=normal] .ed-cursor,.ed[data-mode^=visual] .ed-cursor,.ed[data-mode=command] .ed-cursor{clip-path:inset(0)}
 .ed[data-pending=yes] .ed-cursor{clip-path:inset(55% 0 0 0)}
 .ed[data-mode=insert] .ed-cursor,.ed[data-mode=standard] .ed-cursor{clip-path:inset(8% calc(100% - 2px) 8% 0)}
 .ed:not(.is-focused) .ed-cursor{background:none!important;color:transparent!important;box-shadow:inset 0 0 0 1px var(--caret)}
@@ -742,12 +743,24 @@ fn main() {
     const area = $("textarea", host)
     const linesEl = $(".ed-lines", host)
     const cursor = $(".ed-cursor", host)
-    const s = { vim: false, mode: "standard", pending: "", cmd: null, reg: "", line: false, undo: [], redo: [], diag: null, message: "" }
+    const s = { vim: false, mode: "standard", pending: "", cmd: null, reg: "", line: false, undo: [], redo: [], diag: null, message: "", anchor: 0, want: null, last: null, block: null }
     const text = () => area.value
     const pos = () => area.selectionStart
     const lineCol = (p = pos()) => { const before = text().slice(0, p).split("\n"); return [before.length - 1, before.at(-1).length] }
     const starts = () => { const out = [0]; [...text()].forEach((c, i) => c === "\n" && out.push(i + 1)); return out }
     const lineText = (l) => text().split("\n")[l] ?? ""
+
+    const visual = () => s.mode.startsWith("visual")
+    /** What visual mode covers: [line, from, to) for each line. The place after the last character is the line break. */
+    const marked = () => {
+      const [[al, ac], [bl, bc]] = [s.anchor, pos()].sort((a, b) => a - b).map(lineCol)
+      return Array.from({ length: bl - al + 1 }, (_, i) => {
+        const l = al + i, len = lineText(l).length
+        if (s.mode === "visual line") return [l, 0, len + 1]
+        if (s.mode === "visual block") return [l, Math.min(ac, bc, len), Math.min(Math.max(ac, bc) + 1, len)]
+        return [l, i ? 0 : ac, l === bl ? bc + 1 : len + 1]
+      })
+    }
 
     const paint = () => {
       const [cl] = lineCol()
@@ -767,7 +780,13 @@ fn main() {
       if (fold) $(".ed-fold .ed-no", host).textContent = s.vim ? l + 1 : 1
       cursor.style.setProperty("--l", l)
       cursor.style.setProperty("--c", c)
-      cursor.textContent = s.vim && s.mode === "normal" && !s.pending ? (lineText(l)[c] ?? " ") : ""
+      const rows = visual() ? marked() : []
+      $$(".ed-tx", linesEl).forEach((el, i) => {
+        const row = rows.find(([at]) => at === i)
+        el.classList.toggle("is-sel", !!row)
+        if (row) { el.style.setProperty("--a", row[1]); el.style.setProperty("--w", row[2] - row[1]) }
+      })
+      cursor.textContent = s.vim && (s.mode === "normal" || visual()) && !s.pending ? (lineText(l)[c] ?? " ") : ""
       host.dataset.pending = s.pending ? "yes" : "no"
       host.dataset.mode = s.vim ? s.mode : "standard"
       onMode({ ...s, line: l + first, col: c + 1 })
@@ -791,8 +810,8 @@ fn main() {
       const t = text(), st = starts(), [l, c] = lineCol(p), len = lineText(l).length
       if (key === "h" || key === "ArrowLeft") return [st[l] + Math.max(0, c - 1)]
       if (key === "l" || key === " " || key === "ArrowRight") return [st[l] + Math.min(len, c + 1)]
-      if (key === "j" || key === "ArrowDown") { const d = Math.min(st.length - 1, l + 1); return [st[d] + clampCol(d, c), "line"] }
-      if (key === "k" || key === "ArrowUp") { const d = Math.max(0, l - 1); return [st[d] + clampCol(d, c), "line"] }
+      if (key === "j" || key === "ArrowDown") { const d = Math.min(st.length - 1, l + 1); return [st[d] + clampCol(d, s.want ?? c), "line"] }
+      if (key === "k" || key === "ArrowUp") { const d = Math.max(0, l - 1); return [st[d] + clampCol(d, s.want ?? c), "line"] }
       if (key === "0") return [st[l]]
       if (key === "^") return [st[l] + (lineText(l).match(/^\s*/)[0].length)]
       if (key === "$") return [st[l] + len]
@@ -822,9 +841,113 @@ fn main() {
       else splice(a, b, "", a)
       mode(op === "c" ? "insert" : "normal")
     }
+    /** j and k aim for the column they started from, also past shorter lines. */
+    const aim = (seq) => { s.want = /^(j|k|ArrowDown|ArrowUp)$/.test(seq) ? s.want ?? lineCol()[1] : null }
+    const enter = (m) => { s.anchor = pos(); mode(m) }
+    const leave = () => { s.last = [s.mode, s.anchor, pos()]; mode("normal") }
+    const putBlock = (after) => {
+      const [l, c] = lineCol(), all = text().split("\n"), put = s.reg.split("\n"), wide = Math.max(...put.map((r) => r.length))
+      const col = c + (after && all[l].length ? 1 : 0)
+      put.forEach((r, i) => { const had = (all[l + i] ?? "").padEnd(col); all[l + i] = had.slice(0, col) + (had.length > col ? r.padEnd(wide) : r) + had.slice(col) })
+      write(all.join("\n"), starts()[l] + col)
+    }
+    /** Types on the first line of a block; Escape repeats it on the others. */
+    const typeBlock = (top, bot, col, pad) => {
+      if (pad) { const all = text().split("\n"); for (let l = top; l <= bot; l += 1) all[l] = all[l].padEnd(col); write(all.join("\n"), 0) }
+      to(starts()[top] + col)
+      mode("insert")
+      s.block = { top, bot, col, len: lineText(top).length, lines: starts().length }
+    }
+    const repeatBlock = () => {
+      const { top, bot, col, len, lines } = s.block, all = text().split("\n"), more = all[top].length - len
+      s.block = null
+      if (more <= 0 || all.length !== lines) return
+      const put = all[top].slice(col, col + more)
+      for (let l = top + 1; l <= bot; l += 1) if (all[l].length >= col) all[l] = all[l].slice(0, col) + put + all[l].slice(col)
+      write(all.join("\n"), starts()[top] + col + more, false)
+    }
+    /** One key in visual, visual line or visual block mode. */
+    const select = (key) => {
+      const p = pos(), seq = s.pending + key
+      s.pending = ""
+      s.message = ""
+      if (/^[giar]$/.test(seq)) { s.pending = seq; return place() }
+      aim(seq)
+      const next = { v: "visual", V: "visual line", "Ctrl+v": "visual block" }[seq]
+      if (next) return next === s.mode ? leave() : mode(next)
+      const m = motion(seq, p)
+      if (m) { const [l, c] = lineCol(m[0]); return to(starts()[l] + clampCol(l, c)) }
+      const was = s.mode, st = starts(), rows = marked(), [top, x] = rows[0], [bot, , y] = rows.at(-1), from = st[top] + x
+      if (seq === "iw" || seq === "aw") {
+        const t = text(), k = word(t[p])
+        let a = p, b = p
+        while (a > 0 && t[a - 1] !== "\n" && word(t[a - 1]) === k) a -= 1
+        while (b + 1 < t.length && t[b + 1] !== "\n" && word(t[b + 1]) === k) b += 1
+        if (seq === "aw") while (t[b + 1] === " ") b += 1
+        s.anchor = a
+        return to(b)
+      }
+      const cut = (op, whole = was === "visual line") => {
+        leave()
+        if (whole) {
+          if (op !== "y") { deleteLines(top, bot, op === "c"); return mode(op === "c" ? "insert" : "normal") }
+          s.reg = `${text().split("\n").slice(top, bot + 1).join("\n")}\n`
+          s.line = true
+          return to(st[top])
+        }
+        if (was === "visual") return operate(op, from, st[bot] + y)
+        s.reg = rows.map(([l, a, b]) => lineText(l).slice(a, b)).join("\n")
+        s.line = "block"
+        if (op === "y") return to(from)
+        write(text().split("\n").map((line, l) => { const row = rows.find(([at]) => at === l); return row ? line.slice(0, row[1]) + line.slice(row[2]) : line }).join("\n"), from)
+        if (op === "c") typeBlock(top, bot, x)
+      }
+      const each = (change) => {
+        leave()
+        write(text().split("\n").map((line, l) => { const row = rows.find(([at]) => at === l); return row ? line.slice(0, row[1]) + change(line.slice(row[1], row[2])) + line.slice(row[2]) : line }).join("\n"), from)
+      }
+      const lines = (change) => {
+        leave()
+        write(text().split("\n").map((line, l) => (l >= top && l <= bot ? change(line) : line)).join("\n"), st[top])
+        to(st[top] + lineText(top).match(/^\s*/)[0].length)
+      }
+      const act = {
+        o: () => { const a = s.anchor; s.anchor = p; to(a) },
+        d: () => cut("d"), x: () => cut("d"), y: () => cut("y"), c: () => cut("c"), s: () => cut("c"),
+        D: () => cut("d", true), X: () => cut("d", true), Y: () => cut("y", true), C: () => cut("c", true), S: () => cut("c", true),
+        "~": () => each((t) => [...t].map((ch) => (ch === ch.toUpperCase() ? ch.toLowerCase() : ch.toUpperCase())).join("")),
+        u: () => each((t) => t.toLowerCase()),
+        U: () => each((t) => t.toUpperCase()),
+        ">": () => lines((t) => (t ? `    ${t}` : t)),
+        "<": () => lines((t) => t.replace(/^ {1,4}/, "")),
+        J: () => {
+          leave()
+          const all = text().split("\n"), end = Math.max(bot, Math.min(top + 1, all.length - 1))
+          const joined = all.slice(top, end + 1).reduce((a, b) => (b.trim() ? `${a.trimEnd()} ${b.trimStart()}` : a))
+          all.splice(top, end - top + 1, joined)
+          write(all.join("\n"), st[top])
+        },
+        p: () => {
+          const put = [s.reg, s.line], last = was === "visual line" && bot === st.length - 1
+          cut("d")
+          const old = [s.reg, s.line]
+          ;[s.reg, s.line] = put
+          normal(last ? "p" : "P")
+          s.undo.splice(-1, 1)
+          ;[s.reg, s.line] = old
+        },
+        I: () => { if (was !== "visual block") return; leave(); typeBlock(top, bot, x) },
+        A: () => { if (was !== "visual block") return; const col = Math.max(lineCol(s.anchor)[1], lineCol(p)[1]) + 1; leave(); typeBlock(top, bot, col, true) },
+        ":": () => { leave(); normal(":") },
+      }[seq]
+      if (act) act()
+      else if (seq[0] === "r" && seq.length === 2) each((t) => key.repeat(t.length))
+      else place()
+    }
     const normal = (key) => {
       const p = pos(), st = starts(), [l, c] = lineCol(p)
       const seq = s.pending + key
+      aim(seq)
       s.pending = ""
       s.message = ""
       const op = seq[0]
@@ -856,8 +979,12 @@ fn main() {
         x: () => c < lineText(l).length && operate("d", p, p + 1),
         D: () => operate("d", p, lineEnd),
         C: () => operate("c", p, lineEnd),
-        p: () => (s.line ? splice(lineEnd, lineEnd, `\n${s.reg.slice(0, -1)}`, lineEnd + 1) : splice(p + 1, p + 1, s.reg)),
-        P: () => (s.line ? splice(st[l], st[l], s.reg, st[l]) : splice(p, p, s.reg)),
+        v: () => enter("visual"),
+        V: () => enter("visual line"),
+        "Ctrl+v": () => enter("visual block"),
+        gv: () => { if (!s.last) return place(); const [m, a, b] = s.last; to(b); s.anchor = Math.min(a, text().length); mode(m) },
+        p: () => (s.line === "block" ? putBlock(true) : s.line ? splice(lineEnd, lineEnd, `\n${s.reg.slice(0, -1)}`, lineEnd + 1) : splice(p + 1, p + 1, s.reg)),
+        P: () => (s.line === "block" ? putBlock(false) : s.line ? splice(st[l], st[l], s.reg, st[l]) : splice(p, p, s.reg)),
         u: () => { const u = s.undo.pop(); if (u) { s.redo.push([text(), p]); write(u[0], u[1], false) } else { s.message = "Already at oldest change"; place() } },
         ":": () => { s.cmd = ""; s.mode = "command"; place() },
       }[seq]
@@ -873,7 +1000,7 @@ fn main() {
         return
       }
       if (s.mode === "insert") {
-        if (e.key === "Escape") { e.preventDefault(); const [l, c] = lineCol(); to(starts()[l] + Math.max(0, c - 1)); mode("normal") }
+        if (e.key === "Escape") { e.preventDefault(); if (s.block) repeatBlock(); const [l, c] = lineCol(); to(starts()[l] + Math.max(0, c - 1)); mode("normal") }
         else if (e.key === "Tab") { e.preventDefault(); splice(pos(), pos(), "    ") }
         return
       }
@@ -890,11 +1017,27 @@ fn main() {
         } else if (e.key.length === 1) { s.cmd += e.key; place() }
         return
       }
-      if (e.ctrlKey && e.key === "r") { e.preventDefault(); const r = s.redo.pop(); if (r) { s.undo.push([text(), pos()]); write(r[0], r[1], false) } return }
+      const press = visual() ? select : normal
+      if (e.ctrlKey && e.key === "v") { e.preventDefault(); s.pending = ""; return press("Ctrl+v") }
+      if (visual() && e.key === "Escape") { e.preventDefault(); return s.pending ? ((s.pending = ""), place()) : leave() }
+      if (e.ctrlKey && e.key === "r" && !visual()) { e.preventDefault(); const r = s.redo.pop(); if (r) { s.undo.push([text(), pos()]); write(r[0], r[1], false) } return }
       if (e.key === "Tab") return
       if (e.key === "Escape") { s.pending = ""; return place() }
       if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key.length === 1 || e.key.startsWith("Arrow")) { e.preventDefault(); normal(e.key) }
+      if (e.key.length === 1 || e.key.startsWith("Arrow")) { e.preventDefault(); press(e.key) }
+    })
+    // Dragging or double-clicking over code starts visual mode, as in Vim with the mouse on.
+    area.addEventListener("pointerdown", () => {
+      if (!s.vim) return
+      s.block = null
+      if (visual()) leave()
+      document.addEventListener("pointerup", () => setTimeout(() => {
+        const { selectionStart: a, selectionEnd: b, selectionDirection: d } = area
+        if (s.mode !== "normal" || a === b) return
+        s.anchor = d === "backward" ? b - 1 : a
+        to(d === "backward" ? a : b - 1)
+        mode("visual")
+      }), { once: true })
     })
     area.addEventListener("input", () => { s.diag = null; paint(); onEdit(text()) })
     area.addEventListener("beforeinput", () => undoable())
@@ -904,11 +1047,11 @@ fn main() {
     const api = {
       area, state: s, paint,
       get code() { return text() },
-      set(code, p) { undoable(); area.value = code; area.setSelectionRange(p ?? 0, p ?? 0); s.diag = null; paint(); onEdit(code) },
+      set(code, p) { undoable(); s.block = null; if (visual()) s.mode = "normal"; area.value = code; area.setSelectionRange(p ?? 0, p ?? 0); s.diag = null; paint(); onEdit(code) },
       put(p) { to(p) },
       diag(line, html) { s.diag = html === undefined ? null : { line, html }; paint() },
       lineEl: (i) => $$(".ed-ln", linesEl)[i],
-      vim(on) { s.vim = on; s.cmd = null; s.message = ""; mode(on ? "normal" : "standard"); if (!on) area.readOnly = false; paint() },
+      vim(on) { s.vim = on; s.block = null; s.cmd = null; s.message = ""; mode(on ? "normal" : "standard"); if (!on) area.readOnly = false; paint() },
     }
     area.value = code
     area.setSelectionRange(at, at)

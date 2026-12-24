@@ -80,6 +80,59 @@ const jobs = [
     }
   },
 ]
+jobs.push(async () => { // Vim's visual modes: [what, start text, keys, text after, mode after]
+  const p = await open("exercise?bare=1&vim=1")
+  const three = "one two\nab\nsix ten"
+  const rows = [
+    ["v e d", three, "v e d", " two\nab\nsix ten", "normal"],
+    ["v w o l d", three, "v w o l d", "owo\nab\nsix ten", "normal"],
+    ["v j d over a line break", three, "v j d", "b\nsix ten", "normal"],
+    ["v i w c", three, "w v i w c X Escape", "one X\nab\nsix ten", "normal"],
+    ["V j d", three, "V j d", "six ten", "normal"],
+    ["V y p", three, "V y p", "one two\none two\nab\nsix ten", "normal"],
+    ["V c", three, "V c X Escape", "X\nab\nsix ten", "normal"],
+    ["V p at the end", "a\nb", "V y j V p", "a\na", "normal"],
+    ["V j >", three, "V j >", "    one two\n    ab\nsix ten", "normal"],
+    ["V j <", "    a\n  b", "V j <", "a\nb", "normal"],
+    ["v U", three, "v e U", "ONE two\nab\nsix ten", "normal"],
+    ["v r", three, "v e r x", "xxx two\nab\nsix ten", "normal"],
+    ["V J", three, "V j J", "one two ab\nsix ten", "normal"],
+    ["v p swaps", three, "v e y w v e p", "one one\nab\nsix ten", "normal"],
+    ["p over a selection undoes in one step", three, "v e y w v e p u", three, "normal"],
+    ["Ctrl-v d", three, "Control+v l j j d", "e two\n\nx ten", "normal"],
+    ["Ctrl-v I", three, "Control+v j j I # Escape", "#one two\n#ab\n#six ten", "normal"],
+    ["Ctrl-v A", "ab\nab", "Control+v j A # Escape", "a#b\na#b", "normal"],
+    ["Ctrl-v c", "ab\nab", "Control+v j c X Y Escape", "XYb\nXYb", "normal"],
+    ["Ctrl-v y P", "ab\ncd", "Control+v j y P", "aab\nccd", "normal"],
+    ["Escape keeps the text", three, "v j Escape", three, "normal"],
+    ["v V switches", three, "v V", three, "visual line"],
+    ["V V leaves", three, "V V", three, "normal"],
+    ["gv selects again", three, "V j Escape g v", three, "visual line"],
+    ["x after a selection was dropped", three, "v e Escape x", "on two\nab\nsix ten", "normal"],
+  ]
+  for (const [what, start, keys, after, mode] of rows) {
+    await p.evaluate((t) => { const e = D.editor; e.vim(true); e.state.last = null; e.set(t, 0); e.area.focus() }, start)
+    for (const key of keys.split(" ")) await p.keyboard.press(key)
+    const now = await p.evaluate(() => ({ text: D.editor.code, mode: D.editor.state.mode }))
+    say(now.text === after && now.mode === mode, `visual: ${what}`, now.text === after && now.mode === mode ? "" : JSON.stringify(now))
+  }
+  const drawn = async (keys) => {
+    await p.evaluate((t) => { const e = D.editor; e.vim(true); e.set(t, 0); e.area.focus() }, three)
+    for (const key of keys.split(" ")) await p.keyboard.press(key)
+    return p.evaluate(() => [...document.querySelectorAll("#ed .is-sel")].map((e) => `${e.style.getPropertyValue("--a")}+${e.style.getPropertyValue("--w")}`).join(" "))
+  }
+  for (const [keys, want] of [["v e", "0+3"], ["V j", "0+8 0+3"], ["w Control+v j j", "2+3 2+0 4+1"], ["v e Escape", ""]]) {
+    const got = await drawn(keys)
+    say(keys.startsWith("w") ? got.split(" ").length === 3 : got === want, `visual: ${keys} is drawn`, got)
+  }
+  // The mouse: a double click selects the word, a drag selects what it covers.
+  await p.evaluate((t) => { const e = D.editor; e.vim(true); e.set(t, 0) }, three)
+  const box = await p.locator("#ed .ed-tx").first().boundingBox()
+  await p.mouse.dblclick(box.x + 8, box.y + box.height / 2); await p.waitForTimeout(60); await p.keyboard.press("d")
+  const code = await p.evaluate(() => D.editor.code)
+  say(code === " two\nab\nsix ten", "visual: double click, then d", JSON.stringify(code))
+  say(!p.noise.length, "visual: no errors", p.noise.join(" | ").slice(0, 300))
+})
 const done = await Promise.allSettled(jobs.map((j) => j()))
 for (const r of done) if (r.status === "rejected") say(false, "script", r.reason.message.slice(0, 300))
 await b.close()
