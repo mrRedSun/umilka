@@ -82,9 +82,16 @@ describe("an exercise", () => {
     await write(fib("n", "#[allow(unused)] fn fib(n: u32) -> u32").replace("println", "loop {} println"))
     await check.click()
     await expect.poll(() => checks.innerText()).toMatch(/Running[\s\S]*Running/)
+    await page.getByRole("button", { name: "Checking" }).waitFor()
     await stop.click()
     await expect.poll(() => status.innerText()).toBe("Stopped.")
     expect(await checks.innerText()).toMatch(/4 checks[\s\S]*Not run/)
+    // A Run is not a Check, and the button does not say so.
+    await run.click()
+    await stop.waitFor()
+    await check.waitFor()
+    expect(await checks.innerText()).not.toContain("Running")
+    await stop.click()
 
     await write(fib("n"))
     await check.click()

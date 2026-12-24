@@ -69,6 +69,8 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
 
   const ready = kit !== null && desk !== null
   const busy = working || sending
+  const checksRun = activity._tag === "Working" && activity.task === "check"
+  const checking = checksRun || sending
 
   const startRun = () => {
     if (desk === null || busy) return
@@ -206,13 +208,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
             <h2 id={`${id}task`}>Task</h2>
             <DocView doc={task} className="mt-2.5" />
           </section>
-          <Checks
-            checks={view.checks}
-            graded={graded}
-            running={activity._tag === "Working" && activity.task === "check"}
-            goTo={goTo}
-            section={checks}
-          >
+          <Checks checks={view.checks} graded={graded} running={checksRun} goTo={goTo} section={checks}>
             <Help
               {...props}
               files={snapshot.files}
@@ -291,8 +287,8 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
               onClick={() => void startCheck()}
               aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
             >
-              {busy && <Spinner />}
-              {busy ? "Checking" : "Check"}
+              {checking && <Spinner />}
+              {checking ? "Checking" : "Check"}
               <KeyHint of="check" />
             </Button>
             <div className="strip-words">
