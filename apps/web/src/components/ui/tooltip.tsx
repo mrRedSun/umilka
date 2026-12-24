@@ -23,7 +23,10 @@ export const Tooltip = ({
     <Base.Trigger render={trigger} />
     <Base.Portal>
       <Base.Positioner side={side} sideOffset={8} collisionPadding={8} className="z-50">
-        <Base.Popup className="floats max-w-80 origin-(--transform-origin) rounded-md bg-foreground px-3 py-1.5 font-semibold text-background">
+        <Base.Popup
+          aria-hidden="true"
+          className="floats max-w-80 origin-(--transform-origin) rounded-md bg-foreground px-3 py-1.5 font-semibold text-background"
+        >
           {children}
         </Base.Popup>
       </Base.Positioner>

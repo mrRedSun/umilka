@@ -7,7 +7,7 @@ import { build } from "esbuild"
 import { chromium, type Page } from "playwright"
 import { committedProbes } from "./fixtures.ts"
 
-const pageCsp = (nonce: string) =>
+export const pageCsp = (nonce: string) =>
   [
     ...["default-src 'self'", `script-src 'self' 'nonce-${nonce}'`, `style-src 'self' 'nonce-${nonce}'`],
     ...["img-src 'self'", "connect-src 'self'", "worker-src 'self'", "object-src 'none'", "base-uri 'none'"],

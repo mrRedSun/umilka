@@ -36,13 +36,14 @@ type ButtonProps = Omit<ComponentProps<"button">, "disabled" | "ref"> &
 export const Button = ({ className, variant, size, inactive = false, type, children, ...props }: ButtonProps) => {
   // Before React has taken over the server's page a click would be lost, or send a form by itself.
   const live = useHydrated()
+  const waiting = inactive || !live
   const busy = props["aria-busy"] === true
   return (
     <BaseButton
       {...props}
       type={live ? (type ?? "button") : "button"}
-      disabled={inactive || !live}
-      focusableWhenDisabled
+      disabled={waiting}
+      focusableWhenDisabled={waiting}
       className={cn(buttonVariants({ variant, size }), !live && "arriving", className)}
     >
       {busy && <Spinner className="absolute inset-0 m-auto size-5" />}
