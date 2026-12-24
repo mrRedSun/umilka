@@ -193,9 +193,21 @@ At about 04:30 the app's host runs `compile-machine.sh nightly`:
 
 A restart takes a minute or two. A learner who compiles in that time is told to try again.
 
-When anything of that fails, the unit is in `systemctl --failed`, as it is for the app's backup. Nothing else
-tells you, so watch that. A certificate that cannot be renewed fails there **every night for 30 days** before it
-ends. To see what is wrong:
+When anything of that fails, the unit is in `systemctl --failed`. A certificate that cannot be renewed fails
+there **every night for 30 days** before it ends.
+
+To hear about it, set up a monitor that expects a call every day. This is the same as for
+[the app's backup](OPERATIONS.md#when-a-night-has-no-good-copy), with an address of its own, in
+`/opt/umilka-compiler/monitor.conf`:
+
+```sh
+install -m 0600 /dev/null monitor.conf
+editor monitor.conf                                 # url = "https://monitor.example.com/<secret>"
+systemctl start umilka-compile-machine.service      # the call arrives now
+```
+
+The call comes only after a good night. So the alarm also goes off when the app's host was off, or when the
+timer was never enabled. When it does, look at what is wrong:
 
 ```sh
 journalctl -u umilka-compile-machine.service -n 50
@@ -403,5 +415,5 @@ hand or when a pull request changes `deploy/compiler`.
 | A new CA, with a new certificate | yes |
 | Upgrade, going back, and the machine again from nothing | yes |
 | Pulling from ghcr.io | not yet: there is no published release |
-| Step 8, the timer | not yet. Its command ran as a systemd unit |
+| Step 8 and the call to a monitor | yes, with the units' own files. The timer was started, and not waited for until 04:30 |
 | Steps 2 and 3: `create-vm.sh`, Proxmox's firewall, who gets in | not yet ([#18](https://github.com/mrRedSun/umilka/issues/18)) |

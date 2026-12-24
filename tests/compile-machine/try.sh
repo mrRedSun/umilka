@@ -5,8 +5,8 @@
 #   sudo tests/compile-machine/try.sh <compiler image>
 #
 # Needs Docker, 2 GB of memory, 10 GB in TMPDIR, qemu-system-x86, qemu-utils and cloud-image-utils. With
-# /dev/kvm the machine is a real VM. Without it QEMU emulates one, and all of this takes over an hour. Then this host
-# has to be quiet when the service starts: its self test must end within ten seconds.
+# /dev/kvm the machine is a real VM. Without it QEMU emulates one, and all of this takes over an hour. Then
+# this host has to be quiet when the service starts: its self test must end within ten seconds.
 #
 # QEMU stands in for Proxmox. It starts the same image with the same settings for cloud-init, and
 # `restrict=on` lets nothing out of the machine, names included, from the first boot on. This host is the
@@ -20,7 +20,7 @@ ssh_port=2222
 registry="$address:5055"
 work="$(mktemp -d)"
 control="$work/umilka-compiler" app="$work/umilka"
-machine=""
+machine="" monitor=""
 machine_ssh() { "$control/compile-machine.sh" ssh "$@"; }
 
 clean_up() {
@@ -30,6 +30,10 @@ clean_up() {
     tail -n 30 "$work/console.log"
   fi
   [ -z "$machine" ] || { kill "$machine" && wait "$machine"; } 2> /dev/null || true
+  [ -z "$monitor" ] || kill "$monitor" 2> /dev/null || true
+  systemctl stop compile-machine-try.timer compile-machine-try.service > /dev/null 2>&1 || true
+  rm -f /run/systemd/system/compile-machine-try.* /var/lib/systemd/timers/stamp-compile-machine-try.timer
+  systemctl daemon-reload
   [ ! -e "$app/compose.yaml" ] || docker compose --project-directory "$app" down --timeout 1 > /dev/null 2>&1 || true
   docker rm --force --volumes compile-machine-registry > /dev/null 2>&1 || true
   docker image rm "$registry/umilka-compiler:0.0.1" "$registry/umilka-compiler:0.0.2" > /dev/null 2>&1 || true
@@ -200,8 +204,21 @@ part "A certificate that ends soon, and the nightly run"
     docker compose up --detach --wait --force-recreate compiler')
 refused "check says so" "its certificate ends within 30 days" "$control/compile-machine.sh" check
 soon="$(served_until)"
-# As systemd runs it: no terminal, and next to nothing in the environment.
-systemd-run --quiet --wait --collect --pipe --setenv="PATH=$PATH" "$control/compile-machine.sh" nightly
+# The units as they are, but for this trial's directory and its way to the machine.
+for unit in service timer; do
+  sed "s|/opt/umilka-compiler|$control|; s|^Type=oneshot|&\nEnvironment=\"PATH=$PATH\"|" \
+    "$repository/deploy/compiler/umilka-compile-machine.$unit" > "/run/systemd/system/compile-machine-try.$unit"
+done
+(umask 077 && echo "url = \"http://$address:5056/all-is-well\"" > "$control/monitor.conf")
+mkdir "$work/monitor" && touch "$work/monitor/all-is-well"
+python3 -m http.server 5056 --bind "$address" --directory "$work/monitor" 2> "$work/monitor.log" > /dev/null &
+monitor=$!
+systemctl daemon-reload
+systemctl start compile-machine-try.timer
+systemctl list-timers --no-pager compile-machine-try.timer
+systemctl start compile-machine-try.service || { journalctl -u compile-machine-try -n 40 --no-pager; exit 1; }
+journalctl -u compile-machine-try --no-pager -o cat | tail -n 12
+expect "the monitor was called" 1 "$(grep -c -m 1 all-is-well "$work/monitor.log")"
 echo "was $soon, is $(served_until)"
 [ "$soon" != "$(served_until)" ] || { echo "FAILED: the certificate is the old one" >&2; exit 1; }
 expect "the app needed no change" 200 "$(health_with "$(sed -n 's/^COMPILER_TOKEN=//p' "$app/.env")")"
