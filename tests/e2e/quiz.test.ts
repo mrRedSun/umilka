@@ -234,13 +234,25 @@ describe("an answered quiz", () => {
 })
 
 describe("the page of a question", () => {
-  const boxes = async (page: Page) => ({
+  const boxesNow = async (page: Page) => ({
     prompt: await boxOf(page.getByText("The largest u8 is 255. Does this program compile?")),
     program: await boxOf(page.getByRole("region", { name: "The program" })),
     first: await boxOf(page.locator(".choice").first()),
     last: await boxOf(page.locator(".choice").last()),
     bar: await boxOf(page.locator(".step-bar")),
   })
+  /** One after the other is measured, and the editor needs a moment for another width: once nothing moves. */
+  const boxes = async (page: Page) => {
+    let last = await boxesNow(page)
+    await expect
+      .poll(async () => {
+        const before = last
+        last = await boxesNow(page)
+        return JSON.stringify(last) === JSON.stringify(before)
+      })
+      .toBe(true)
+    return last
+  }
   const third = async (page: Page) => {
     await quiz(page).answer("let temperature = 20.0;").check()
     await quiz(page).answer("let temperature = 20_f64;").check()
