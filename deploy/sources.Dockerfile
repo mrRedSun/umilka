@@ -3,7 +3,7 @@
 # <version>-sources, because the GPL and the LGPL ask for it. Build: docker buildx bake sources
 FROM scratch AS app
 
-FROM node:24.19.0-trixie-slim@sha256:ab3eebe934147fee049b5eb83c570f68c849a13c930bdfa482de99fcdfa3b3de AS fetch
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS fetch
 COPY tools/notices /tools/notices
 COPY tools/release/sources.ts /tools/release/sources.ts
 COPY --from=app /app/notices /notices

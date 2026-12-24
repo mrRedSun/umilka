@@ -84,7 +84,7 @@ RUN set -eu; mkdir -p /notices/nsjail; cd /notices/nsjail; \
   grep -q '/libprotobuf\.a$' /tmp/linked; while read -r file; do note linked "$file"; done < /tmp/linked
 
 # --- The service, bundled.
-FROM node:24.19.0-trixie-slim@sha256:ab3eebe934147fee049b5eb83c570f68c849a13c930bdfa482de99fcdfa3b3de AS service
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS service
 WORKDIR /repo
 RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
@@ -116,7 +116,7 @@ CMD ["/app/main.mjs"]
 
 # --- Every part of the image with its licence text, made from the files of these very versions. The
 # build stops here when a part has no text, or when a file belongs to no part (tools/notices).
-FROM node:24.19.0-trixie-slim@sha256:ab3eebe934147fee049b5eb83c570f68c849a13c930bdfa482de99fcdfa3b3de AS notices-build
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS notices-build
 COPY tools/notices /tools/notices
 COPY --from=toolchain-notices /notices /notices
 COPY --from=nsjail /notices /notices

@@ -4,7 +4,7 @@
 # Build from the repository root: docker buildx bake app
 # (docker-bake.hcl also hands it the licence notices of the compiler's image, from the same checkout).
 
-FROM node:24.19.0-trixie-slim@sha256:ab3eebe934147fee049b5eb83c570f68c849a13c930bdfa482de99fcdfa3b3de AS build
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS build
 WORKDIR /repo
 RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
@@ -41,7 +41,7 @@ FROM scratch AS compiler-notices
 
 # --- Every part of this image with its licence text. The base is the compiler's, so its list is too.
 # The build stops here when a part has no text, or when a file belongs to no part (tools/notices).
-FROM node:24.19.0-trixie-slim@sha256:ab3eebe934147fee049b5eb83c570f68c849a13c930bdfa482de99fcdfa3b3de AS notices
+FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS notices
 COPY tools/notices /tools/notices
 RUN --mount=type=bind,from=app,target=/image --mount=type=bind,from=compiler-notices,target=/compiler \
   node /tools/notices/app.ts /image /compiler /out
