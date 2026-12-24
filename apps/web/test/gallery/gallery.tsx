@@ -10,6 +10,7 @@ import { courseStretches, Stitches } from "../../src/components/stitches.tsx"
 import { ConfirmDialog } from "../../src/components/ui/alert-dialog.tsx"
 import { Button } from "../../src/components/ui/button.tsx"
 import { Dialog } from "../../src/components/ui/dialog.tsx"
+import { useFocusHome } from "../../src/components/ui/focus.ts"
 import { Menu, MenuChoice, MenuItem, MenuLink, MenuSeparator } from "../../src/components/ui/menu.tsx"
 import { NativeSelect } from "../../src/components/ui/native-select.tsx"
 import { Switch } from "../../src/components/ui/switch.tsx"
@@ -47,6 +48,7 @@ const Buttons = () => (
     <Button>Outline</Button>
     <Button size="small">Small</Button>
     <Button variant="quiet">Quiet</Button>
+    <Button variant="danger">Danger</Button>
     <Button inactive>Inactive</Button>
     <Button variant="primary" inactive aria-busy>
       Busy
@@ -54,8 +56,23 @@ const Buttons = () => (
   </>
 )
 
+/** The button that asks is gone when it is done. */
+const Thing = ({ has, onRemove }: { readonly has: boolean; readonly onRemove: () => void }) => (
+  <section {...useFocusHome()} aria-label="The thing">
+    {has ? (
+      <Button variant="danger" onClick={onRemove}>
+        Remove
+      </Button>
+    ) : (
+      "Nothing is left."
+    )}
+  </section>
+)
+
 export const Gallery = () => {
   const [asking, setAsking] = useState(false)
+  const [losing, setLosing] = useState(false)
+  const [hasIt, setHasIt] = useState(true)
   const [reading, setReading] = useState(false)
   const [answer, setAnswer] = useState("nothing yet")
   const [size, setSize] = useState<"small" | "large">("small")
@@ -84,6 +101,23 @@ export const Gallery = () => {
           }}
         >
           <p>It cannot be taken back.</p>
+        </ConfirmDialog>
+        <Thing has={hasIt} onRemove={() => setLosing(true)} />
+        <ConfirmDialog
+          open={losing}
+          title="Remove it?"
+          confirm="Remove it"
+          cancel="Keep it"
+          danger
+          onClose={() => setLosing(false)}
+          onConfirm={async () => {
+            await new Promise((done) => setTimeout(done, 300))
+            setLosing(false)
+            // A moment after the question is gone, as when a page loads its data again.
+            setTimeout(setHasIt, 50, false)
+          }}
+        >
+          <p>Somebody would miss it.</p>
         </ConfirmDialog>
         <Button onClick={() => setReading(true)}>Read</Button>
         <Dialog open={reading} onOpenChange={setReading} title="Something to read">

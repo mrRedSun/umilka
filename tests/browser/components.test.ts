@@ -126,6 +126,27 @@ describe("with the keyboard", () => {
     await expect.poll(focused).toBe("Ask")
   })
 
+  it("a question about a loss has its focus on No, is busy while it is done, and leaves the focus nearby", async () => {
+    const dialog = page.getByRole("alertdialog", { name: "Remove it?" })
+    await button("Remove").focus()
+    await page.keyboard.press("Enter")
+    await expect.poll(focused).toBe("Keep it")
+    await page.keyboard.press("Enter")
+    await expect.poll(() => dialog.count()).toBe(0)
+    await expect.poll(focused).toBe("Remove")
+    await page.keyboard.press("Enter")
+    await expect.poll(focused).toBe("Keep it")
+    await page.keyboard.press("Tab")
+    await expect.poll(focused).toBe("Remove it")
+    await page.keyboard.press("Enter")
+    await expect.poll(() => button("Remove it").getAttribute("aria-busy")).toBe("true")
+    // What has begun is not called off by a key.
+    await page.keyboard.press("Escape")
+    expect(await dialog.count()).toBe(1)
+    await page.getByText("Nothing is left.").waitFor()
+    await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("aria-label"))).toBe("The thing")
+  })
+
   it("a dialog closes with Escape and gives the focus back", async () => {
     await button("Read").focus()
     await page.keyboard.press("Enter")
@@ -228,6 +249,7 @@ describe("the look", () => {
   const states: ReadonlyArray<readonly [name: string, prepare: () => Promise<unknown>]> = [
     ["at rest", async () => {}],
     ["with a question", () => button("Ask").click()],
+    ["with a question about a loss", () => button("Remove").click()],
     ["with a menu", () => button("Account").click()],
     ["with a message", () => button("Delete").click()],
     ["with a hint", () => page.getByRole("button", { name: "Step 1, not started" }).focus()],

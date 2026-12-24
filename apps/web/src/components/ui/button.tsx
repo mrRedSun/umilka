@@ -1,4 +1,4 @@
-/** shadcn/ui's Button on Base UI, with the three weights this app needs. */
+/** shadcn/ui's Button on Base UI, with the weights this app needs. */
 import { Button as BaseButton } from "@base-ui/react/button"
 import { useHydrated } from "@tanstack/react-router"
 import { cva, type VariantProps } from "class-variance-authority"
@@ -16,6 +16,8 @@ export const buttonVariants = cva(
         /** One of a row, where a line around each would be too much. */
         ghost: "rounded-md text-foreground -outline-offset-2 transition-colors hover:bg-muted active:bg-border",
         outline: "press press-line rounded-full text-foreground",
+        /** Takes something away. It is never the primary one. */
+        danger: "press press-line rounded-full text-destructive",
         quiet:
           "rounded-sm text-foreground underline decoration-[1.5px] decoration-input underline-offset-4 transition-[text-decoration-color] hover:decoration-[2.5px] hover:decoration-current active:decoration-[1.5px] aria-disabled:opacity-60",
       },
@@ -32,6 +34,8 @@ export const buttonVariants = cva(
     defaultVariants: { variant: "outline", size: "default" },
   },
 )
+
+export type ButtonVariant = NonNullable<VariantProps<typeof buttonVariants>["variant"]>
 
 type ButtonProps = Omit<ComponentProps<"button">, "disabled" | "ref"> &
   VariantProps<typeof buttonVariants> & {
