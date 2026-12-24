@@ -204,8 +204,9 @@ describe("the service", () => {
       },
     ))
 
-  it("logs what happened to each job, without its source, its paths or the token", () =>
-    withService({}, async ({ post, logs }) => {
+  it("logs what happened to each job, without its source, its paths or the token", () => {
+    const run = () => Effect.succeed({ ...compiled, memoryPeak: 32.5 * 1024 * 1024 })
+    return withService({ run }, async ({ post, logs }) => {
       await post({ ...job, files: { ...job.files, "secret_path.rs": "" } })
       await post({ ...job, profile: "nope" })
       const [first, second] = logs.map((line) => JSON.parse(line))
@@ -217,11 +218,13 @@ describe("the service", () => {
           files: 2,
           bytes: secretSource.length,
           outcome: "Compiled",
+          memoryMiB: 33,
         },
       })
       expect(second.annotations).toMatchObject({ outcome: "Refused", reason: "InvalidJob: unknown profile" })
       for (const secret of ["SECRET", "secret_path", token]) expect(logs.join("\n")).not.toContain(secret)
-    }))
+    })
+  })
 })
 
 describe("the service with a certificate", () => {

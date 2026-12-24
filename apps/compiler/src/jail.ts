@@ -31,9 +31,13 @@ export const cellLimits = {
   pids: 32,
 } as const
 
+/** In bytes. For the log: nothing is decided by it. The dev jail cannot tell one job's from another's. */
+const memoryPeak = Schema.optionalKey(Schema.Int)
+
 /** What happened to one job. */
 export const JailExit = Schema.TaggedUnion({
   Exited: {
+    memoryPeak,
     code: Schema.Int,
     /** The compiler's stderr: one JSON diagnostic per line. */
     diagnostics: Schema.String,
@@ -42,7 +46,7 @@ export const JailExit = Schema.TaggedUnion({
     /** Limits the cgroup enforced while the job ran. The linker can be the one that was hit. */
     refused: Schema.Array(Schema.Literals(["memory", "pids"])),
   },
-  Killed: { limit: CompileLimit },
+  Killed: { memoryPeak, limit: CompileLimit },
 })
 export type JailExit = typeof JailExit.Type
 

@@ -27,6 +27,8 @@ export interface Cell {
   readonly kill: (pid: number) => void
   /** What the cgroup refused since the cell was opened. */
   readonly refusals: Effect.Effect<Refusals>
+  /** The most memory the job used, where a job has a cgroup of its own. */
+  readonly memoryPeak?: Effect.Effect<number>
   /** Sees through the processes the jail puts around the compiler, to how the compiler itself ended. */
   readonly compilerEnd: (end: ProcessEnd) => Effect.Effect<ProcessEnd, SandboxFault>
   /** The finished program. Null when the compiler wrote none. */
@@ -195,10 +197,11 @@ export const runInCell = Effect.fnUntraced(function* (
   const cell = yield* host.cell(jobDir)
   const ended = yield* runProcess(cell.wrap(argv(cell.directory)), jobDir, host.limits, cell.kill)
   const refused = yield* cell.refusals
+  const peak = cell.memoryPeak === undefined ? {} : { memoryPeak: yield* cell.memoryPeak }
   // Killed for a limit is the whole answer, whatever the jail's processes said while they died.
   const limit = limitOf(ended, refused)
   const end = limit === null ? yield* cell.compilerEnd(ended) : ended
-  return { cell, end, refused, limit: limit === null ? limitOf(end, refused) : limit }
+  return { cell, end, refused, peak, limit: limit === null ? limitOf(end, refused) : limit }
 })
 
 export const runJob = (host: JobHost, job: CompileJob): Effect.Effect<JailExit, SandboxFault> =>
@@ -206,15 +209,16 @@ export const runJob = (host: JobHost, job: CompileJob): Effect.Effect<JailExit, 
     Effect.gen(function* () {
       const profile = profiles.get(job.profile)
       if (profile === undefined) return yield* new SandboxFault({ detail: "the jail does not know the profile" })
-      const { cell, end, refused, limit } = yield* runInCell(host, job.files, (directory) =>
+      const { cell, end, refused, peak, limit } = yield* runInCell(host, job.files, (directory) =>
         profile.argv(job, directory),
       )
       if (limit === undefined) return yield* new SandboxFault({ detail: `the compiler died of ${end.signal}` })
-      if (limit !== null) return { _tag: "Killed" as const, limit }
+      if (limit !== null) return { _tag: "Killed" as const, ...peak, limit }
 
       const code = end.code ?? -1
       return {
         _tag: "Exited" as const,
+        ...peak,
         code,
         // Help texts can name a path under the job directory, which --remap-path-prefix leaves alone.
         diagnostics: end.stderr.replaceAll(`${cell.directory}/src/`, ""),

@@ -8,7 +8,7 @@ import { constants } from "node:os"
 import { join } from "node:path"
 import { SandboxFault } from "@workspace/compiler-protocol"
 import { Effect } from "effect"
-import { jobCgroup, killCgroup, refusalsOf } from "./cgroup.ts"
+import { jobCgroup, killCgroup, memoryPeakOf, refusalsOf } from "./cgroup.ts"
 import { cellLimits, jailLimits } from "./jail.ts"
 import type { JobHost, ProcessEnd } from "./run-job.ts"
 
@@ -47,6 +47,7 @@ export const nsjailHost = (root: string): JobHost => ({
       ],
       kill: () => killCgroup(cgroup),
       refusals: refusalsOf(cgroup),
+      memoryPeak: memoryPeakOf(cgroup),
       compilerEnd: throughNsjail,
       // jail-job sends it through the pipe, so no job can write where another process reads.
       program: ({ stdout }) => Effect.succeed(stdout.length === 0 ? null : stdout),
