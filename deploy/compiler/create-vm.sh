@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the VM of the compile machine and its firewall rules. Runs as root on the Proxmox host.
-# NOT TRIED YET on a Proxmox host: docs/COMPILE-MACHINE.md says what was tried.
+# Tried on Proxmox VE 9.3. docs/DEPLOY.md is the way to use it.
 #
 #   create-vm.sh <id> <address/prefix> <gateway> <address of the app's host> <public ssh key file> [storage] [bridge]
 #   create-vm.sh 120 192.0.2.20/24 192.0.2.1 192.0.2.10 compile-machine.pub

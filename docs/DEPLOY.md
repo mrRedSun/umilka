@@ -81,7 +81,7 @@ These stand for your own values in every command:
 | `umilka.example.com` | the name of the site |
 | `you@example.com` | your e-mail address |
 | `https://id.example.com` | the address of the identity provider |
-| `v0.1.0` | the version you install |
+| `v0.2.0` | the version you install |
 | `192.0.2.10` | VMs only: the server's address, as the VMs see it |
 | `192.0.2.20` | VMs only: the address of the compile machine |
 | `192.0.2.1` | VMs only: the gateway of that network |
@@ -105,10 +105,10 @@ The last line prints a version. It has to be 28 or higher.
 ## 2. The files and the images
 
 Look for the newest version under [Releases](https://github.com/mrRedSun/umilka/releases) and put it in the place
-of `v0.1.0`. While there is none, write `main`.
+of `v0.2.0`. It has to be 0.2.0 or newer. While there is none, write `main` instead, here and in every other command.
 
 ```sh
-git clone --branch v0.1.0 https://github.com/mrRedSun/umilka.git /opt/umilka-source
+git clone --branch v0.2.0 https://github.com/mrRedSun/umilka.git /opt/umilka-source
 ```
 
 umilka comes as two images, one for the app and one for the compiler. Get them in **one** of these ways.
@@ -121,7 +121,7 @@ TAG=$(git describe --tags --always) docker buildx bake
 docker image ls 'umilka/*'
 ```
 
-You see the names of two images, such as `umilka/umilka-app:v0.1.0` and `umilka/umilka-compiler:v0.1.0`. If you wrote
+You see the names of two images, such as `umilka/umilka-app:v0.2.0` and `umilka/umilka-compiler:v0.2.0`. If you wrote
 `main`, there is a short row of letters and digits after the colon. Steps 4 and 5 ask for these names.
 
 **Or let Docker download them,** if the owner of the repository gave you access. Make a token on GitHub that may do nothing
@@ -132,7 +132,7 @@ docker login ghcr.io --username <your GitHub name>
 ```
 
 You see `Login Succeeded`. The names of both images are in the notes of the release. They look like
-`ghcr.io/mrredsun/umilka-app:0.1.0@sha256:<digest>`. Use them in steps 4 and 5, with everything after the `@`. Docker
+`ghcr.io/mrredsun/umilka-app:0.2.0@sha256:<digest>`. Use them in steps 4 and 5, with everything after the `@`. Docker
 downloads them when it needs them.
 
 ## 3. The identity provider
@@ -181,7 +181,7 @@ editor /opt/umilka/.env
 Fill in these lines. Keep the quotes, because a secret may have any character in it.
 
 ```sh
-APP_IMAGE=umilka/umilka-app:v0.1.0
+APP_IMAGE=umilka/umilka-app:v0.2.0
 PUBLIC_ORIGIN=https://umilka.example.com
 SECRET_KEY='<the secret key>'
 OIDC_ISSUER=https://id.example.com
@@ -211,7 +211,7 @@ Take away the `#` of these two lines, and fill in the second one with the compil
 
 ```sh
 COMPOSE_FILE=compose.yaml:compiler.yaml:one-machine.yaml
-COMPILER_IMAGE=umilka/umilka-compiler:v0.1.0
+COMPILER_IMAGE=umilka/umilka-compiler:v0.2.0
 ```
 
 `COMPILER_URL` and `COMPILER_TOKEN` stay empty. Go on with [step 6](#6-start-the-app).
@@ -241,12 +241,10 @@ Fill in these two lines. The image is the compiler's, from step 2:
 
 ```sh
 MACHINES=192.0.2.20
-COMPILER_IMAGE=umilka/umilka-compiler:v0.1.0
+COMPILER_IMAGE=umilka/umilka-compiler:v0.2.0
 ```
 
 #### The firewall of Proxmox
-
-*This step and the next one are written from the documentation of Proxmox, and were not tried on a real host yet.*
 
 The rules that lock the VM in count only when the firewall of the whole datacenter is on. Look, on the **Proxmox
 host**, as root:
@@ -256,6 +254,8 @@ pve-firewall status
 ```
 
 If it says `Status: enabled/running`, go on with the next step.
+
+*Turning it on was not tried yet for this guide. It is written from the documentation of Proxmox.*
 
 **Turning it on can lock you out of Proxmox.** It then drops what comes in to the Proxmox host itself, except from
 its own network. So do this in the web interface, in this order:
@@ -274,7 +274,7 @@ of its own.
 Still on the **Proxmox host**, as root. The second line has the public key from above:
 
 ```sh
-curl -fsSO https://raw.githubusercontent.com/mrRedSun/umilka/v0.1.0/deploy/compiler/create-vm.sh
+curl -fsSO https://raw.githubusercontent.com/mrRedSun/umilka/v0.2.0/deploy/compiler/create-vm.sh
 echo 'ssh-ed25519 <the rest of the line>' > compile-machine.pub
 bash create-vm.sh 120 192.0.2.20/24 192.0.2.1 192.0.2.10 compile-machine.pub
 ```
@@ -284,7 +284,7 @@ gateway, the server's address, and the file with the key. If your storage is not
 `vmbr0`, add their names at the end, the storage first.
 
 The script downloads Ubuntu, checks it, writes the firewall's rules, starts the VM and shows its console. After a
-minute or two you see a block that begins with `BEGIN SSH HOST KEY FINGERPRINTS`. Copy the `SHA256:...` from the line
+minute you see a block that begins with `BEGIN SSH HOST KEY FINGERPRINTS`. Copy the `SHA256:...` from the line
 that ends in `(ED25519)`. Leave the console with Ctrl+O.
 
 #### The first connection

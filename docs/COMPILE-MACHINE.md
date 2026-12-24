@@ -169,7 +169,7 @@ Upgrade the compile machines first, then the app.
    ```sh
    install -d previous
    cp compile-machine.sh certificates.sh compose.yaml seccomp.json apparmor.profile previous/
-   cd /opt/umilka-source && git fetch --tags && git checkout v0.2.0
+   cd /opt/umilka-source && git fetch --tags && git checkout v0.3.0
    cd deploy/compiler
    cp compile-machine.sh certificates.sh compose.yaml seccomp.json apparmor.profile /opt/umilka-compiler/
    cd /opt/umilka-compiler
@@ -203,7 +203,7 @@ It ends with the check. The machines keep no data, so nothing is lost.
 When it is broken, when somebody may have broken into it, or before Ubuntu 24.04 gets no more updates in 2029.
 The token, the CA, the app and the other machines stay as they are.
 
-1. On the Proxmox host. *Not tried yet.* The first two commands delete the machine. Look at its name first:
+1. On the Proxmox host. *Not tried yet.* These commands delete the machine. Look at its name first:
 
    ```sh
    qm config 120 | grep name        # umilka-compiler
@@ -232,7 +232,7 @@ change it in `/etc/pve/firewall/120.fw`, and for every other machine. Without a 
 
 ## The firewall
 
-*Not tried yet.* `create-vm.sh` writes this to `/etc/pve/firewall/120.fw` before the VM exists. Proxmox reads it
+`create-vm.sh` writes this to `/etc/pve/firewall/120.fw` before the VM exists. Proxmox reads it
 again by itself when you change it.
 
 ```
@@ -337,4 +337,25 @@ computer with KVM.
 
 ## What was tried
 
-@TRIED@
+Two trials take their commands out of [DEPLOY.md](DEPLOY.md) and run them on machines that nobody has used. The workflow
+[compile-machine.yml](../.github/workflows/compile-machine.yml) runs both on GitHub, by hand or when a pull request
+changes the guide or `deploy/`.
+
+- [one-machine.sh](../tests/guide/one-machine.sh) follows the guide for everything on one machine, from the first
+  command to a finished lesson, a backup and a restart.
+- [try.sh](../tests/compile-machine/try.sh) follows it for VMs, and then this document. QEMU stands in for Proxmox: it starts the image
+  and the size of `create-vm.sh`, with everything out of the machines blocked from the first boot on.
+
+@RESULTS@
+
+**On a real host** with Proxmox VE 9.3, also on 2026-12-24: `create-vm.sh` made the VM in under two minutes, and the VM
+booted in 20 s. The fingerprint from its console was right, and `update` took 60 s with a restart. The app's host had
+Debian 13 and Docker 29.
+
+Not tried yet:
+
+- turning on the firewall of Proxmox's datacenter. It was on already;
+- on the real host, who gets in and out, and everything from `apply` on
+  ([#18](https://github.com/mrRedSun/umilka/issues/18));
+- deleting a VM with `qm destroy`;
+- pulling from ghcr.io, because there is no published release.
