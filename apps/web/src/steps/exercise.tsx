@@ -10,7 +10,7 @@ import { DocView } from "../components/doc.tsx"
 import { Spinner, State } from "../components/state.tsx"
 import { ConfirmDialog } from "../components/ui/alert-dialog.tsx"
 import { Button } from "../components/ui/button.tsx"
-import { toast } from "../components/ui/toast.tsx"
+import { dismissToast, toast } from "../components/ui/toast.tsx"
 import { CodeEditor, type CodeEditorHandle } from "../editor/code-editor.tsx"
 import { EditorSession } from "../editor/session.ts"
 import { useVimMode } from "../editor/vim-mode.tsx"
@@ -121,6 +121,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   }
   const restore = () => {
     desk?.workspace.restore()
+    dismissToast()
     backToCode()
   }
   const replace = (files: SourceFiles, said: string) => {

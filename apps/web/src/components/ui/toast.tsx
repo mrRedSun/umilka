@@ -27,6 +27,9 @@ export const toast = (title: string, undo?: { readonly label: string; readonly g
   })
 }
 
+/** For when what it says is no longer true. */
+export const dismissToast = (): void => manager.close()
+
 const Toasts = () => {
   const { toasts } = Base.useToastManager()
   return toasts.map((each) => (
@@ -51,7 +54,8 @@ const Toasts = () => {
 export const Toaster = () => (
   <Base.Provider toastManager={manager} limit={1} timeout={6_000}>
     <Base.Portal>
-      <Base.Viewport className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--bar)+1rem)] z-30 grid outline-none *:pointer-events-auto">
+      {/* On a phone the bar has its message in a row of its own. */}
+      <Base.Viewport className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--bar)+1rem)] max-sm:bottom-[calc(var(--bar)+3rem)] z-30 grid outline-none *:pointer-events-auto">
         <Toasts />
       </Base.Viewport>
     </Base.Portal>

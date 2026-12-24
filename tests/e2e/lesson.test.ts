@@ -155,12 +155,35 @@ describe("an exercise", () => {
     await expect.poll(() => editor.innerText()).toContain("u32")
     await page.getByRole("button", { name: "Restore my code" }).click()
     await expect.poll(() => editor.innerText()).toContain("// mine")
+    // Nothing is left to undo.
+    await expect.poll(() => page.getByRole("button", { name: "Undo" }).count()).toBe(0)
 
     await page.getByRole("button", { name: "Put it in the editor" }).click()
     await expect.poll(() => editor.innerText()).toContain("u32")
     await check.click()
     await next.waitFor()
     await page.getByText("Done, with the solution.").waitFor()
+  })
+
+  it("starts over and takes that back, with a message that covers nothing of the bar on a phone", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const { editor, write, check, next } = exercise(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await write(`${right["two-lines"]}// mine\n`)
+    await check.click()
+    await next.waitFor()
+    await page.getByRole("button", { name: "Start over" }).click()
+    await expect.poll(() => editor.innerText()).not.toContain("// mine")
+    const undo = page.getByRole("button", { name: "Undo" })
+    await expect
+      .poll(async () => {
+        const [message, bar] = await Promise.all([undo.boundingBox(), page.getByText("Well done.").boundingBox()])
+        return message !== null && bar !== null && message.y + message.height < bar.y
+      })
+      .toBe(true)
+    await undo.click()
+    await expect.poll(() => editor.innerText()).toContain("// mine")
+    expect(await page.getByRole("button", { name: "Restore my code" }).count()).toBe(0)
   })
 
   it("stops an endless loop when asked, keeps what it printed, and runs the next program", async () => {
