@@ -81,6 +81,19 @@ export const GetCourse = contract({
   errors: NotFound,
 })
 
+/** Somebody else's work that we distribute. `url` is where its licence text is. */
+const PartCredit = Schema.Struct({
+  name: Schema.String,
+  version: Schema.String,
+  licence: Schema.String,
+  url: Schema.String,
+  /** The part it is built into. */
+  within: Schema.optionalKey(Schema.String),
+  /** It ends up in the programs that learners compile. */
+  inPrograms: Schema.optionalKey(Schema.Boolean),
+})
+export type PartCredit = typeof PartCredit.Type
+
 export const GetCredits = contract({
   name: "GetCredits",
   capability: "public",
@@ -88,7 +101,9 @@ export const GetCredits = contract({
   success: Schema.Struct({
     sources: Schema.Array(SourceCredit),
     /** The npm packages in what the browser downloads, from the build's licence file. */
-    packages: Schema.Array(Schema.Struct({ name: Schema.String, version: Schema.String, licence: Schema.String })),
+    packages: Schema.Array(PartCredit),
+    /** Everything in the two images of this release. Null when the app does not run from an image. */
+    images: Schema.NullOr(Schema.Struct({ app: Schema.Array(PartCredit), compiler: Schema.Array(PartCredit) })),
   }),
   errors: Schema.Never,
 })

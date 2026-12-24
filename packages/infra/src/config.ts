@@ -32,6 +32,8 @@ const Variables = Config.all({
   licensesDir: Config.NonEmptyString("LICENSES_DIR").pipe(Config.withDefault("/app/LICENSES")),
   /** What the browser downloads: the client half of the web build. */
   clientDir: Config.NonEmptyString("CLIENT_DIR").pipe(Config.withDefault("/app/client")),
+  /** The licence notices of both images, made while they are built. Only development can be without. */
+  noticesDir: Config.NonEmptyString("NOTICES_DIR").pipe(Config.withDefault("/app/notices")),
   /**
    * "accounts": sessions, sign-in, invites. "dev-learner": every request is one fixed development
    * learner; refused with APP_ENV=production. The default is accounts, so forgetting the variable
