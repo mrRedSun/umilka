@@ -21,6 +21,9 @@ way_out="restrict=off"
 ports=(80 443 8443)
 clean_up() {
   local result=$?
+  # shellcheck disable=SC2016 # The loop runs on the server.
+  [ "$result" = 0 ] || on_server 'for name in $(docker ps --all --format "{{.Names}}"); do
+    echo "--- $name"; docker logs --tail 30 "$name" 2>&1; done' || true
   end_machines "$result"
   rm -rf "$work"
   exit "$result"
@@ -71,6 +74,8 @@ git -C "$repository" -c "safe.directory=$repository" archive HEAD | tar --extrac
   git -c user.name=trial -c user.email=trial@example.com commit -qm trial && git tag v0.2.0)
 "$repository/deploy/compiler/certificates.sh" ca "$work/ca" > /dev/null
 "$repository/deploy/compiler/certificates.sh" certificate "$work/ca" "$work/id" id.example.com > /dev/null
+# The stand-in runs as the app's user.
+chmod 0755 "$work/id"
 chmod 0644 "$work/id/key.pem"
 tar --create --directory "$work" source ca/ca.pem id | on_server 'mkdir trial && tar --extract --no-same-owner --directory trial
   git config --global url.file:///root/trial/source.insteadOf https://github.com/mrRedSun/umilka.git
