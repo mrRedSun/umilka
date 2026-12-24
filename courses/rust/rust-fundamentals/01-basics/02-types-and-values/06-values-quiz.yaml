@@ -37,9 +37,9 @@ questions:
   - id: file-size-type
     type: single-choice
     prompt: |
-      A program keeps the exact size of a file, in bytes. Some files are larger than 5,000,000,000
-      bytes, and the largest `u32` is 4,294,967,295. The program has to work on a desktop, where a
-      pointer is 64 bits wide, and here, where it is 32 bits wide. Which type fits?
+      A program keeps the exact size of a file, in bytes. Files can have up to 5,000,000,000 bytes,
+      and the largest `u32` is 4,294,967,295. The program has to work on a desktop, where a pointer
+      is 64 bits wide, and here, where it is 32 bits wide. Which type fits?
     options:
       - id: a
         text: "`usize`"
