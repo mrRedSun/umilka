@@ -667,8 +667,8 @@ them, and the ones that move or change something are off while Vim's keys are co
 `tests/browser/vim-keys.test.ts` has about 190 rows of text, keys and result, for motions, operators,
 text objects, repeating, registers, visual mode, search and `:s`; `¦` marks the cursor.
 `tests/browser/vim.test.ts` has the rest, and `tests/browser/mac-keys.test.ts` presses every key that is
-named for a Mac, in an editor that believes it runs on one. What to expect comes from Neovim's documentation. These rows
-are the contract:
+named for a Mac, in an editor that believes it runs on one. What to expect comes from Neovim's
+documentation. These rows are the contract:
 
 | # | Buffer | Keys | Expect |
 | --- | --- | --- | --- |
