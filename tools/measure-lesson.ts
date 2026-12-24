@@ -31,7 +31,7 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * "lesson" and "styles" raised for the other steps in the frame of a lesson (issue #65): examples beside
  * their text, the thread and finding its code again after a change, answers with their states, and the end
  * of a lesson with the mark that is sewn. 6.3 kB of scripts and 1.2 kB of styles. "total" raised because the
- * account and admin pages (issue #66) and these came together, 17 kB since it was last set.
+ * account and admin pages (issue #66) and these came together: 17 kB more than with issue #64.
  */
 const budgets = { total: 582_000, lesson: 296_000, styles: 15_500, fonts: 88_000 }
 
