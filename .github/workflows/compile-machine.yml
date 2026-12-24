@@ -1,0 +1,32 @@
+# Follows docs/COMPILE-MACHINE.md on a fresh Ubuntu 24.04 machine: tests/compile-machine/try.sh. Minutes are
+# scarce, so it runs by hand, or when a pull request changes what it tries.
+name: Compile machine
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - deploy/compiler/**
+      - tests/compile-machine/**
+      - .github/workflows/compile-machine.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      # Everything that runs, without the licence notices of a release.
+      - run: docker build --target sandbox --tag umilka-compiler:try --file apps/compiler/Dockerfile .
+      # The runner's /dev/kvm makes the machine a real VM. TMPDIR, because /tmp may be small.
+      - run: sudo TMPDIR=/var/tmp tests/compile-machine/try.sh umilka-compiler:try
