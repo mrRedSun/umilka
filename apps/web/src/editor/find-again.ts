@@ -23,7 +23,7 @@ const hiddenNow = ({ source, hidden }: Written, text: string, moved: Moved): Cod
   return hidden.flatMap(([first, last]) => {
     const start = offsetOf(source, first)
     const from = moved(start, "start")
-    const to = moved(offsetOf(source, last), "end")
+    const to = moved(offsetOf(source, last), "start")
     return from === null || to === null ? [] : [[numberAt(from), numberAt(to)] as const]
   })
 }
