@@ -39,6 +39,8 @@ jobs:
       # Format, lint, types, tests with the layer test, course content, licences, advisories and
       # the web build: the same command a developer runs.
       - run: pnpm check
+      # The runner's image has it.
+      - run: shellcheck deploy/compiler/certificates.sh
 
   # Attribution against the pinned upstream commit needs the network, so a failure to reach it
   # does not hide the result of the other checks.
