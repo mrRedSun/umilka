@@ -1,0 +1,10 @@
+# Updates, certificate and health of the compile machine. Install: docs/COMPILE-MACHINE.md, "Every night".
+[Unit]
+Description=Look after the umilka compile machine
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/umilka-compiler/compile-machine.sh nightly
+TimeoutStartSec=1h
