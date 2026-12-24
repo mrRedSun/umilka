@@ -37,6 +37,8 @@ export const openPage = async (
   routes: Routes = async () => null,
   /** What runs in the page, and hands the tests its `api`. */
   script = "../browser/page.ts",
+  /** What `navigator.platform` says. CodeMirror takes its keys from it as it loads. */
+  platform?: string,
 ): Promise<TestPage> => {
   const scripts: Record<string, Uint8Array> = {
     "/page.js": await bundle(script),
@@ -83,6 +85,11 @@ export const openPage = async (
   // The full browser, not the headless shell: the same engine learners have.
   const browser = await chromium.launch({ channel: "chromium" })
   const page = await browser.newPage()
+  if (platform !== undefined) {
+    await page.addInitScript((platform) => {
+      Object.defineProperty(Navigator.prototype, "platform", { get: () => platform })
+    }, platform)
+  }
   await page.goto(`http://127.0.0.1:${port}/`)
   await page.waitForFunction(() => "api" in globalThis)
   return {

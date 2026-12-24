@@ -186,6 +186,8 @@ export const GetVisitor = contract({
     passwords: Schema.Boolean,
     /** What to call the identity provider. Null without one. */
     signOn: Schema.NullOr(Schema.String),
+    /** Read from the headers of the request, so the first HTML already names the right keys. */
+    keyboard: Schema.Literals(["mac", "pc"]),
   }),
   errors: Schema.Never,
 })
