@@ -84,12 +84,14 @@ const secretKeyIn = (dataDir: string): string => {
 /**
  * `project` is the compose project, so a test's sandbox and a developer's never meet. Starting and
  * stopping one adds and removes a Docker network, and Chromium drops the requests it has under way
- * whenever that happens on its machine. So start it before a browser and stop it after.
+ * whenever that happens on its machine. So start it before a browser and stop it after. Only a sandbox
+ * that several apps use needs a `queue`: each of them counts its own jobs alone.
  */
-export const startSandbox = async (project: string, slots = 2): Promise<Sandbox> => {
+export const startSandbox = async (project: string, { slots = 2, queue = 0 } = {}): Promise<Sandbox> => {
   const token = randomBytes(32).toString("hex")
   // Port 0: Docker picks a free one, on 127.0.0.1 only.
-  const env = { ...process.env, COMPILER_TOKEN: token, COMPILER_PORT: "0", COMPILER_SLOTS: String(slots) }
+  const limits = { COMPILER_SLOTS: String(slots), COMPILER_QUEUE: String(queue) }
+  const env = { ...process.env, COMPILER_TOKEN: token, COMPILER_PORT: "0", ...limits }
   const compose = async (...args: ReadonlyArray<string>) =>
     (await run("docker", [...composeArgs(project), ...args], { env })).stdout.trim()
   const stop = async () => {

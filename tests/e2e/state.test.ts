@@ -10,7 +10,7 @@ const spin = readFileSync(new URL("../sandbox/probes/const_eval_spin.rs", import
 const serverCalls = "**/_serverFn/**"
 
 describe("as the development learner", () => {
-  const app = useApp({ settings: { COMPILE_CONCURRENCY: "1" } })
+  const app = useApp({ compiler: "smallCompiler" })
 
   /** Holds every call whose body has `word` until it is let go or lost. */
   const hold = async (page: Page, word: string) => {
@@ -191,7 +191,7 @@ describe("as the development learner", () => {
   it.each(["Stop", "leaving the page"])("ends the compile on the server too: %s", async (how) => {
     const { page } = await app.visit(step("values", "two-lines"))
     const { write, run, stop, status, output } = exercise(page)
-    // Compiles until its limit of 10 s, and this server compiles one thing at a time.
+    // Compiles until its limit of 10 s, and this compile worker takes one job at a time.
     await write(spin)
     await page.getByText("Saved", { exact: true }).waitFor()
     await run.click()
