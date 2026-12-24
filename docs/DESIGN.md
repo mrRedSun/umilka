@@ -341,7 +341,7 @@ session, submitting arbitrary source.
 | Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 768 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 16 MiB, tmpfs 64 MiB; the job is killed as soon as its diagnostics pass 256 KiB; only the deterministic `output` outcome is cached (see Run and Check) |
 | Path tricks | `../x.rs`, absolute paths, symlinks | `FilePath` schema in the app; checked again in the sandbox; files written with `O_EXCL` in a fresh directory |
 | Queue flooding | many large distinct compiles | sign-in required; per-user token bucket on misses; single flight per key; global semaphore with bounded waiters; source caps (12 files, 64 KiB) before queueing; request body cap |
-| Lateral movement | an escaped jail | Proxmox firewall: inbound only from the app host on the compiler port, outbound denied (DNS included); the VM holds no user data and no credentials except the token it verifies |
+| Lateral movement | an escaped jail | Proxmox firewall: inbound only from the app host, on the compiler port and ssh, outbound denied (DNS included); the VM holds no user data and no credentials except the token it verifies |
 | Learner code against the page | wasm reading cookies or the DOM | wasm runs only in a worker with no DOM; the worker CSP has no `connect-src`; the WASI shim exposes no files or network; the page CSP has no `wasm-unsafe-eval` |
 | Learner code against other learners | a crafted artifact id | artifacts are content-addressed and served only to users whose own requests produced them (`compile_jobs`) |
 
@@ -1185,6 +1185,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
 | Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to the nsjail compiler's own https: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused, a renewed certificate, no secret in `docker inspect`; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
+| Compile machine | COMPILE-MACHINE.md from its first line on a fresh Ubuntu 24.04 in QEMU that reaches nothing: install, restart, a new token, a certificate that ends soon, upgrade, going back, again from nothing | `tests/compile-machine/try.sh`, a workflow that runs by hand or when `deploy/compiler` changes |
 | Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
@@ -1206,7 +1207,8 @@ change needs. It leaves a job out only when it is certain; a release and the wee
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
   about 625 MB unpacked, of which rustc and LLVM are 325 MB and the target's libraries 106 MB). Proxmox firewall: inbound from the app host
-  only, outbound denied. The service speaks https with a certificate of a private CA that the app pins;
+  only, outbound denied; its updates and images come from the app host over ssh
+  ([COMPILE-MACHINE.md](COMPILE-MACHINE.md#how-updates-and-images-get-in)). The service speaks https with a certificate of a private CA that the app pins;
   its key and the bearer token are compose secrets ("Production sandbox").
 - Images are built, scanned and pushed to private GHCR only by GitHub Actions, after every
   check passes, tagged with the version and the commit SHA. Compose files reference digests. A tag on
@@ -1222,8 +1224,8 @@ change needs. It leaves a job out only when it is certain; a release and the wee
 - Observability: JSON logs through Effect's logger. Compile queue depth, wait, duration, cache hits,
   refusals by reason and evidence rejections by reason are lines in that log
   (`packages/app/src/metrics.ts`), so there is no metrics port to keep private and nothing to scrape.
-- [OPERATIONS.md](OPERATIONS.md) is the operator's document: install, reverse proxy, backup, restore,
-  upgrade, going back.
+- [OPERATIONS.md](OPERATIONS.md) is the operator's document for the app: install, reverse proxy, backup,
+  restore, upgrade, going back. [COMPILE-MACHINE.md](COMPILE-MACHINE.md) is the one for the compile VM.
 
 ## Synthesis decision
 

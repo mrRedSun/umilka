@@ -1,5 +1,8 @@
 # The production compile sandbox: every job in an nsjail of its own (docs/adr/0002).
 #
+# docs/COMPILE-MACHINE.md sets up its machine from nothing and looks after it. There, compile-machine.sh does
+# all that follows from the app's host.
+#
 # It runs in a directory with this file, seccomp.json, .env and secrets/, as root:
 #
 #   apparmor_parser --replace apparmor.profile      on a host with AppArmor
@@ -7,7 +10,8 @@
 #
 # .env has COMPILER_IMAGE, and COMPILER_LISTEN when the app is on another machine. No secret belongs in it.
 # COMPILER_IMAGE is in the release notes, as ghcr.io/mrredsun/umilka-compiler:<version>@sha256:<digest>.
-# The host signs in to ghcr.io first, as docs/OPERATIONS.md says for the app.
+# compile-machine.sh checks that digest on the app's host. The machine cannot reach ghcr.io: it gets the image
+# loaded, and names it by its version alone.
 #
 # secrets/ is a directory that only root may enter, with
 #   token      what the app has as COMPILER_TOKEN, 32 characters or more: openssl rand -hex 32
@@ -18,7 +22,7 @@
 #   install -o 10001 -g 10001 -m 0400 <file> secrets/
 #
 # certificates.sh makes the private CA, which the app pins, and the certificate:
-#   ./certificates.sh ca <ca directory>                                      once, on another machine
+#   ./certificates.sh ca <ca directory>                                      once, on the app's host
 #   ./certificates.sh certificate <ca directory> secrets <name or address>   now, and again to renew
 #
 # The service reads its files when it starts. This puts a new certificate or a new token to use, and
