@@ -10,7 +10,7 @@ import { type Progress, Spinner, State } from "../../src/components/state.tsx"
 import { ConfirmDialog } from "../../src/components/ui/alert-dialog.tsx"
 import { Button } from "../../src/components/ui/button.tsx"
 import { Dialog } from "../../src/components/ui/dialog.tsx"
-import { Menu, MenuItem, MenuLink, MenuSeparator } from "../../src/components/ui/menu.tsx"
+import { Menu, MenuChoice, MenuItem, MenuLink, MenuSeparator } from "../../src/components/ui/menu.tsx"
 import { Switch } from "../../src/components/ui/switch.tsx"
 import { TabStrip } from "../../src/components/ui/tabs.tsx"
 import { Toaster, toast } from "../../src/components/ui/toast.tsx"
@@ -57,6 +57,7 @@ export const Gallery = () => {
   const [asking, setAsking] = useState(false)
   const [reading, setReading] = useState(false)
   const [answer, setAnswer] = useState("nothing yet")
+  const [size, setSize] = useState<"small" | "large">("small")
   const [on, setOn] = useState(false)
   const [file, setFile] = useState("one.rs")
   return (
@@ -93,6 +94,13 @@ export const Gallery = () => {
         <Menu trigger={<Button>Account</Button>}>
           <MenuItem onClick={() => setAnswer("first")}>First</MenuItem>
           <MenuItem disabled>Not now</MenuItem>
+          <MenuSeparator />
+          <MenuChoice
+            label="Size"
+            value={size}
+            onChange={setSize}
+            options={(["small", "large"] as const).map((value) => ({ value, content: value }))}
+          />
           <MenuSeparator />
           <MenuLink href="#elsewhere">Elsewhere</MenuLink>
         </Menu>

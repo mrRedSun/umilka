@@ -14,18 +14,29 @@ export const Dialog = ({
   title,
   children,
   className,
+  hideTitle = false,
+  finalFocus = true,
 }: {
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
   readonly title: string
   readonly children: ReactNode
   readonly className?: string
+  /** For a dialog whose content says it already. A screen reader still does. */
+  readonly hideTitle?: boolean
+  /** False when the caller gives the focus back. */
+  readonly finalFocus?: boolean
 }) => (
   <Base.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
     <Base.Portal>
       <Base.Backdrop className={backdropClass} />
-      <Base.Popup className={cn(popupClass, className)} inert={!open} aria-hidden={!open || undefined}>
-        <Base.Title>{title}</Base.Title>
+      <Base.Popup
+        className={cn(popupClass, className)}
+        inert={!open}
+        aria-hidden={!open || undefined}
+        finalFocus={finalFocus}
+      >
+        <Base.Title className={cn(hideTitle && "sr-only")}>{title}</Base.Title>
         {children}
       </Base.Popup>
     </Base.Portal>

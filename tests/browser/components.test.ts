@@ -156,6 +156,21 @@ describe("with the keyboard", () => {
     await expect.poll(focused).toBe("Account")
   })
 
+  it("one of several in a menu is chosen by keyboard, and the menu stays open to show it", async () => {
+    const choice = (name: string) => page.getByRole("menuitemradio", { name })
+    await button("Account").focus()
+    await page.keyboard.press("Enter")
+    await page.getByRole("group", { name: "Size" }).waitFor()
+    expect(await choice("small").getAttribute("aria-checked")).toBe("true")
+    await page.keyboard.press("l")
+    await expect.poll(focused).toBe("large")
+    await page.keyboard.press("Enter")
+    await expect.poll(() => choice("large").getAttribute("aria-checked")).toBe("true")
+    expect(await choice("small").getAttribute("aria-checked")).toBe("false")
+    await page.keyboard.press("Escape")
+    await expect.poll(focused).toBe("Account")
+  })
+
   it("the arrow keys choose a tab and stay among them; a click says that it was one", async () => {
     const tab = (name: string) => page.getByRole("tab", { name })
     await tab("one.rs").focus()
