@@ -75,7 +75,7 @@ export const layers: Readonly<Record<string, Layer>> = {
       "@workspace/brand": "anywhere",
       "@workspace/domain": "anywhere",
       "@workspace/app": "anywhere",
-      "@workspace/infra": ["src/server/runtime.ts", "scripts/accounts.ts"],
+      "@workspace/infra": ["src/server/runtime.ts", "scripts/accounts.ts", "scripts/database.ts"],
       "@workspace/runner": "anywhere",
       "@workspace/tech-rust": ["src/technologies.ts", "src/technologies.client.ts"],
       // The content CLI is run from here, because it needs the technology registry.

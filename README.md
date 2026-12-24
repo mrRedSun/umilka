@@ -14,6 +14,7 @@ Nothing is deployed yet.
 
 - [Design](docs/DESIGN.md): architecture, extension points, request flows, sandbox threat
   model, auth, persistence, testing and deployment.
+- [Operations](docs/OPERATIONS.md): install, reverse proxy, backups, restore, upgrade, going back.
 - [Course format](docs/COURSE-FORMAT.md): the author's spec.
 - [Plan](docs/PLAN.md): implementation phases and the Rust lesson map.
 - [Glossary](GLOSSARY.md) and [decisions](docs/adr/).
@@ -60,6 +61,7 @@ pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, ups
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
 pnpm check:nsjail    # the same against the production jail; needs Docker 28 and cgroup v2
 pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
+pnpm check:deploy    # the app's image as production starts it; needs Docker, nsjail's needs, openssl, Chromium
 pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
 pnpm jail:cost       # what a compile job costs in each jail
@@ -67,10 +69,10 @@ pnpm timings         # Run and Check, from the page to the graded result
 node tools/measure-lesson.ts   # after pnpm build: size of the browser's scripts, all and for a lesson
 ```
 
-On one machine, run `check:sandbox` and `check:e2e` one after the other. Each file of `check:sandbox`
-adds and removes a Docker network, and Chromium drops its open requests whenever that happens
-(`net::ERR_NETWORK_CHANGED`). At its end it also looks for containers left behind, and would find
-those of `check:e2e`. CI gives each suite a machine of its own.
+On one machine, run `check:sandbox`, `check:e2e` and `check:deploy` one after the other. The first and
+the last add and remove Docker networks, and Chromium drops its open requests whenever that happens
+(`net::ERR_NETWORK_CHANGED`). At its end `check:sandbox` also looks for containers left behind, and
+would find those of the others. CI gives each suite a machine of its own.
 
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
@@ -139,8 +141,9 @@ commit and run `up --build` again.
 dependencies between packages, and `tools/licences.ts` the allowed licences with each accepted
 exception and its reason.
 
-Deployment is Docker Compose: the app on one host and the compile service in its own VM.
-Images are built and published only by CI. See docs/DESIGN.md, "Deployment".
+Deployment is Docker Compose: the app on one host (`deploy/app`) and the compile service in its own VM
+(`deploy/compiler`). [docs/OPERATIONS.md](docs/OPERATIONS.md) is the way to install and run the app.
+Images will be built and published only by CI ([#20](https://github.com/mrRedSun/umilka/issues/20)).
 
 ## Content licences
 

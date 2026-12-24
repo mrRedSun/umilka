@@ -40,7 +40,7 @@ describe("layers", () => {
     [
       "@workspace/web",
       'import { Settings } from "@workspace/infra"',
-      "may not import @workspace/infra; only src/server/runtime.ts, scripts/accounts.ts may",
+      "may not import @workspace/infra; only src/server/runtime.ts, scripts/accounts.ts, scripts/database.ts may",
     ],
     [
       "@workspace/web",

@@ -4,7 +4,7 @@
  */
 import { existsSync } from "node:fs"
 import { AccountsOwner, AccountsOwnerLive } from "@workspace/app"
-import { AccountCryptoLive, AccountStoreSql, AuditLogSql, sqlLayer } from "@workspace/infra"
+import { AccountCryptoLive, AccountStoreSql, AuditLogSql, databaseFile, sqlLayer } from "@workspace/infra"
 import { Config, Effect, Layer, Redacted } from "effect"
 
 const usage = `Usage: accounts <command>
@@ -58,7 +58,7 @@ const main = Effect.gen(function* () {
     dataDir: Config.NonEmptyString("DATA_DIR"),
     publicOrigin: Config.URL("PUBLIC_ORIGIN"),
   })
-  const filename = `${dataDir}/app.sqlite`
+  const filename = databaseFile(dataDir)
   // Opening it would make an empty one, and links into that lead nowhere.
   if (!existsSync(filename))
     return yield* Effect.fail(new Error(`no database at ${filename}: start the app once first`))

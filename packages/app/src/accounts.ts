@@ -66,7 +66,7 @@ export const AccountsLive = (
         full: () => new RateLimited({ retryAfterMs: hashing.retryAfterMs }),
       })
       /** Not interruptible: a visitor who leaves does not free a slot while their hash still runs. */
-      const hashSlot = <A, E>(run: Effect.Effect<A, E>) => slot(Effect.uninterruptible(Effect.orDie(run)))
+      const hashSlot = <A, E>(run: Effect.Effect<A, E>) => slot(() => Effect.uninterruptible(Effect.orDie(run)))
       /** The same characters can be typed as different bytes on different devices. */
       const normal = (password: Redacted.Redacted<string>) => Redacted.make(Redacted.value(password).normalize("NFKC"))
       const hash = (password: Redacted.Redacted<string>) => hashSlot(passwords.hash(normal(password)))

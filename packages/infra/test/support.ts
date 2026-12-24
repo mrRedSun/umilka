@@ -33,7 +33,7 @@ import {
   TechnologyId,
   type UserId,
 } from "@workspace/domain"
-import { Effect, Layer, Option, Result, Schema } from "effect"
+import { Effect, Layer, Logger, Option, Result, Schema } from "effect"
 import {
   ArtifactStoreFs,
   CompileLogSql,
@@ -253,4 +253,17 @@ export const someoneElse = <C extends Capability>(
       Effect.provide(DevLearnerAuthLive("development").pipe(Layer.provide(Directory))),
       Effect.orDie,
     )
+  })
+
+/** Every line of the JSON log while `use` runs: its message with its annotations. */
+export const logged = <A, E, R>(use: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() => {
+    const lines: Array<Readonly<Record<string, unknown>>> = []
+    const Capture = Logger.layer([
+      Logger.make((entry) => {
+        const { message, annotations } = JSON.parse(Logger.formatJson.log(entry))
+        lines.push({ message, ...annotations })
+      }),
+    ])
+    return Effect.as(Effect.provide(use, Capture), lines)
   })

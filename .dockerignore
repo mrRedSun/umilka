@@ -10,3 +10,12 @@
 !apps/compiler/src
 !apps/compiler/launcher
 !apps/compiler/jail
+!apps/web/package.json
+!apps/web/vite.config.ts
+!apps/web/tsr.config.json
+!apps/web/src
+!apps/web/server
+!apps/web/scripts
+!courses
+!LICENSES
+!NOTICE

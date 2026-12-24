@@ -15,5 +15,8 @@ export default defineConfig({
     // Inlined files would be data: URLs, which the content security policy refuses.
     assetsInlineLimit: 0,
   },
+  // The server's half needs nothing but Node: the image has no node_modules, and every package in it
+  // is in the server's licences.json.
+  ssr: { noExternal: true },
   plugins: [tailwindcss(), tanstackStart(), viteReact()],
 })
