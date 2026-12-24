@@ -100,6 +100,22 @@ describe("lesson", () => {
   )
 })
 
+describe("the lesson page", () => {
+  it.effect("says how long each step takes, and tells the task from the text before it", () =>
+    Effect.gen(function* () {
+      expect((yield* lesson()).steps.map(({ minutes }) => minutes)).toEqual([2, 7])
+      expect((yield* lesson(second)).steps.map(({ minutes }) => minutes)).toEqual([3])
+      const { view } = yield* slot(half)
+      expect(view).toMatchObject({
+        instructions: {
+          background: [{ children: [{ text: "A half is one of two equal parts" }] }],
+          task: [{ children: [{ text: "Halve it" }] }],
+        },
+      })
+    }).pipe(Effect.provide(App)),
+  )
+})
+
 describe("course", () => {
   it.effect("counts what is done and says where to go on", () =>
     Effect.gen(function* () {
@@ -108,7 +124,7 @@ describe("course", () => {
       const overview = yield* course
       expect(overview.progress).toMatchObject({
         tally: { done: 1, total: 3 },
-        resume: { lessonId: first, lessonTitle: "First", stepId: half, stepTitle: "Half" },
+        resume: { lessonId: first, lessonTitle: "First", stepId: half, stepTitle: "Half", stepMinutes: 7 },
       })
       expect(overview.modules[0]?.lessons).toMatchObject([
         { id: "first", done: 1, steps: 2, exercises: 1 },

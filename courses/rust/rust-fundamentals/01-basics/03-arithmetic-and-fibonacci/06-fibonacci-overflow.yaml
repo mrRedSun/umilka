@@ -42,6 +42,7 @@ questions:
   - id: inferred-from-call
     type: predict-output
     prompt: The largest `i32` is 2,147,483,647. What does this program print?
+    codeTitle: Doubling a size in bytes
     code: |
       # // Copyright 2023 Google LLC
       # // SPDX-License-Identifier: Apache-2.0

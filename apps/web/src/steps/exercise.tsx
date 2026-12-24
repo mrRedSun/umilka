@@ -169,7 +169,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
         <div className="space-y-12 px-4 pb-14 sm:px-8 lg:pb-16">
           <div>
             {heading}
-            <DocView doc={view.instructions} />
+            <DocView doc={[...view.instructions.background, ...view.instructions.task]} />
           </div>
           <Help
             {...props}
