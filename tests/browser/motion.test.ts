@@ -388,12 +388,35 @@ describe("scrolling", () => {
     expect(slides).toEqual([...slides].sort((a, b) => b - a))
   })
 
+  it.each(["zz", "zt", "zb"])("puts the cursor's line in place on 40G%s pressed at once", async (key) => {
+    await open(`¦${lines(200)}`, { height: 400 })
+    await pause(200)
+    // Every key in one go, so no frame comes between them.
+    await page().evaluate((typed) => {
+      const view = api.view("main.rs")
+      for (const key of typed) {
+        const shiftKey = key !== key.toLowerCase()
+        view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }))
+      }
+    }, `40G${key}`)
+    await pause(400)
+    const { line, screen } = await page().evaluate(() => {
+      const view = api.view("main.rs")
+      const { top, bottom } = view.lineBlockAt(view.state.doc.line(40).from)
+      const box = view.scrollDOM.getBoundingClientRect()
+      const offset = view.documentTop - box.top
+      return { line: { top: top + offset, bottom: bottom + offset }, screen: view.scrollDOM.clientHeight }
+    })
+    const height = line.bottom - line.top
+    const goal = key === "zt" ? 0 : key === "zb" ? screen - height : (screen - height) / 2
+    expect(Math.abs(line.top - goal)).toBeLessThan(height / 2)
+    // `40G` goes to the line's first word, after its four spaces.
+    expect((await looks()).cursor).toBe(lines(39).length + 1 + 4)
+  })
+
   it("moves the cursor with the text: still on Ctrl-D, on its line on zt", async () => {
     await open(`¦${lines(200)}`, { height: 400 })
-    await keys("40G")
-    // Within one frame the engine may lose one of the two scrolls, with and without motion.
-    await frames(2)
-    await keys("zz")
+    await keys("40Gzz")
     await pause(400)
     const half = (await during(() => keys("<C-d>"))).filter(({ slide }) => slide !== 0)
     const tops = half.flatMap(({ drawn, real }) => [...drawn, ...real].map(([, top]) => top))

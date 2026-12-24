@@ -323,6 +323,25 @@ const writes = {
   ...{ xit: "x", xall: "xa", exit: "exi", quit: "q", qall: "qa" },
 }
 
+/** Where `zt`, `zz` and `zb` put the cursor's line, as CodeMirror names it. */
+const placings = { top: "start", center: "center", bottom: "end" } as const
+
+/**
+ * `zz`, `zt`, `zb` and their kin. The engine sets the scroll at once, from where the line is drawn
+ * now. Right after `40G` it is not drawn yet, and the scroll that `40G` asked for comes later and
+ * wins, so one of the two was lost. CodeMirror scrolls once, to the last place it was asked for.
+ */
+const scrollToCursor = (cm: CodeMirrorV, args: { position?: string }): void => {
+  const y = placings[args.position as keyof typeof placings] ?? "center"
+  // After the scroll to the cursor that the engine asks for at the end of `z.`, which has a motion.
+  queueMicrotask(() => {
+    const view = cm.cm6
+    if (!view.dom.isConnected) return
+    const at = view.state.doc.lineAt(view.state.selection.main.head).from
+    view.dispatch({ effects: EditorView.scrollIntoView(at, { y, yMargin: 0 }) })
+  })
+}
+
 /**
  * `:y`, as the engine has it, and lit up like `yy`. The engine's own yanks what it has not selected,
  * so the light could not tell which lines it took.
@@ -373,6 +392,7 @@ const configure = (): void => {
   for (const [name, short] of Object.entries(writes)) Vim.defineEx(name, short, write)
   Vim.defineAction("write", write)
   Vim.defineEx("help", "h", (cm) => editorOf(cm)?.help())
+  Vim.defineAction("scrollToCursor", scrollToCursor)
   Vim.defineEx("yank", "y", yankLines)
   Vim.mapCommand("ZZ", "action", "write", {}, { context: "normal" })
   Vim.mapCommand("ZQ", "action", "write", {}, { context: "normal" })
