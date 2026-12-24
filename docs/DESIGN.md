@@ -64,7 +64,7 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile-service client, rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
 | `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
-| `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading) and its browser facet (`./client`: CodeMirror mode, runtime). |
+| `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading), its browser facet (`./client`: CodeMirror mode, runtime) and its grammar for the server (`./parser`). |
 | `packages/content` | build time | The content compiler, lock rules, NOTICE generation, the content CLI. |
 | `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the editor and its lazy Vim chunk, the credits page, the composition root (`src/server/runtime.ts`). |
 | `apps/compiler` | sandbox service | The compile service that runs in the VM: HttpApi server, jail, toolchain profiles. |
@@ -75,7 +75,7 @@ Dependencies point one way:
 brand <- { domain, infra, apps/web }
 domain <- { app, runner, tech-rust, content, compiler-protocol, infra, apps/web, apps/compiler }
 runner <- { content, apps/web, tech-rust/src/client.ts (the browser facet) }
-tech-rust <- apps/web/src/{technologies,technologies.client}.ts   (the client facet lazily),
+tech-rust <- apps/web/src/{technologies,technologies.server,technologies.client}.ts   (the client facet lazily),
              packages/content/test/support.ts (fixture courses are Rust courses)
 content <- apps/web/scripts/content.ts   (the content CLI's composition root)
 app <- { infra, apps/web }
@@ -770,6 +770,29 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   (`lib/page-start.ts`). There is none between the steps of a lesson: the learner is at work there, and an
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
 
+### Home and the course page
+
+`apps/web/src/home/` and `apps/web/src/course/`. Both use the whole window. What they have in common, such as
+the words for a state or a duration, is in `course/words.ts`.
+
+- **One answer for all of Home.** `Learning.home` reads three times, however many courses there are: all progress
+  of the learner, when they last saved code, and their code in one lesson. What the page says is worked out from that in
+  `packages/app/src/overview.ts`, which is pure.
+- **The card** shows the course worked on last. Saving code counts as work, and a finished course comes after the
+  others. The step in it is the first one that is not done.
+- **The code in the card** is the learner's own, or what the exercise starts with. A step without code shows what
+  they wrote last in the lesson, or else its last example. A solution is never shown.
+- **The server colours it** (`server/code-pictures.ts`, behind the port `CodePictures`) with the grammar the
+  editor has, so the browser loads no editor for it. It takes at most 24 lines of 160 characters, cut before
+  they are parsed: a learner can save much more. A screen reader hears whose code it is and in which file.
+- **Progress is sewn** (`components/stitches.tsx`): SVG in the server's page, because the policy allows no style
+  attribute and no `data:` image. It cannot be used without the numbers in words beside it.
+- **A course of up to ten rows** is open and says what each lesson teaches. In a longer one the module to go on with
+  is open, and a link to a module opens that one. From 1280 px the list of modules stays in view.
+- **A high window** gets higher rows, larger code and a higher card, so its lower part is not empty.
+- **Who is signed out** sees the course without a state, and signing in leads back to it. The credits are
+  below the lessons, and a link at the top of the page leads there.
+
 ### The palette
 
 `apps/web/src/palette/`. One field finds the pages, lessons and steps of the learner's courses, the theme,
@@ -795,7 +818,8 @@ What holds it: `tests/browser/components.test.ts` opens every component under th
 keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
 editor against what is painted behind it: selection, matches, current line, errors.
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
-included. `tests/e2e/header.test.ts` and `palette.test.ts` go from every page to every other by keyboard. `pnpm check:size`, part of
+included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `tests/e2e/header.test.ts` and `palette.test.ts` go from every page to every other by keyboard. `pnpm check:size`, part of
 `pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
