@@ -149,10 +149,10 @@ describe("secrets", () => {
     expect(await kinds()).toEqual(["fibonacci: hint 1"])
 
     await page.goto(`${app.server().origin}${step("arithmetic", "fibonacci-overflow")}`)
-    await page.getByRole("radio", { name: "47" }).check()
+    await page.getByRole("radio", { name: /wrapping_add/ }).check()
     await page.getByRole("button", { name: "Check" }).click()
     await page.getByText("Not quite").waitFor()
-    expect((await kinds()).sort()).toEqual(["fibonacci-overflow: feedback first-overflow b", "fibonacci: hint 1"])
+    expect((await kinds()).sort()).toEqual(["fibonacci-overflow: feedback fix-the-overflow b", "fibonacci: hint 1"])
   })
 })
 
