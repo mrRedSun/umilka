@@ -86,7 +86,7 @@ U.boot = (d) => {
       $(".pal-list", box).innerHTML = found.length ? `<span class="pal-hl"></span>${found.map(({ e, m }, i) => {
         const head = !q && e.group !== group ? `<p class="pal-g">${(group = e.group)}</p>` : ""
         const name = q ? [...e.name].map((c, k) => (m.marks.includes(k) ? `<mark>${U.esc(c)}</mark>` : U.esc(c))).join("") : U.esc(e.name)
-        return `${head}<button class="pal-i" role="option" id="pal-${i}" data-n="${i}" tabindex="-1"><span class="pal-no">${e.no ?? ""}</span><span class="pal-n">${name}</span><span class="pal-note">${e.key ? `<kbd>${e.key}</kbd>` : q && !e.note ? e.group : (e.note ?? "")}</span></button>`
+        return `${head}<button class="pal-i" role="option" id="pal-${i}" data-n="${i}" tabindex="-1"><span class="pal-no">${e.no ?? ""}</span><span class="pal-n">${name}</span><span class="pal-note">${e.key ? `<kbd>${U.keys(e.key)}</kbd>` : q && !e.note ? e.group : (e.note ?? "")}</span></button>`
       }).join("")}` : `<div class="pal-none"><b>Nothing called "${U.esc($("input", box).value)}"</b><span>Try a lesson name, such as "slices", or an action, such as "hint".</span></div>`
       this.move(0, true)
     },
@@ -123,7 +123,7 @@ U.boot = (d) => {
       tipFor = target
       const [text, key] = target.dataset.tip.split("|")
       const was = el.classList.contains("is-on")
-      el.innerHTML = `${text}${key ? `<kbd>${key}</kbd>` : ""}`
+      el.innerHTML = `${text}${key ? `<kbd>${U.keys(key)}</kbd>` : ""}`
       const r = target.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight
       const side = target.dataset.tipSide
       const x = side === "right" ? r.right + 10 : side === "left" ? r.left - w - 10 : r.left + r.width / 2 - w / 2
@@ -253,8 +253,12 @@ U.boot = (d) => {
   for (const b of $$("#proto [data-go]")) b.setAttribute("aria-current", b.dataset.go === state.view)
   d.enter?.(state.view, "load")
 }
+// Command on a Mac, and on an iPad or iPhone with a keyboard. Vim's own Ctrl keys stay Ctrl there.
+const mac = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform)
+const macKeys = { "Ctrl ↵": "⌘ ↵", "Ctrl ⇧ ↵": "⇧ ⌘ ↵", "Ctrl K": "⌘ K", "Ctrl+Enter": "⌘ ↵", "Ctrl+Shift+Enter": "⇧ ⌘ ↵" }
+U.keys = (keys) => (mac && macKeys[keys]) || keys
 U.profile = () => `<div class="me"><button class="me-btn" data-act="profile" data-tip="Your profile" aria-haspopup="menu" aria-expanded="false" aria-label="Your profile">${U.icon("person")}</button><div class="me-menu" role="menu" inert><button role="menuitem" data-act="settings">${U.icon("gear")}Settings</button><div class="me-themes" role="group" aria-label="Theme"><button role="menuitemradio" data-act="light" aria-checked="false">${U.icon("sun")}Light</button><button role="menuitemradio" data-act="dark" aria-checked="false">${U.icon("moon")}Dark</button><button role="menuitemradio" data-act="system" aria-checked="false">${U.icon("screen")}System</button></div><button role="menuitem" data-act="signout">${U.icon("out")}Sign out</button></div></div>`
-U.searchBtn = () => `<button class="find" data-act="palette" aria-label="Search lessons, steps and actions">${U.icon("search")}<span class="w">Search</span><kbd>Ctrl K</kbd></button>`
+U.searchBtn = () => `<button class="find" data-act="palette" aria-label="Search lessons, steps and actions">${U.icon("search")}<span class="w">Search</span><kbd>${U.keys("Ctrl K")}</kbd></button>`
 U.logo = (cls = "logo") => `<svg class="${cls}" viewBox="0 0 832 156" role="img" aria-label="umilka"><g transform="scale(11.15) translate(-2 -2)"><path class="l-u" d="M2 2h3.8v7.5a3 3 0 0 0 4.67 2.49L14.98 8.96A6.5 6.5 0 1 1 2 9.5z"/><path class="l-run" d="M11 2l6.4 4.3-6.4 4.3z"/></g><path class="l-u" transform="translate(228)" d="M0 44h25v68a20 20 0 0 0 40 0V44h25v110H45a45 45 0 0 1-45-45z M114 44h106a39 39 0 0 1 39 39v71h-25V83.5a17.5 17.5 0 0 0-35 0V154h-25V83.5a17.5 17.5 0 0 0-35 0V154h-25z M283 44h25v110h-25zM283 0h25v25h-25z M332 0h25v112a20 20 0 0 0 20 20h9v22h-9a45 45 0 0 1-45-45z M403 0h25v86l35-42h31l-37 46 42 64h-30l-29-44-12 14v30h-25z M604 44v110h-47a45 45 0 0 1-45-45V89a45 45 0 0 1 45-45zM558 66a21 21 0 0 0-21 21v24a21 21 0 0 0 42 0V87a21 21 0 0 0-21-21z"/></svg>`
 U.mark = (cls = "mark") => `<svg class="${cls}" viewBox="0 0 18 18" aria-hidden="true"><path class="l-u" d="M2 2h3.8v7.5a3 3 0 0 0 4.67 2.49L14.98 8.96A6.5 6.5 0 1 1 2 9.5z"/><path class="l-run" d="M11 2l6.4 4.3-6.4 4.3z"/></svg>`
 U.icon = (name) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="${{
@@ -267,7 +271,7 @@ U.icon = (name) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path 
   back: "M10 3L5 8l5 5", lock: "M4.5 7V5.2a3.5 3.5 0 017 0V7M3.5 7h9v6.5h-9z", search: "M7 2.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zM10.3 10.3L14 14",
 }[name]}"/></svg>`
 U.dialogs = (wrap = (x) => x) => `
-<dialog id="settings" aria-labelledby="keys-t"><div class="dlg">${wrap(`<h2 id="keys-t">Settings</h2><button class="sw" role="switch" aria-checked="true" data-act="vim"><span><b>Vim mode</b><small>In every editor, on every device you sign in on</small></span><i></i></button><h3>Keys in Vim mode</h3><dl>${U.vimKeys.map(([k, v]) => `<div><dt><kbd>${k}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl><p class="quiet">On a Mac, Cmd works in place of Ctrl for Run and Check.</p><div class="dlg-foot"><button class="btn" data-act="close">Close</button></div>`)}</div></dialog>
+<dialog id="settings" aria-labelledby="keys-t"><div class="dlg">${wrap(`<h2 id="keys-t">Settings</h2><button class="sw" role="switch" aria-checked="true" data-act="vim"><span><b>Vim mode</b><small>In every editor, on every device you sign in on</small></span><i></i></button><h3>Keys in Vim mode</h3><dl>${U.vimKeys.map(([k, v]) => `<div><dt><kbd>${U.keys(k)}</kbd></dt><dd>${v}</dd></div>`).join("")}</dl><div class="dlg-foot"><button class="btn" data-act="close">Close</button></div>`)}</div></dialog>
 <dialog id="solution" aria-labelledby="sol-t"><div class="dlg">${wrap(`<h2 id="sol-t">Show the solution?</h2><p>It replaces your code. You can undo that, and the step still counts once the checks pass.</p><div class="dlg-foot"><button class="btn" data-act="close">Keep trying</button><button class="btn btn-main" data-act="use-solution">Show the solution</button></div>`)}</div></dialog>
 <dialog id="palette" aria-label="Search lessons, steps and actions"><div class="dlg pal"><div class="pal-in">${U.icon("search")}<input type="text" role="combobox" aria-expanded="true" aria-controls="pal-list" placeholder="Lesson, step or action" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div><div class="pal-list" id="pal-list" role="listbox"></div><div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span></div></div></dialog>
 <div id="tip" role="tooltip"></div><div id="toast" role="status"></div><div id="live" class="sr" role="status"></div>`

@@ -71,7 +71,7 @@ const D = (() => {
   const stateOf = (i) => (i < 4 || (i === 4 && U.state?.solved) || (i === 5 && U.state?.finished) ? st("done", "Done") : i === 4 ? st("now", "In progress") : st("todo", "Not started"))
   const goStep = (i) => (i === 4 ? `data-go="exercise"` : i === 5 ? `data-go="quiz"` : `data-act="other"`)
   const outPane = (id) => `<section class="out-pane" aria-label="Output"><div class="bar-h"><h2>Output</h2><span class="js-how"></span></div><div class="out" id="${id}" role="status" tabindex="0" aria-label="Output of your program"></div></section>`
-  const kbd = (k) => `<kbd>${k}</kbd>`
+  const kbd = (k) => `<kbd>${U.keys(k)}</kbd>`
 
   const exercise = () => `<div class="lesson" id="f5">${crumbs("Arithmetic, inference and Fibonacci", stepRows(U.steps, 4, goStep, stateOf))}<main class="ls ex">
       <section class="read" aria-label="Instructions"><div class="about prose">${kindLine("Exercise", st("now", "In progress"))}<h1 data-sk>Fibonacci</h1><div data-sk>${intro}</div></div>

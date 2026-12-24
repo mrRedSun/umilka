@@ -279,6 +279,16 @@ dialog dl div{display:grid;grid-template-columns:160px 1fr;padding:4px 0}dialog 
 .foot.is-done{--sewn:var(--ink);--unsewn:var(--soft);--line-btn:var(--ink)}
 .foot.is-done .btn-main{--line-btn:var(--btn)}
 .foot.is-done :focus-visible{outline-color:var(--ink)}
+/* The editor is its own dark indigo surface in both themes: the one place on the page that is for writing. */
+.ed-pane,.mine{
+  --cloth:var(--ed-bg); --cloth-2:#322b78; --ink:#f3f0ff; --soft:#bdb7e2; --chart:#6f67b8; --rule:#3b3480;
+  --miss:#ff9fab; --sel:#4a4199; --caret:#ffc83a; --pass:#7fe3bd;
+  --t-k:#ff9db0; --t-t:#a4b9ff; --t-s:#7fe3bd; --t-n:#ffcf5a; --t-c:#aea8d6; --t-m:#dbadff; --t-f:#ffffff;
+  background:var(--ed-bg);color:var(--ink);
+}
+:root{--ed-bg:#1f1a4f}:root[data-theme=dark]{--ed-bg:#251f61}
+.ed-pane .ed-cursor{background:var(--caret);color:var(--ed-bg)}
+.ed-ln.is-current{background:color-mix(in srgb,var(--cloth-2) 55%,transparent)}
 /* explainer: thread and place in the code */
 #yarn path{stroke:var(--th-gold)}
 .lens{outline-color:var(--th-gold);background:color-mix(in srgb,var(--th-gold) 26%,transparent)}
