@@ -90,7 +90,7 @@ describe("the app in production", () => {
     expect(await progress(learner)).toMatch(/^7 of 12/)
     await admin.goto("/admin/users")
     await heading(admin, "Users")
-    await admin.getByRole("cell", { name: "bob", exact: true }).waitFor()
+    await admin.getByRole("button", { name: "Disable bob" }).waitFor()
   })
 
   it("tells the monitor about a good copy, about no other, and does without the monitor", async () => {
