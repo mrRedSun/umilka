@@ -29,7 +29,8 @@ const read = async (register: Register): Promise<string> => {
 }
 
 export const shareClipboard = (
-  say: (cm: CodeMirrorV, message: string) => void,
+  /** Nothing came from it, and the register is empty too. */
+  empty: (cm: CodeMirrorV) => void,
   yanked: (text: string) => void,
 ): void => {
   const registers = Vim.getRegisterController()
@@ -57,7 +58,7 @@ export const shareClipboard = (
   const withClipboard = async (cm: CodeMirrorV, use: (text: string, register: Register) => void) => {
     const register = registers.getRegister("+")
     const text = await read(register)
-    if (text === "") say(cm, "The browser gave nothing from the clipboard. Ctrl+Shift+V pastes too.")
+    if (text === "") empty(cm)
     // An operation of its own, or the engine would add it to the undo step before.
     else if (cm.cm6.dom.isConnected) cm.operation(() => use(text, register))
   }

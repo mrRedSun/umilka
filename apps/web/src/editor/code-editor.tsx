@@ -5,6 +5,7 @@ import type { CodeFile, Diagnostic } from "@workspace/domain"
 import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from "react"
 import { useTechnology } from "../lesson/technology.tsx"
 import { cn } from "../lib/cn.ts"
+import { useVisitor } from "../lib/visitor.ts"
 import { hiddenLinesLabel, plainRows } from "./hidden-lines.ts"
 import type { EditorSession } from "./session.ts"
 import { useVimMode } from "./vim-mode.tsx"
@@ -49,6 +50,7 @@ export const CodeEditor = ({
   latest.current = file
   const { path } = file
 
+  const { keyboard } = useVisitor()
   const { vim, settled, help: showKeys } = useVimMode()
   const keys = example ? null : vim
   // The editor waits for Vim's code when the learner has it on: `dd` must not arrive as text.
@@ -57,7 +59,8 @@ export const CodeEditor = ({
   wantedKeys.current = keys
   const keysInUse = useRef<typeof keys>(null)
   const keymode = (module: typeof keys) =>
-    module?.vimMode({ name: label, save: session.save, memory: session.memoryOf(path), help: showKeys }) ?? null
+    module?.vimMode({ name: label, save: session.save, memory: session.memoryOf(path), keyboard, help: showKeys }) ??
+    null
   const latestKeymode = useRef(keymode)
   latestKeymode.current = keymode
 

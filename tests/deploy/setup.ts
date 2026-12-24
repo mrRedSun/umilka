@@ -48,7 +48,8 @@ const buildNext = async (context: string, tag: string) => {
   const list = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]
   for (const file of execFileSync("git", list, { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean)) {
     mkdirSync(dirname(join(context, file)), { recursive: true })
-    cpSync(join(root, file), join(context, file))
+    // A link stays the link it is, also one to a directory, such as a skill's.
+    cpSync(join(root, file), join(context, file), { recursive: true, verbatimSymlinks: true })
   }
   const infra = join(context, "packages/infra/src")
   cpSync(join(root, "packages/infra/test/next-migration.ts"), join(infra, "migrations/9999_next.ts"))

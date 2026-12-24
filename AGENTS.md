@@ -1,0 +1,6 @@
+# Instructions for agents
+
+- Before you write or change a lesson, read [docs/COURSE-FORMAT.md](docs/COURSE-FORMAT.md), the author's
+  spec. It names the sample lessons to follow and the checks to run.
+- Before you write, change or review a question for the learner, in a quiz or anywhere else in a lesson,
+  load the skill [write-questions](.agents/skills/write-questions/SKILL.md).
