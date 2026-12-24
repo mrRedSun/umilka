@@ -93,7 +93,8 @@ export const makeStack = () => {
       const rules = [`MAP ${names.app}:443 ${local}`, `MAP ${names.issuer}:443 ${issuer}`]
       browser ??= await chromium.launch({ args: [`--host-resolver-rules=${rules.join(",")}`] })
       // The CA is the tests' own, and Chromium has no option to trust one more.
-      const page = await browser.newPage({ ignoreHTTPSErrors: true, baseURL: origin })
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: origin })
+      const page = await context.newPage()
       page.setDefaultTimeout(15_000)
       return page
     },
