@@ -20,8 +20,10 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * in a lesson with the header and the key of the palette. The palette's list is in "total" only.
  * "styles" raised for Home and the course page (issue #63): the card, the rows, modules that open and
  * close, and the layout for high windows, 1.3 kB together. Every page has the one stylesheet.
+ * "styles" raised once more for the account and admin pages (issue #66): lists that are cards on a phone
+ * and tables in a window, the way in, and pages of sections, 0.7 kB together.
  */
-const budgets = { total: 575_000, lesson: 292_000, styles: 12_400, fonts: 88_000 }
+const budgets = { total: 575_000, lesson: 292_000, styles: 13_000, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

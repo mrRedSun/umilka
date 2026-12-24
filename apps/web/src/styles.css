@@ -461,6 +461,105 @@
   }
 }
 
+/*
+ * The lists of the admin pages (admin/table.tsx). Each row is a card, and from 1024 px a row of a table
+ * as wide as the window.
+ */
+.admin-table,
+.admin-table tbody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+}
+.admin-table thead {
+  display: none;
+}
+.admin-table tbody tr {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  padding: 1rem;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+}
+.admin-table td {
+  display: grid;
+  grid-template-columns: 8.75rem minmax(0, 1fr);
+  gap: 0.75rem;
+  line-height: 1.4;
+}
+.admin-table td.title-cell {
+  display: block;
+  order: -1;
+  overflow-wrap: anywhere;
+  font-weight: 700;
+}
+.admin-table td.actions-cell {
+  display: block;
+  margin-top: auto;
+  padding-top: 0.5rem;
+}
+.admin-table td.is-empty {
+  display: none;
+}
+.column-name {
+  color: var(--muted-foreground);
+}
+@media (min-width: 40rem) {
+  .admin-table tbody {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 64rem) {
+  .admin-table {
+    display: table;
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+  }
+  .admin-table thead {
+    display: table-header-group;
+  }
+  .admin-table tbody {
+    display: table-row-group;
+  }
+  .admin-table tr,
+  .admin-table tbody tr {
+    display: table-row;
+    border: solid var(--border);
+    border-width: 0 0 1px;
+    transition: background-color 120ms;
+  }
+  .admin-table thead tr {
+    border-color: var(--input);
+  }
+  .admin-table :is(th, td),
+  .admin-table td:is(.title-cell, .actions-cell, .is-empty) {
+    display: table-cell;
+    padding: 0.625rem 1.5rem 0.625rem 0;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+  .admin-table :is(th, td):last-child {
+    padding-right: 0;
+  }
+  .admin-table th {
+    font-weight: 650;
+  }
+  .admin-table td.is-long {
+    min-width: 7rem;
+    white-space: normal;
+  }
+  .column-name {
+    display: none;
+  }
+}
+@media (min-width: 64rem) and (hover: hover) {
+  .admin-table tbody tr:hover {
+    background: var(--muted);
+  }
+}
+
 /* Code that goes on below its frame. */
 .fades-out {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 3rem), transparent);
@@ -644,6 +743,10 @@
   ::after {
     scroll-behavior: auto;
   }
+}
+/* Around a spinner: an answer that comes at once shows nothing of it. */
+.comes-late {
+  animation: appear 150ms 350ms backwards;
 }
 /* Turns while something is on its way. Without motion it breathes instead of turning. */
 @keyframes turn {
