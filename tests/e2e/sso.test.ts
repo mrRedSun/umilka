@@ -5,9 +5,10 @@
 import type { Page } from "playwright"
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { client, startIssuer } from "../../packages/infra/test/issuer.ts"
-import { carry, cookieOf, forms, heading, linkFrom, local, seed, setupLink, withDatabase } from "./accounts.ts"
+import { carry, confirm, cookieOf, forms, heading, linkFrom, local, seed, setupLink, withDatabase } from "./accounts.ts"
 import { fromAccountMenu, step, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
+import { mainButtons } from "./layout.ts"
 import { bodyOf, own, raw, serverFunctions } from "./raw.ts"
 
 const issuer = await startIssuer()
@@ -103,6 +104,7 @@ describe("with single sign-on and passwords", () => {
     await forms(other).press("Sign in with Example ID")
     await heading(other, "Your courses")
     await forms(page).press("Unlink")
+    await confirm(page, "Unlink Example ID?", "Unlink")
     await page.getByText("Unlinked.").waitFor()
     await other.reload()
     await heading(other, "Sign in")
@@ -110,14 +112,36 @@ describe("with single sign-on and passwords", () => {
     await other.getByText("No account here is linked to it").waitFor()
   })
 
+  it("asks before it unlinks, and Cancel changes nothing", async () => {
+    const { page } = await open("/settings", linked("ada", "person-1"))
+    const unlink = page.getByRole("button", { name: "Unlink", exact: true })
+    await unlink.click()
+    const question = page.getByRole("alertdialog", { name: "Unlink Example ID?" })
+    await question.getByText("You cannot sign in with Example ID any more.").waitFor()
+    // The answer that changes nothing has the focus.
+    await expect.poll(() => page.evaluate(() => document.activeElement?.textContent)).toBe("Cancel")
+    await page.keyboard.press("Enter")
+    await question.waitFor({ state: "detached" })
+    expect(await unlink.evaluate((button) => button === document.activeElement)).toBe(true)
+    expect(withDatabase(app, (db) => db.prepare("SELECT count(*) AS n FROM identities").get())).toEqual({ n: 1 })
+  })
+
+  it("the sign-in page has one main button", async () => {
+    const { page } = await app.visit("/sign-in")
+    await page.getByRole("button", { name: "Sign in with Example ID" }).waitFor()
+    expect(await mainButtons(page)).toEqual(["Sign in"])
+  })
+
   it("does not take away the last way in, or the last admin", async () => {
     const { page } = await open("/settings", linked("ada", "person-1", { role: "admin", method: "oidc" }))
     await forms(page).press("Unlink")
+    await confirm(page, "Unlink Example ID?", "Unlink")
     await page.getByText("You are the last admin who can sign in here.").waitFor()
     const token = linked("bob", "person-2", { method: "oidc" })
     withDatabase(app, (db) => db.exec("UPDATE users SET password_hash = NULL WHERE username = 'bob'"))
     const other = (await open("/settings", token)).page
     await forms(other).press("Unlink")
+    await confirm(other, "Unlink Example ID?", "Unlink")
     await other.getByText("You could not sign in any more.").waitFor()
   })
 
