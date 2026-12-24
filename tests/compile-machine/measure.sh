@@ -37,6 +37,7 @@ wait_until_healthy() {
   echo "FAILED: not healthy" >&2
   exit 1
 }
+# shellcheck disable=SC2016 # The machine expands these.
 memory() {
   machine_ssh -n 'free -m | sed -n 1,2p; grep -E "^(AnonPages|Mapped|SUnreclaim):" /proc/meminfo | tr "\n" " "; echo
     echo "page faults from disk: $(sed -n "s/^pgmajfault //p" /proc/vmstat), waited for memory: $(sed -n "s/^full .*total=//p" /proc/pressure/memory) us"
@@ -58,6 +59,7 @@ sleep 60
 memory
 machine_ssh -n 'ps -eo rss,comm --sort=-rss | head -n 12'
 # One health check of each container falls into five minutes.
+# shellcheck disable=SC2016 # awk does.
 busy='awk "/^cpu /{print \$2+\$3+\$4+\$6+\$7+\$8+\$9}" /proc/stat'
 before="$(machine_ssh -n "$busy")"
 sleep 300
