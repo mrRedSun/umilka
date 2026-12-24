@@ -113,7 +113,7 @@ git clone --branch v0.2.0 https://github.com/mrRedSun/umilka.git /opt/umilka-sou
 
 umilka comes as two images, one for the app and one for the compiler. Get them in **one** of these ways.
 
-**Build them.** Anybody can do that. It takes about ten minutes.
+**Build them.** Anybody can do that. It takes one to ten minutes, depending on the server.
 
 ```sh
 cd /opt/umilka-source
