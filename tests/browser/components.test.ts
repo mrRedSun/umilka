@@ -299,7 +299,9 @@ describe("the look", () => {
     await prepare()
     await page.waitForTimeout(250)
     expect(await accessibilityProblems(page)).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+    ).toBeLessThanOrEqual(0)
   })
 
   it("nothing moves for those who asked for less motion", async () => {
