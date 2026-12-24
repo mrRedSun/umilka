@@ -29,8 +29,8 @@ export const jailLimits = {
 /** The rest of a job's limits under nsjail. In dev all jobs share those of their container. */
 export const cellLimits = {
   /**
-   * memory.max. The job's tmpfs counts too, because its pages are memory. Measured with memory.peak: 41 MiB
-   * for the largest of 269 compiles of 19 lessons, 129 MiB for an honest program that then met the CPU limit.
+   * memory.max. The job's tmpfs counts too, because its pages are memory. Measured with memory.peak: 49 MiB
+   * for the largest job of 21 lessons, 129 MiB for an honest program that then met the CPU limit.
    */
   memoryBytes: 256 * 1024 * 1024,
   /** pids.max: threads count, and nsjail and jail-job are two of them. */

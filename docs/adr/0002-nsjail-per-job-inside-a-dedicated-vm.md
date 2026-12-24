@@ -28,6 +28,14 @@ nsjail adds about 30 ms per job. Measured with `pnpm jail:cost`, from request to
 | CI runner, 2 CPUs, AMD EPYC 9V74 | program | 118 ms, 224 ms | 149 ms, 325 ms | 31 ms |
 | | tests | 100 ms, 185 ms | 123 ms, 212 ms | 23 ms |
 
+## One job at a time on a small VM
+
+A worker does one job at a time, and its VM has one core, 1 GiB of memory and 8 GB of disk. A job gets 256 MiB of memory and 4 MiB per file. The first guess was 768 MiB and 16 MiB per job, two jobs, and a VM with 4 cores and 4 GiB. The measurements say that this was far too much: the largest job of a lesson uses 49 MiB, and a second core makes no compile faster. [COMPILE-MACHINE.md](../COMPILE-MACHINE.md#why-this-size) has the numbers.
+
+- More jobs at once need more VMs, not a larger one. Each VM is then the same, and a job never shares its kernel with another job that runs.
+- The output limit decides how much memory the two containers need, because both hold a finished program several times over. With 16 MiB per program and 256 MiB for the service, one large program ended the service.
+- A program that needs more than 256 MiB to compile gets the answer `memory`. No lesson comes near that. A new toolchain can change it, so measure again with `tests/compile-machine/measure.sh` before an upgrade of Rust.
+
 ## Consequences
 
 - The VM stays the outer boundary. The jail is tested on CI runners, not on the VM's image yet: the runbook repeats the suite's probes there (docs/PLAN.md, "To test on a real VM").

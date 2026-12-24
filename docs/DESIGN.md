@@ -1158,7 +1158,8 @@ change needs. It leaves a job out only when it is certain; a release and the wee
   check `/healthz`, `stop_grace_period: 30s`) behind the existing reverse proxy. Course
   bundles, `LICENSES/`, NOTICE and the licences of every npm package in it are baked into the image. The
   server is bundled, so the image has no `node_modules`: 59 MB to pull.
-- Compile VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
+- Compile VM on Proxmox (own kernel; one core, 1 GiB, 8 GB of disk;
+  [why](COMPILE-MACHINE.md#why-this-size)): Docker Compose `compiler`
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
   about 625 MB unpacked, of which rustc and LLVM are 325 MB and the target's libraries 106 MB). Proxmox firewall: inbound from the app host
