@@ -5,10 +5,12 @@
   "type": "module",
   "scripts": {
     "start": "node server/main.ts",
-    "build": "vite build",
+    "build": "vite build && pnpm build:commands && node ../../tools/notices/bundles.ts web",
+    "build:commands": "esbuild scripts/accounts.ts scripts/database.ts --bundle --platform=node --target=node24 --format=esm --out-extension:.js=.mjs --minify-syntax --legal-comments=none --outdir=dist/commands --metafile=dist/commands.meta.json --banner:js=\"import{createRequire as nodeRequire}from'node:module';const require=nodeRequire(import.meta.url);\"",
     "routes": "tsr generate"
   },
   "dependencies": {
+    "@base-ui/react": "1.10.0",
     "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/language": "6.13.1",
@@ -16,8 +18,6 @@
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.3",
-    "@ibm/plex-mono": "2.5.0",
-    "@ibm/plex-sans": "2.0.0",
     "@lezer/highlight": "1.2.5",
     "@replit/codemirror-vim": "6.4.0",
     "@tanstack/react-router": "1.171.0",
@@ -44,6 +44,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "@workspace/content": "workspace:*",
+    "esbuild": "0.28.2",
     "tailwindcss": "4.3.5",
     "vite": "8.4.4"
   }

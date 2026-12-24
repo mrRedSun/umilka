@@ -1,0 +1,22 @@
+# The nightly copy of the database. Install: docs/DEPLOY.md, "Backups".
+[Unit]
+Description=Copy the umilka database
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# The directory with compose.yaml and .env.
+WorkingDirectory=/opt/umilka
+ExecStart=/usr/bin/docker compose run --rm --no-TTY backup
+# Tells a monitor, if backup-monitor.conf names one, that the copy is good. Systemd gets here only when it
+# is. The address is a secret: curl reads it from the file, so no list of processes shows it, and what curl
+# says is dropped, because it may name it. The loop is here because curl's own --retry ends well when it is
+# told to come back later than it may wait. The "-" and the echo: the copy is good without the call too.
+ExecStartPost=-/bin/sh -c 'test -e backup-monitor.conf || exit 0; \
+  for pause in 2 2 0; do \
+    curl --config backup-monitor.conf --fail --location --max-time 10 >/dev/null 2>&1 && exit 0; \
+    error=$$?; sleep $$pause; \
+  done; \
+  echo "The copy is good, but the call to the monitor failed: curl error $$error"'
+TimeoutStartSec=15min

@@ -1,4 +1,4 @@
-/** Two small pieces of compile admission: one compile per key, and a bounded queue for the slots. */
+/** Two small pieces of admission: one run per key, and a bounded queue for work on this machine. */
 import { Effect, Fiber, Scope, Semaphore } from "effect"
 
 /**
@@ -40,14 +40,14 @@ export const makeBoundedQueue = <E>(options: {
   readonly concurrency: number
   readonly queue: number
   readonly full: () => E
-}): Effect.Effect<<A, E1, R>(effect: Effect.Effect<A, E1, R>) => Effect.Effect<A, E | E1, R>> =>
+}): Effect.Effect<<A, E1, R>(run: Effect.Effect<A, E1, R>) => Effect.Effect<A, E | E1, R>> =>
   Effect.map(Semaphore.make(options.concurrency), (slots) => {
     let inside = 0
-    return <A, E1, R>(effect: Effect.Effect<A, E1, R>) =>
+    return <A, E1, R>(run: Effect.Effect<A, E1, R>) =>
       Effect.suspend((): Effect.Effect<A, E | E1, R> => {
         if (inside >= options.concurrency + options.queue) return Effect.fail(options.full())
         inside += 1
-        return Semaphore.withPermit(slots, effect).pipe(
+        return Semaphore.withPermit(slots, run).pipe(
           Effect.ensuring(
             Effect.sync(() => {
               inside -= 1

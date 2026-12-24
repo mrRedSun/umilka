@@ -1,9 +1,10 @@
 /** Runs in the page: the app's own editor, with and without Vim mode, for the key tests. */
 import { indentUnit } from "@codemirror/language"
 import { EditorView } from "@codemirror/view"
-import { TechnologyId } from "@workspace/domain"
+import { FilePath, TechnologyId } from "@workspace/domain"
 import * as editor from "../src/editor/editor.ts"
 import { toNormalMode, type VimMemory, vimMode } from "../src/editor/vim.ts"
+import type { Keyboard } from "../src/lib/keyboard.ts"
 import { loadTechnologyClient } from "../src/technologies.client.ts"
 
 export interface OpenOptions {
@@ -16,6 +17,8 @@ export interface OpenOptions {
   readonly height?: number
   /** Why `:w` fails, or false for code that is not saved. */
   readonly saving?: string | false
+  /** The one that messages name keys for. */
+  readonly keyboard?: Keyboard
 }
 
 export interface Looks {
@@ -51,11 +54,12 @@ class TestEditor {
     if (height !== undefined) host.style.height = `${height}px`
     document.body.append(host)
     const created = editor.createFileState(
-      { source: text, hidden: hidden.map(([first, last]) => [first, last] as const) },
+      { path: FilePath.make("main.rs"), source: text, hidden: hidden.map(([first, last]) => [first, last] as const) },
       {
         ...{ language: [language, indentUnit.of("    ")], cspNonce: nonce, label: id, describedBy: "none", readOnly },
         actions: () => ({ run: () => this.calls.push("run"), check: () => this.calls.push("check") }),
         onChange: () => {},
+        onMoved: () => {},
       },
     )
     const state = cursor === undefined ? created : created.update({ selection: { anchor: cursor } }).state
@@ -64,13 +68,13 @@ class TestEditor {
   }
 
   #vim(name: string) {
-    const { saving = null } = this.#options
+    const { saving = null, keyboard = "pc" } = this.#options
     const save = async () => {
       this.calls.push("save")
       return saving === false ? null : saving
     }
     const help = () => void this.calls.push("help")
-    return vimMode({ name, save: saving === false ? null : save, memory: this.memory, help })
+    return vimMode({ name, save: saving === false ? null : save, memory: this.memory, keyboard, help })
   }
 
   /** Off the page and back, as when the learner looks at another file. */
@@ -136,10 +140,7 @@ const api = {
   },
   view: (id: string) => get(id).view,
   /** Something outside the editor puts other text in it. */
-  replace: (id: string, text: string) => {
-    const { view } = get(id)
-    view.setState(editor.replaceText(view.state, text))
-  },
+  replace: (id: string, source: string) => editor.replaceText(get(id).view, { source, hidden: [] }),
   /** What the browser would do: true when it asks before closing the page. */
   asksBeforeClosing: () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
 }

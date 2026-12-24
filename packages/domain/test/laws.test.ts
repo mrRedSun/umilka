@@ -15,20 +15,26 @@ import { kindCases, type Timed, ticketsFor } from "./fixtures.ts"
 
 type Fold = Effect.Effect<{ readonly state: unknown; readonly accepted: number }>
 
-/** Folds evidence into a state. Rejected evidence leaves the state alone, as in the app. */
-const fold = (step: Step, start: unknown, evidence: ReadonlyArray<Timed>): Fold =>
-  Effect.gen(function* () {
-    let state = start
-    let accepted = 0
-    for (const { evidence: json, at } of evidence) {
-      const exit = yield* Effect.exit(behaviorOf(step).apply(state, json, at))
-      if (Exit.isFailure(exit)) continue
-      expect(exit.value.stateCorrupt).toBe(false)
-      state = JSON.parse(JSON.stringify(exit.value.stateJson))
-      accepted += 1
-    }
-    return { state, accepted }
-  }).pipe(Effect.provideService(CheckTickets, ticketsFor(step)))
+/**
+ * Folds evidence into a state. Rejected evidence leaves the state alone, as in the app. The tickets are
+ * made once for a step, because they need its fingerprint.
+ */
+const folding = (step: Step) => {
+  const tickets = ticketsFor(step)
+  return (start: unknown, evidence: ReadonlyArray<Timed>): Fold =>
+    Effect.gen(function* () {
+      let state = start
+      let accepted = 0
+      for (const { evidence: json, at } of evidence) {
+        const exit = yield* Effect.exit(behaviorOf(step).apply(state, json, at))
+        if (Exit.isFailure(exit)) continue
+        expect(exit.value.stateCorrupt).toBe(false)
+        state = JSON.parse(JSON.stringify(exit.value.stateJson))
+        accepted += 1
+      }
+      return { state, accepted }
+    }).pipe(Effect.provideService(CheckTickets, tickets))
+}
 
 const json = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 
@@ -60,26 +66,29 @@ const describeKind = <T extends StepKindTag>(tag: T) => {
     it.effect.prop("applying evidence again, now or later, changes nothing", { s: scenario(1) }, ({ s }) =>
       Effect.gen(function* () {
         const again = s.evidence.map(({ evidence: e, at }) => ({ evidence: e, at: at + 7 }))
-        const once = yield* fold(s.step, s.start, s.evidence)
-        expect((yield* fold(s.step, once.state, s.evidence)).state).toEqual(once.state)
-        expect((yield* fold(s.step, once.state, again)).state).toEqual(once.state)
+        const fold = folding(s.step)
+        const once = yield* fold(s.start, s.evidence)
+        expect((yield* fold(once.state, s.evidence)).state).toEqual(once.state)
+        expect((yield* fold(once.state, again)).state).toEqual(once.state)
       }),
     )
 
     it.effect.prop("evidence accepted in both orders gives one state", { s: scenario(2) }, ({ s }) =>
       Effect.gen(function* () {
-        const forward = yield* fold(s.step, s.start, s.evidence)
-        const backward = yield* fold(s.step, s.start, [...s.evidence].reverse())
+        const fold = folding(s.step)
+        const forward = yield* fold(s.start, s.evidence)
+        const backward = yield* fold(s.start, [...s.evidence].reverse())
         if (forward.accepted === 2 && backward.accepted === 2) expect(backward.state).toEqual(forward.state)
       }),
     )
 
     it.effect.prop("no evidence takes a completion away", { s: scenario(12) }, ({ s }) =>
       Effect.gen(function* () {
+        const fold = folding(s.step)
         let state = s.start
         let completed = false
         for (const next of s.evidence) {
-          state = (yield* fold(s.step, state, [next])).state
+          state = (yield* fold(state, [next])).state
           const { status } = behaviorOf(s.step).status(state)
           if (completed) expect(status._tag).toBe("Completed")
           completed = status._tag === "Completed"

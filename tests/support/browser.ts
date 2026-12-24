@@ -7,7 +7,7 @@ import { build } from "esbuild"
 import { chromium, type Page } from "playwright"
 import { committedProbes } from "./fixtures.ts"
 
-const pageCsp = (nonce: string) =>
+export const pageCsp = (nonce: string) =>
   [
     ...["default-src 'self'", `script-src 'self' 'nonce-${nonce}'`, `style-src 'self' 'nonce-${nonce}'`],
     ...["img-src 'self'", "connect-src 'self'", "worker-src 'self'", "object-src 'none'", "base-uri 'none'"],
@@ -37,6 +37,8 @@ export const openPage = async (
   routes: Routes = async () => null,
   /** What runs in the page, and hands the tests its `api`. */
   script = "../browser/page.ts",
+  /** What `navigator.platform` says. CodeMirror takes its keys from it as it loads. */
+  platform?: string,
 ): Promise<TestPage> => {
   const scripts: Record<string, Uint8Array> = {
     "/page.js": await bundle(script),
@@ -66,6 +68,8 @@ export const openPage = async (
       if (path.endsWith("worker.js")) response.setHeader("Content-Security-Policy", workerCsp)
       return send("text/javascript", script)
     }
+    // Chromium asks for it some time after the page, and a 404 would be a complaint in whichever test runs then.
+    if (path === "/favicon.ico") return response.writeHead(204).end()
     if (path === "/probes.wasm") return send("application/wasm", probes)
     let body = ""
     for await (const chunk of request) body += chunk
@@ -83,6 +87,11 @@ export const openPage = async (
   // The full browser, not the headless shell: the same engine learners have.
   const browser = await chromium.launch({ channel: "chromium" })
   const page = await browser.newPage()
+  if (platform !== undefined) {
+    await page.addInitScript((platform) => {
+      Object.defineProperty(Navigator.prototype, "platform", { get: () => platform })
+    }, platform)
+  }
   await page.goto(`http://127.0.0.1:${port}/`)
   await page.waitForFunction(() => "api" in globalThis)
   return {

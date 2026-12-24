@@ -1,5 +1,5 @@
 import { Effect, Option, Result, Schema, SchemaGetter, type SchemaIssue } from "effect"
-import { CheckResult, CheckSpec, FilePath, SourceFiles } from "../code.ts"
+import { CheckResult, CheckSpec, FilePath, SourceFiles, TypedFiles } from "../code.ts"
 import { contentDigest } from "../digest.ts"
 import { codeBlocksIn, Doc } from "../doc.ts"
 import { CheckId, CheckTicketId, Digest, StepId } from "../ids.ts"
@@ -16,6 +16,7 @@ import {
   earliest,
   Markdown,
   MarkdownCompiler,
+  StepMinutes,
   Timestamp,
   whyNotBuilt,
 } from "./kind.ts"
@@ -136,16 +137,39 @@ const HintsFromFiles = Schema.Record(Schema.String, Schema.String).pipe(
   }),
 )
 
+/**
+ * instructions.md: what the learner reads first, and what they have to do. A file without a
+ * `## Task` heading is all task. Code links count the code blocks of `background` and `task` together.
+ */
+const Instructions = Schema.Struct({ background: Doc, task: Doc })
+
+const InstructionsFromMarkdown = Schema.String.pipe(
+  Schema.decodeTo(Instructions, {
+    decode: SchemaGetter.transformEffect((text: string) =>
+      MarkdownCompiler.use((markdown) => markdown.compileParts(text, "Task")).pipe(
+        Effect.map(({ before, after }) => ({ background: before, task: after })),
+      ),
+    ),
+    encode: SchemaGetter.forbidden(() => "content is compiled one way: disk to bundle"),
+  }),
+)
+
 const Mode = Schema.Literals(["program", "tests"])
 
 /**
  * Fields shared by the authoring schema (Markdown strings and check files, as on disk) and the
  * compiled step schema (Docs and a CheckSet, as in the bundle).
  */
-const fields = <M extends Schema.Top, C extends Schema.Top, H extends Schema.Top>(md: M, checks: C, hints: H) => ({
+const fields = <I extends Schema.Top, M extends Schema.Top, C extends Schema.Top, H extends Schema.Top>(
+  instructions: I,
+  md: M,
+  checks: C,
+  hints: H,
+) => ({
   id: StepId,
   title: Schema.NonEmptyString,
-  instructions: md,
+  minutes: StepMinutes,
+  instructions,
   /** "program": the learner writes code that checks grade. "tests": the learner also writes #[test]s. */
   mode: Mode,
   starter: SourceFiles,
@@ -179,7 +203,7 @@ const consistentFiles = Schema.makeFilter(
   },
 )
 
-const ExerciseStep = Schema.TaggedStruct("exercise", fields(Doc, CheckSet, Schema.Array(Doc))).pipe(
+const ExerciseStep = Schema.TaggedStruct("exercise", fields(Instructions, Doc, CheckSet, Schema.Array(Doc))).pipe(
   Schema.check(consistentFiles),
 )
 type ExerciseStep = typeof ExerciseStep.Type
@@ -191,7 +215,7 @@ type ExerciseStep = typeof ExerciseStep.Type
  *     checks:   [{ id, expect, source, wallMs }] sorted by id, source without its header lines,
  *     readonly: { [path]: starter[path] } for every readonly path (checks may call into them),
  *   })
- * Titles, visibility, instructions, hints, notes, the editable starter files and the solution
+ * Titles, minutes, visibility, instructions, hints, notes, the editable starter files and the solution
  * are excluded, so none of them can mark completions Outdated.
  */
 export const exerciseFingerprint = (step: ExerciseStep): Digest =>
@@ -226,7 +250,7 @@ const CheckView = Schema.Struct({
 const ExerciseView = Schema.TaggedStruct("exercise", {
   id: StepId,
   title: Schema.NonEmptyString,
-  instructions: Doc,
+  instructions: Instructions,
   mode: Schema.Literals(["program", "tests"]),
   starter: SourceFiles,
   readonly: Schema.Array(FilePath),
@@ -273,7 +297,7 @@ export const exerciseWorkspace = (
   saved: SourceFiles | null,
 ): SourceFiles => {
   const locked = new Set<string>(readonly)
-  return SourceFiles.make(
+  return TypedFiles.make(
     Object.fromEntries(
       Object.entries(starter).map(([path, text]) => [
         path,
@@ -285,7 +309,7 @@ export const exerciseWorkspace = (
 
 /** Exercise on disk: Markdown and files, with the defaults of docs/COURSE-FORMAT.md. */
 const ExerciseSource = Schema.TaggedStruct("exercise", {
-  ...fields(Markdown, ChecksFromFiles, HintsFromFiles),
+  ...fields(InstructionsFromMarkdown, Markdown, ChecksFromFiles, HintsFromFiles),
   mode: Mode.pipe(Schema.withDecodingDefaultKey(Effect.succeed("program" as const))),
   readonly: Schema.Array(FilePath).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   notes: Schema.NullOr(Markdown).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
@@ -294,6 +318,7 @@ const ExerciseSource = Schema.TaggedStruct("exercise", {
 
 export const Exercise = defineStepKind({
   tag: "exercise",
+  usualMinutes: 4,
   authoring: ExerciseSource,
   step: ExerciseStep,
   view: ExerciseView,
@@ -379,7 +404,8 @@ export const Exercise = defineStepKind({
     return state.startedAt === null ? { _tag: "NotStarted" } : { _tag: "InProgress" }
   },
   fingerprint: exerciseFingerprint,
-  codeBlocks: (step) => [step.instructions, step.notes ?? [], ...step.hints].flatMap(codeBlocksIn),
+  codeBlocks: (step) =>
+    [step.instructions.background, step.instructions.task, step.notes ?? [], ...step.hints].flatMap(codeBlocksIn),
   /**
    * The solution passes every check. The starter does not, and passes no panics check: one a
    * leftover `todo!()` satisfies says nothing about the learner's code. A starter that does not

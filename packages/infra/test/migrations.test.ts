@@ -57,7 +57,7 @@ it("keeps everything, and the development learner's work can become an account's
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const applied = yield* sql`SELECT migration_id FROM effect_sql_migrations ORDER BY migration_id`
-      expect(applied).toEqual([{ migration_id: 1 }, { migration_id: 2 }])
+      expect(applied).toEqual([{ migration_id: 1 }, { migration_id: 2 }, { migration_id: 3 }, { migration_id: 4 }])
       expect(yield* sql`PRAGMA integrity_check`).toEqual([{ integrity_check: "ok" }])
       expect(yield* sql`PRAGMA foreign_key_check`).toEqual([])
 

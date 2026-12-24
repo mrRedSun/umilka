@@ -3,6 +3,7 @@
  * `video` to stepKinds without a `video` entry here is a compile error.
  */
 
+import { useRouter } from "@tanstack/react-router"
 import type { StepSlot } from "@workspace/app"
 import {
   type CourseId,
@@ -16,6 +17,7 @@ import {
 } from "@workspace/domain"
 import { Schema } from "effect"
 import { type ReactNode, useState } from "react"
+import { goAfter } from "../lesson/go-after.ts"
 import { ExerciseStep } from "./exercise.tsx"
 import { ExplainerStep } from "./explainer.tsx"
 import { QuizStep } from "./quiz.tsx"
@@ -39,7 +41,9 @@ export interface StepHostProps {
   readonly recall: ReadonlyArray<unknown>
   readonly status: StepSlot["status"]
   readonly heading: ReactNode
-  readonly next: StepRendererProps<StepKindTag>["next"]
+  readonly credits: ReactNode
+  readonly place: ReactNode
+  readonly next: Pick<StepRendererProps<StepKindTag>["next"], "label" | "go">
   /** Sends encoded evidence; answers with encoded feedback, or a message for the learner. */
   readonly record: (
     evidence: unknown,
@@ -51,20 +55,19 @@ export interface StepHostProps {
 
 type Bound<K extends StepKindTag> = StepHostProps & { readonly view: ViewOf<K> & { readonly _tag: K } }
 
-const Bound = <K extends StepKindTag>({ courseId, slot, view, recall, status, heading, next, record }: Bound<K>) => {
+const Bound = <K extends StepKindTag>({ slot, view, recall, next, record, ...shared }: Bound<K>) => {
   const Renderer: StepRenderer<K> = renderers[view._tag]
   const { evidence, feedback } = wires[view._tag]
+  const { history } = useRouter()
   // Once, when the step opens: what comes later the step already has, from its own answers.
   const [given] = useState(() => recall.map((each) => Schema.decodeUnknownSync(feedback)(each)))
   return (
     <Renderer
-      courseId={courseId}
+      {...shared}
       view={view}
-      heading={heading}
-      status={status}
       recall={given}
       draft={slot.draft}
-      next={next}
+      next={{ ...next, goAfter: (sent) => goAfter(history, sent, next.go) }}
       send={async (value) => {
         const recorded = await record(Schema.encodeSync(evidence)(value))
         return recorded.ok ? { ...recorded, feedback: Schema.decodeUnknownSync(feedback)(recorded.feedback) } : recorded

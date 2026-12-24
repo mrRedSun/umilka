@@ -18,6 +18,7 @@ interface Secret {
   readonly what: string
   readonly text: string
 }
+let steps: ReadonlyArray<Step> = []
 let secrets: ReadonlyArray<Secret> = []
 let open = ""
 
@@ -66,7 +67,7 @@ const secretsOf = (step: Step): ReadonlyArray<Secret> => {
 beforeAll(() => {
   const text = readFileSync(join(catalogDir, "rust-fundamentals.json"), "utf8")
   const { course } = Schema.decodeUnknownSync(Schema.fromJsonString(CourseBundle))(text)
-  const steps = course.modules.flatMap(({ lessons }) => lessons.flatMap((lesson) => lesson.steps))
+  steps = course.modules.flatMap(({ lessons }) => lessons.flatMap((lesson) => lesson.steps))
   // What the page shows anyway is no secret, such as a phrase the instructions share with a hint.
   open = JSON.stringify(
     steps.map((step) => {
@@ -75,11 +76,12 @@ beforeAll(() => {
         const visible = step.checks.items.filter(({ visibility }) => visibility === "visible")
         return [step.instructions, step.starter, step.title, visible]
       }
-      return step.questions.map(({ explanation: _, ...question }) =>
-        "options" in question
-          ? [question.prompt, question.options.map(({ text }) => text)]
-          : [question.prompt, question.code],
-      )
+      return step.questions.map((question) => [
+        question.prompt,
+        "options" in question ? question.options.map(({ text }) => text) : [],
+        // Folded lines too: the browser gets the whole program, and the learner can unfold it.
+        "code" in question ? question.code.files : [],
+      ])
     }),
   )
   secrets = steps.flatMap(secretsOf).filter(({ text }) => !open.includes(text))
@@ -97,6 +99,13 @@ describe("secrets", () => {
     const kinds = new Set(secrets.map(({ what }) => what.split(" ")[0]))
     expect([...kinds].sort()).toEqual(["explanation", "feedback", "hidden", "hint", "notes", "solution"])
     expect(secrets.some(({ text }) => text.includes("fib(25), 75025"))).toBe(true)
+  })
+
+  it("are not the program of a question, so an explanation or feedback may repeat it", () => {
+    const questions = steps.flatMap((step) => (step._tag === "quiz" ? step.questions : []))
+    const programs = questions.flatMap((question) => ("code" in question ? question.code.files : []))
+    expect(programs.length).toBeGreaterThan(0)
+    expect(programs.flatMap(({ source }) => phrases(source)).filter((text) => !open.includes(text))).toEqual([])
   })
 
   it("stay on the server through every page, a failing check and one that does not compile", async () => {
@@ -149,10 +158,10 @@ describe("secrets", () => {
     expect(await kinds()).toEqual(["fibonacci: hint 1"])
 
     await page.goto(`${app.server().origin}${step("arithmetic", "fibonacci-overflow")}`)
-    await page.getByRole("radio", { name: "47" }).check()
-    await page.getByRole("button", { name: "Check" }).click()
-    await page.getByText("Not quite").waitFor()
-    expect((await kinds()).sort()).toEqual(["fibonacci-overflow: feedback first-overflow b", "fibonacci: hint 1"])
+    await page.getByRole("radio", { name: /wrapping_add/ }).check()
+    await page.getByRole("button", { name: "Check answer" }).click()
+    await page.getByText("Not right", { exact: true }).waitFor()
+    expect((await kinds()).sort()).toEqual(["fibonacci-overflow: feedback fix-the-overflow b", "fibonacci: hint 1"])
   })
 })
 
@@ -188,7 +197,7 @@ describe("requests", () => {
 
   it("without a session reach the course page, the credits and the licences", async () => {
     for (const path of ["/courses/rust-fundamentals", "/credits"]) expect((await raw(app, path)).status).toBe(200)
-    for (const name of ["Apache-2.0", "CC-BY-4.0", "OFL-1.1"]) {
+    for (const name of ["Apache-2.0", "CC-BY-4.0", "OFL-1.1-Mona-Sans", "OFL-1.1-Handjet", "shadcn-ui"]) {
       const { status, body, headers } = await raw(app, `/licenses/${name}.txt`)
       expect([status, headers["content-type"]]).toEqual([200, "text/plain; charset=utf-8"])
       expect(body).toBe(readFileSync(join(import.meta.dirname, "../../LICENSES", `${name}.txt`), "utf8"))

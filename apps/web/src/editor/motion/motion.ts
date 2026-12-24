@@ -7,8 +7,8 @@
  */
 import type { Extension, Transaction } from "@codemirror/state"
 import { EditorView, type PluginValue, ViewPlugin, type ViewUpdate } from "@codemirror/view"
+import { isCalm } from "../../lib/calm.ts"
 import { clock } from "./animations.ts"
-import { isCalm } from "./calm.ts"
 import { type Cause, Cursors } from "./cursors.ts"
 import { Flash, type Range } from "./flash.ts"
 import { Folds } from "./folds.ts"
@@ -187,8 +187,10 @@ export const motion: Extension = [
 export const beforeScroll = (view: EditorView): void => view.plugin(plugin)?.expectScroll()
 
 /** Lights up what is selected now, for a yank. */
-export const lightSelection = (view: EditorView): void => {
-  const { ranges } = view.state.selection
+export const lightSelection = (view: EditorView): void => lightRanges(view, view.state.selection.ranges)
+
+/** Lights up text that was yanked without being selected, for `:y`. */
+export const lightRanges = (view: EditorView, ranges: ReadonlyArray<Range>): void => {
   view.plugin(plugin)?.flash.add(ranges)
   view.requestMeasure()
 }

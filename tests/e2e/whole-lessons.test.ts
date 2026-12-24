@@ -58,26 +58,37 @@ describe("the whole course", () => {
         // Tab indents in the editor; Escape first lets it out.
         await page.keyboard.press("Escape")
         await page.keyboard.press("Tab")
-        expect((await next.count()) + (await page.getByRole("button", { name: /lesson|Finish/ }).count())).toBe(1)
-        await tabTo(page, on("(Next step|Next lesson|Finish)"))
+        expect((await next.count()) + (await page.getByRole("button", { name: "Finish lesson" }).count())).toBe(1)
+        await tabTo(page, on("(Next step|Finish lesson)"))
       } else if (isQuiz(id)) {
         for (const options of answers[id]) {
-          await page.getByRole("button", { name: "Check" }).waitFor()
+          await page.getByRole("button", { name: "Check answer" }).waitFor()
           for (const option of options) {
-            const input = page.getByLabel(option, { exact: true })
+            const input = page.getByRole("radio", { name: option, exact: true })
             await input.focus()
             await page.keyboard.press("Space")
           }
           await page.keyboard.press("Enter")
-          await page.getByText("Correct", { exact: true }).waitFor()
-          await tabTo(page, on("(Next question|Next step|Next lesson|Finish)"))
+          await page.getByText("Right", { exact: true }).waitFor()
+          await tabTo(page, on("(Next question|Next step|Finish lesson)"))
           if (options !== answers[id].at(-1)) await page.keyboard.press("Enter")
         }
       } else {
         await tabTo(page, on("Continue"))
       }
+      const isLast = /Finish/.test(await focused(page))
       await page.keyboard.press("Enter")
+      if (isLast && done.length < 12) {
+        await page.getByRole("heading", { level: 1, name: "Lesson finished" }).waitFor()
+        await tabTo(page, on("Start next lesson"))
+        await page.keyboard.press("Enter")
+        await page.locator('[aria-current][href*="step="]').first().waitFor()
+      }
     }
+    await page.getByRole("heading", { level: 1, name: "Course finished" }).waitFor()
+    await page.getByText("You have done all 12 steps of Rust fundamentals.").waitFor()
+    await tabTo(page, on("Back to the course"))
+    await page.keyboard.press("Enter")
     await page.getByText("All 12 steps done.").waitFor()
     expect(new Set(done).size).toBe(12)
   }, 90_000)
@@ -88,13 +99,17 @@ describe("the whole course", () => {
       "/learn/rust-fundamentals/arithmetic-and-fibonacci?step=one-type-per-variable",
       phone,
     )
-    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    const overflow = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.offsetWidth)
     const { run, output, status, editor } = exercise(page)
     await editor.waitFor()
     expect(await overflow()).toBe(0)
     await run.tap()
     await expect.poll(() => status.innerText()).toMatch(/does not compile/)
-    const [panel, bar] = [await output.boundingBox(), await run.boundingBox()]
+    const progress = page.getByRole("navigation", { name: "Lesson progress" })
+    // The page may still be on its way there.
+    await expect.poll(async () => ((await output.boundingBox())?.y ?? 844) < 744).toBe(true)
+    const [panel, bar] = [await output.boundingBox(), await progress.boundingBox()]
     expect(panel?.y).toBeGreaterThan(0)
     expect(panel?.y).toBeLessThan((bar?.y ?? 0) - 100)
     expect(await overflow()).toBe(0)

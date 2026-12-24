@@ -5,6 +5,8 @@ import type { CodeFile, Diagnostic } from "@workspace/domain"
 import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from "react"
 import { useTechnology } from "../lesson/technology.tsx"
 import { cn } from "../lib/cn.ts"
+import { useVisitor } from "../lib/visitor.ts"
+import type { Box } from "./editor.ts"
 import { hiddenLinesLabel, plainRows } from "./hidden-lines.ts"
 import type { EditorSession } from "./session.ts"
 import { useVimMode } from "./vim-mode.tsx"
@@ -12,6 +14,15 @@ import { useVimMode } from "./vim-mode.tsx"
 export interface CodeEditorHandle {
   readonly goToLine: (line: number) => void
   readonly focus: () => void
+  /**
+   * Marks a piece of the code as it was written, or nothing. Returns the line where it is now, null when the
+   * learner took it out, and undefined as long as there is no editor.
+   */
+  readonly show: (code: string | null) => number | null | undefined
+  /** Around the marked code, in the window. */
+  readonly shownBox: () => Box | null
+  /** The line it is in now, or null when it was taken out. */
+  readonly shownLine: () => number | null
 }
 
 const noDiagnostics: ReadonlyArray<Diagnostic> = []
@@ -49,6 +60,7 @@ export const CodeEditor = ({
   latest.current = file
   const { path } = file
 
+  const { keyboard } = useVisitor()
   const { vim, settled, help: showKeys } = useVimMode()
   const keys = example ? null : vim
   // The editor waits for Vim's code when the learner has it on: `dd` must not arrive as text.
@@ -57,7 +69,8 @@ export const CodeEditor = ({
   wantedKeys.current = keys
   const keysInUse = useRef<typeof keys>(null)
   const keymode = (module: typeof keys) =>
-    module?.vimMode({ name: label, save: session.save, memory: session.memoryOf(path), help: showKeys }) ?? null
+    module?.vimMode({ name: label, save: session.save, memory: session.memoryOf(path), keyboard, help: showKeys }) ??
+    null
   const latestKeymode = useRef(keymode)
   latestKeymode.current = keymode
 
@@ -75,6 +88,7 @@ export const CodeEditor = ({
         readOnly,
         actions: () => session.actions,
         onChange: (text) => session.onChange(path, text),
+        onMoved: () => session.onMoved(),
       })
     keysInUse.current = wantedKeys.current
     const mode = latestKeymode.current(wantedKeys.current)
@@ -100,7 +114,7 @@ export const CodeEditor = ({
   useEffect(() => {
     const mounted = view.current
     if (kit === null || mounted === null || revision === 0) return
-    mounted.setState(kit.editor.replaceText(mounted.state, latest.current.source))
+    kit.editor.replaceText(mounted, latest.current)
   }, [kit, revision])
 
   useEffect(() => {
@@ -120,6 +134,9 @@ export const CodeEditor = ({
       kit.editor.goToLine(view.current, line)
     },
     focus: () => view.current?.focus(),
+    show: (code) => (kit === null || view.current === null ? undefined : kit.editor.showCode(view.current, code)),
+    shownBox: () => (kit === null || view.current === null ? null : kit.editor.shownBox(view.current)),
+    shownLine: () => (kit === null || view.current === null ? null : kit.editor.shownLine(view.current)),
   }))
 
   return (
@@ -132,7 +149,7 @@ export const CodeEditor = ({
       {!readOnly && keys === null && (
         <p
           aria-hidden="true"
-          className="pointer-events-none invisible absolute right-3 bottom-1 z-10 bg-code pl-2 text-muted-foreground text-xs sm:group-focus-within:visible"
+          className="pointer-events-none invisible absolute right-3 bottom-1 z-10 rounded-sm bg-code px-2 text-(--code-muted) sm:group-focus-within:visible"
         >
           Escape, then Tab, leaves the editor
         </p>
@@ -148,18 +165,18 @@ const PlainCode = ({ file, label }: { readonly file: Pick<CodeFile, "source" | "
     aria-label={label}
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
     tabIndex={0}
-    className="h-full overflow-auto py-3 font-mono text-sm leading-6"
+    className="h-full overflow-auto py-3 font-mono text-(--code-foreground) text-mono -outline-offset-3"
   >
     {plainRows(file).map((row) => (
       <div key={row.number} className="flex whitespace-pre">
-        <span aria-hidden="true" className="w-13 shrink-0 pr-2 text-right text-muted-foreground">
+        <span aria-hidden="true" className="w-10 shrink-0 pr-2 text-right text-(--code-muted)">
           {row.number}
         </span>
         <span className="pr-4 pl-5">
           {row._tag === "Line" ? (
             `${row.text}\n`
           ) : (
-            <span className="text-muted-foreground underline underline-offset-[0.2em]">
+            <span className="text-(--code-muted) underline underline-offset-[0.2em]">
               {hiddenLinesLabel(row.count)}
             </span>
           )}

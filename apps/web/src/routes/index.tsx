@@ -1,17 +1,19 @@
-/** Home: the learner's courses, and one button that goes on where they stopped. */
-import { createFileRoute, Link } from "@tanstack/react-router"
+/** Home: the step to go on with, what comes after it, and the learner's courses. */
+import { createFileRoute } from "@tanstack/react-router"
 import { toSignIn } from "../account/visitor.ts"
-import { ProgressBar } from "../components/progress-bar.tsx"
-import { Message, Page } from "../components/shell.tsx"
-import { buttonVariants } from "../components/ui/button.tsx"
-import { ResumeLink, resumeWords } from "../lesson/resume.tsx"
+import { FullPage, Message } from "../components/shell.tsx"
+import { isShort, lessonState } from "../course/words.ts"
+import { ContinueCard, FinishedCard, Objectives } from "../home/card.tsx"
+import { CourseContents, OtherCourses } from "../home/courses.tsx"
+import { LessonsAgain } from "../home/lessons-again.tsx"
+import { UpNext } from "../home/up-next.tsx"
 import { call } from "../server/call.ts"
-import { GetCourses } from "../server/contracts.ts"
-import { getCourses } from "../server/functions.ts"
+import { GetHome } from "../server/contracts.ts"
+import { getHome } from "../server/functions.ts"
 
 export const Route = createFileRoute("/")({
-  loader: async ({ location }) => {
-    const result = await call(getCourses, GetCourses, {})
+  loader: async ({ location, abortController: { signal } }) => {
+    const result = await call(getHome, GetHome, {}, { signal })
     if (result.ok) return result.value
     if (result.error._tag === "Unauthenticated") throw toSignIn(location)
     throw new Error("the courses could not be loaded")
@@ -22,41 +24,46 @@ export const Route = createFileRoute("/")({
   component: Home,
 })
 
+/** Rows below the card. */
+const mostRows = 5
+
 function Home() {
-  const courses = Route.useLoaderData()
-  if (courses.length === 0) {
-    return (
-      <Message
-        title="No courses yet"
-        action={
-          <Link to="/credits" className={buttonVariants()}>
-            Credits and licences
-          </Link>
-        }
-      >
-        <p>Courses appear here once they are published.</p>
-      </Message>
-    )
-  }
+  const { courses, modules, code, upNext } = Route.useLoaderData()
+  const [course, ...others] = courses
+  if (course === undefined) return <NoCourses />
+  const { resume } = course
+  const lessons = modules.flatMap((module) => module.lessons)
+  const objectives = (lessons.find(({ id }) => id === resume?.lessonId) ?? lessons.at(-1))?.objectives ?? []
+  const again = lessons.filter((lesson) => lessonState(lesson)?.is === "done").slice(upNext.length - mostRows)
   return (
-    <Page>
-      <h1 className="font-semibold text-3xl">Your courses</h1>
-      <ul className="mt-8 divide-y divide-border border-border border-y">
-        {courses.map(({ id, title, tally, resume }, index) => (
-          <li key={id} className="py-8">
-            <h2 className="font-semibold text-xl">
-              <Link to="/courses/$courseId" params={{ courseId: id }} className="hover:underline">
-                {title}
-              </Link>
-            </h2>
-            <p className="mt-1 text-muted-foreground">{resumeWords(tally, resume)}</p>
-            <div className="mt-4 max-w-md">
-              <ProgressBar done={tally.done} total={tally.total} label={`Progress in ${title}`} />
-            </div>
-            <ResumeLink courseId={id} tally={tally} resume={resume} primary={index === 0} />
-          </li>
-        ))}
-      </ul>
-    </Page>
+    <FullPage className="grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+      {/* The header shows it to the eye. */}
+      <h1 className="sr-only">Your courses</h1>
+      <div className="flex min-w-0 flex-col gap-10">
+        {resume === null ? (
+          <FinishedCard course={course} code={code} />
+        ) : (
+          <ContinueCard course={course} resume={resume} code={code} />
+        )}
+        <UpNext courseId={course.id} items={upNext} />
+        {upNext.length < mostRows && <LessonsAgain courseId={course.id} lessons={again} />}
+      </div>
+      <div className="flex min-w-0 flex-col gap-10">
+        <CourseContents course={course} modules={modules} />
+        <OtherCourses courses={others} />
+        {/* A long course fills the window by itself. */}
+        {isShort(modules) && objectives.length > 0 && (
+          <Objectives objectives={objectives} className="objectives-panel flex flex-col rounded-xl bg-muted px-7 py-6">
+            <h2>{resume === null ? "You can now" : "In this lesson you learn to"}</h2>
+          </Objectives>
+        )}
+      </div>
+    </FullPage>
   )
 }
+
+const NoCourses = () => (
+  <Message title="No courses yet">
+    <p>Courses appear here once they are published.</p>
+  </Message>
+)

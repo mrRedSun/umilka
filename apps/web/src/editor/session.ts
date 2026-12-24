@@ -14,6 +14,8 @@ export class EditorSession {
   readonly marked = new Map<string, ReadonlyArray<Diagnostic>>()
   actions: EditorActions = { run: null, check: null }
   onChange: (path: string, text: string) => void = () => {}
+  /** The code on screen is drawn somewhere else, or is other code. */
+  onMoved: () => void = () => {}
   /** What `:w` does. Null for code that is not kept. */
   save: VimHost["save"] = null
   /** The next file to be shown takes the focus. */

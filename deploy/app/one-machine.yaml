@@ -1,0 +1,54 @@
+# The app and one compile worker on the same machine, without a VM. docs/DEPLOY.md installs it, and
+# docs/OPERATIONS.md, "Everything on one machine", says what you give up and for whom that is fine.
+#
+# It is the third of three files, which .env names in this order. Then every command is the one that
+# compose.yaml names, and `docker compose up --detach --wait` starts all of it:
+#
+#   COMPOSE_FILE=compose.yaml:compiler.yaml:one-machine.yaml
+#
+#   compose.yaml       deploy/app/compose.yaml, the app
+#   compiler.yaml      deploy/compiler/compose.yaml, the compile worker as it is on a machine of its own
+#   one-machine.yaml   this file, with only what is different when they are together
+#   seccomp.json       deploy/compiler/seccomp.json, which compiler.yaml names
+#
+# The host needs what compiler.yaml says it needs, and its AppArmor profile, loaded once.
+#
+# The app reaches the worker over a Unix socket. All the two share is the directory it is in, so the worker
+# needs no network, and there is no port, certificate or token: whoever may open the socket is the app. A
+# socket cannot lead to another machine. A worker over there still has to be https.
+name: umilka-app
+
+services:
+  app:
+    environment:
+      # COMPILER_URL stays empty in .env. With an address there the app does not start, because it has no CA here.
+      COMPILER_URL: ${COMPILER_URL:-unix:/run/compiler/compiler.sock}
+      COMPILER_CA_FILE: !reset null
+    configs: !reset []
+    # Read-only: the app opens the socket and never makes one.
+    volumes: ["compiler-socket:/run/compiler:ro"]
+
+  compiler:
+    environment:
+      COMPILER_SOCKET: /run/compiler/compiler.sock
+      COMPILER_TOKEN_FILE: !reset null
+      TLS_KEY_FILE: !reset null
+      TLS_CERT_FILE: !reset null
+    secrets: !reset []
+    configs: !reset []
+    ports: !reset []
+    networks: !reset []
+    network_mode: none
+    volumes: ["compiler-socket:/run/compiler"]
+
+  jail:
+    # When both want the processor, the app gets more of it. Its share is Docker's default, 1024.
+    cpu_shares: 256
+
+volumes:
+  # For user 10001 alone, who runs the app and the service. The jail does not have it.
+  compiler-socket:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=64k,mode=0700,uid=10001,gid=10001,nosuid,nodev,noexec

@@ -26,6 +26,7 @@ import {
   own,
   owner,
   password,
+  provider,
   secret,
   secretIn,
   session,
@@ -258,6 +259,109 @@ describe("from several connections at the same moment", () => {
         ),
       )
       expect(left).toEqual([])
+    }
+  })
+
+  /** The admins of the rounds before are out of the way, so the two of this round are all there are. */
+  const twoAdmins = (round: number) =>
+    here(
+      Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient
+        yield* sql`UPDATE users SET role = 'user'`
+        const names = [`admin-${round}-a`, `admin-${round}-b`]
+        const tokens = [
+          Redacted.value(yield* join(names[0] ?? "", "admin")),
+          Redacted.value(yield* join(names[1] ?? "", "admin")),
+        ]
+        const ids = yield* sql<{ id: string }>`SELECT id FROM users WHERE role = 'admin' ORDER BY username`
+        return { tokens, ids: ids.map(({ id }) => id) }
+      }),
+    )
+  const adminsLeft = SqlClient.SqlClient.use(
+    (sql) => sql`
+      SELECT 1 FROM users u WHERE role = 'admin' AND disabled = 0
+        AND (password_hash IS NOT NULL OR EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id))`,
+  )
+
+  it("two admins who disable each other leave one", async () => {
+    for (const round of [...four, ...four].map((_, i) => i)) {
+      const { tokens, ids } = await twoAdmins(round)
+      const [a = "", b = ""] = tokens
+      const results = await race([
+        { do: "disable as admin", session: a, userId: ids[1] ?? "" },
+        { do: "disable as admin", session: b, userId: ids[0] ?? "" },
+      ])
+      expect(wins(results)).toBe(1)
+      expect(await here(adminsLeft)).toHaveLength(1)
+    }
+  })
+
+  it("two admins who make each other a learner leave one", async () => {
+    for (const round of [...four, ...four].map((_, i) => i + 200)) {
+      const { tokens, ids } = await twoAdmins(round)
+      const [a = "", b = ""] = tokens
+      const results = await race([
+        { do: "demote as admin", session: a, userId: ids[1] ?? "" },
+        { do: "demote as admin", session: b, userId: ids[0] ?? "" },
+      ])
+      expect(wins(results)).toBe(1)
+      expect(await here(adminsLeft)).toHaveLength(1)
+    }
+  })
+
+  it("a demotion and a disable at once leave an admin who gets in", async () => {
+    for (const round of four.map((i) => i + 300)) {
+      const { tokens, ids } = await twoAdmins(round)
+      const [a = "", b = ""] = tokens
+      const results = await race([
+        { do: "demote as admin", session: a, userId: ids[1] ?? "" },
+        { do: "disable as admin", session: b, userId: ids[0] ?? "" },
+      ])
+      expect(wins(results)).toBe(1)
+      expect(await here(adminsLeft)).toHaveLength(1)
+    }
+  })
+
+  it("two disables and an unlink at once leave an admin who gets in", async () => {
+    for (const round of four.map((i) => i + 100)) {
+      const { tokens, ids } = await twoAdmins(round)
+      await here(
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient
+          for (const id of ids) {
+            yield* sql`INSERT INTO identities (provider, subject, user_id, created_at) VALUES (${provider}, ${id}, ${id}, 0)`
+          }
+          // Single sign-on is the second one's only way in.
+          yield* sql`UPDATE users SET password_hash = NULL WHERE id = ${ids[1] ?? ""}`
+        }),
+      )
+      const [a = "", b = ""] = tokens
+      await race([
+        { do: "disable as admin", session: b, userId: ids[0] ?? "" },
+        { do: "unlink", session: b, subject: ids[1] ?? "" },
+        { do: "disable as admin", session: a, userId: ids[1] ?? "" },
+      ])
+      expect(await here(adminsLeft)).toHaveLength(1)
+    }
+  })
+
+  it("one identity goes to one of two accounts", async () => {
+    for (const round of four) {
+      const tokens = await here(Effect.all([join(`linker-${round}-a`), join(`linker-${round}-b`)]))
+      const results = await race(
+        tokens.map((token) => ({ do: "link", session: Redacted.value(token), subject: `shared-${round}` })),
+      )
+      expect([...results].sort()).toEqual(["ok", "taken"])
+    }
+  })
+
+  it("one account gets one of two identities", async () => {
+    for (const round of four) {
+      const token = Redacted.value(await here(join(`twice-${round}`)))
+      const results = await race(
+        ["x", "y"].map((name) => ({ do: "link", session: token, subject: `${name}-${round}` })),
+      )
+      expect([...results].sort()).toEqual(["another", "ok"])
     }
   })
 

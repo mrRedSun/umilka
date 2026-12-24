@@ -3,7 +3,7 @@
  * real one is gone at once, as without motion.
  */
 import { ViewPlugin } from "@codemirror/view"
-import { isCalm } from "./calm.ts"
+import { isCalm } from "../../lib/calm.ts"
 import { tuning } from "./tuning.ts"
 
 /** The copy says nothing, takes no room and cannot be reached. */

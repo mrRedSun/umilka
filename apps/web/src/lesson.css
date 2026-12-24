@@ -1,0 +1,870 @@
+/*
+ * The lesson page. Every step stands between the header and the bottom bar, on a desk: what there is to read
+ * on the left, the work on the right. From 1100 px the desk fills the window, and each of its panels scrolls by
+ * itself; from 1600 px the output is a column of its own. Below 1100 px the same parts are one page, in the
+ * order of the work.
+ */
+:root {
+  --edge: 1.125rem;
+}
+@media (min-width: 47.5rem) {
+  :root {
+    --edge: 1.75rem;
+  }
+}
+@media (min-width: 68.75rem) {
+  :root {
+    --edge: 2rem;
+  }
+}
+
+body:has(> .lesson) {
+  display: flex;
+  flex-direction: column;
+}
+.lesson {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  outline: none;
+}
+/* The bottom bar. Its parts are drawn over the green that spreads in it. */
+.step-bar {
+  position: sticky;
+  z-index: 10;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0 0.625rem;
+  align-items: center;
+  min-height: var(--bar);
+  padding-inline: var(--edge);
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+.step-bar > * {
+  position: relative;
+}
+.step-bar.on-done {
+  --stitch-done: currentColor;
+  --stitch-current: currentColor;
+  --stitch-open: currentColor;
+  border-color: transparent;
+  background: var(--done);
+}
+@media (min-width: 40rem) {
+  .step-bar {
+    gap: 0 1.25rem;
+  }
+}
+
+/* What is on the desk, at every width. */
+.reading,
+.sheet,
+.answers {
+  scrollbar-width: thin;
+  scrollbar-color: var(--input) transparent;
+}
+.code-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+  min-height: 4.25rem;
+  padding: 0.75rem var(--edge);
+  transition: background-color 200ms;
+}
+.strip-words {
+  flex: 1 1 12rem;
+  min-width: 0;
+  margin-left: 0.5rem;
+  line-height: 1.35;
+}
+.desk .output {
+  min-width: 0;
+  padding-inline: var(--edge);
+}
+.credits {
+  color: var(--muted-foreground);
+}
+/* The keys in a button are words in it, not keys to look at. */
+.key-hint kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+}
+@media (max-width: 47.4375rem), (pointer: coarse) {
+  .key-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 68.6875rem) {
+  .desk {
+    display: grid;
+    flex: 1;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    /* The keyboard follows the order on screen, where a browser can. */
+    reading-flow: grid-order;
+  }
+  .reading,
+  .desk > .work {
+    display: contents;
+  }
+  .about,
+  .task,
+  .results,
+  .question,
+  .answers,
+  .sheet,
+  .credits {
+    padding: 1.5rem var(--edge);
+  }
+  .answers,
+  .sheet {
+    order: 1;
+  }
+  .credits {
+    order: 5;
+    border-top: 1px solid var(--border);
+  }
+  .answers .credits {
+    margin-top: 2rem;
+    padding: 1.5rem 0 0;
+  }
+  .for-exercise .about,
+  .for-quiz .about,
+  .for-text .about,
+  .question,
+  .sheet {
+    padding-bottom: 0;
+  }
+  .sheet {
+    padding-bottom: 1.5rem;
+  }
+  .for-exercise .code-pane {
+    order: 1;
+    height: clamp(24rem, 48dvh, 40rem);
+  }
+  .for-exercise .strip {
+    order: 2;
+  }
+  .for-exercise .output {
+    order: 3;
+    height: 13rem;
+    padding-block: 1.5rem;
+  }
+  .results {
+    order: 4;
+    border-top: 1px solid var(--border);
+  }
+  .splitter,
+  .yarn,
+  .example-tabs,
+  .desk .example-place {
+    display: none;
+  }
+  /* An example stands in the text, from one edge of the window to the other. */
+  .example {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .prose > .example {
+    margin-inline: calc(var(--edge) * -1);
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+  .prose > .example:not(:first-child) {
+    margin-top: 1.25rem;
+  }
+  .example .output {
+    height: 9.5rem;
+    border-top: 1px solid var(--border);
+  }
+}
+@media (max-width: 47.4375rem) {
+  .strip > button {
+    flex: 1;
+  }
+  .strip-words {
+    flex: 1 0 100%;
+    order: -1;
+    margin: 0;
+  }
+  .strip-words:empty {
+    display: none;
+  }
+}
+@media (min-width: 47.5rem) and (max-width: 68.6875rem) {
+  .for-exercise {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .for-exercise :is(.code-pane, .strip, .credits) {
+    grid-column: 1 / -1;
+  }
+  .for-exercise .about {
+    padding-right: 0;
+    padding-bottom: 1.5rem;
+  }
+  /* As high as the checks beside it, and it scrolls. */
+  .for-exercise .output {
+    height: 0;
+    min-height: max(100%, 13rem);
+  }
+  .results {
+    border-top: 0;
+  }
+  .parts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 1rem;
+  }
+}
+
+/*
+ * The limits of the panels are here and nowhere else. lib/panels.ts sets what the learner chose, and reads
+ * what became of it.
+ */
+@media (min-width: 68.75rem) {
+  body:has(> .lesson) > .site-header {
+    position: sticky;
+    top: 0;
+  }
+  html:has(> body > .lesson .desk) {
+    scrollbar-gutter: auto;
+  }
+  body:has(> .lesson > .desk),
+  body:has(> .lesson > .contents > .desk) {
+    height: 100dvh;
+  }
+  .lesson:has(.desk) {
+    min-height: 34rem;
+  }
+  .desk {
+    --reading: clamp(20rem, var(--panel-reading, clamp(30rem, 36%, 40rem)), 60%);
+    position: relative;
+    display: grid;
+    flex: 1;
+    grid-template-columns: var(--reading) 1px minmax(0, 1fr);
+    min-height: 0;
+  }
+  /*
+   * The page can be painted before all of it has come. The room for the bottom bar is there from the start.
+   * No element is :last-child as long as its parent is still coming.
+   */
+  .desk:not(:has(+ .step-bar)) {
+    margin-bottom: var(--bar);
+  }
+  .reading,
+  .sheet,
+  .answers {
+    overflow-y: auto;
+    padding: 1.75rem var(--edge) 2rem;
+    outline-offset: -3px;
+  }
+  .task,
+  .results,
+  .question {
+    margin-top: 2.25rem;
+  }
+  .credits {
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+  /* At the lower edge when there is room, as far from the answers as it can be. */
+  .answers {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .work {
+    display: grid;
+    grid-template-rows:
+      minmax(0, 1fr)
+      auto
+      1px
+      clamp(6rem, var(--panel-output-height, 24%), 60%);
+    min-width: 0;
+    min-height: 0;
+  }
+  .is-wide {
+    display: none;
+  }
+
+  /*
+   * The examples of an explainer are in its text, for everything that reads the page in order. Here they lie
+   * beside it, all in one place, and one of them is seen. The desk is what they are placed by, so nothing
+   * between it and them may have a position of its own.
+   */
+  .example {
+    position: absolute;
+    inset: 0 0 0 calc(var(--reading) + 1px);
+    background: var(--background);
+  }
+  .has-tabs .example {
+    top: 2.75rem;
+  }
+  .prose > .example {
+    margin: 0;
+  }
+  .example:not(.is-shown) {
+    visibility: hidden;
+  }
+  .has-tabs .code-pane h2 {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .example.no-output {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .example-tabs {
+    align-self: start;
+    grid-column: 3;
+    height: 2.75rem;
+    padding-inline: calc(var(--edge) - 0.75rem);
+    border-bottom: 1px solid var(--border);
+  }
+}
+@media (min-width: 100rem) {
+  .desk {
+    --reading: clamp(20rem, var(--panel-reading, 30%), 60%);
+  }
+  .work {
+    grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) 1px clamp(15rem, var(--panel-output-width, 36%), 60%);
+  }
+  .code-pane,
+  .work > .strip {
+    grid-column: 1;
+  }
+  .is-low {
+    display: none;
+  }
+  .is-wide {
+    display: block;
+    grid-row: 1 / -1;
+    grid-column: 2;
+  }
+  .desk .output {
+    grid-row: 1 / -1;
+    grid-column: 3;
+  }
+  /* Run and Check are right above the bottom bar there, and a message must not cover them. */
+  :root:has(.desk > .work) {
+    --above-bar: 4.25rem;
+  }
+}
+@media (min-width: 137.5rem) {
+  .desk {
+    --reading: clamp(20rem, var(--panel-reading, 27.5%), 60%);
+  }
+}
+
+/* A text without a program: as many columns as there is room for. What is wide goes across all of them. */
+.sheet .prose > :is(p, ul, ol, aside) {
+  max-width: 42rem;
+}
+.sheet .prose,
+.for-explainer .prose {
+  max-width: none;
+}
+.sheet .in-columns {
+  columns: 25rem;
+  column-gap: 3.5rem;
+}
+.in-columns > :is(h2, h3, h4, section, details) {
+  column-span: all;
+}
+.in-columns > :is(p, ul, ol, aside, pre) {
+  break-inside: avoid;
+}
+.in-columns > p:has(+ :is(ul, ol)) {
+  break-after: avoid;
+}
+/* In a column of its own the space above the first of its lines is lost, so it is below the others. */
+.in-columns > * + * {
+  margin-top: 0;
+}
+.in-columns > :not(:last-child) {
+  margin-bottom: 1rem;
+}
+.in-columns > section:not(:last-child) {
+  margin-bottom: 1.75rem;
+}
+.in-columns > details {
+  margin-top: 0.75rem;
+}
+.for-explainer .prose > :not(.example, .parts, .example-place) {
+  max-width: 42rem;
+}
+
+/* Where an example belongs in the text beside which it stands. */
+.example-place {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.75rem;
+  padding-inline: 0.875rem;
+  border: 1.5px solid var(--border);
+  border-radius: 8px;
+  font-weight: 650;
+  text-align: left;
+  transition:
+    background-color 120ms,
+    border-color 120ms;
+}
+.example-place.is-shown {
+  border-color: var(--input);
+  background: var(--muted);
+}
+@media (hover: hover) {
+  .example-place:hover {
+    border-color: var(--foreground);
+  }
+}
+.example-place:active {
+  background: var(--border);
+}
+
+/* Words that are about a piece of the code. The dots are the thread that comes out when they are asked. */
+.prose .code-link {
+  text-decoration-color: currentColor;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 2px;
+}
+.code-link[data-shown] {
+  background: var(--current);
+  color: var(--current-foreground);
+  box-shadow: 0 0 0 3px var(--current);
+  border-radius: 1px;
+}
+.prose ul.parts {
+  max-width: none;
+  margin-inline: -0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.prose .part {
+  display: grid;
+  grid-template-columns: 8.25rem minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  align-items: baseline;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+/* Code in large words, or on a colour, needs no ground of its own. */
+.for-quiz :is(.ask, .choice) :not(pre) > code {
+  padding: 0;
+  background: none;
+}
+/* The code in front is what the row is about, so the thread is there and not in the sentence too. */
+.prose .part:not(pre) > code {
+  padding: 0;
+  background: none;
+  font-weight: 700;
+  text-decoration: underline dotted 2px;
+  text-underline-offset: 0.3em;
+}
+.part .code-link {
+  font-weight: inherit;
+  text-decoration: none;
+}
+.part[data-shown] {
+  background: var(--muted);
+}
+@media (hover: hover) {
+  .part:hover {
+    background: var(--muted);
+  }
+}
+@media (max-width: 47.4375rem) {
+  .prose .part {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+  }
+}
+/* The text means the whole example. */
+.is-meant > .code-pane {
+  position: relative;
+}
+.is-meant > .code-pane::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  border: 3px solid var(--code-cursor);
+  pointer-events: none;
+}
+.yarn {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.yarn path {
+  fill: none;
+  stroke: var(--current-mark);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+/* The end of a lesson: the mark on green, and the words beside it, or below it in a narrow window. */
+.lesson-end {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 15rem 1fr;
+  overflow: clip;
+}
+/* 34 stitches wide. Each is a whole number of pixels, or the pattern would be blurred. */
+.sewn-mark {
+  display: grid;
+  width: calc(34 * 5px);
+}
+.sewn-mark > * {
+  position: relative;
+  grid-area: 1 / 1;
+}
+@media (min-width: 60rem) {
+  .lesson-end {
+    grid-template: auto / repeat(2, minmax(0, 1fr));
+  }
+  .sewn-mark {
+    width: calc(34 * round(clamp(8px, 0.74vw, 19px), 1px));
+  }
+}
+/* It is sewn along a slanting edge. The triangle comes when most of the letter is there. 0.8 s in all. */
+@property --sewn {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@keyframes sew-letter {
+  from {
+    --sewn: 0%;
+  }
+}
+@keyframes pull-in {
+  from {
+    translate: -60vw;
+  }
+  70% {
+    translate: 0.75rem;
+  }
+}
+.is-new > .sewn-letter {
+  mask-image: linear-gradient(55deg, #000 var(--sewn), transparent calc(var(--sewn) + 4%));
+  animation: sew-letter 440ms linear;
+}
+.is-new > .sewn-triangle {
+  animation: pull-in 420ms var(--ease-out) 330ms backwards;
+}
+/* The thread it comes on, which is gone when it is there. */
+.sewn-triangle::before {
+  content: "";
+  position: absolute;
+  inset: 30% 41% auto -100vw;
+  height: 3px;
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0;
+}
+.is-new > .sewn-triangle::before {
+  animation: pull-thread 420ms linear 330ms;
+}
+@keyframes pull-thread {
+  from,
+  50% {
+    opacity: 1;
+  }
+}
+
+/* One answer of a question: gold when chosen, then green or red, with what there is to say about it inside. */
+.choice {
+  position: relative;
+  border: 1.5px solid var(--input);
+  border-radius: 12px;
+  transition:
+    background-color 140ms,
+    border-color 140ms;
+}
+.choice:is(.on-current, .on-done, .on-failed) {
+  border-color: transparent;
+}
+.choice > label {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  min-height: 3.875rem;
+  padding: 0.75rem 1.25rem 0.75rem 0.875rem;
+}
+.choice.is-over > label {
+  cursor: default;
+}
+.choice input {
+  position: absolute;
+  opacity: 0;
+}
+.choice:has(:focus-visible) {
+  outline: 3px solid var(--ring-outside);
+  outline-offset: 3px;
+}
+.answers {
+  /* The ring is around an answer, on the page's own ground. */
+  --ring-outside: var(--ring);
+}
+.letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1.5px solid var(--input);
+  border-radius: 7px;
+  font-weight: 700;
+}
+/* The words begin where the answer does, and a line of them is not longer than one reads well. */
+.choice-words > * {
+  max-width: 42rem;
+  padding: 0 1.25rem 1rem 3.875rem;
+}
+.verdict:not(:empty) {
+  margin-top: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-radius: 12px;
+}
+@media (hover: hover) {
+  .choice:not(.on-current, .on-done, .on-failed, .is-over):hover {
+    border-color: var(--foreground);
+    background: var(--muted);
+  }
+}
+.choice:not(.is-over):active {
+  border-color: var(--foreground);
+}
+@media (forced-colors: active) {
+  .choice:has(:checked) {
+    outline: 3px solid Highlight;
+  }
+}
+/* The next question comes from the right, its answers one after another. */
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: 3rem 0;
+  }
+}
+.slides-in :is(.question, .answers h2, .choice) {
+  animation: slide-in 260ms var(--ease-out) backwards;
+}
+.slides-in .choice:nth-child(2) {
+  animation-delay: 30ms;
+}
+.slides-in .choice:nth-child(3) {
+  animation-delay: 60ms;
+}
+.slides-in .choice:nth-child(n + 4) {
+  animation-delay: 90ms;
+}
+
+/* The line between two panels. It is thin, and what can be taken hold of is wider. */
+.splitter {
+  position: relative;
+  z-index: 5;
+  outline: none;
+  background: var(--border);
+  touch-action: none;
+  user-select: none;
+}
+.splitter::before,
+.splitter::after {
+  content: "";
+  position: absolute;
+}
+.splitter::after {
+  border-radius: 99px;
+  background: var(--input);
+  transition: background-color 120ms;
+}
+.splitter[aria-orientation="vertical"] {
+  cursor: col-resize;
+}
+.splitter[aria-orientation="vertical"]::before {
+  inset: 0 -5px;
+}
+.splitter[aria-orientation="vertical"]::after {
+  inset: calc(50% - 1.125rem) -2px;
+}
+.splitter[aria-orientation="horizontal"] {
+  cursor: row-resize;
+}
+.splitter[aria-orientation="horizontal"]::before {
+  inset: -5px 0;
+}
+.splitter[aria-orientation="horizontal"]::after {
+  inset: -2px calc(50% - 1.125rem);
+}
+@media (pointer: coarse) {
+  .splitter[aria-orientation="vertical"]::before {
+    inset: 0 -12px;
+  }
+  .splitter[aria-orientation="horizontal"]::before {
+    inset: -12px 0;
+  }
+}
+@media (hover: hover) {
+  .splitter:hover::after {
+    background: var(--foreground);
+  }
+}
+.splitter:active::after {
+  background: var(--foreground);
+}
+.splitter:focus-visible {
+  background: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+.splitter:focus-visible::after {
+  background: var(--ring);
+}
+
+/* The checks. A seam closes under one that passed, and the stitches of one that failed come off. */
+.check {
+  position: relative;
+  border-bottom: 1px solid var(--border);
+}
+.check-row,
+.check .fold > .check-row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 2.75rem;
+  padding-block: 0.5rem;
+  line-height: 1.35;
+}
+.check.is-loose {
+  border-bottom-color: var(--destructive);
+}
+@keyframes sew {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+.check.is-sewn::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 -2px;
+  height: 3px;
+  background: repeating-linear-gradient(90deg, var(--done-mark) 0 9px, transparent 9px 13px);
+  animation: sew 170ms var(--ease-out) backwards;
+  /* One after another, and all of them within half a second. */
+  animation-delay: calc(var(--turn-of-seam, 0) * 1ms);
+}
+.falling {
+  position: absolute;
+  inset: auto 0 -2px;
+  display: flex;
+  justify-content: space-around;
+  pointer-events: none;
+}
+.falling i {
+  --turn: 70deg;
+  --drift: 14px;
+  width: 9px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--destructive);
+  opacity: 0;
+  animation: fall 480ms cubic-bezier(0.4, 0, 0.9, 0.6);
+}
+.falling i:nth-child(2n) {
+  --turn: -110deg;
+  --drift: -18px;
+  animation-delay: 28ms;
+}
+.falling i:nth-child(3n) {
+  --turn: 160deg;
+  --drift: 6px;
+  animation-delay: 56ms;
+}
+@keyframes fall {
+  from {
+    opacity: 1;
+  }
+  25% {
+    opacity: 1;
+    translate: calc(var(--drift) / 2) -10px;
+    rotate: calc(var(--turn) / 3);
+  }
+  to {
+    opacity: 0;
+    translate: var(--drift) 56px;
+    rotate: var(--turn);
+  }
+}
+
+/* The step is done: the green runs from the button that did it into the bottom bar. */
+@property --spread {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes spread {
+  from {
+    --spread: 0px;
+  }
+  to {
+    --spread: 100vw;
+  }
+}
+.turns-done::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--background);
+  mask: radial-gradient(circle at var(--spread-from, 90%) 0, transparent var(--spread), #000 var(--spread));
+  --spread: 100vw;
+  animation: spread 480ms var(--ease-pull);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .falling {
+    display: none;
+  }
+  .check.is-sewn::after,
+  .turns-done > * {
+    animation: appear 120ms linear;
+  }
+  .turns-done::before {
+    content: none;
+  }
+  .slides-in :is(.question, .answers h2, .choice) {
+    animation: appear 120ms linear;
+  }
+  .is-new > :is(.sewn-letter, .sewn-triangle) {
+    animation: appear 160ms linear;
+  }
+  .is-new > .sewn-triangle::before {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .splitter::after {
+    background: ButtonText;
+  }
+}

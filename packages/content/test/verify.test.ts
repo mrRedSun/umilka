@@ -74,7 +74,7 @@ const exercise = (starter: string, solution: string, ...items: ReadonlyArray<obj
   _tag: "exercise",
   id: "one",
   title: "One",
-  instructions: text("Do it."),
+  instructions: { background: [], task: text("Do it.") },
   mode: "program",
   starter: { "main.rs": starter },
   solution: { "main.rs": solution },

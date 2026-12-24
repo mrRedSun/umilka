@@ -6,8 +6,10 @@ import {
   CheckTicketId,
   type CodeBlock,
   codeBlocksIn,
+  codePlaces,
   Doc,
   FilePath,
+  findCode,
   Inline,
   OptionId,
   SourceFiles,
@@ -83,6 +85,52 @@ describe("SourceFiles", () => {
     refuses(SourceFiles, [files(sourceHardLimits.maxFiles + 1), { "../x.rs": "" }, { "main.rs": 1 }])
     // Refused, not dropped: a learner's file must never vanish.
     refuses(SourceFiles, [{ "main.rs": "", "Bad Name.rs": "lost work" }])
+  })
+})
+
+describe("findCode", () => {
+  const file = (path: string, source: string, hidden: CodeBlock["files"][0]["hidden"] = []) => ({
+    path: FilePath.make(path),
+    source,
+    hidden,
+  })
+  const main = file("main.rs", 'fn hidden() {}\nfn main() {\n    let i = f(1);\n    println!("Hello 🌍!", i);\n}', [
+    [1, 1],
+  ])
+
+  it("gives the first place in the lines a learner sees", () => {
+    expect(findCode([main], "fn")).toEqual({ path: "main.rs", line: 2, column: 1 })
+    expect(findCode([main], "println!")).toEqual({ path: "main.rs", line: 4, column: 5 })
+    expect(findCode([main], '"Hello 🌍!"')).toEqual({ path: "main.rs", line: 4, column: 14 })
+    expect(findCode([main], "}")).toEqual({ path: "main.rs", line: 5, column: 1 })
+    expect(findCode([main, file("garden.rs", "\nmod plants;")], "plants")).toEqual({
+      path: "garden.rs",
+      line: 2,
+      column: 5,
+    })
+  })
+
+  it("does not stop inside a longer word, in any script", () => {
+    expect(findCode([main], "i")).toEqual({ path: "main.rs", line: 3, column: 9 })
+    expect(findCode([main], "f")).toEqual({ path: "main.rs", line: 3, column: 13 })
+    expect(findCode([file("main.py", "größe = 1")], "gr")).toBeNull()
+    expect(findCode([main], "print")).toBeNull()
+  })
+
+  it("has all the other places too, in the order of the files and lines", () => {
+    const places = codePlaces([main, file("more.rs", "fn i() { i }")], "i").map(({ path, line, column }) => [
+      ...[path, line, column],
+    ])
+    expect(places).toEqual([
+      ["main.rs", 3, 9],
+      ["main.rs", 4, 27],
+      ["more.rs", 1, 4],
+      ["more.rs", 1, 10],
+    ])
+  })
+
+  it("does not find what is hidden, spans lines or is empty", () => {
+    for (const code of ["hidden", "main() {\n    let", "", "loop"]) expect(findCode([main], code)).toBeNull()
   })
 })
 

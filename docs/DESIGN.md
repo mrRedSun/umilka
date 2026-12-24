@@ -14,9 +14,8 @@ are stored on the server; credit the upstream course and comply with every licen
 Vocabulary: [`GLOSSARY.md`](../GLOSSARY.md). Decisions: [`docs/adr/`](adr/). Author spec:
 [`COURSE-FORMAT.md`](COURSE-FORMAT.md). Build order: [`PLAN.md`](PLAN.md). The typed sketch
 in `packages/` and `apps/` is the contract this document describes; `packages/domain`,
-`packages/content`, `packages/runner`, `packages/tech-rust` and `apps/compiler` are implemented, and
-so are `packages/app`, `packages/infra` and `apps/web` except single sign-on and the admin pages
-(phase 7).
+`packages/content`, `packages/runner`, `packages/tech-rust`, `packages/app`, `packages/infra`,
+`apps/web` and `apps/compiler` are implemented.
 
 ## Usage first
 
@@ -62,10 +61,10 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | `packages/brand` | shared | The product name, page title, cookie and header names. The only place the name is spelled. |
 | `packages/domain` | domain | Ids, code and check types, the Doc tree, the course model and bundle schema, the step-kind contract and registry, the three kinds, progress rules, the execution contract, `Principal`, the `Technology` interface. Pure: Effect and Schema only, no I/O. |
 | `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`, `AccountsOwner`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
-| `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile-service client, rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
+| `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile workers (their client, and which of them is up), rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
 | `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
-| `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading) and its browser facet (`./client`: CodeMirror mode, runtime). |
+| `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading), its browser facet (`./client`: CodeMirror mode, runtime) and its grammar for the server (`./parser`). |
 | `packages/content` | build time | The content compiler, lock rules, NOTICE generation, the content CLI. |
 | `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the editor and its lazy Vim chunk, the credits page, the composition root (`src/server/runtime.ts`). |
 | `apps/compiler` | sandbox service | The compile service that runs in the VM: HttpApi server, jail, toolchain profiles. |
@@ -76,7 +75,7 @@ Dependencies point one way:
 brand <- { domain, infra, apps/web }
 domain <- { app, runner, tech-rust, content, compiler-protocol, infra, apps/web, apps/compiler }
 runner <- { content, apps/web, tech-rust/src/client.ts (the browser facet) }
-tech-rust <- apps/web/src/{technologies,technologies.client}.ts   (the client facet lazily),
+tech-rust <- apps/web/src/{technologies,technologies.server,technologies.client}.ts   (the client facet lazily),
              packages/content/test/support.ts (fixture courses are Rust courses)
 content <- apps/web/scripts/content.ts   (the content CLI's composition root)
 app <- { infra, apps/web }
@@ -115,6 +114,7 @@ kind-specific:
 | Member | Purpose |
 | --- | --- |
 | `authoring` | decodes the raw step from disk and compiles it (Markdown to Doc, check files to checks); content CLI only |
+| `usualMinutes` | how long such a step takes when its author gives no `minutes` |
 | `step` | the compiled step as stored in the course bundle |
 | `view`, `toView` | what the browser may see; drops answer keys, solutions and hidden check code |
 | `evidence` | what the browser may assert |
@@ -248,14 +248,31 @@ editor files -> runtime.run -> compileRun (server function, POST, CSRF header)
     -> per-user token bucket, one token per request with a miss (burst 6, then 1 per 5 s),
        else "rate-limited"
     -> in-flight map by key: identical concurrent requests share one compile
-    -> semaphore (COMPILE_CONCURRENCY) with at most COMPILE_QUEUE waiters, else "busy"
-    -> Compiler.compile (HTTPS to the VM, COMPILE_TIMEOUT_MS)
+    -> the queue: learners take turns; at most COMPILE_QUEUE jobs wait, 30 s at most, else "busy"
+    -> a slot on a compile worker that is up (HTTPS to its VM, COMPILE_TIMEOUT_MS); once more when
+       the worker was lost; "sandbox-unavailable" when none is up
     -> artifact store put, only for cacheable outputs (below)
     -> compile_jobs row (hit or miss)
   <- Compiled{artifactId, warnings} | CompileFailed{diagnostics} | CompileStopped{detail}
 browser: GET /api/artifacts/<id> (owner checked, private immutable cache)
   -> worker exec(argv ["main.wasm"], 5 s) -> RunReport
 ```
+
+The queue is `packages/app/src/compile-queue.ts` and knows only slots. The workers behind them are
+`packages/infra/src/compile-pool.ts` (who is up, and who gets the next job) and `compile-worker.ts` (one
+request over HTTP). [ADR 0009](adr/0009-the-app-keeps-the-queue-and-connects-to-compile-workers.md) has the
+reasons and the rules. What a learner and the operator see when something fails:
+
+| What happens | The job | The learner |
+| --- | --- | --- |
+| a worker is away before the job | goes to another one | notices nothing |
+| it is lost during the job | goes once to another one, or to the same one if that is back within 10 s | waits longer |
+| it is lost a second time during the same job | ends | "The compiler does not answer. Your code is saved." |
+| it answers: compiled, compile error, a limit, a fault | is never repeated | gets that answer |
+| it has the job for longer than `COMPILE_TIMEOUT_MS` | is ended | "The compiler took too long to answer." |
+| all workers are away | waits 10 s, or as long as asking each once takes when they were away before | "The compiler does not answer. Your code is saved." |
+| the queue is full, or the job waited 30 s | ends | "Many programs are being compiled right now." |
+| the learner presses Stop or leaves, or the app stops | is ended on the worker, and its slot or place is free | |
 
 Check (an exercise):
 
@@ -286,7 +303,7 @@ are close to deterministic but flap near the limit, `wall` depends on how busy t
 `pids` depends on what else is compiling (the dev jail shares one limit across jobs), so
 those go back to the learner ("took too long or too much memory to compile; try again or
 simplify") and are never cached; the per-user token bucket still charges them. An app-side
-timeout is `CompilerUnavailable` and is not cached either.
+timeout (`CompilerTooSlow`) is not cached either.
 
 Results go to the server as grades alone; what a program printed stays in the browser.
 
@@ -337,18 +354,20 @@ session, submitting arbitrary source.
 | Compile-time file read | `include_str!("/etc/passwd")`, `#[path = "/x"] mod m;` | the jail root is an empty tmpfs; only `/job` and the read-only toolchain are mounted; nothing secret in either; `--remap-path-prefix` hides paths in diagnostics |
 | Compile-time environment read | `env!("COMPILER_TOKEN")` | environment cleared inside the jail; the bearer token never enters it |
 | Compile-time code execution | build scripts, procedural macros, `-C linker` | plain `rustc`; argv fixed per profile, never from the request; no `-L` or `--extern`; the sysroot ships `proc_macro` and `test` besides std, but a bin crate can neither define nor load a procedural macro; stable toolchain, `RUSTC_BOOTSTRAP` unset, `#![feature]` fails |
-| rustc or LLVM memory-safety bug | crafted source | namespaces, uid 65534, no capabilities, seccomp allowlist; then the VM kernel; then no egress |
-| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 768 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 16 MiB, tmpfs 64 MiB; the job is killed as soon as its diagnostics pass 256 KiB; only the deterministic `output` outcome is cached (see Run and Check) |
+| rustc or LLVM memory-safety bug | crafted source | namespaces, uid 65534, no capabilities, seccomp allowlist; then the jail container, with no network, no secret and no capability; then the VM kernel; then no egress |
+| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 256 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 4 MiB, tmpfs 64 MiB; the job is killed as soon as its diagnostics pass 256 KiB; only the deterministic `output` outcome is cached (see Run and Check) |
 | Path tricks | `../x.rs`, absolute paths, symlinks | `FilePath` schema in the app; checked again in the sandbox; files written with `O_EXCL` in a fresh directory |
-| Queue flooding | many large distinct compiles | sign-in required; per-user token bucket on misses; single flight per key; global semaphore with bounded waiters; source caps (12 files, 64 KiB) before queueing; request body cap |
-| Lateral movement | an escaped jail | Proxmox firewall: inbound only from the app host on the compiler port, outbound denied (DNS included); the VM holds no user data and no credentials except the token it verifies |
+| Queue flooding | many large distinct compiles | sign-in required; per-user token bucket on misses; single flight per key; one bounded queue in which learners take turns; source caps (12 files, 64 KiB) before queueing; request body cap |
+| Lateral movement | an escaped jail | Proxmox firewall: inbound only from the app host, on the compiler port and ssh, outbound denied (DNS included), so a compile worker reaches neither the app nor another worker; the VM holds no user data and no credentials except the token it verifies. All workers share that token and the CA: a token stolen on one of them opens nothing, because there is no way from there to another |
 | Learner code against the page | wasm reading cookies or the DOM | wasm runs only in a worker with no DOM; the worker CSP has no `connect-src`; the WASI shim exposes no files or network; the page CSP has no `wasm-unsafe-eval` |
 | Learner code against other learners | a crafted artifact id | artifacts are content-addressed and served only to users whose own requests produced them (`compile_jobs`) |
 
 Isolation tool: nsjail per job ([ADR 0002](adr/0002-nsjail-per-job-inside-a-dedicated-vm.md)).
-Per job: `mkdtemp` on tmpfs, write files, `nsjail --config rustc.cfg -- rustc <profile argv>`,
-read `out/main.wasm` (capped), parse JSON diagnostics, remove the directory in a finalizer
-that also runs on interruption. Nothing persists between jobs.
+Per job: a fresh directory on tmpfs with the sources, a fresh cgroup with the limits, then
+`nsjail --config rustc.cfg` with the profile's argv. The sources are read-only in the jail, and what
+the compiler writes stays in a tmpfs of the jail's own. The program comes back through a pipe
+(capped). A finalizer, which also runs on interruption, ends the cgroup and removes both. Nothing
+persists between jobs.
 
 A killed job reports which limit it hit, so the learner gets a reason and the cache rule
 above can hold:
@@ -387,7 +406,7 @@ except for `TMPDIR`, and the rustup proxy fails without `RUSTUP_HOME`. Memory is
 64 MiB and the stack at 1 MiB. `--test` is added for test builds and works on stable. No
 `--cap-lints`: deny-by-default lints must stay errors because lessons rely on them.
 Measured on the dev host with rustc 1.100.1: about 80 ms for a Run build and 120 ms for a test
-build of the Fibonacci exercise, before transport and jail startup.
+build of the Fibonacci exercise, before transport and jail startup. ADR 0002 has nsjail's startup cost.
 
 ### Dev sandbox and the gap to production
 
@@ -427,14 +446,64 @@ jail's container. The suite asserts each one, so a change is noticed:
 Every resource bomb failed closed, but jobs share one memory and one pids limit, so a bomb can
 also fail a job next to it. Also missing in dev: the design's seccomp allowlist, a kernel of its
 own (the LXC host kernel is shared), and the VM boundary. `/v1/health` reports `jail: "dev"`, the
-service refuses to start with it as `APP_ENV=production` (the default), and the app refuses to
-start in production against it. There is no nsjail implementation yet, and `JAIL=nsjail` says so
-instead of starting.
+service refuses to start with it as `APP_ENV=production` (the default), and in production the app gives
+such a worker no job and does not start when it has no other.
 
-**The production jail must pass the same probes before any release**, with every file read
-above failing as "not found". In phase 8 CI runs the escape suite against the real nsjail
-configuration on a GitHub runner, and the items in PLAN.md phase 8 are tested on the VM itself. nsjail has
-not been tested yet: it cannot run in the dev container.
+### Production sandbox
+
+`deploy/compiler/compose.yaml` runs the same two containers with the nsjail jail:
+
+| | `compiler` (the service) | `jail` (nsjail) |
+| --- | --- | --- |
+| User | 10001 | 65534; root only until `jail-init` has handed over the cgroup |
+| Holds | the bearer token and the key of its certificate, as files | no secret; it refuses to start when it sees a setting for one |
+| Capabilities | none | CHOWN, SETGID, SETUID, SETPCAP for `jail-init`, then none |
+| Network | https on a bridge without NAT, published on `COMPILER_LISTEN`, 127.0.0.1 by default | none |
+| Limits | 256 MiB, 64 pids | 448 MiB, 256 pids; each job 256 MiB, 32 pids, 2 CPUs, tmpfs 64 MiB, 4 MiB per file |
+
+Inside its jail a job has an empty read-only root with the toolchain, two of our helper programs and
+the C library, `/dev/null`, its own `/job`, one variable (`TMPDIR`), no `/proc`, no network interface
+that is up, and about 60 system calls. ADR 0002 says how that works without `CAP_SYS_ADMIN` and what the host
+has to offer.
+
+`JAIL=nsjail` with a jail that does not isolate never starts, and there is no fallback. The jail
+tests itself before it opens its socket and at every health check, and the service asks it before it
+listens, so `/v1/health` says `nsjail` only when a job was in one a moment ago.
+
+**TLS and secrets.** The service ends TLS itself (1.3 only), so there is no proxy container to scan and
+update. `deploy/compiler/certificates.sh` makes the private CA, good for ten years, and the service's
+certificate, good for 90 days. Several workers share the token and the CA, and each has a key and a certificate of
+its own. Renewing takes a new certificate from the same CA and a new container; the
+app pins the CA, so it needs no change. The CA's key is needed for that alone and stays off the VM.
+
+The token and the certificate's key are compose secrets. Compose mounts those as the host's own files, owner
+and mode included, so they belong to user 10001 with mode 0400 and nobody else has to read them. The
+health check asks over https with the token, and trusts exactly the certificate the service was given. It
+fails once that has expired.
+
+| Variable of the service | Default | Notes |
+| --- | --- | --- |
+| `APP_ENV` | `production` | `production` or `development` |
+| `JAIL`, `JAIL_SOCKET` | required | `dev` or `nsjail`, and the jail's socket; `dev` is refused in production |
+| `COMPILER_TOKEN_FILE` | required in production | a file with the token, 32 characters or more |
+| `COMPILER_TOKEN` | unset | the token itself, for development; refused in production, because `docker inspect` shows it |
+| `TLS_CERT_FILE`, `TLS_KEY_FILE` | required in production | PEM files. Without them the service speaks http |
+| `PORT` | 8080 | |
+| `COMPILER_SOCKET` | unset | a Unix socket to listen on instead of the port, for the app on the same machine. There is no token and no TLS then, and settings for them are refused |
+| `COMPILER_SLOTS` | 2 | jobs at once. `/v1/health` says it, and the app goes by that. `deploy/compiler/compose.yaml` sets 1 |
+| `COMPILER_QUEUE` | 0 | jobs that may wait in the service. The app has the queue, so this is only for a service that several apps share, as in our tests |
+
+**On the app's machine.** `deploy/app/one-machine.yaml` puts these two containers next to the app
+([ADR 0010](adr/0010-one-machine-uses-the-same-worker-behind-a-unix-socket.md)). The service then listens on a
+Unix socket that only it and the app have, and neither container has a network. Every other row of the table
+above is the same. `tests/deploy/one-machine.test.ts` compares the containers, and looks from inside them for the
+app's data, settings and port. What is missing is the VM: in the table of threats, "then the VM kernel" is the app's
+own kernel, and nothing stands behind it.
+
+`pnpm check:nsjail` runs the escape suite against these containers, in CI too. Every file the dev
+jail leaks is "not found" there. It adds a probe in the compiler's place, for system calls and limits
+that source code cannot reach, and starts broken jails, one wall missing in each, that must refuse to
+start. What is left for the VM is in PLAN.md, "To test on a real VM".
 
 ## Editor and Vim mode
 
@@ -463,7 +532,8 @@ the engine lacks or does otherwise.
   If the server does not take the setting, the settings page says so and offers to save it again, and
   the open pages keep it.
 - **Keys.** The settings list the keys of the mode that is on. `:help` (`:h`) shows the same list in a
-  dialog over the exercise, and closing it goes back to the code.
+  dialog over the exercise, and closing it goes back to the code. Both name the keys of the learner's
+  own computer ("Keys that meet").
 - **Loading.** The Vim code is a chunk of its own, 139 kB (42 kB with Brotli), imported only when the
   setting is on (`vim-mode.tsx` has the only import). When the page opens with Vim on, the code is
   shown as plain text until Vim is there, so `dd` never arrives as text. If the download fails or
@@ -491,6 +561,11 @@ the engine lacks or does otherwise.
 **Folded code is not deleted unseen.** A command that would delete text in a closed fold opens the
 fold, deletes nothing, puts the cursor back and says so. Given again, it deletes. Two things pass:
 deleting the whole text (`ggdG`, `:%d`), and replacing (`:s`), which opens the fold it changes.
+
+**Other code in the editor** comes with "Start over", "Put it in the editor", "Restore my code" and the
+Undo of a message. `replaceText` (`editor/editor.ts`) changes the text from the first difference to the
+last, folds the licence header again and shows the first line that is the learner's. The change is one step of undo, with
+either set of keys, and the header stays folded after it.
 
 **Two editors on a page.** The engine has one state for the page. Registers, macros, search history,
 `:map` and what `.` repeats are shared, like buffers of one Neovim. Marks, jumps, undo, the search
@@ -587,6 +662,20 @@ them, and the ones that move or change something are off while Vim's keys are co
   `Tab`. The editor's accessible description says so, and so does the list of keys in the settings. In
   standard mode a line in the editor says it too while the focus is there.
 - **Search.** With Vim on, `/` is the only search. CodeMirror's panel does not open.
+- **The palette.** `Ctrl+K`, `⌘ K` on a Mac, opens the search for lessons and actions. The editor comes
+  first: the page takes the key only when nothing in the editor has used it (`palette/palette.tsx` listens
+  on the document, last).
+  - With the standard keys, and in Vim's normal and visual mode, it opens. Neovim gives `<C-k>` no
+    meaning there. Closing it goes back to the same place, mode and selection.
+  - In Vim's insert and Replace mode, in the middle of a command such as `f`, and on the `:` or `/`
+    line, the key stays Vim's on Windows and Linux. There it begins a digraph in Neovim, and whoever has
+    that in their fingers types two letters next, which must not end up in a search. The engine has no
+    digraphs, so the key does nothing, and the status line says to press `Esc` first. Without that
+    the browser would take the key and jump to its address bar.
+  - On a Mac `⌘ K` means nothing to Vim, so it opens in every mode. `⌃ K` stays what it is in every text
+    field there: delete to the end of the line.
+- **Run and Check outside the editor.** Their keys work on the whole page while an exercise is open, but not
+  behind a dialog and not on a link, where the same keys open a tab.
 - **Going to a line.** A click on an error's place, or new text from outside, ends in normal mode.
   Choosing a file with the mouse puts the learner in it; with the arrow keys they stay on the tabs.
 - **Keys Chromium keeps.** A normal tab cannot intercept `Ctrl-W`, `Ctrl-N`, `Ctrl-T` (and
@@ -594,20 +683,60 @@ them, and the ones that move or change something are off while Vim's keys are co
   (delete word) closes the tab; use `Ctrl-Backspace`. `Ctrl-V` is not reserved: in Vim mode it starts
   visual block, so paste with `Ctrl-Shift-V` or `"+p`. On macOS the browser's shortcuts use `Cmd`,
   so `Ctrl-W` reaches Vim there.
+- **Keys the page names.** `lib/keyboard.ts` is the only place that spells them, and
+  `components/keys.tsx` the only one that draws them: `Ctrl+Shift+Enter`, or on a Mac `⇧ ⌘ Enter`,
+  which a screen reader hears as "Shift Command Enter". Which it is comes from the headers of the
+  request, `Sec-CH-UA-Platform` first and then `User-Agent`, and travels with the visitor that the root
+  route loads. So the first HTML is right and the browser starts from the same value. iPad and iPhone
+  count as Mac. Unknown means `Ctrl`. Vim's own keys are `Ctrl` on a Mac too:
+
+  | Action | Windows, Linux | Mac |
+  | --- | --- | --- |
+  | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
+  | Search lessons and actions | `Ctrl+K` | `⌘ K` |
+  | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
+  | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
+  | Paste, Vim | `Ctrl+Shift+V` | `⌘ V` |
+  | Delete a word, Vim | `Ctrl+Backspace` | `⌃ W`, `⌥ ⌫` |
+  | Clear the search marks, Vim | `Ctrl+L` | `⌃ L` |
+
+  macOS takes `⌃ Space` for itself when it switches between keyboard languages with it, and then the
+  list says what works anyway: words come up while typing. CodeMirror also binds `Alt-i` and ``Alt-` ``
+  on a Mac, but there Option turns those keys into dead keys or other characters, which its keymap
+  does not match, so the list does not name them.
 - **Work survives a closed tab.** Every change is written at once to a per-step crash buffer in
   browser storage. The draft goes to the server one second after typing stops, and at once on
   `:w`, Run and Check. While Vim is in insert mode, or while a save is pending or has failed,
   the page holds a `beforeunload` handler, so Chromium asks before closing. If the tab closes
   anyway, reopening it restores the newer of the server draft and the crash buffer; only the
   undo history is gone.
+- **One program saves a draft** (`lesson/workspace.ts`, [ADR 0008](adr/0008-router-loaders-own-server-data-effect-owns-what-waits.md)).
+  It sends one save at a time and tries a lost one again after 2, 5, 15 and then every 30 seconds.
+  Typing on ends the pause, never a save that is under way.
+- **What an answer means for the next save** is decided in one place (`lesson/save-problem.ts`). No
+  answer and "signed out" are tried again by themselves, so a learner who signs in again in another tab
+  need not touch this one. Files that are refused wait for a change. A step that is no longer there, or
+  an account that may not save, ends the tries: the page says so, typing on is kept in the crash buffer
+  only, and opening the exercise again or reloading the page asks once more. If the step is gone, the lesson
+  then opens at the first step that is not done. The code stays in browser storage, and no page shows it.
+- **Two sides with something new.** A lesson that is loaded again brings the server's draft to an
+  exercise that is still open in memory. A draft older than this page's last save changes nothing, and
+  cursor and undo history stay. A newer one is shown. If this page has changes that are not saved, the
+  later of the two by their clocks is shown, and "Restore my code" switches between them. The same
+  holds when an exercise is opened with a crash buffer that was never sent.
+- **Code that is too large.** The browser asks the technology's SourcePolicy before it saves, runs or
+  checks, so files over the limit are not sent, and the page and `:w` name the limit. They are tried
+  again after a change. The crash buffer keeps them whatever their size. If browser storage is full or
+  blocked, the page says that closing it loses them.
 
 ### Tests
 
 `pnpm check:browser` presses real keys in Chromium on the app's own editor.
 `tests/browser/vim-keys.test.ts` has about 190 rows of text, keys and result, for motions, operators,
 text objects, repeating, registers, visual mode, search and `:s`; `¦` marks the cursor.
-`tests/browser/vim.test.ts` has the rest. What to expect comes from Neovim's documentation. These rows
-are the contract:
+`tests/browser/vim.test.ts` has the rest, and `tests/browser/mac-keys.test.ts` presses every key that is
+named for a Mac, in an editor that believes it runs on one. Both have the cases of `Ctrl-K`. What to expect comes from Neovim's
+documentation. These rows are the contract:
 
 | # | Buffer | Keys | Expect |
 | --- | --- | --- | --- |
@@ -640,7 +769,190 @@ up to the same place as without motion, nothing runs when nothing moves.
 
 Rows 19 to 21 and 23 also run in the whole app (`tests/e2e/vim.test.ts`), with an exercise solved by
 keyboard alone, a failed download, the setting in a second browser, and the accessibility rules with
-Vim on.
+Vim on. `tests/e2e/keys.test.ts` reads the lists of keys as a Mac, Windows and Linux get them, in the
+HTML from the server and after hydration.
+
+## Look
+
+The app has the look of prototype C2 (issue #10), with more accent on the code.
+
+- **Colours** are CSS variables in `apps/web/src/tokens.css`, each with `light-dark()`: shadcn/ui's
+  names for the page, `--current`, `--done` and `--failed` for states, `--code-*` and `--syntax-*` for the
+  editor. A component names what a colour is for and never the colour itself.
+- **A colour says a state**: gold in progress, green done, red failed. It never says it alone:
+  `components/state.tsx` puts an icon and a word with it. Gold is also the main button of the dark theme,
+  the cursor, and the thread from a text to its code.
+- **Areas** `.on-code`, `.on-current`, `.on-done` and `.on-failed` (`styles.css`) give the variables
+  other values, so what stands on them needs no variant.
+- **The editor** is a deep indigo surface in both themes. `.on-code` is always dark, so there is one set of
+  syntax colours. Search matches have a gold frame and no gold ground, because Vim's gold cursor stands
+  on them.
+- **Text** has three sizes and one for code. The root size grows with the window, so everything grows
+  with it. `tools/fonts/subset.py` makes the fonts from pinned official files; the OFL reserves the
+  name "Mona", so the subsets are called App Sans, App Mono and App Digits.
+- **Components** in `components/ui/` are shadcn/ui's on Base UI, in our tokens. A choice from a list is the
+  browser's own `<select>`, so a phone shows its own picker. `:help` in Vim mode stays a native `<dialog>`: it opens within one key press and gives the focus back to the code.
+- **Motion** is CSS. With `prefers-reduced-motion` nothing travels.
+- **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
+  changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
+  menu. In a lesson that is the course and the lesson's name, which opens the menu of its steps, elsewhere
+  Home and up to three courses. On a phone it is a line of its own that wraps: nothing in the header is ever
+  cut off, so the button says "Account" and the menu has the name.
+- **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
+  takes no clicks, and the new page has the focus on its heading before it has finished fading
+  (`lib/page-start.ts`). There is none between the steps of a lesson: the learner is at work there, and an
+  editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
+
+### The lesson
+
+`lesson.css` arranges it; the parts are in `apps/web/src/lesson/` and `steps/`. Every step stands between
+the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on.
+Every step is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right. The line
+between the two is in the same place in all of them.
+
+| Window | An exercise | An explainer | A quiz |
+| --- | --- | --- | --- |
+| from 1600 px | three columns; the output has its own | the same | question and its code, then the answers |
+| from 1100 px | two columns, the output under the code. The desk fills the window and each panel scrolls by itself | the same | the same |
+| from 760 px | one page: background and task side by side, the code over the whole width, output and checks side by side | one page, each example at its place in the text | one page, the answers below |
+| below | one page in the order of the work: task, code, Run and Check, output, checks | the same | the same |
+
+- **One markup for all of it.** Below 1100 px the two sides dissolve (`display: contents`) and `order` puts
+  their parts in a row. `reading-flow` makes the Tab key follow what is seen. Only Chromium has it so far;
+  elsewhere Tab goes through the text and the checks first, then the code.
+- **The state of the steps** is held once, by `OpenLessonProvider` in the root route, above the header and the
+  page (ADR 0008). The header's menu, the bottom bar and the step read it from there with `useOpenLesson`, so
+  a passed check shows in all three at the same moment.
+- **Panels** (`lib/panels.ts`, `components/ui/splitter.tsx`) are resized by mouse, finger, arrow keys, `Home`
+  and `End`. A double click gives a panel its own size back, `Escape` ends a move, and the palette resets all
+  of them. The size is a share of the room there is, kept in this browser only. A script in the head sets it
+  before the first paint, so nothing moves afterwards. The limits are in `lesson.css` alone, and the splitter tells a
+  screen reader the size that was measured, not the one that was asked for. It is our own module: the
+  libraries write style attributes into the server's HTML, which the policy blocks.
+- **Examples** (`lesson/examples.tsx`) stand in the HTML at their place in the text. In a wide window
+  `lesson.css` puts them beside the text and shows one: the one the learner chose, pointed at or scrolled to.
+  Tabs over the editor name them, and a button at each place in the text brings that one. Those in "More to
+  explore" stay there. A text without an example has its title and first paragraph on the left and the rest on
+  the right, in two columns when there is room and it is short.
+- **The thread** (`lesson/thread.tsx`) goes from a link in the text (`CodeLink`) to its code, which is marked.
+  The mouse, the focus and a tap bring it, and the focus also says the line to a screen reader. Below 1100 px
+  there is no line to draw, and a tap scrolls to the code. A list in which every point is about one short piece
+  of code becomes a table of code and meaning.
+- **After the learner changed the example** the mark moves with its code. If the code was taken out,
+  `editor/find-again.ts` looks for the same line, and takes it only when there is one. Otherwise nothing is
+  marked, and the page says that this code is not here any more.
+- **What does not compile** is said under the editor in one sentence, the compiler's first, with "Go to line
+  N" beside it. The whole message is in the output.
+- **A quiz** (`steps/quiz.tsx`) shows one question at a time. What there is to say about an answer is inside
+  it, in a live region. Where several answers belong together it is below them, because the server does not
+  tell which one is wrong. The letters A, B, C choose, except while the learner types or something is open
+  over the page. A right answer comes back with the options that were chosen, so a finished quiz shows them.
+- **The end of a lesson** (`lesson/lesson-end.tsx`) is the lesson's address with `?end=true`, and exists only
+  once every step is done. It leads to the next lesson with something left to do, then to a skipped one
+  (`LessonPage.next`). When nothing is left it says that the course is finished. There are no points,
+  streaks or certificates.
+- **Checks** (`lesson/checks.tsx`) are listed before the first run, each as not run, passed or failed. The
+  first one that failed is open and says what was expected and what came. Of a hidden check the learner
+  learns only that it failed.
+
+| What moves | How | Time |
+| --- | --- | --- |
+| A check passed | a seam closes under it, one after another | 170 ms, all within 500 ms |
+| A check failed | its stitches come off and fall | 480 ms, all within 540 ms |
+| The step is done | the green runs from the button that did it into the bottom bar | 480 ms |
+| A thread | it is drawn from the words to the code, and the mark glides from one place to the next | 240 ms |
+| The next question | it comes from the right, its answers one after another | 260 ms |
+| The lesson is done | the mark of umilka is sewn, and its triangle pulled in on a thread | 750 ms |
+
+All of it moves what is already there: the words and buttons are the new ones from the first frame, a key
+or a click never waits, and a new Check starts from the beginning. With `prefers-reduced-motion` nothing
+travels; it fades in.
+
+### Home and the course page
+
+`apps/web/src/home/` and `apps/web/src/course/`. Both use the whole window. What they have in common, such as
+the words for a state or a duration, is in `course/words.ts`.
+
+- **One answer for all of Home.** `Learning.home` reads three times, however many courses there are: all progress
+  of the learner, when they last saved code, and their code in one lesson. What the page says is worked out from that in
+  `packages/app/src/overview.ts`, which is pure.
+- **The card** shows the course worked on last. Saving code counts as work, and a finished course comes after the
+  others. The step in it is the first one that is not done.
+- **The code in the card** is the learner's own, or what the exercise starts with. A step without code shows what
+  they wrote last in the lesson, or else its last example. A solution is never shown.
+- **The server colours it** (`server/code-pictures.ts`, behind the port `CodePictures`) with the grammar the
+  editor has, so the browser loads no editor for it. It takes at most 24 lines of 160 characters, cut before
+  they are parsed: a learner can save much more. A screen reader hears whose code it is and in which file.
+- **Progress is sewn** (`components/stitches.tsx`): SVG in the server's page, because the policy allows no style
+  attribute and no `data:` image. `Stitches` comes with the numbers in words. `Seam` is the drawing alone, for the
+  bottom bar of a lesson, where each piece is a link that has its own words.
+- **A course of up to ten rows** is open and says what each lesson teaches. In a longer one the module to go on with
+  is open, and a link to a module opens that one. From 1280 px the list of modules stays in view.
+- **A high window** gets higher rows, larger code and a higher card, so its lower part is not empty.
+- **Who is signed out** sees the course without a state, and signing in leads back to it. The credits are
+  below the lessons, and a link at the top of the page leads there.
+
+### Account, settings and admin pages
+
+- **Sign-in, invites, setup and resets** share `account/entrance.tsx`: the form on the left, and what umilka is on
+  the right. On a phone the form comes first.
+- **Settings and credits** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
+  the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
+  stays as wide as what one types into it, and the page is as wide as the window.
+- **The admin lists** (`admin/table.tsx`) are tables from 1024 px. Below that every row is a card with the names of the
+  columns in it, so every action is in view and nothing scrolls sideways. It is one piece of HTML with table
+  roles, so a screen reader hears a table at every size.
+- **What takes something away asks first.** Disable, Make a learner, Turn off codes, Revoke, Unlink, and turning
+  off one's own two-step sign-in, which asks for a code. The answer that changes nothing comes first and has the
+  focus. Such a button is red and never the main one. A screen has one main button at most.
+- **What an admin's action came to** stays in view at the top until it is closed or the next one, because it can
+  be a link that is shown once. When the server gives no answer, the list stays as it is.
+- **The keyboard keeps its place** (`components/ui/focus.ts`). When the button that was pressed is gone afterwards,
+  the row or section it was in has the focus.
+- **The palette** offers what these pages can do. What takes something away asks there too.
+
+**Forms** are our own (`components/form.tsx`, about 230 lines with the field). A field is checked when it is left
+with something in it, and all of them when the form is sent. The words go as soon as the text is right. After a
+refusal the focus is on the first field with a problem. We tried TanStack Form 1.33.6 and left it out:
+
+- What is typed before the page is live was shown in its fields and sent as nothing. Our fields hold their own
+  text, and the form reads it when it is sent.
+- It would add 13.7 kB (gzip) to what the router loads already. The largest form here has three fields, and none
+  depends on another. It is worth another look for a form with lists of fields or fields that depend on each other.
+
+### The palette
+
+`apps/web/src/palette/`. One field finds the pages, lessons and steps of the learner's courses, the theme,
+signing out, and what the open page can do.
+
+- **What it finds is data.** `getContents` gives the names of all lessons and steps of the learner's courses
+  to whoever may learn, without progress. It is asked once, when the palette first opens, and not at
+  all for somebody who is signed out. The names of the courses come with the visitor, for the header. The
+  admin pages are listed for admins only; the pages themselves check again.
+- **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step.
+- **Nothing is listed until all of it is there**, so `Enter` never means something else a moment later. If
+  the lessons do not load, the rest is listed and the palette says what is missing.
+- **It is loaded when it opens.** Every page has only the key, the dialog and a plain field, which has the
+  focus at once and keeps what is typed until the list arrives. No key reaches the code.
+- **The list** is Base UI's Autocomplete in our own dialog, not shadcn/ui's command: that is built on cmdk,
+  which brings Radix's dialog beside the one we have. Autocomplete says the active entry and the number of
+  results to a screen reader, and writes no style into the server's HTML.
+- **The shortcuts** are in `lib/keyboard.ts`, which already spelled them; `isPressed` is the one function
+  that compares. TanStack Hotkeys had its first stable version on 2026-12-16, too young for our rule
+  of two weeks, and here it would replace about twenty lines.
+
+What holds it: `tests/browser/components.test.ts` opens every component under the real policy, by
+keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
+editor against what is painted behind it: selection, matches, current line, errors.
+`tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
+included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `accounts-pages.test.ts`,
+`settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
+and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
+parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
+page again. `explainer.test.ts`, `quiz.test.ts` and `lesson-end.test.ts` do the same for the other pages of a lesson,
+and read the code under the mark of a thread from what is drawn. `pnpm check:size`, part of
+`pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
 
@@ -654,14 +966,18 @@ Vim on.
   does not compress pages; the reverse proxy may.
 - CSP on pages: `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'nonce-…';
   img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none';
-  frame-ancestors 'none'; form-action 'self' <OIDC issuer>`. No `unsafe-eval`, no
-  `wasm-unsafe-eval`. The nonce is per request and passed to Start's hydration script.
+  frame-ancestors 'none'; form-action 'self'`. The way to the identity provider is a navigation by
+  script, so no form needs its address. No `unsafe-eval`, no
+  `wasm-unsafe-eval`. The nonce is per request and passed to Start's hydration script
+  and to the script in the head that applies the theme and the size of the panels.
 - The worker script has its own CSP: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'`. Every
   built file carries it; it means something only on a worker's script. Anything else that is not a
   page gets `default-src 'none'`.
-- The CSP also blocks style attributes in markup. That is why dialogs are the browser's own
-  `<dialog>` and not Radix's, which writes them, and why the editor replaces a selection itself when
-  the learner types over it: Chromium would copy the old colour into a style attribute.
+- The CSP also blocks style attributes in markup. Base UI's popups do not exist in the server's HTML and
+  set their place by script, which the CSP allows. Its switch would bring a style attribute, so the
+  server draws a plain button that looks the same. A component that adds a `<style>` without the nonce
+  cannot be used, which is why toasts are Base UI's and not sonner's. The editor replaces a selection
+  itself when the learner types over it: Chromium would copy the old colour into a style attribute.
 - Also: `Cross-Origin-Opener-Policy: same-origin`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer`, an empty `Permissions-Policy`, HSTS in production.
 - Content renders from the Doc tree. There is no `dangerouslySetInnerHTML`; raw HTML in
@@ -670,12 +986,19 @@ Vim on.
   `PUBLIC_ORIGIN`) and the custom header from `packages/brand`. The client adds the header to
   every server-function call.
 - Public without sign-in: the course page, the credits page, `/licenses/*.txt`, and the ways in:
-  signing in, signing out, and the setup, invite and reset pages. Everything else needs a session (or
+  signing in, signing out, the setup, invite and reset pages, and `/api/oidc/callback`, where the
+  identity provider sends a visitor back to. Everything else needs a session (or
   the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read as a
   browser would read it, and one that leaves this site or is no page becomes `/`.
 - Every call also names the learner its page was made for (a second header from `packages/brand`). If
   another learner has signed in since in the same browser, the call is refused as signed out, so one
-  learner's tab never writes into the account of the next.
+  learner's tab never writes into the account of the next. A public page answers such a call as it
+  answers somebody who is not signed in.
+- A page that nobody waits for any more ends its calls, and the server stops working on them. Input that
+  a contract does not take is never sent, and `call()` tells it apart from a lost connection.
+- Every submit ends: a call has a time limit (30 s; 3 minutes for a compile), a form has one of its own
+  (60 s) and frees its button however the call ended, and leaving for another page says so when that
+  page does not come.
 - Logging: method, route id, status, duration and request id. Never raw URLs, query strings,
   cookies, bodies, tokens or codes. Secrets are `Redacted` in types, so a stray log prints
   `<redacted>`.
@@ -690,10 +1013,22 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Until the admin pages of phase 7, the links come from the server's owner: `pnpm accounts`
-  (`apps/web/scripts/accounts.ts`) runs the same service and store code on the server's database,
-  also while the app runs, and prints a link once. It can also disable and enable an account, and
-  turn off TOTP for somebody who has lost their authenticator.
+- Admins work at `/admin`: users (disable, enable, change the role, a reset link, TOTP off), invites (make
+  one with a role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
+  once. Their data and actions are in `apps/web/src/admin`, apart from the markup.
+- Disabling a user ends their sessions and deletes the unused links they made. No admin action may
+  leave the site without an admin who can get in: disabling, unlinking or making a learner of the last
+  one is refused, in the transaction that would do it. "Can get in" follows the configuration: where
+  admins need single sign-on, only an admin with an identity at the configured issuer counts.
+- A role changes in the account somebody has, so progress and sessions stay. The next call sees the new
+  role, because every call looks the session up again. Taking the role away deletes the unused links that
+  person made. Where admins need single sign-on, only somebody with an identity at the configured issuer
+  can be made one: an admin with a password session may not link, so the link has to come first. An admin
+  who has just lost the role cannot give it to anybody, not even with a call that was already under way.
+  The page offers no role change and no disabling for one's own account.
+- The server's owner has `pnpm accounts` (`apps/web/scripts/accounts.ts`), which runs the same service
+  and store code on the server's database, also while the app runs. It has no such limits, and is the
+  way back when no admin can get in: `pnpm accounts invite --admin`.
 - Password sign-in, in this order: a name that fails the username rule is refused before any limiter
   or query; the network's budget (30 at once, then 2 a minute; one IPv4 address or one IPv6 /64); the
   account's backoff (5 free failures, then 1 s doubling to 15 min, forgotten after a day), applied to
@@ -711,15 +1046,27 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   is drawn in the browser as one SVG path, which the CSP allows. Turning TOTP on or off takes a code.
 - A reset does not turn TOTP off: whoever has the link but not the authenticator sets a password and
   is then asked for a code. Without TOTP a reset signs in.
-- OIDC (phase 7): authorization code with PKCE, state and nonce kept in a sealed `__Host-` cookie for
-  10 minutes; the ID token verified against the issuer's keys. Identities are keyed by
-  (issuer, subject) and linked only from the settings page or by accepting an invite through
-  OIDC. Never by email.
+- Single sign-on is OpenID Connect: authorization code with PKCE (S256), by `openid-client`
+  (`packages/infra/src/oidc.ts`). The ID token's signature is checked against the issuer's published
+  keys, though it comes over TLS, and so are issuer, audience, expiry and nonce. State, nonce, PKCE
+  verifier and what the visitor wanted are in a `__Host-` cookie for 10 minutes, sealed under
+  `SECRET_KEY`, so the server keeps nothing. The cookie is spent on the way back, whatever comes of it.
+- The app asks for the scope `openid` and reads the claim `sub`, nothing else. Identities are keyed by
+  (issuer, subject), one of each issuer for an account, and linked only from the settings or by
+  accepting an invite through single sign-on. Never by email. Name and username are the visitor's own
+  choice in the invite form. Somebody with no account hears the same as somebody whose is disabled.
+- The app starts while the issuer is down. It asks for the issuer's metadata at the first sign-on and
+  keeps it for an hour, or until something fails, so new keys are found at the next try.
+- A single sign-on does not ask for our TOTP code: a second factor is the provider's to ask for.
+- Unlinking ends the account's other sessions that began with single sign-on. The last way into an
+  account cannot be unlinked. Identities of an issuer that is no longer configured stay listed.
+- With `PASSWORD_LOGIN=false` nothing about passwords exists: no form, no reset link, no TOTP.
 - Sessions: 32 random bytes in a `__Host-` cookie (Secure, HttpOnly, SameSite=Lax), stored as
   SHA-256, 30 days, with the sign-in method. Signing in always makes a new one and ends the one the
   browser brought. Linking keeps the method, so only a real SSO sign-in yields an SSO session. With
   `ADMIN_REQUIRE_SSO` (default true, forced in production), admin capability needs an SSO session,
-  and admins link or unlink identities only from one.
+  admins link or unlink identities only from one, and an admin's account cannot begin with a password:
+  the setup link and invites for admins lead to the identity provider.
 - A password change ends the account's other sessions; a reset ends all of them; disabling a
   user ends all of them. Each is one transaction with the change. A password change has a backoff of
   its own, so a stolen session is no place to guess the password.
@@ -734,15 +1081,24 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   flood of one sort of key never makes another forgotten; keys over 64 bytes are stored as their
   SHA-256. Client addresses come from `TRUSTED_PROXIES` and `TRUSTED_PROXY_HOPS`; the socket address
   otherwise.
+- Admins search users by any part of a username or name, and filter the audit log by a whole username, as
+  the one who acted or the one it was done to, and by action. A username on the users page leads to that
+  person's log. Search and filters are in the address (`q`, `user`, `action`), so a reload, "back" and the
+  links between pages keep them. Both run in SQL. The search is a `GLOB` with both cases of each letter,
+  because SQLite's `LIKE` knows the case of a to z only; every character stands for itself, `%` and `_`
+  too. It reads every account, which took 1.4 ms for 5,000 when measured. The log's filters have indexes.
+- `apps/web/src/admin/filters.tsx` takes what is typed to the address 0.3 s after the last key, or at once
+  with Enter. The router gives up a page nobody waits for, so an older answer never replaces a newer one.
+  The number of matches is a status line, which screen readers read out when it changes.
 - The audit log holds the action, who, about whom, the network (/24 or /64) and a closed set of
   details, for a year. A name that no account has is not written down: it may be a password typed in
   the wrong field.
 - The services: `Auth` (`authorize`, `whoami`), which every transport needs; `Accounts` (sign-in,
-  links, password, TOTP, sessions), which only the account pages use; `AccountsOwner`, which only the
-  command uses. `SingleSignOn` and `Administration` are the contracts of phase 7. They have no Layer,
-  so code that used them would not compile.
+  links, password, TOTP, sessions), which only the account pages use; `SingleSignOn`, which exists only
+  when an issuer is configured; `Administration`, whose methods take an `Authorized<"admin">`; and
+  `AccountsOwner`, which only the command uses.
 - `/settings` is the learner's one page about themselves: the editor and, with accounts, sessions,
-  password and TOTP. Its form, field, notice, section and dialog are shared components.
+  linked identities, password and TOTP. How these pages look is in "Look".
 
 ### Without accounts: the development learner
 
@@ -758,9 +1114,13 @@ It cannot reach production. The configuration rejects `AUTH_MODE=dev-learner` wi
 `APP_ENV=production` before any Layer is built, and the Layer itself fails when given the
 production environment. `AUTH_MODE` defaults to `accounts`, so a missing variable never opens
 the app. Every service takes `Authorized<C>`, so the two modes differ in one Layer of the
-composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and in no service. Nothing is
-deployed until phase 7 is done: production requires single sign-on, and until it is built every
-production configuration is refused.
+composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and in no service.
+
+### Registering the app at a provider
+
+[DEPLOY.md](DEPLOY.md#3-the-identity-provider) has the values. `OIDC_ISSUER` is the issuer as its own metadata names
+it. A second factor for admins is a rule at the provider. A certificate of a private CA is trusted through Node's
+`NODE_EXTRA_CA_CERTS` ([how](OPERATIONS.md#an-identity-provider-with-a-private-ca)).
 
 ## Licences and credits
 
@@ -770,16 +1130,18 @@ Apache-2.0 for everything, a discrepancy NOTICE records). Neither licence depend
 whether anyone profits. COURSE-FORMAT.md, "Attribution and licences", is the author's rule
 set; this is how the platform meets it.
 
-- **Licence texts.** Unmodified copies of both upstream licence files and of the fonts' licence are
+- **Licence texts.** Unmodified copies of both upstream licence files and of the fonts' licences are
   in `LICENSES/`, copied into the image and served at `/licenses/<name>.txt`, with the licences of the
-  npm packages in the browser bundle at `/licenses/browser-packages.txt`.
+  npm packages in the browser bundle at `/licenses/browser-packages.txt` and one file for each part of
+  the two images.
 - **Code headers and change notices.** Adapted code keeps its complete upstream header and
   carries a change notice; original code says so. `content validate` fails otherwise;
   `content upstream` checks "Unmodified" claims byte for byte against the pinned commit.
-- **Attribution where learners read.** The course page and every adapted lesson's footer show
-  the creator, each page's copyright notice, the licence linked to its text, a link to the
-  page at the pinned commit, a pointer to the licences' disclaimers of warranties, what we
-  changed, and which steps are original. The data comes from `course.yaml` and each lesson's
+- **Attribution where learners read.** Below every step of an adapted lesson one line names the work, its
+  creator, the licences linked to their texts, and that it was changed. "What changed" under it opens the
+  rest, which is in the page from the start: each page's copyright notice, a link to the page at the pinned
+  commit, a pointer to the licences' disclaimers of warranties, what we changed, and which steps are
+  original. The course page shows all of it at once. The data comes from `course.yaml` and each lesson's
   `adaptedFrom` (`LessonPage.attribution`).
 - **No endorsement.** Course pages and the credits page say this is an independent
   adaptation, not affiliated with or endorsed by Google. No Google or Rust logos.
@@ -788,18 +1150,25 @@ set; this is how the platform meets it.
 - **Credits page** (`/credits`, public): Comprehensive Rust and its contributors with the
   details above, both licence texts, and the open-source software we distribute: the npm
   packages in the browser bundle (Vite's `build.license` writes their licence file at build
-  time; minification keeps legal comments), fonts (IBM Plex, OFL-1.1, the official files unmodified) and icons, the Rust standard library
-  compiled into every program learners download, and the published images' contents (Node,
-  rustc and LLVM, nsjail), from notices the image build generates.
+  time; minification keeps legal comments), fonts (Mona Sans, Mona Sans Mono and Handjet, OFL-1.1, subsets under names of
+  our own) and icons, shadcn/ui, whose components we changed, the Rust standard library
+  compiled into every program learners download, and everything in the two published images.
+- **Notices of the images.** `tools/notices` makes one list for each image while it is built, from the
+  package databases, lock files and licence files of the pinned versions. A part without a licence text,
+  or a file that belongs to no part, fails the build. The app's image takes the compiler's list from the
+  same build (`docker-bake.hcl`), so both are of one commit. The source code that the GPL, LGPL and
+  MPL ask for is published next to the images ([RELEASES.md](RELEASES.md#whose-work-is-in-the-images)).
 - **Dependencies.** CI checks every dependency's licence against an allowlist of permissive
   licences; anything unknown or copyleft fails until a person decides.
 
 ## Persistence
 
 SQLite under `DATA_DIR`, WAL, `foreign_keys=ON`, `STRICT` tables, epoch-millisecond times.
-Migrations are numbered Effect programs run at boot in a transaction; they are additive
-within a release. Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
-indexes that let expired sessions and links be deleted whenever a new one is made.
+Migrations are numbered Effect programs run at boot in a transaction. They only add, so the previous
+version can use the schema of the next one ([the rule](OPERATIONS.md#migrations)). Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
+indexes that let expired sessions and links be deleted whenever a new one is made,
+`0003_single_sign_on.ts` the rule of one identity of each issuer for an account, and
+`0004_audit_filters.ts` the indexes behind the filters of the audit log.
 
 | Table | Key | Holds |
 | --- | --- | --- |
@@ -834,13 +1203,17 @@ with its name. Production refuses insecure combinations instead of warning.
 | `DATA_DIR` | `/data` | SQLite and artifact cache |
 | `CATALOG_DIR` | `/app/catalog` | course bundles, baked into the image |
 | `LICENSES_DIR`, `CLIENT_DIR` | `/app/LICENSES`, `/app/client` | licence texts and the browser half of the build; the app does not start without the texts |
+| `NOTICES_DIR` | `/app/notices` | the lists of what is in the two images. Production does not start without them; a development build has none, and `/credits` says so |
 | `SECRET_KEY` | required | 32 bytes, base64; seals TOTP secrets and the OIDC state cookie |
-| `ADMIN_REQUIRE_SSO` | `true` | must be true in production |
-| `PASSWORD_LOGIN` | `true` | `false` is refused until phase 7, because nobody could sign in |
-| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_LABEL` | unset | all or none; required in production, and refused everywhere until phase 7 builds single sign-on |
+| `ADMIN_REQUIRE_SSO` | `true` | must be true in production; true is refused without an issuer, because no admin could do anything |
+| `PASSWORD_LOGIN` | `true` | `false` needs an issuer |
+| `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | unset | all or none; required in production, refused with `dev-learner`. The issuer is `https://`, or on this machine in development |
+| `OIDC_LABEL` | `SSO` | what the buttons call it: "Sign in with ..." |
 | `TRUSTED_PROXIES`, `TRUSTED_PROXY_HOPS` | empty, 1 | addresses and networks whose `X-Forwarded-For` counts, and how many such proxies there are at most (1 to 8). Behind a proxy that is not listed, all visitors share one sign-in budget |
-| `COMPILER_URL`, `COMPILER_TOKEN`, `COMPILER_CA_FILE` | required | `https://` and a CA file in production |
-| `COMPILE_CONCURRENCY`, `COMPILE_QUEUE`, `COMPILE_TIMEOUT_MS` | 2, 16, 20000 | |
+| `COMPILER_URL` | required | the address of each compile worker, with commas between them; `https://` in production, or `unix:/<path>` for the socket of one on this machine; no address twice |
+| `COMPILER_TOKEN`, `COMPILER_CA_FILE` | required | one of each for all workers; the CA file only in production. A worker behind a socket has neither |
+| `COMPILE_QUEUE` | 16 | how many jobs may wait in the app for a worker |
+| `COMPILE_TIMEOUT_MS` | 20000 | from the moment a worker has the job; the worker itself ends one after 15 s. Above 25000 the reverse proxy has to wait longer than 60 s |
 | `ARTIFACT_CACHE_BYTES` | 1 GiB | at least 64 MiB |
 
 ## Testing
@@ -850,41 +1223,61 @@ with its name. Production refuses insecure combinations instead of warning.
 | Domain | kind laws (apply idempotent and order-independent), the status table, Outdated, fingerprint stability (prose edits leave it unchanged; golden digests), registry exhaustiveness, `Principal.canAdmin` matrix | vitest and `@effect/vitest`, Schema-derived arbitraries |
 | Technology | fence parsing on every info string upstream uses; check planning golden output; grading table | unit |
 | Content | compiler error paths on fixture courses; practice rules (each error and warning); licence rules (missing or partial header, missing change notice, unmarked original code, lesson neither adapted nor original); lock rules; on the real courses `validate`, `check-lock`, `notice --check`, `upstream`, `verify` | CI with the compiler image |
-| Accounts | the rules above on SQLite with a test clock; races between threads with a connection each, on one database file (one link, one name, one code, disabling, two password changes); one hash of the same cost for known and unknown names; nothing secret in rows, logs or errors; RFC 6238 vectors; the QR code pinned after an outside decoder read it | vitest, `packages/infra/test/accounts*.test.ts` |
-| Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, OIDC against a fake issuer (no email linking), backoff | `@effect/vitest` |
+| Accounts | the rules above on SQLite with a test clock; races between threads with a connection each, on one database file (one link, one name, one code, disabling, two password changes, linking, unlinking, the last admin); one hash of the same cost for known and unknown names; nothing secret in rows, logs or errors; RFC 6238 vectors; the QR code pinned after an outside decoder read it | vitest, `packages/infra/test/accounts*.test.ts` |
+| Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, cache hit skips the queue), the queue and the compile workers (turns, a full queue, workers that go and come back in the middle of a job, slots after random interruptions), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, backoff |
+| Single sign-on | against an issuer of our own (`packages/infra/test/issuer.ts`): the good flow; wrong state, nonce, audience, issuer and signature, an expired token, a code used twice, new keys, an issuer that is down, silent or wrong; then linking, unlinking and invites on SQLite | vitest, `packages/infra/test/{oidc,single-sign-on,administration}.test.ts` | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
+| Drafts | what each answer says and whether another try is made, pauses between tries, one save at a time, what a flush waits for, a crash buffer of any size, a second device before and during an exercise | `@effect/vitest` with a test clock, `apps/web/test/{workspace,save-problem}.test.ts`; two tabs, two browsers and a step that is gone in `tests/e2e/drafts.test.ts` |
 | Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, `pnpm check:browser` |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
-| Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler | `pnpm check:sandbox`, a CI job with Docker; nsjail needs a privileged one (phase 8) |
-| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
+| Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
+| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
+| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to the nsjail compiler's own https: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused, a renewed certificate, one of two compile workers stopped and killed during a compile, no secret in `docker inspect`; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
+| Compile machines | the commands of DEPLOY.md and COMPILE-MACHINE.md, on two fresh Ubuntu 24.04 in QEMU that reach nothing: install, restart, a second machine, a new token, a certificate that ends soon, upgrade, going back, again from nothing | `tests/compile-machine/try.sh`, a workflow that runs by hand or when `deploy/compiler` changes |
+| Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
+| Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
-licence check and the web build, all through `pnpm check`. Image builds and an image
-vulnerability scan join when CI publishes images (phase 8). The sandbox and browser suites are
-CI jobs of their own, because they need Docker and Chromium.
+licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
+release does, scans them and rehearses the push. The sandbox and browser suites are
+CI jobs of their own, because they need Docker and Chromium. `tools/ci.ts` decides which of these jobs a
+change needs. It leaves a job out only when it is certain; a release and the weekly run have all of them.
 
 ## Deployment
 
-- App host, Docker Compose: `app` (distroless Node 24 pinned by digest, uid 10001, read-only
+- App host, Docker Compose (`deploy/app`): `app` (distroless Node 24 pinned by digest, uid 10001, read-only
   root, tmpfs `/tmp`, volume `/data`, all capabilities dropped, `no-new-privileges`, health
   check `/healthz`, `stop_grace_period: 30s`) behind the existing reverse proxy. Course
-  bundles, `LICENSES/`, NOTICE and the generated third-party notices are baked into the image.
-- Nothing is deployed before phase 7 (single sign-on) is complete.
-- Compile VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
+  bundles, `LICENSES/`, NOTICE and the licences of every npm package in it are baked into the image. The
+  server is bundled, so the image has no `node_modules`: 59 MB to pull.
+- One or more compile workers, each a VM on Proxmox (own kernel; one core, 1 GiB, 8 GB of disk;
+  [why](COMPILE-MACHINE.md#why-this-size)): Docker Compose `compiler`
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
   about 625 MB unpacked, of which rustc and LLVM are 325 MB and the target's libraries 106 MB). Proxmox firewall: inbound from the app host
-  only, outbound denied. TLS with a private CA the app pins; bearer token from a compose
-  secret.
+  only, outbound denied; its updates and images come from the app host over ssh
+  ([COMPILE-MACHINE.md](COMPILE-MACHINE.md#how-updates-and-images-get-in)). The service speaks https with a certificate of a private CA that the app pins;
+  its key and the bearer token are compose secrets ("Production sandbox").
+- Or all of it on one machine, for learners the operator knows: `deploy/app/one-machine.yaml` over the two compose
+  files above, with a Unix socket between app and worker ("Production sandbox").
 - Images are built, scanned and pushed to private GHCR only by GitHub Actions, after every
-  check passes, tagged with the version and the commit SHA. Compose files reference digests.
-- Backups: nightly `VACUUM INTO` of SQLite by a one-shot compose service, plus volume
-  snapshots. Upgrade order: compiler first (profiles are additive), then app. Rollback: the
-  previous digest; migrations within a release are additive, so the previous app runs on the
-  new schema.
-- Observability: JSON logs through Effect's logger; metrics for compile queue depth, wait,
-  duration, cache hit rate, refusals by reason and evidence rejections by reason.
+  check passes, tagged with the version and the commit SHA. Compose files reference digests. A tag on
+  `main` starts it ([RELEASES.md](RELEASES.md)).
+- Backups: a one-shot compose service copies SQLite with `VACUUM INTO` while the app runs, every night
+  from a systemd timer of the host. It has no network and no secret, so the call that tells a monitor about
+  a good copy is made by the host's unit. A copy gets its name after an
+  integrity check, and the newest 14 are kept. The same service restores, and refuses while the app has
+  the database open.
+- Upgrade order: compile workers first, one after the other (profiles are additive), then app. Rollback: the previous digest.
+  The previous app runs on the new schema, because a migration only adds
+  (`packages/infra/test/migration-rule.test.ts`).
+- Observability: JSON logs through Effect's logger. Compile queue depth, wait, duration, which worker had a job and how many are up, cache hits,
+  refusals by reason and evidence rejections by reason are lines in that log
+  (`packages/app/src/metrics.ts`), so there is no metrics port to keep private and nothing to scrape.
+- [DEPLOY.md](DEPLOY.md) is the way from an empty server to a first learner. [OPERATIONS.md](OPERATIONS.md) looks
+  after the app: reverse proxy, backup, restore, upgrade, going back. [COMPILE-MACHINE.md](COMPILE-MACHINE.md) looks
+  after the compile VMs.
 
 ## Synthesis decision
 
@@ -936,7 +1329,7 @@ container). The changes are folded into the sections above; the evidence in shor
 | Content security policy | no violations; the page cannot compile wasm, and the worker cannot fetch or `eval` |
 | Dev jail | resource limits hold; confidentiality does not |
 | Vim | 30 of 31 cases match Neovim; `Y` needed a mapping |
-| nsjail, other browsers, a real VM | not tested |
+| nsjail, other browsers, a real VM | not tested then; nsjail works in CI since phase 8 (ADR 0002) |
 
 ### Revision of 2026-12-22
 
@@ -964,6 +1357,9 @@ Phase 4 built the lesson page. What it changed here, and why:
 - Editor settings moved from `AccountStore` to `LearningStore`, and `LearnerDirectory` is the one
   account operation that exists before accounts, so no adapter is half written.
 - Progress is resumed at the first step that is not done, also when a lesson is opened without one.
+- A step that waits for the server before it moves on uses `next.goAfter`. It moves only if the
+  address has not changed since, so a learner who has chosen another page stays there, also while that
+  page is still loading.
 
 Phase 5 built Vim mode. "Vim mode" and "Keys that meet" above were rewritten from what the library
 really does:
@@ -990,6 +1386,19 @@ Phase 6 built accounts. "Accounts and auth" above says what they do; this is wha
 - Node's OpenSSL has argon2id, so there is no native package for it.
 - The Vim switch and the "Keys" button moved from the editors' toolbars to the settings.
 
+Phase 7 built single sign-on and the admin pages. "Accounts and auth" above says what they do; this is
+what changed:
+
+- `form-action` in the CSP does not name the issuer: the server function answers with the address, and
+  the page goes there itself.
+- The sketch tied an identity to a user and nothing more. One issuer now has one identity for an
+  account, so "unlink" and "the last way in" have one meaning.
+- An admin's invite cannot be accepted with a password where admins need single sign-on. It would have
+  made an admin who can do nothing.
+- `ADMIN_REQUIRE_SSO=true`, the default, is refused without an issuer in development too.
+- `openid-client` trusts TLS for a token that comes straight from the issuer. We check the signature all
+  the same, because a private CA or a proxy may stand between.
+
 ## Tradeoffs accepted
 
 - We accept self-attested exercise completion in exchange for never running learner code on
@@ -1000,8 +1409,8 @@ Phase 6 built accounts. "Accounts and auth" above says what they do; this is wha
   an edit the learner did not cause.
 - We accept two runtimes meeting at one bridge in exchange for not owning SSR, hydration and
   routing.
-- We accept in-memory rate limits and in-flight maps (one app instance) in exchange for no
-  extra infrastructure on an invite-only platform.
+- We accept in-memory rate limits, in-flight maps and compile queue (one app instance) in exchange
+  for no extra infrastructure on an invite-only platform.
 - We accept that somebody who knows a username can keep its password sign-in waiting, 15 minutes at
   most, in exchange for guesses that stay slow from any number of networks. Open sessions go on.
 - We accept that a full limiter table forgets its oldest key in exchange for bounded memory.
@@ -1035,8 +1444,8 @@ Phase 6 built accounts. "Accounts and auth" above says what they do; this is wha
 
 ## Open questions and risks
 
-- Can nsjail run without `CAP_SYS_ADMIN` in the compiler container on the chosen VM image? The
-  CI escape suite decides; ADR 0002 records the result.
+- Does the chosen VM image offer what the jail needs (ADR 0002)? CI's Ubuntu 24.04 does. The jail
+  refuses to start on one that does not.
 - Somebody who has lost their authenticator needs the owner's command. Are recovery codes wanted?
 - The two 34-minute lessons (PLAN.md, "Known exceptions"): keep, or split their exercises?
 - What is the effect of TanStack Start's release cadence on maintenance? The bridge confines it;
@@ -1044,4 +1453,7 @@ Phase 6 built accounts. "Accounts and auth" above says what they do; this is wha
 
 ## Next implementation step
 
-Phase 7 of [PLAN.md](PLAN.md): single sign-on and the admin pages.
+Open work is in the issues: the interface overhaul
+([#14](https://github.com/mrRedSun/umilka/issues/14)), the production deployment, phase 8
+([#16](https://github.com/mrRedSun/umilka/issues/16)), and the Rust course, phase 9
+([#23](https://github.com/mrRedSun/umilka/issues/23)). [PLAN.md](PLAN.md) has the phases.

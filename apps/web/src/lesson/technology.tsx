@@ -60,7 +60,7 @@ export const TechnologyProvider = ({ id, children }: { readonly id: TechnologyId
     <Id value={id}>
       <Kit value={kit}>
         {failed && (
-          <p role="alert" className="bg-destructive-quiet px-4 py-3 text-center">
+          <p role="alert" className="on-failed px-4 py-3 text-center font-semibold">
             The code editor did not load. Check your connection and reload the page.
           </p>
         )}
@@ -72,10 +72,11 @@ export const TechnologyProvider = ({ id, children }: { readonly id: TechnologyId
 
 export const useTechnology = (): TechnologyKit | null => useContext(Kit)
 
-/** Words for outcomes. Pure, so the server has it too. */
-export const useHarness = (): Technology["harness"] => {
+/** What is pure about the course's technology, so the server has it too: words for outcomes, limits of files. */
+export const usePureTechnology = (): Technology => {
   const id = useContext(Id)
   const technology = technologies.find((candidate) => candidate.id === id)
   if (technology === undefined) throw new Error(`the technology ${id} is not registered`)
-  return technology.harness
+  return technology
 }
+export const useHarness = (): Technology["harness"] => usePureTechnology().harness

@@ -10,6 +10,7 @@ import type {
   Catalog,
   CheckTicket,
   CheckTicketId,
+  CodeFile,
   CourseId,
   Diagnostic,
   Digest,
@@ -51,7 +52,6 @@ export class Technologies extends Context.Service<
 // Accounts (users, sessions, one-time links). One port, because the rules span tables: a password
 // change and the end of the other sessions are one transaction, inside the adapter. Every method
 // that acts on something read earlier says what it saw, and does nothing when that has changed.
-// Linked identities join in phase 7.
 
 export interface UserRow {
   readonly id: UserId
@@ -87,6 +87,41 @@ export interface NewLink {
   readonly expiresAt: number
 }
 
+/** Somebody at an identity provider. `provider` is its issuer. Never an email address or a name. */
+export interface Identity {
+  readonly provider: string
+  readonly subject: string
+}
+
+/** What gets somebody in: `provider` is the one identity provider in use, if any. */
+export interface WaysIn {
+  readonly provider: string | null
+  readonly password: boolean
+}
+
+/** Part of a list, and how long all of it is. */
+export interface Listed<A> {
+  readonly rows: ReadonlyArray<A>
+  readonly total: number
+}
+
+export interface UserListed extends Omit<UserRow, "passwordHash" | "totp"> {
+  readonly hasPassword: boolean
+  readonly totpOn: boolean
+  /** Linked to an identity of the provider in use. */
+  readonly linked: boolean
+  readonly createdAt: number
+}
+
+export interface InviteListed {
+  readonly tokenHash: Digest
+  readonly role: Role
+  /** Null: the server's owner, or somebody who is gone. */
+  readonly createdBy: string | null
+  readonly createdAt: number
+  readonly expiresAt: number
+}
+
 export class AccountStore extends Context.Service<
   AccountStore,
   {
@@ -104,18 +139,23 @@ export class AccountStore extends Context.Service<
      * session, when it has since been disabled, or its password or TOTP has changed.
      */
     readonly openSession: (session: NewSession, seen: UserRow) => Effect.Effect<boolean>
+    /** Opens a session for whoever has this identity. None, and no session, for nobody and for a disabled account. */
+    readonly openIdentitySession: (session: NewSession, identity: Identity) => Effect.Effect<Option.Option<UserId>>
     /** Whose session it was. */
     readonly endSession: (tokenHash: Digest) => Effect.Effect<Option.Option<UserId>>
     readonly endOtherSessions: (userId: UserId, keep: Digest) => Effect.Effect<void>
     readonly otherSessions: (userId: UserId, keep: Digest) => Effect.Effect<number>
 
-    /** A new setup link ends the ones before it, and so does a new reset link of the same account. */
-    readonly createLink: (link: NewLink) => Effect.Effect<void>
-    /** Whether the link can still be used, and for which account. Does not use it. */
+    /**
+     * A new setup link ends the ones before it, and so does a new reset link of the same account.
+     * False, and no link, when `createdBy` is no longer an active admin.
+     */
+    readonly createLink: (link: NewLink) => Effect.Effect<boolean>
+    /** Whether the link can still be used, for which account or role. Does not use it. */
     readonly findLink: (
       tokenHash: Digest,
       purpose: LinkPurpose,
-    ) => Effect.Effect<Option.Option<{ readonly username: string | null }>>
+    ) => Effect.Effect<Option.Option<{ readonly username: string | null; readonly role: Role | null }>>
     /**
      * Uses an invite or setup link (one UPDATE ... RETURNING), makes the account with the link's role
      * and opens its session, all or nothing: a taken name leaves the link as it was. A setup link
@@ -123,9 +163,13 @@ export class AccountStore extends Context.Service<
      */
     readonly createAccount: (
       link: { readonly tokenHash: Digest; readonly purpose: "invite" | "setup" },
-      account: Pick<UserRow, "username" | "displayName"> & { readonly passwordHash: string },
+      account: Pick<UserRow, "username" | "displayName"> &
+        (
+          | { readonly passwordHash: string; readonly identity: null }
+          | { readonly passwordHash: null; readonly identity: Identity }
+        ),
       session: NewSession,
-    ) => Effect.Effect<UserId, LinkInvalid | UsernameTaken>
+    ) => Effect.Effect<UserId, LinkInvalid | UsernameTaken | IdentityTaken>
     /**
      * Uses a reset link, sets the password and ends every session of the account, all or nothing.
      * Opens `session` unless the account has TOTP on: a link alone does not replace the code.
@@ -153,12 +197,96 @@ export class AccountStore extends Context.Service<
     /** Without a code: for the server's owner. */
     readonly removeTotp: (userId: UserId) => Effect.Effect<void>
 
-    /** Disabling ends every session of the account. */
-    readonly setDisabled: (userId: UserId, disabled: boolean) => Effect.Effect<void>
+    /**
+     * Disabling ends every session of the account and every invite it made. With `lastAdmin`, it is
+     * refused when no other admin could get in: one statement decides, so two admins who disable each
+     * other at once leave one.
+     */
+    readonly setDisabled: (
+      userId: UserId,
+      disabled: boolean,
+      lastAdmin: WaysIn | null,
+    ) => Effect.Effect<"done" | "last-admin" | "nobody">
+    /**
+     * `by` is the admin who does it, and makes nobody an admin who is no active one any more. A new admin
+     * needs an identity at the provider where an admin gets in no other way. Taking the role away also
+     * ends every unused link the account made, and is refused like disabling.
+     */
+    readonly setRole: (
+      userId: UserId,
+      role: Role,
+      by: UserId,
+      admin: WaysIn,
+    ) => Effect.Effect<"done" | "last-admin" | "nobody" | "not-linked" | "not-allowed">
+
+    readonly identities: (userId: UserId) => Effect.Effect<ReadonlyArray<Identity & { readonly createdAt: number }>>
+    /**
+     * For the account of a session that is still live. One identity of a provider for each account, and
+     * one account for each identity.
+     */
+    readonly linkIdentity: (
+      userId: UserId,
+      session: Digest,
+      identity: Identity,
+    ) => Effect.Effect<"linked" | "taken" | "another" | "signed-out">
+    /**
+     * Also ends the account's other sessions that began with single sign-on. Refused when it would
+     * leave the account without a way in, or the site without an admin who has one.
+     */
+    readonly unlinkIdentity: (
+      userId: UserId,
+      identity: Identity,
+      keep: Digest,
+      ways: { readonly own: WaysIn; readonly admin: WaysIn },
+    ) => Effect.Effect<"unlinked" | "none" | "last-way-in" | "last-admin">
+
+    /** In the order of their usernames, after `after`. `search` is part of a username or name, in any case. */
+    readonly listUsers: (
+      page: { readonly after: string | null; readonly limit: number; readonly search: string | null },
+      provider: string | null,
+    ) => Effect.Effect<Listed<UserListed>>
+    /** The ones that can still be used, newest first. */
+    readonly listInvites: (limit: number) => Effect.Effect<ReadonlyArray<InviteListed>>
+    /** False when there is no such invite any more. */
+    readonly revokeInvite: (tokenHash: Digest) => Effect.Effect<boolean>
     /** Disabled ones count, so disabling the last admin does not open the setup. */
     readonly hasAdmin: Effect.Effect<boolean>
   }
 >()("app/AccountStore") {}
+
+/** What the browser and the provider each have to bring back. */
+export interface SignOnProof {
+  readonly state: string
+  readonly nonce: string
+  /** PKCE. */
+  readonly verifier: Redacted.Redacted<string>
+}
+
+/** The provider said no, or what it sent did not pass every check. `cancelled`: whoever was asked said no. */
+export class SignOnRefused extends Schema.TaggedError<SignOnRefused>()("SignOnRefused", {
+  cancelled: Schema.Boolean,
+}) {}
+/** The provider cannot be reached, or does not know this app. */
+export class SignOnUnavailable extends Schema.TaggedError<SignOnUnavailable>()("SignOnUnavailable", {}) {}
+
+/** One OpenID Connect issuer. */
+export class IdentityProvider extends Context.Service<
+  IdentityProvider,
+  {
+    /** The issuer: the `provider` of every identity from here. */
+    readonly id: string
+    /** Where to send the browser. */
+    readonly begin: (proof: SignOnProof) => Effect.Effect<URL, SignOnUnavailable>
+    /**
+     * Exchanges the code in the query the browser came back with, and checks the ID token: signature,
+     * issuer, audience, times and nonce.
+     */
+    readonly finish: (
+      query: Redacted.Redacted<string>,
+      proof: SignOnProof,
+    ) => Effect.Effect<Identity, SignOnRefused | SignOnUnavailable>
+  }
+>()("app/IdentityProvider") {}
 
 /**
  * The development learner's row, which progress, drafts and settings point at. All that mode needs
@@ -174,6 +302,8 @@ export class LearnerDirectory extends Context.Service<
 
 /** Only a person holding a link that works is ever told this. */
 export class UsernameTaken extends Schema.TaggedError<UsernameTaken>()("UsernameTaken", {}) {}
+/** Another account is linked to it. */
+export class IdentityTaken extends Schema.TaggedError<IdentityTaken>()("IdentityTaken", {}) {}
 /** Never made, used, expired or for something else: all the same. */
 export class LinkInvalid extends Schema.TaggedError<LinkInvalid>()("LinkInvalid", {}) {}
 
@@ -195,11 +325,11 @@ export interface StoredDraft {
 export class LearningStore extends Context.Service<
   LearningStore,
   {
-    readonly records: (
-      userId: UserId,
-      courseId: CourseId,
-      steps?: ReadonlyArray<StepId>,
-    ) => Effect.Effect<ReadonlyMap<StepId, ProgressRecord>>
+    readonly records: (userId: UserId, courseId: CourseId) => Effect.Effect<ReadonlyMap<StepId, ProgressRecord>>
+    /** Everything the learner has done, by course, in one read. */
+    readonly allRecords: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, ReadonlyMap<StepId, ProgressRecord>>>
+    /** When the learner last saved a draft in each course. */
+    readonly draftTimes: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, number>>
     /**
      * Read-modify-write in ONE `BEGIN IMMEDIATE` transaction. `f` is the pure domain transition.
      * Two tabs serialize here; kind laws make the result order-independent.
@@ -238,6 +368,31 @@ export const ticketLifetimeMs = 24 * 60 * 60 * 1000
 export const attemptsKept = 20
 export const compileJobsKeptMs = 90 * 24 * 60 * 60 * 1000
 
+/** What a piece of code is, for its colour. */
+export const CodeTokenKind = Schema.Literals(["comment", "keyword", "type", "string", "number", "macro", "function"])
+export type CodeTokenKind = typeof CodeTokenKind.Type
+
+/** The beginning of a program, to look at and not to work on. */
+export const CodePicture = Schema.Struct({
+  lines: Schema.Array(Schema.Array(Schema.Struct({ text: Schema.String, kind: Schema.NullOr(CodeTokenKind) }))),
+  /** False when the program goes on after these lines, or a line after what is here of it. */
+  isWhole: Schema.Boolean,
+})
+export type CodePicture = typeof CodePicture.Type
+
+export interface CodeToDraw extends CodeFile {
+  readonly technology: TechnologyId
+}
+
+/** Colours code on the server, so a page that only shows some needs no editor. */
+export class CodePictures extends Context.Service<
+  CodePictures,
+  {
+    /** Takes code of any size and gives back a picture of bounded size, however broken the code is. */
+    readonly draw: (code: CodeToDraw) => CodePicture
+  }
+>()("app/CodePictures") {}
+
 // ---------------------------------------------------------------------------------------------
 // Execution
 
@@ -273,17 +428,45 @@ export type CacheableOutput =
 export const isCacheable = (output: CompilerOutput): output is CacheableOutput =>
   output._tag !== "LimitExceeded" || output.limit === "output"
 
-/** The sandbox. Prod adapter: HTTPS to the compile VM. Dev adapter: same protocol to a local container. */
-export class Compiler extends Context.Service<
-  Compiler,
-  {
-    readonly compile: (unit: BuildUnit) => Effect.Effect<CompilerOutput, CompilerUnavailable | CompilerBusy>
-  }
->()("app/Compiler") {}
+/**
+ * A place for one job on a compile worker, taken. Nobody else gets it until whoever has it gives it back.
+ * Giving it back a second time does nothing.
+ */
+export interface CompileSlot {
+  /** Which worker, by its place in the settings, from 1. For the log. */
+  readonly worker: number
+  /** How many workers took jobs at that moment, this one included. For the log. */
+  readonly workersUp: number
+  readonly compile: (
+    unit: BuildUnit,
+  ) => Effect.Effect<CompilerOutput, WorkerLost | CompilerTooSlow | CompilerUnavailable | CompilerBusy>
+  readonly release: Effect.Effect<void>
+}
 
-/** The sandbox's own queue is full. */
+/**
+ * The compile workers, as slots. How many there are, which of them answer and how a job gets there is the
+ * adapter's business; who gets a slot is the queue's (compile-queue.ts).
+ */
+export class CompileWorkers extends Context.Service<
+  CompileWorkers,
+  {
+    /** Takes a slot if one is free now. */
+    readonly take: Effect.Effect<Option.Option<CompileSlot>>
+    /** Waits until a slot is free, without taking it. Fails when no worker is there and none comes back soon. */
+    readonly free: Effect.Effect<void, CompilerUnavailable>
+  }
+>()("app/CompileWorkers") {}
+
+/** The worker went away before it had answered. Another one can do the job. */
+export class WorkerLost extends Schema.TaggedError<WorkerLost>()("WorkerLost", { detail: Schema.String }) {}
+
+/** A worker had the job for as long as a compile may take. */
+export class CompilerTooSlow extends Schema.TaggedError<CompilerTooSlow>()("CompilerTooSlow", {}) {}
+
+/** Nobody had time for the job: the queue is full, its turn did not come, or others use the worker. */
 export class CompilerBusy extends Schema.TaggedError<CompilerBusy>()("CompilerBusy", {}) {}
 
+/** No worker is there, or the one that had the job said that it cannot do it. */
 export class CompilerUnavailable extends Schema.TaggedError<CompilerUnavailable>()("CompilerUnavailable", {
   detail: Schema.String,
 }) {}
@@ -332,32 +515,55 @@ export class CompileLog extends Context.Service<
 // ---------------------------------------------------------------------------------------------
 // Cross-cutting
 
-export type AuditAction =
-  | "sign-in"
-  | "sign-in-failed"
-  | "sign-out"
-  | "password-changed"
-  | "password-reset"
-  | "totp-enabled"
-  | "totp-disabled"
-  | "identity-linked"
-  | "identity-unlinked"
-  | "invite-created"
-  | "invite-accepted"
-  | "reset-created"
-  | "user-disabled"
-  | "user-enabled"
-  | "setup-completed"
+export const AuditAction = Schema.Literals([
+  "sign-in",
+  "sign-in-failed",
+  "sign-out",
+  "password-changed",
+  "password-reset",
+  "totp-enabled",
+  "totp-disabled",
+  "identity-linked",
+  "identity-unlinked",
+  "invite-created",
+  "invite-accepted",
+  "invite-revoked",
+  "reset-created",
+  "user-disabled",
+  "user-enabled",
+  "role-changed",
+  "setup-completed",
+])
+export type AuditAction = typeof AuditAction.Type
 
 /** Words from this list only, so no token, password, code or typed name can end up in the log. */
 export interface AuditDetail {
   readonly role?: Role
   readonly method?: SessionMethod
   /** What was wrong with a sign-in. `changed`: the account changed while it was being checked. */
-  readonly reason?: "password" | "code" | "changed"
+  readonly reason?: "password" | "code" | "changed" | "identity"
   /** `owner`: at the server's command line. */
   readonly by?: "owner"
   readonly sessions?: "others" | "all"
+}
+
+/** Null leaves nothing out. */
+export interface AuditFilter {
+  /** A whole username: whoever did it, or whom it was done to. */
+  readonly user: string | null
+  readonly action: AuditAction | null
+}
+
+/** An entry with the names the accounts have now. */
+export interface AuditListed {
+  readonly id: number
+  readonly at: number
+  /** An `AuditAction`, or one that only a newer version knows. */
+  readonly action: string
+  readonly actor: string | null
+  readonly subject: string | null
+  readonly network: string
+  readonly detail: Readonly<Record<string, string>>
 }
 
 export class AuditLog extends Context.Service<
@@ -371,6 +577,10 @@ export class AuditLog extends Context.Service<
       readonly network: string
       readonly detail: AuditDetail
     }) => Effect.Effect<void>
+    /** Newest first, before the entry with id `before`. */
+    readonly page: (
+      page: { readonly before: number | null; readonly limit: number } & AuditFilter,
+    ) => Effect.Effect<Listed<AuditListed>>
   }
 >()("app/AuditLog") {}
 
@@ -402,7 +612,7 @@ export class RateLimits extends Context.Service<
   {
     /** Fails when the key is over budget, saying how long to wait. */
     readonly take: (
-      table: "compile-user" | "sign-in-network",
+      table: "compile-user" | "sign-in-network" | "sign-on-network",
       key: string,
       policy: TokenBucket,
     ) => Effect.Effect<void, RateLimited>
