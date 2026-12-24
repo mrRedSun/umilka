@@ -1,0 +1,163 @@
+/**
+ * `node tools/release/scan.ts <image archive>...` looks for known vulnerabilities in finished images and
+ * fails on a serious one. Serious is
+ *   - high or critical, with a fixed version that exists, or
+ *   - known to be exploited (CISA's catalogue), whatever its severity.
+ * The rest is printed and does not stop a release: Debian marks it "won't fix" or has no fix yet, so there
+ * is nothing newer to build with.
+ *
+ * The scanner is pinned. Its database is not, because an old one misses what is new: it is fetched on
+ * every run, and the run fails when that does not work or when the newest one is over five days old.
+ */
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { basename, dirname, join, resolve } from "node:path"
+import { grype, main, run } from "./tools.ts"
+
+export interface Accepted {
+  readonly id: string
+  /** The package as the scanner names it. */
+  readonly package: string
+  /** Why it does no harm here, or why it has to wait. */
+  readonly reason: string
+  /** The last day it counts, as YYYY-MM-DD. After it the scan fails again, and somebody looks again. */
+  readonly until: string
+}
+
+/** Serious findings that a person has decided to live with for a while. */
+export const accepted: ReadonlyArray<Accepted> = []
+
+export interface Finding {
+  readonly id: string
+  readonly severity: string
+  readonly package: string
+  readonly version: string
+  /** Versions without it. Empty when there is none. */
+  readonly fixed: ReadonlyArray<string>
+  readonly state: string
+  readonly exploited: boolean
+}
+
+interface Report {
+  readonly matches: ReadonlyArray<{
+    readonly vulnerability: {
+      readonly id: string
+      readonly severity: string
+      readonly fix: { readonly state: string; readonly versions: ReadonlyArray<string> | null }
+      readonly knownExploited?: ReadonlyArray<unknown>
+    }
+    readonly artifact: { readonly name: string; readonly version: string }
+  }>
+}
+
+export const parseReport = (json: string): ReadonlyArray<Finding> => {
+  const { matches }: Report = JSON.parse(json)
+  return matches.map(({ vulnerability: { id, severity, fix, knownExploited = [] }, artifact }) => ({
+    ...{ id, severity, package: artifact.name, version: artifact.version },
+    ...{ fixed: fix.versions ?? [], state: fix.state, exploited: knownExploited.length > 0 },
+  }))
+}
+
+export const isSerious = ({ severity, state, exploited }: Finding): boolean =>
+  exploited || (state === "fixed" && (severity === "High" || severity === "Critical"))
+
+const describe = ({ id, severity, package: name, version, fixed, state, exploited }: Finding): string =>
+  [
+    `${severity} ${id} in ${name} ${version}`,
+    fixed.length > 0
+      ? `fixed in ${fixed.join(", ")}`
+      : state === "wont-fix"
+        ? "will not be fixed in this Debian"
+        : "no fix yet",
+    ...(exploited ? ["known to be exploited"] : []),
+  ].join(", ")
+
+const severities = ["Critical", "High", "Medium", "Low", "Negligible", "Unknown"]
+
+/** One line for each vulnerability, the worst first: Debian splits a source package into many. */
+export const summary = (findings: ReadonlyArray<Finding>): ReadonlyArray<string> => {
+  const groups = new Map<string, Array<Finding>>()
+  for (const finding of findings) groups.set(finding.id, [...(groups.get(finding.id) ?? []), finding])
+  const rank = ([first]: ReadonlyArray<Finding>) => severities.indexOf(first?.severity ?? "Unknown")
+  return [...groups]
+    .sort(([a, left], [b, right]) => rank(left) - rank(right) || a.localeCompare(b))
+    .map(([id, all]) => {
+      const packages = [...new Set(all.map(({ package: name }) => name))].sort().join(", ")
+      return `${all[0]?.severity} ${id} (${all[0]?.state}): ${packages}`
+    })
+}
+
+/** `today` is YYYY-MM-DD, so days compare as text. */
+export const findingProblems = (
+  findings: ReadonlyArray<Finding>,
+  today: string,
+  decisions: ReadonlyArray<Accepted> = accepted,
+): ReadonlyArray<string> => {
+  const covers = (decision: Accepted) => (finding: Finding) =>
+    decision.id === finding.id && decision.package === finding.package
+  const serious = findings.filter(isSerious)
+  return [
+    ...decisions.flatMap((decision) => {
+      const label = `accepted ${decision.id} in ${decision.package}`
+      if (!/^\d{4}-\d\d-\d\d$/.test(decision.until) || decision.reason.trim() === "")
+        return [`${label} needs a reason and a last day, YYYY-MM-DD`]
+      if (!serious.some(covers(decision))) return [`${label} matches nothing; remove it`]
+      return decision.until < today ? [`${label} was accepted until ${decision.until}`] : []
+    }),
+    ...serious.filter((finding) => !decisions.some((d) => covers(d)(finding))).map(describe),
+  ]
+}
+
+/** What the scanner has to recognise. One that sees no packages finds nothing wrong with them either. */
+const recognised = ["node", "libc6", "libssl3t64"]
+
+const scan = (archive: string, cache: string): ReadonlyArray<Finding> => {
+  const directory = dirname(resolve(archive))
+  const out = join(cache, "out")
+  mkdirSync(out, { recursive: true })
+  const mounts = ["--volume", `${directory}:/images:ro`, "--volume", `${cache}:/cache`]
+  const settings = ["--env", "GRYPE_DB_AUTO_UPDATE=false", ...environment]
+  const outputs = ["--output", "json=/cache/out/report.json", "--output", "cyclonedx-json=/cache/out/packages.json"]
+  run("docker", ["run", "--rm", ...mounts, ...settings, grype, `oci-archive:/images/${basename(archive)}`, ...outputs])
+  const { components }: { components: ReadonlyArray<{ name: string }> } = JSON.parse(
+    readFileSync(join(out, "packages.json"), "utf8"),
+  )
+  const names = new Set(components.map(({ name }) => name))
+  const missed = recognised.filter((name) => !names.has(name))
+  if (missed.length > 0) throw new Error(`${archive}: the scanner did not recognise ${missed.join(", ")}`)
+  return parseReport(readFileSync(join(out, "report.json"), "utf8"))
+}
+
+const environment = [
+  ...["--env", "GRYPE_DB_CACHE_DIR=/cache/db", "--env", "TMPDIR=/cache", "--env", "GRYPE_CHECK_FOR_APP_UPDATE=false"],
+  ...["--env", "GRYPE_DB_REQUIRE_UPDATE_CHECK=true", "--env", "GRYPE_DB_MAX_ALLOWED_BUILT_AGE=120h"],
+]
+
+if (import.meta.main) {
+  await main(() => {
+    const archives = process.argv.slice(2)
+    if (archives.length === 0) throw new Error("usage: scan.ts <image archive>...")
+    // The database is about 4 GB unpacked.
+    const cache = mkdtempSync(join(tmpdir(), "umilka-scan-"))
+    const container = ["run", "--rm", "--volume", `${cache}:/cache`, ...environment, grype]
+    try {
+      run("docker", [...container, "db", "update"])
+      const { built } = JSON.parse(run("docker", [...container, "db", "status", "--output", "json"]))
+      process.stdout.write(`${grype.split("@")[0]}, database of ${built}\n`)
+      const findings = archives.flatMap((archive) => {
+        const found = scan(archive, cache)
+        process.stdout.write(
+          `\n${basename(archive)}: ${found.length} findings, ${found.filter(isSerious).length} serious\n`,
+        )
+        for (const line of summary(found)) process.stdout.write(`  ${line}\n`)
+        return found
+      })
+      const problems = [...new Set(findingProblems(findings, new Date().toISOString().slice(0, 10)))]
+      if (problems.length > 0) throw new Error(`\nthe scan stops this:\n  ${problems.join("\n  ")}`)
+    } finally {
+      // Files in it belong to the container's user, which is root here.
+      run("docker", ["run", "--rm", "--volume", `${cache}:/cache`, "--entrypoint", "/grype", grype, "db", "delete"])
+      rmSync(cache, { recursive: true, force: true })
+    }
+  })
+}
