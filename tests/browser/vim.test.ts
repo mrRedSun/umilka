@@ -150,6 +150,45 @@ describe("folded lines", () => {
     },
   )
 
+  it.each([
+    ["Vim", true],
+    ["the standard keys", false],
+  ])("are folded again when other code comes from outside, with %s", async (_, vim) => {
+    const licence = `// Copyright 2026 A\n${"// more\n".repeat(30)}`
+    const learners = "fn main() {\n    todo!()\n}"
+    await open(`${licence}¦${learners}`, { vim, height: 200 })
+    await page().evaluate(() => {
+      const { state } = api.view("main.rs")
+      api.view("main.rs").dispatch({ selection: { anchor: state.doc.length }, scrollIntoView: true })
+    })
+    const solution = learners.replace("todo!()", 'println!("a");')
+    const seen = { gutter: vim ? ["1", "32", "1", "2"] : ["1", "32", "33", "34"], cursor: licence.length }
+    for (const code of [solution, learners]) {
+      await page().evaluate((text) => api.replace("main.rs", text), licence + code)
+      expect(await looks()).toMatchObject({ ...seen, lines: ["31 lines folded", ...code.split("\n")] })
+    }
+    // What the learner opened closes too, and a longer header folds whole.
+    await page().evaluate(() => {
+      const view = api.view("main.rs")
+      view.dispatch({ selection: { anchor: 0 } })
+      view.dispatch({ changes: { from: 0, insert: "x" } })
+    })
+    await page().evaluate(
+      (text) => api.replace("main.rs", text),
+      `// SPDX-License-Identifier: MIT\n${licence}${learners}`,
+    )
+    expect((await looks()).lines).toEqual(["32 lines folded", ...learners.split("\n")])
+    expect(await page().evaluate(() => api.view("main.rs").scrollDOM.scrollTop)).toBe(0)
+  })
+
+  it("stay folded when a replacement is taken back with the editor's own undo", async () => {
+    const licence = "// Copyright 2026 A\n// more\n"
+    await open(`${licence}¦one`)
+    await page().evaluate((text) => api.replace("main.rs", text), `${licence}two`)
+    await keys("u")
+    expect((await looks()).lines).toEqual(["2 lines folded", "one"])
+  })
+
   it("go with everything else", async () => {
     await open(`${header}¦a1`, folded)
     await keys("ggdG")

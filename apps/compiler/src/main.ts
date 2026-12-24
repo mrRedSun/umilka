@@ -35,8 +35,12 @@ const service = Layer.unwrap(
         Layer.provide(JobsLive({ slots: config.slots, queue: config.queue })),
         Layer.provide(AuthLive(config.token)),
       ),
-      { disableLogger: true },
-    ).pipe(Layer.provide(boundedServer({ port: config.port })))
+      // The line about listening would say http in either case.
+      { disableLogger: true, disableListenLog: true },
+    ).pipe(
+      Layer.tap(() => Effect.logInfo("listening", { port: config.port, https: config.tls !== undefined })),
+      Layer.provide(boundedServer({ port: config.port }, config.tls)),
+    )
     return (config.jail === "nsjail" ? Layer.provide(server, proven) : server).pipe(
       Layer.provide(SocketJail(config.jail, config.socketPath)),
     )

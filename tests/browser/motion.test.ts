@@ -314,6 +314,28 @@ describe("the cursor", () => {
   })
 })
 
+describe("a panel that is moved", () => {
+  it("takes the editor along in every frame, without a cursor that lags behind", async () => {
+    await open(`${lines(20)}¦\n${lines(200)}`, { height: 300 })
+    await pause(300)
+    const seen = await during(() =>
+      page().evaluate(async () => {
+        const { dom, scrollDOM } = api.view("main.rs")
+        const parent = dom.parentElement
+        if (parent === null) return
+        for (let size = 0; size < 20; size++) {
+          parent.style.width = `${900 - size * 15}px`
+          parent.style.height = `${300 + size * 8}px`
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          if (Math.abs(scrollDOM.clientWidth - parent.clientWidth) > 1) throw new Error("the editor kept its size")
+        }
+      }),
+    )
+    expect(seen.filter(isMoving)).toEqual([])
+    expect(await atRest()).toEqual(onTheRealOne)
+  })
+})
+
 describe("scrolling", () => {
   const steps = [
     "<C-d>",
@@ -756,7 +778,7 @@ describe("restraint", () => {
       api.setVim("main.rs", true)
       api.remount("main.rs")
       // Other code in the same editor: everything in it is made anew.
-      api.replace("main.rs", api.view("main.rs").state.sliceDoc())
+      api.replace("main.rs", `${api.view("main.rs").state.sliceDoc()}\n`)
     })
     expect(await page().evaluate(() => document.querySelectorAll(".cm-motionCursors, .cm-motionFlashes").length)).toBe(
       2,

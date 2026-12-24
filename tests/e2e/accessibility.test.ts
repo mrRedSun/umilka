@@ -2,6 +2,7 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
+import { withDatabase } from "./accounts.ts"
 import { exercise, setVim, step, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
 import { right } from "./programs.ts"
@@ -88,6 +89,48 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
       await check.click()
       await next.waitFor()
       await page.waitForTimeout(500)
+    },
+  ],
+  [
+    "the steps in the header",
+    step("arithmetic", "fibonacci"),
+    async (page) => {
+      await page.getByRole("button", { name: /^Steps in / }).click()
+      await page.getByRole("menu").waitFor()
+    },
+  ],
+  [
+    "running",
+    step("values", "two-lines"),
+    async (page) => {
+      const { write, run, output } = exercise(page)
+      // Until its limit it prints, and then it has been stopped. Both have to be right.
+      await write('fn main() { println!("started"); loop { std::hint::black_box(0); } }')
+      await run.click()
+      await output.getByText("started").waitFor()
+    },
+  ],
+  [
+    "the solution",
+    step("arithmetic", "fibonacci"),
+    async (page) => {
+      await page.getByRole("button", { name: "Show the solution" }).click()
+      await page.getByRole("alertdialog").getByRole("button", { name: "Show the solution" }).click()
+      await page.getByRole("button", { name: "Put it in the editor" }).waitFor()
+    },
+  ],
+  [
+    "done, then changed",
+    step("values", "two-lines"),
+    async (page) => {
+      const { write, check, next } = exercise(page)
+      await write(right["two-lines"])
+      await check.click()
+      await next.waitFor()
+      withDatabase(app, (db) => db.exec("UPDATE step_progress SET state_json = '{}'"))
+      await page.reload()
+      await page.getByText("Done, then changed").waitFor()
+      await page.waitForLoadState("networkidle")
     },
   ],
   ["Vim in normal mode", step("arithmetic", "fibonacci"), vim("/fib<CR>")],
