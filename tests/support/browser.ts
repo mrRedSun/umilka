@@ -68,6 +68,8 @@ export const openPage = async (
       if (path.endsWith("worker.js")) response.setHeader("Content-Security-Policy", workerCsp)
       return send("text/javascript", script)
     }
+    // Chromium asks for it some time after the page, and a 404 would be a complaint in whichever test runs then.
+    if (path === "/favicon.ico") return response.writeHead(204).end()
     if (path === "/probes.wasm") return send("application/wasm", probes)
     let body = ""
     for await (const chunk of request) body += chunk

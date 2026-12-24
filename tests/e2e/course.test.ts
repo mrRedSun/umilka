@@ -139,6 +139,9 @@ describe("a long course", () => {
     const { page } = await long({ viewport: { width: 1280, height: 800 } })
     const modules = page.getByRole("navigation", { name: "Modules" })
     await page.getByRole("button", { name: "Open all modules" }).click()
+    await expect.poll(() => shownLessons(page)).toBe(45)
+    // A module above that is still opening would push away the one the link leads to.
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().map(({ finished }) => finished)))
     await modules.getByRole("link", { name: "Borrowing and lifetimes" }).click()
     await page.getByRole("link", { name: "Elision" }).waitFor()
     await expect.poll(() => modules.locator("[aria-current]").innerText()).toBe("Borrowing and lifetimes")
