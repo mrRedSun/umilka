@@ -31,13 +31,18 @@ trap 'rm -r "$work"' EXIT
 (cd "$work" && curl -fsSO "$images/$image" && curl -fsS "$images/SHA256SUMS" | sha256sum --check --ignore-missing)
 
 # The rules come first, so there is no moment without them. In, the app's host alone, for ssh and for the
-# service. Out, nothing: answers to those connections still pass. That covers IPv6 and names too.
+# service. Out, nothing: answers to those connections still pass. That covers IPv6 and names too. ipfilter
+# needs the machine's own address in a set: Proxmox does not take it from the VM's settings, and without it
+# drops the machine's ARP, so nobody would find it.
 cat > "$rules" <<END
 [OPTIONS]
 enable: 1
 policy_in: DROP
 policy_out: DROP
 ipfilter: 1
+
+[IPSET ipfilter-net0]
+${address%/*}
 
 [RULES]
 IN ACCEPT -source $app_host -p tcp -dport 22

@@ -473,6 +473,9 @@ importers:
       '@codemirror/state':
         specifier: 6.7.6
         version: 6.7.6
+      '@lezer/rust':
+        specifier: 1.0.3
+        version: 1.0.3
       '@workspace/domain':
         specifier: workspace:*
         version: link:../domain

@@ -21,7 +21,7 @@ export const SearchButton = () => {
       onFocus={prepare}
     >
       <Search aria-hidden="true" className="size-4.5" />
-      <span className="max-sm:sr-only">Search</span>
+      <span className="max-lg:sr-only">Search</span>
       <span aria-hidden="true" className="max-lg:hidden">
         <Keys of="palette" />
       </span>
