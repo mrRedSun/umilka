@@ -240,6 +240,9 @@ body:has(> .lesson) {
     position: sticky;
     top: 0;
   }
+  html:has(> body > .lesson .desk) {
+    scrollbar-gutter: auto;
+  }
   body:has(> .lesson > .desk),
   body:has(> .lesson > .contents > .desk) {
     height: 100dvh;

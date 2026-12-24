@@ -17,6 +17,7 @@ import {
   useState,
 } from "react"
 import { CodeInText, type CodeLink, itemView, type List } from "../components/doc.tsx"
+import { SameRoom } from "../components/ui/same-room.tsx"
 import { TabStrip } from "../components/ui/tabs.tsx"
 import type { Box } from "../editor/editor.ts"
 import { cn } from "../lib/cn.ts"
@@ -160,7 +161,14 @@ export const useExamplesOf = (body: Doc) => {
         className="example-tabs on-code"
         tabs={shown.map((_, index) => ({
           value: String(index),
-          content: <span className="font-sans">{exampleName(index, true)}</span>,
+          // The open one is bold, which is wider.
+          content: (
+            <span className="font-sans">
+              <SameRoom widest={<b className="font-semibold">{exampleName(index, true)}</b>}>
+                {exampleName(index, true)}
+              </SameRoom>
+            </span>
+          ),
         }))}
       />
     ),
