@@ -66,8 +66,9 @@ export const publish = async (registry: Registry, credentials: Credentials, rele
       try {
         return call("inspect", "--no-tags", "--format", "{{.Digest}}", ...tls("tls-verify"), target)
       } catch (cause) {
-        // "name unknown" is a package that does not exist yet, as before the first release.
-        if (cause instanceof Error && /manifest unknown|name unknown/i.test(cause.message)) return undefined
+        // Before the first release there is no package, and registries say so in three ways. "Denied" can also
+        // mean that these credentials may not read it: then the push fails, or the check after it.
+        if (cause instanceof Error && /manifest unknown|name unknown|\bdenied\b/i.test(cause.message)) return undefined
         throw cause
       }
     }
