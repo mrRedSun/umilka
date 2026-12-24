@@ -103,7 +103,7 @@ describe("content verify", () => {
       [`${lesson}/03-type-inference.md`]: (text) => text.replace("compile_fail=E0277", "compile_fail=E0382"),
       [`${lesson}/02-seconds-in-days/starter/main.rs`]: (text) => text.replaceAll("u16", "u32"),
       [`${lesson}/05-fibonacci/checks/larger_values.rs`]: (text) => text.replace("832040", "832041"),
-      [`${lesson}/06-fibonacci-overflow.yaml`]: (text) => text.replace("answer: a", "answer: b"),
+      [`${lesson}/06-fibonacci-overflow.yaml`]: (text) => text.replace("answer: c", "answer: b"),
       "rust/rust-fundamentals/01-basics/02-types-and-values/06-values-quiz.yaml": (text) =>
         text.replace("answer: false", "answer: true"),
     })
@@ -114,7 +114,7 @@ describe("content verify", () => {
       /03-type-inference\.md: error: code block 2 should fail with E0382, but fails with E0277, E0308/,
       /02-seconds-in-days\S*: error: the starter already passes every check/,
       /05-fibonacci\S*: error: check larger_values: the solution gets "failed".*checks\/larger_values\.rs:7:5/s,
-      /06-fibonacci-overflow\.yaml: error: question inferred-type: the answer is "0", but the program prints "255"/,
+      /06-fibonacci-overflow\.yaml: error: question inferred-from-call: the answer is "1705032704", but the program prints "6000000000"/,
       /06-values-quiz\.yaml: error: question char-or-string: the answer is yes, but the program does not compile: E0308/,
     ]) {
       expect(output).toMatch(expected)

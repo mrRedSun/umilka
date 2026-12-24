@@ -38,7 +38,7 @@ export const DevLearnerAuthLive = (
           capability === "learn" || capability === "compile"
             ? Effect.map(Clock.currentTimeMillis, (now) => Authorized.grant(principal, capability, now))
             : Effect.fail(new Forbidden({ need: capability })),
-        whoami: () => Effect.succeed(Option.some(learner)),
+        whoami: () => Effect.succeed(Option.some({ ...learner, admin: "no" })),
       })
     }),
   )

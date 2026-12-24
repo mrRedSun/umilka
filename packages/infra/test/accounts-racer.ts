@@ -3,11 +3,13 @@
  * app and the `accounts` command have. For each race it gets ready, waits for the others, and does
  * one thing.
  */
+
+import { createHash } from "node:crypto"
 import { parentPort, workerData } from "node:worker_threads"
-import type { Accounts, AccountsOwner, Auth } from "@workspace/app"
-import { DisplayName, Username } from "@workspace/domain"
-import { Effect, ManagedRuntime } from "effect"
-import { accounts, from, makeAccounts, outcome, own, owner, secret } from "./accounts-support.ts"
+import { AccountStore, type Accounts, type AccountsOwner, Administration, Auth, SingleSignOn } from "@workspace/app"
+import { Digest, DisplayName, UserId, Username } from "@workspace/domain"
+import { Effect, ManagedRuntime, Option } from "effect"
+import { accounts, from, makeAccounts, outcome, own, owner, provider, secret } from "./accounts-support.ts"
 
 export type Move =
   | { readonly do: "accept"; readonly purpose: "invite" | "setup"; readonly token: string; readonly username: string }
@@ -16,6 +18,9 @@ export type Move =
   | { readonly do: "change password"; readonly session: string; readonly current: string; readonly next: string }
   | { readonly do: "confirm TOTP"; readonly session: string; readonly code: string }
   | { readonly do: "disable"; readonly username: string }
+  | { readonly do: "disable as admin"; readonly session: string; readonly userId: string }
+  | { readonly do: "link"; readonly session: string; readonly subject: string }
+  | { readonly do: "unlink"; readonly session: string; readonly subject: string }
 
 export interface Race {
   /** Counts who is ready. */
@@ -27,7 +32,9 @@ export interface Race {
 const client = from("198.51.100.7")
 const runtime = ManagedRuntime.make(makeAccounts({ filename: workerData }))
 
-const run = (move: Move): Effect.Effect<string, never, Accounts | AccountsOwner | Auth> => {
+const run = (
+  move: Move,
+): Effect.Effect<string, never, Accounts | AccountsOwner | AccountStore | Administration | Auth | SingleSignOn> => {
   switch (move.do) {
     case "accept":
       return outcome(
@@ -69,6 +76,31 @@ const run = (move: Move): Effect.Effect<string, never, Accounts | AccountsOwner 
       )
     case "disable":
       return outcome(owner((o) => o.setDisabled(move.username, true)))
+    case "disable as admin":
+      return outcome(
+        Effect.gen(function* () {
+          const auth = yield* Auth.use((a) => a.authorize(Option.some(secret(move.session)), "admin"))
+          yield* Administration.use((a) => a.setDisabled(auth, UserId.make(move.userId), true, client))
+        }),
+      )
+    case "link":
+      return outcome(
+        Effect.gen(function* () {
+          const { userId } = yield* own(secret(move.session))
+          const session = Digest.make(createHash("sha256").update(move.session).digest("hex"))
+          const identity = { provider, subject: move.subject }
+          const result = yield* AccountStore.use((store) => store.linkIdentity(userId, session, identity))
+          return result === "linked" ? undefined : yield* Effect.fail({ _tag: result })
+        }),
+      )
+    case "unlink":
+      return outcome(
+        Effect.gen(function* () {
+          const token = secret(move.session)
+          const auth = yield* own(token)
+          yield* SingleSignOn.use((s) => s.unlink(auth, { provider, subject: move.subject }, token, client))
+        }),
+      )
   }
 }
 

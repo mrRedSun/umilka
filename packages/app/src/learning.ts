@@ -12,8 +12,10 @@ import {
   type CourseTally,
   courseTally,
   defaultEditorSettings,
+  EvidenceRejected,
   Exercise,
   exerciseWorkspace,
+  MalformedEvidence,
   type Step,
   stepProgress,
 } from "@workspace/domain"
@@ -21,6 +23,7 @@ import { Clock, Effect, Layer, Option, Schema } from "effect"
 import { lessonAttribution, sourceCredit } from "./attribution.ts"
 import type { Authorized } from "./authorized.ts"
 import { admitSource, locateExercise, locateStep } from "./locate.ts"
+import { measure } from "./metrics.ts"
 import { Courses, LearningStore, type ProgressKey, Technologies } from "./ports.ts"
 import { type CourseOverview, type CourseSummary, Learning, type LessonPage, NotFound } from "./services.ts"
 
@@ -30,7 +33,13 @@ const resumeOf = (index: CourseIndex, { resume }: CourseTally): CourseSummary["r
   const at = resume === null ? undefined : index.steps.get(resume)
   return at === undefined
     ? null
-    : { lessonId: at.lesson.id, lessonTitle: at.lesson.title, stepId: at.step.id, stepTitle: at.step.title }
+    : {
+        lessonId: at.lesson.id,
+        lessonTitle: at.lesson.title,
+        stepId: at.step.id,
+        stepTitle: at.step.title,
+        stepMinutes: behaviorOf(at.step).minutes(),
+      }
 }
 
 export const LearningLive: Layer.Layer<Learning, never, Courses | LearningStore | Technologies> = Layer.effect(
@@ -58,6 +67,15 @@ export const LearningLive: Layer.Layer<Learning, never, Courses | LearningStore 
       return store.recordAttempt(key, ticket, results.filter(({ grade }) => grade === "passed").length, results.length)
     }
 
+    const measureRejection = (step: Step) => (error: { readonly _tag: string }) =>
+      error instanceof EvidenceRejected || error instanceof MalformedEvidence
+        ? measure({
+            event: "evidence-rejected",
+            kind: step._tag,
+            reason: "reason" in error ? error.reason : "malformed",
+          })
+        : Effect.void
+
     const tallyFor = (a: Authorized<"learn">, index: CourseIndex) =>
       Effect.map(store.records(a.userId, index.course.id), (records) => courseTally(index, records))
 
@@ -67,15 +85,17 @@ export const LearningLive: Layer.Layer<Learning, never, Courses | LearningStore 
           const { step } = yield* locateStep(catalog, courseId, stepId)
           const key = { userId: a.userId, courseId, stepId }
           // One short BEGIN IMMEDIATE transaction: read record, pure transition, write.
-          return yield* store.modify(key, (current) =>
-            Effect.gen(function* () {
-              const now = yield* Clock.currentTimeMillis
-              const r = yield* applyEvidence(step, current, evidence, now)
-              if (r.stateCorrupt) yield* Effect.logWarning("unreadable progress state replaced", { courseId, stepId })
-              yield* recordAttempt(key, step, evidence)
-              return [r.record, { status: r.status, feedback: r.feedbackJson }] as const
-            }),
-          )
+          return yield* store
+            .modify(key, (current) =>
+              Effect.gen(function* () {
+                const now = yield* Clock.currentTimeMillis
+                const r = yield* applyEvidence(step, current, evidence, now)
+                if (r.stateCorrupt) yield* Effect.logWarning("unreadable progress state replaced", { courseId, stepId })
+                yield* recordAttempt(key, step, evidence)
+                return [r.record, { status: r.status, feedback: r.feedbackJson }] as const
+              }),
+            )
+            .pipe(Effect.tapError(measureRejection(step)))
         }).pipe(Effect.provideService(CheckTickets, ticketsFor(a, courseId))),
 
       lesson: (a, courseId, lessonId) =>
@@ -98,6 +118,7 @@ export const LearningLive: Layer.Layer<Learning, never, Courses | LearningStore 
               const behavior = behaviorOf(step)
               return {
                 view: behavior.view(),
+                minutes: behavior.minutes(),
                 status,
                 recall: record?.kind === step._tag ? behavior.recall(record.stateJson) : [],
                 draft: drafts.get(step.id) ?? null,

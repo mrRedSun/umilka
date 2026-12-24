@@ -6,7 +6,7 @@ import { rust } from "@workspace/tech-rust"
 import { Effect, Exit, Result, Scope } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { buildProbes, committedProbes } from "../support/fixtures.ts"
-import { compileProgram, compileSource, type Sandbox, sourceFiles, startSandbox } from "../support/sandbox.ts"
+import { compileProgram, compileSource, jail, type Sandbox, sourceFiles, startSandbox } from "../support/sandbox.ts"
 
 let sandbox: Sandbox
 let executor: WasiExecutor
@@ -159,7 +159,7 @@ describe("the service", () => {
   })
 })
 
-describe("starting as production", () => {
+describe.runIf(jail === "dev")("starting as production", () => {
   const start = (service: string, ...env: ReadonlyArray<string>) =>
     sandbox.compose("run", "--rm", "--no-deps", ...env.flatMap((pair) => ["--env", pair]), service).then(
       () => "started",
@@ -168,7 +168,7 @@ describe("starting as production", () => {
 
   it("is refused by the service and by the jail", async () => {
     expect(await start("compiler", "APP_ENV=production")).toContain("refused with APP_ENV=production")
-    expect(await start("compiler", "JAIL=nsjail")).toContain("not built yet")
+    expect(await start("compiler", "JAIL=nsjail")).toContain("the nsjail jail did not answer")
     expect(await start("jail", "APP_ENV=production")).toContain("refused with APP_ENV=production")
     expect(await start("jail", "COMPILER_TOKEN=x")).toContain("where compiled code can read it")
   })

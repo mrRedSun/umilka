@@ -7,6 +7,8 @@ import {
   ExecutionRefused,
   expectationFor,
   type PlannedCheck,
+  refuseSource,
+  type SourceFiles,
   type Technology,
 } from "@workspace/domain"
 import { Effect } from "effect"
@@ -99,11 +101,17 @@ export const serverCompiledWasi =
   (technology: Technology, executor: WasiExecutor) =>
   (gateway: ServerGateway): ExecutionRuntime => {
     const { harness } = technology
+    /** Files the server would refuse are not sent. The largest ones could not even be encoded. */
+    const admit = (files: SourceFiles): Effect.Effect<void, ExecutionRefused> => {
+      const refusal = refuseSource(technology.source, files)
+      return refusal === null ? Effect.void : Effect.fail(refusal)
+    }
     const load = (id: ArtifactId): Effect.Effect<Loaded, ExecutionRefused> =>
       Effect.map(gateway.loadArtifact(id), (bytes) => ({ id, bytes }))
 
     const run: ExecutionRuntime["run"] = (request, onEvent) =>
       Effect.gen(function* (): Effect.fn.Return<RunReport, ExecutionRefused | ExecutorBroken> {
+        yield* admit(request.files)
         onEvent?.({ _tag: "Compiling" })
         const compiled = yield* gateway.compileRun({
           technology: technology.id,
@@ -151,6 +159,7 @@ export const serverCompiledWasi =
 
     const check: ExecutionRuntime["check"] = (request, onEvent) =>
       Effect.gen(function* () {
+        yield* admit(request.files)
         onEvent?.({ _tag: "Compiling" })
         const prepared = yield* gateway.prepareCheck(request)
         if (prepared._tag !== "Ready") return prepared

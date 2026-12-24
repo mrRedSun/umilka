@@ -15,11 +15,11 @@ import type {
   PrepareCheckRequest,
   PrepareCheckResult,
   Role,
-  UserId,
   Username,
 } from "@workspace/domain"
 import {
   CourseId,
+  Digest,
   Doc,
   EditorSettings,
   LessonId,
@@ -29,10 +29,11 @@ import {
   StepViewSchema,
   Tally,
   TechnologyId,
+  UserId,
 } from "@workspace/domain"
 import { Context, type Effect, type Option, type Redacted, Schema } from "effect"
 import type { Authorized, Capability } from "./authorized.ts"
-import type { LinkInvalid, RateLimited, UsernameTaken } from "./ports.ts"
+import type { Identity, LinkInvalid, RateLimited, SignOnUnavailable, UsernameTaken } from "./ports.ts"
 
 // ---------------------------------------------------------------------------------------------
 // Errors visible to transports (all Schema'd so the bridge can encode them)
@@ -56,6 +57,8 @@ export type Draft = typeof Draft.Type
 
 export const StepSlot = Schema.Struct({
   view: StepViewSchema,
+  /** How long the step takes: the author's number, or what its kind usually takes. */
+  minutes: Schema.Int,
   status: StepStatus,
   /**
    * Feedback the learner has already been given, encoded by the step's kind: hints they revealed,
@@ -134,6 +137,8 @@ const Resume = Schema.Struct({
   lessonTitle: Schema.String,
   stepId: StepId,
   stepTitle: Schema.String,
+  /** As in StepSlot. */
+  stepMinutes: Schema.Int,
 })
 
 export const CourseSummary = Schema.Struct({
@@ -258,6 +263,13 @@ export type SignInResult =
   /** The password is right and the account wants a code too. Nothing was opened. */
   | { readonly _tag: "TotpRequired" }
 
+/** `needs-sso`: an admin whose session did not begin with single sign-on, where that is required. */
+export interface Visitor {
+  readonly username: string
+  readonly displayName: string
+  readonly admin: "yes" | "needs-sso" | "no"
+}
+
 /**
  * Who is calling. The one service every transport needs: AuthLive with accounts, DevLearnerAuthLive
  * without. No other service knows which.
@@ -276,9 +288,7 @@ export class Auth extends Context.Service<
       capability: C,
     ) => Effect.Effect<Authorized<C>, Unauthenticated | Forbidden>
     /** For the header of every page: who is signed in, if anyone. Grants nothing. */
-    readonly whoami: (
-      session: Option.Option<Redacted.Redacted<string>>,
-    ) => Effect.Effect<Option.Option<{ readonly username: string; readonly displayName: string }>>
+    readonly whoami: (session: Option.Option<Redacted.Redacted<string>>) => Effect.Effect<Option.Option<Visitor>>
   }
 >()("app/Auth") {}
 
@@ -287,26 +297,42 @@ export interface AccountOverview {
   readonly username: string
   readonly displayName: string
   readonly totp: boolean
+  /** Has one, and may sign in with it. */
+  readonly password: boolean
   /** Other browsers that are signed in. */
   readonly otherSessions: number
 }
 
-/** Sign-in, one-time links and a learner's own account. Absent in dev-learner mode. */
+/**
+ * Sign-in, one-time links and a learner's own account. Absent in dev-learner mode. Where nobody signs
+ * in with a password (PASSWORD_LOGIN=false), everything about passwords is a NotFound.
+ */
 export class Accounts extends Context.Service<
   Accounts,
   {
+    readonly passwordLogin: boolean
     readonly signIn: (
       input: { readonly username: string; readonly password: Redacted.Redacted<string>; readonly totp: string | null },
       client: Client,
-    ) => Effect.Effect<SignInResult, SignInFailed | RateLimited>
+    ) => Effect.Effect<SignInResult, SignInFailed | RateLimited | NotFound>
     readonly signOut: (token: Redacted.Redacted<string>, client: Client) => Effect.Effect<void>
 
     /** Whether a link still works, before somebody fills in a form for it. Does not use it. */
     readonly inspectLink: (
       token: Redacted.Redacted<string>,
       purpose: "invite" | "setup" | "reset",
-    ) => Effect.Effect<{ readonly username: string | null }, LinkInvalid>
-    /** Uses an invite or the setup link. The role comes from the link. */
+    ) => Effect.Effect<
+      {
+        readonly username: string | null
+        /** False: the account has to begin with single sign-on. */
+        readonly password: boolean
+      },
+      LinkInvalid
+    >
+    /**
+     * Uses an invite or the setup link. The role comes from the link. An admin's account is not made with
+     * a password where admin work needs single sign-on: it could do none of it.
+     */
     readonly createAccount: (
       input: {
         readonly token: Redacted.Redacted<string>
@@ -316,12 +342,12 @@ export class Accounts extends Context.Service<
         readonly password: Redacted.Redacted<string>
       },
       client: Client,
-    ) => Effect.Effect<IssuedSession, LinkInvalid | UsernameTaken | RateLimited>
+    ) => Effect.Effect<IssuedSession, LinkInvalid | UsernameTaken | RateLimited | Forbidden | NotFound>
     /** Ends ALL sessions, then signs in, or asks for a normal sign-in when the account has TOTP on. */
     readonly resetPassword: (
       input: { readonly token: Redacted.Redacted<string>; readonly password: Redacted.Redacted<string> },
       client: Client,
-    ) => Effect.Effect<SignInResult, LinkInvalid | RateLimited>
+    ) => Effect.Effect<SignInResult, LinkInvalid | RateLimited | NotFound>
 
     /** `session` is the one the call came with: it stays. */
     readonly overview: (a: Authorized<"account">, session: Redacted.Redacted<string>) => Effect.Effect<AccountOverview>
@@ -331,7 +357,7 @@ export class Accounts extends Context.Service<
       input: { readonly current: Redacted.Redacted<string>; readonly next: Redacted.Redacted<string> },
       session: Redacted.Redacted<string>,
       client: Client,
-    ) => Effect.Effect<void, SignInFailed | RateLimited>
+    ) => Effect.Effect<void, SignInFailed | RateLimited | NotFound>
     readonly signOutOthers: (
       a: Authorized<"account">,
       session: Redacted.Redacted<string>,
@@ -376,41 +402,170 @@ export class AccountsOwner extends Context.Service<
 >()("app/AccountsOwner") {}
 
 // ---------------------------------------------------------------------------------------------
-// Phase 7: contracts only. No Layer provides these two services, so code that asks for one of them
-// cannot be built into the app, and nothing can reach them.
+// Single sign-on. Absent without an identity provider.
 
-export type OidcIntent =
-  | { readonly _tag: "SignIn" }
-  | { readonly _tag: "Link" } // requires a principal; with admin-requires-SSO, an SSO session for admins
-  | { readonly _tag: "AcceptInvite"; readonly token: Redacted.Redacted<string> }
+/** What a visitor who leaves for the provider wants when they are back. */
+export type SignOnIntent =
+  /** `to` is a path of this site, checked by the transport. */
+  | { readonly _tag: "SignIn"; readonly to: string }
+  /** Needs the account's own session. An admin needs one that began with single sign-on, where that is required. */
+  | { readonly _tag: "Link" }
+  | {
+      readonly _tag: "CreateAccount"
+      readonly token: Redacted.Redacted<string>
+      readonly purpose: "invite" | "setup"
+      readonly username: Username
+      readonly displayName: DisplayName
+    }
+
+/** Why somebody came back with nothing, in words a page has a sentence for. */
+export const SignOnProblem = Schema.Literals([
+  /** The provider refused, what it sent did not pass, or nobody here has that identity: all the same. */
+  "refused",
+  "cancelled",
+  "unavailable",
+  /** Too old, not from this browser, or another try began after it. */
+  "stale",
+  "link-invalid",
+  "username-taken",
+  /** The identity belongs to another account. */
+  "identity-taken",
+  /** The account has another identity of this provider. */
+  "already-linked",
+  "signed-out",
+  "needs-sso",
+])
+export type SignOnProblem = typeof SignOnProblem.Type
+
+export class SignOnFailed extends Schema.TaggedError<SignOnFailed>()("SignOnFailed", {
+  problem: SignOnProblem,
+  /** Where the visitor was: the settings, or a page for somebody who is not signed in. */
+  during: Schema.Literals(["link", "sign-in"]),
+}) {}
+
+/** Taking this away would leave the account without a way in, or the site without an admin. */
+export class StillNeeded extends Schema.TaggedError<StillNeeded>()("StillNeeded", {
+  by: Schema.Literals(["account", "site"]),
+}) {}
+
+export const LinkedIdentity = Schema.Struct({
+  provider: Schema.String,
+  subject: Schema.String,
+  createdAt: Schema.Int,
+  /** Whether it signs in today. False for one of a provider that was configured before. */
+  current: Schema.Boolean,
+})
+export type LinkedIdentity = typeof LinkedIdentity.Type
 
 export class SingleSignOn extends Context.Service<
   SingleSignOn,
   {
+    /** What to call the provider on a button. */
+    readonly label: string
+    /** `ticket` is sealed. It goes into a cookie, and only the browser that has it can finish. */
     readonly begin: (
-      intent: OidcIntent,
-      account: Authorized<"account"> | null,
-    ) => Effect.Effect<{ readonly redirect: URL; readonly state: Redacted.Redacted<string> }, Forbidden>
-    /** Never links by email. Unknown (issuer, sub) without an invite -> SignInFailed. */
-    readonly complete: (
-      callback: { readonly code: string; readonly state: string },
-      stateCookie: Redacted.Redacted<string>,
+      intent: SignOnIntent,
       account: Authorized<"account"> | null,
       client: Client,
     ) => Effect.Effect<
-      { readonly _tag: "SignedIn"; readonly session: IssuedSession } | { readonly _tag: "Linked" },
-      SignInFailed | LinkInvalid | Forbidden
+      { readonly redirect: URL; readonly ticket: Redacted.Redacted<string> },
+      SignOnUnavailable | RateLimited | Forbidden | LinkInvalid | UsernameTaken
     >
-    readonly unlink: (a: Authorized<"account">, provider: string, subject: string) => Effect.Effect<void, Forbidden>
+    /**
+     * `query` is what the provider sent the browser back with. Never links by email: an identity that
+     * nobody has, without an invite, is refused.
+     */
+    readonly complete: (
+      query: Redacted.Redacted<string>,
+      ticket: Option.Option<Redacted.Redacted<string>>,
+      account: Authorized<"account"> | null,
+      client: Client,
+    ) => Effect.Effect<
+      { readonly _tag: "SignedIn"; readonly session: IssuedSession; readonly to: string } | { readonly _tag: "Linked" },
+      SignOnFailed
+    >
+    readonly identities: (a: Authorized<"account">) => Effect.Effect<ReadonlyArray<LinkedIdentity>>
+    readonly unlink: (
+      a: Authorized<"account">,
+      identity: Identity,
+      session: Redacted.Redacted<string>,
+      client: Client,
+    ) => Effect.Effect<void, Forbidden | StillNeeded | NotFound>
   }
 >()("app/SingleSignOn") {}
+
+// ---------------------------------------------------------------------------------------------
+// Administration
+
+const RoleSchema = Schema.Literals(["admin", "user"])
+
+export const UserSummary = Schema.Struct({
+  id: UserId,
+  username: Schema.String,
+  displayName: Schema.String,
+  role: RoleSchema,
+  disabled: Schema.Boolean,
+  password: Schema.Boolean,
+  totp: Schema.Boolean,
+  linked: Schema.Boolean,
+  createdAt: Schema.Int,
+})
+export type UserSummary = typeof UserSummary.Type
+
+export const InviteSummary = Schema.Struct({
+  /** Names the invite and does not open it: the hash of its token. */
+  id: Digest,
+  role: RoleSchema,
+  createdBy: Schema.NullOr(Schema.String),
+  createdAt: Schema.Int,
+  expiresAt: Schema.Int,
+})
+export type InviteSummary = typeof InviteSummary.Type
+
+export const AuditSummary = Schema.Struct({
+  id: Schema.Int,
+  at: Schema.Int,
+  action: Schema.String,
+  actor: Schema.NullOr(Schema.String),
+  subject: Schema.NullOr(Schema.String),
+  network: Schema.String,
+  detail: Schema.Record(Schema.String, Schema.String),
+})
+export type AuditSummary = typeof AuditSummary.Type
+
+/** Part of a list that may be long. `next` asks for the part after it; null at the end. */
+export interface PageOf<A, C> {
+  readonly items: ReadonlyArray<A>
+  readonly next: C | null
+}
 
 /** For the admin pages. Links carry their token in the URL fragment; no email is sent. */
 export class Administration extends Context.Service<
   Administration,
   {
-    readonly createInvite: (a: Authorized<"admin">, role: Role) => Effect.Effect<Redacted.Redacted<URL>>
-    readonly createReset: (a: Authorized<"admin">, userId: UserId) => Effect.Effect<Redacted.Redacted<URL>, NotFound>
-    readonly setDisabled: (a: Authorized<"admin">, userId: UserId, disabled: boolean) => Effect.Effect<void, NotFound>
+    readonly users: (a: Authorized<"admin">, after: string | null) => Effect.Effect<PageOf<UserSummary, string>>
+    readonly invites: (a: Authorized<"admin">) => Effect.Effect<ReadonlyArray<InviteSummary>>
+    readonly auditLog: (a: Authorized<"admin">, before: number | null) => Effect.Effect<PageOf<AuditSummary, number>>
+    readonly createInvite: (
+      a: Authorized<"admin">,
+      role: Role,
+      client: Client,
+    ) => Effect.Effect<Redacted.Redacted<URL>, Forbidden>
+    readonly revokeInvite: (a: Authorized<"admin">, id: Digest, client: Client) => Effect.Effect<void, NotFound>
+    /** Not for a disabled account, nor where nobody signs in with a password. */
+    readonly createReset: (
+      a: Authorized<"admin">,
+      userId: UserId,
+      client: Client,
+    ) => Effect.Effect<Redacted.Redacted<URL>, NotFound | Forbidden>
+    /** For somebody who has lost their authenticator. */
+    readonly removeTotp: (a: Authorized<"admin">, userId: UserId, client: Client) => Effect.Effect<void, NotFound>
+    /** Never the last admin who can get in. */
+    readonly setDisabled: (
+      a: Authorized<"admin">,
+      userId: UserId,
+      disabled: boolean,
+      client: Client,
+    ) => Effect.Effect<void, NotFound | StillNeeded>
   }
 >()("app/Administration") {}

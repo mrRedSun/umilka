@@ -1,11 +1,12 @@
 /**
  * Who may do what, over HTTP, for every server function in the build and every route in the route
- * tree. Both lists are read from there, so one that is missing here fails the test. The capabilities
- * no page has yet are in packages/infra/test/auth.test.ts.
+ * tree. Both lists are read from there, so one that is missing here fails the test. An admin needs
+ * single sign-on here, as in production.
  */
-import { describe, expect, it } from "vitest"
+import { afterAll, describe, expect, it } from "vitest"
 import { getRouter } from "../../apps/web/src/router.tsx"
 import * as contracts from "../../apps/web/src/server/contracts.ts"
+import { client, startIssuer } from "../../packages/infra/test/issuer.ts"
 import { password, seed, sessionCookie, withDatabase } from "./accounts.ts"
 import { useApp } from "./app.ts"
 import { bodyOf, own, raw, serverFunctions } from "./raw.ts"
@@ -41,6 +42,18 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   BeginTotp: {},
   ConfirmTotp: { code: "000000" },
   DisableTotp: { code: "000000" },
+  BeginSignOn: { to: "/" },
+  BeginAccount: { token: "t".repeat(43), purpose: "invite", username: "eve", displayName: "Eve" },
+  BeginLink: {},
+  Unlink: { provider: "https://sso.example.org/", subject: "nobody" },
+  GetUsers: { after: null },
+  GetInvites: {},
+  GetAuditLog: { before: null },
+  CreateInvite: { role: "user" },
+  RevokeInvite: { id: "0".repeat(64) },
+  CreateReset: { userId: "0".repeat(26) },
+  RemoveTotp: { userId: "0".repeat(26) },
+  SetDisabled: { userId: "0".repeat(26), disabled: true },
 }
 const isContract = (name: string): name is ContractName => name in inputs
 const all = Object.values(contracts).flatMap((contract) =>
@@ -49,22 +62,32 @@ const all = Object.values(contracts).flatMap((contract) =>
     : [],
 )
 
-/** What a page does with a visitor who has no session. */
-const pages: Readonly<Record<string, readonly [path: string, signedOut: 200 | 307 | 404, signedIn: 200 | 307 | 404]>> =
-  {
-    "/": ["/", 307, 200],
-    "/credits": ["/credits", 200, 200],
-    "/courses/$courseId": ["/courses/rust-fundamentals", 200, 200],
-    "/learn/$courseId/$lessonId": ["/learn/rust-fundamentals/types-and-values", 307, 200],
-    "/sign-in": ["/sign-in", 200, 307],
-    "/setup": ["/setup", 200, 200],
-    "/invite": ["/invite", 200, 200],
-    "/reset": ["/reset", 200, 200],
-    "/settings": ["/settings", 307, 200],
-    "/api/artifacts/$artifactId": [`/api/artifacts/${"0".repeat(64)}`, 404, 404],
-    "/api/diagrams/$asset": ["/api/diagrams/none.svg", 404, 404],
-    "/licenses/$name": ["/licenses/OFL-1.1.txt", 200, 200],
-  }
+type Status = 200 | 303 | 307 | 404
+/** What a page answers. Admins are listed only where they differ from a learner. */
+const pages: Readonly<
+  Record<
+    string,
+    readonly [path: string, signedOut: Status, signedIn: Status, adminWithPassword?: Status, adminWithSso?: Status]
+  >
+> = {
+  "/": ["/", 307, 200],
+  "/credits": ["/credits", 200, 200],
+  "/courses/$courseId": ["/courses/rust-fundamentals", 200, 200],
+  "/learn/$courseId/$lessonId": ["/learn/rust-fundamentals/types-and-values", 307, 200],
+  "/sign-in": ["/sign-in", 200, 307],
+  "/setup": ["/setup", 200, 200],
+  "/invite": ["/invite", 200, 200],
+  "/reset": ["/reset", 200, 200],
+  "/settings": ["/settings", 307, 200],
+  "/api/artifacts/$artifactId": [`/api/artifacts/${"0".repeat(64)}`, 404, 404],
+  "/api/diagrams/$asset": ["/api/diagrams/none.svg", 404, 404],
+  "/licenses/$name": ["/licenses/OFL-1.1.txt", 200, 200],
+  "/api/oidc/callback": ["/api/oidc/callback?code=made-up&state=made-up", 303, 303],
+  "/admin": ["/admin", 307, 404, 200, 307],
+  "/admin/users": ["/admin/users", 307, 404, 307, 200],
+  "/admin/invites": ["/admin/invites", 307, 404, 307, 200],
+  "/admin/audit": ["/admin/audit", 307, 404, 307, 200],
+}
 
 const functions = serverFunctions()
 const nameOf = (contract: string) => `${contract.charAt(0).toLowerCase()}${contract.slice(1)}`
@@ -83,8 +106,14 @@ describe("this list", () => {
   })
 })
 
+const issuer = await startIssuer()
+afterAll(() => issuer.stop())
+
 describe("with accounts", () => {
-  const app = useApp({ authMode: "accounts" })
+  const app = useApp({
+    authMode: "accounts",
+    settings: { OIDC_ISSUER: issuer.url, OIDC_CLIENT_ID: client.id, OIDC_CLIENT_SECRET: client.secret },
+  })
   /** "refused", or whatever else came of it. */
   const ask = async (contract: ContractName, headers: Record<string, string>) => {
     const path = functions.get(nameOf(contract))
@@ -102,30 +131,41 @@ describe("with accounts", () => {
       expired: seed(app, "expired", { expiresIn: -1 }),
       disabled: seed(app, "disabled", { disabled: true }),
       user: seed(app, "user"),
+      "user with single sign-on": seed(app, "sso-user", { method: "oidc" }),
       "admin with a password": seed(app, "admin", { role: "admin" }),
+      "admin with single sign-on": seed(app, "sso-admin", { role: "admin", method: "oidc" }),
+    }
+    /** An admin with a password may not link an identity either: it would make them one with single sign-on. */
+    const linking = ["BeginLink", "Unlink"]
+    const expected = (who: string, name: string, capability: string) => {
+      if (capability === "public") return "answered"
+      if (!/^(user|admin)/.test(who)) return "refused"
+      if (who === "admin with a password") {
+        return capability === "admin" || linking.includes(name) ? "forbidden" : "answered"
+      }
+      return capability === "admin" && who !== "admin with single sign-on" ? "forbidden" : "answered"
     }
     const wrong: Array<string> = []
     for (const [who, token] of Object.entries(visitors)) {
-      const isIn = who === "user" || who.startsWith("admin")
+      const isIn = /^(user|admin)/.test(who)
       for (const { name, capability } of all) {
         // It ends the session the others need.
         if (name === "SignOut" && isIn) continue
         const answer = await ask(name, { ...own, ...cookie(token) })
-        if (answer !== (capability === "public" || isIn ? "answered" : "refused")) {
-          wrong.push(`${who}, ${name}: ${answer}`)
-        }
+        if (answer !== expected(who, name, capability)) wrong.push(`${who}, ${name}: ${answer}`)
       }
-      for (const [pattern, [path, signedOut, signedIn]] of Object.entries(pages)) {
+      for (const [pattern, [path, signedOut, signedIn, password = signedIn, sso = signedIn]] of Object.entries(pages)) {
         const { status } = await raw(app, path, { headers: cookie(token) })
-        if (status !== (isIn ? signedIn : signedOut)) wrong.push(`${who}, ${pattern}: ${status}`)
+        const admin = who === "admin with a password" ? password : who === "admin with single sign-on" ? sso : null
+        if (status !== (admin ?? (isIn ? signedIn : signedOut))) wrong.push(`${who}, ${pattern}: ${status}`)
       }
     }
     expect(wrong).toEqual([])
-    expect(withDatabase(app, (db) => db.prepare("SELECT count(*) AS n FROM users").get())).toEqual({ n: 4 })
+    expect(withDatabase(app, (db) => db.prepare("SELECT count(*) AS n FROM users").get())).toEqual({ n: 6 })
   })
 
   it("no call is taken from another site, from a form, or for another learner", async () => {
-    const token = seed(app, "ada")
+    const token = seed(app, "ada", { role: "admin", method: "oidc" })
     const session = cookie(token)
     const wrong: Array<string> = []
     const { "x-umilka-request": _, ...noHeader } = own
@@ -153,7 +193,7 @@ describe("with accounts", () => {
   })
 
   it("input that is malformed, oversized or more than was asked for is refused and not repeated", async () => {
-    const session = cookie(seed(app, "ada"))
+    const session = cookie(seed(app, "ada", { role: "admin", method: "oidc" }))
     const post = async (name: ContractName, body: string) => {
       const { status, body: text } = await raw(app, functions.get(nameOf(name)) ?? "", {
         ...{ method: "POST", body, headers: { ...own, ...session } },
@@ -177,12 +217,46 @@ describe("with accounts", () => {
       ["CreateAccount", { ...account, token: "t".repeat(65) }],
       ["ChangePassword", { current: password, next: "short" }],
       ["InspectLink", { token: "t", purpose: "admin" }],
+      ["BeginSignOn", { to: "/".repeat(1_001) }],
+      ["BeginAccount", { token: "t".repeat(43), purpose: "reset", username: "eve", displayName: "Eve" }],
+      ["CreateInvite", { role: "owner" }],
+      ["RevokeInvite", { id: "0".repeat(63) }],
+      ["SetDisabled", { userId: "ada", disabled: true }],
+      ["GetUsers", { after: "x".repeat(65) }],
+      ["GetAuditLog", { before: 1.5 }],
     ]
     for (const [name, input] of bad) expect(await post(name, bodyOf(input))).toEqual([400, "Bad request"])
     for (const body of ["", "{", "null", "[]", '{"data":{}}']) {
       expect(await post("SignIn", body)).toEqual([400, "Bad request"])
     }
     expect((await post("SignIn", "x".repeat(1024 * 1024 + 1)))[0]).toBe(413)
+  })
+})
+
+describe("where an admin needs no single sign-on", () => {
+  const app = useApp({ authMode: "accounts" })
+
+  it("a password is enough for an admin, and still nothing for a learner", async () => {
+    const wrong: Array<string> = []
+    const visitors = { user: seed(app, "user"), admin: seed(app, "admin", { role: "admin" }) }
+    for (const [who, token] of Object.entries(visitors)) {
+      const headers = cookie(token)
+      for (const { name, capability } of all) {
+        if (capability !== "admin") continue
+        const path = functions.get(nameOf(name)) ?? ""
+        const { body } = await raw(app, path, {
+          ...{ method: "POST", headers: { ...own, ...headers }, body: bodyOf(inputs[name]) },
+        })
+        if (body.includes('"Forbidden"') !== (who === "user")) wrong.push(`${who}, ${name}: ${body}`)
+      }
+      for (const path of ["/admin/users", "/admin/invites", "/admin/audit"]) {
+        const { status } = await raw(app, path, { headers })
+        if (status !== (who === "user" ? 404 : 200)) wrong.push(`${who}, ${path}: ${status}`)
+      }
+    }
+    expect(wrong).toEqual([])
+    // Without an issuer there is nothing to come back from.
+    expect((await raw(app, "/api/oidc/callback?code=x&state=x")).status).toBe(404)
   })
 })
 
@@ -195,15 +269,15 @@ describe("with the development learner", () => {
       const { status, body } = await raw(app, path, { method: "POST", headers: own, body: bodyOf(inputs[name]) })
       expect(status, name).toBe(200)
       const about =
-        capability === "account"
+        capability === "account" || capability === "admin"
           ? "Forbidden"
-          : /^(SignIn|SignOut|InspectLink|CreateAccount|ResetPassword)$/.test(name)
+          : /^(SignIn|SignOut|InspectLink|CreateAccount|ResetPassword|BeginSignOn|BeginAccount)$/.test(name)
             ? "NotFound"
             : null
       expect(body.includes('"Unauthenticated"'), name).toBe(false)
       if (about !== null) expect(body, name).toContain(`"${about}"`)
     }
-    for (const path of ["/sign-in", "/setup", "/invite", "/reset"]) {
+    for (const path of ["/sign-in", "/setup", "/invite", "/reset", "/api/oidc/callback", "/admin", "/admin/users"]) {
       expect((await raw(app, path)).status, path).toBe(404)
     }
     expect((await raw(app, "/")).body).not.toContain("/sign-in")

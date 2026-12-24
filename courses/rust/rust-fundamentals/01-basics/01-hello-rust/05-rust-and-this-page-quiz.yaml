@@ -2,22 +2,24 @@ id: rust-and-this-page-quiz
 kind: quiz
 title: Rust, and running it here
 questions:
-  - id: where-it-runs
+  - id: what-works-here
     type: single-choice
-    prompt: When you press **Run**, where does your program run?
+    prompt: >-
+      Programs here run in your browser, and cannot read the keyboard, files or the network. Which
+      of these programs shows all of its output when you press **Run**?
     options:
       - id: a
-        text: On the server that compiled it
-        feedback: The server only compiles it. Look again at the second of the three things that happen.
+        text: One that reads its numbers from a file, `data.txt`, and adds them up
+        feedback: A program here cannot open a file, so it has no numbers to add.
       - id: b
-        text: In your browser, as WebAssembly
+        text: One that works out the squares of 1 to 20 and prints them
       - id: c
-        text: On a machine of its own, kept for you
-        feedback: No machine is kept for you. The compiled program comes back to the page.
+        text: One that asks for your name and then greets you
+        feedback: A program here cannot read the keyboard, so it never gets a name.
     answer: b
     explanation: |
-      A server compiles your code to WebAssembly, and your browser runs it. That is why
-      programs here cannot read files or the network.
+      A program here gets nothing from outside: everything it prints has to come from its own
+      code. One that computes and prints works; one that waits for a file or for you does not.
   - id: compile-time
     type: multiple-choice
     prompt: Which of these bugs does Rust rule out before the program runs?
@@ -25,32 +27,35 @@ questions:
       - id: a
         text: Using memory after it was freed
       - id: b
-        text: A data race between two threads
-      - id: c
-        text: Reading a variable that was never given a value
-      - id: d
         text: A loop that never ends
         feedback: No compiler can spot every loop that never ends. On this page the time limit stops one.
-      - id: e
+      - id: c
+        text: A data race between two threads
+      - id: d
         text: Subtracting where you meant to add
         feedback: The compiler cannot know what you meant. Tests and checks catch this kind of mistake.
-    answer: [a, b, c]
+      - id: e
+        text: Reading a variable that was never given a value
+    answer: [a, c, e]
     explanation: |
       Use after free, data races and uninitialized variables are among the memory bugs Rust
       prevents at compile time. Endless loops and logic mistakes are still yours to find.
-  - id: printing-forever
+  - id: which-limit-first
     type: single-choice
-    prompt: A program prints a line every millisecond and never stops. What happens when you press **Run**?
+    prompt: >-
+      Each Run here may take 5 seconds and print 64 KiB, which is 65,536 bytes. A program prints a
+      100-byte line in a loop that never ends, as fast as it can. What stops it?
     options:
       - id: a
-        text: It runs until you leave the page
-        feedback: Programs here get 5 seconds and 64 KiB of output.
+        text: The time limit, once 5 seconds have passed
+        feedback: Printing as fast as it can, it reaches 65,536 bytes long before 5 seconds.
       - id: b
-        text: It is stopped after 5 seconds, or sooner if its output passes 64 KiB
+        text: Nothing; it runs until you leave the page
+        feedback: Every Run has its limits, and a program that never ends meets one of them.
       - id: c
-        text: The compiler refuses to compile it
-        feedback: The compiler cannot tell that a program will run forever. The limits stop it while it runs.
-    answer: b
+        text: The output limit, after about 655 lines
+    answer: c
     explanation: |
-      Every Run has 5 seconds and 64 KiB of output. Whichever runs out first stops the program,
-      and the page says which.
+      65,536 bytes hold about 655 lines of 100 bytes, which a loop prints in a moment, so the
+      output limit comes first. The page says which limit stopped a program, so you know whether
+      to print less or do less work.

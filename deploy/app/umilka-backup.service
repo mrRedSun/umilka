@@ -1,0 +1,12 @@
+# The nightly copy of the database. Install: docs/OPERATIONS.md, "Backups".
+[Unit]
+Description=Copy the umilka database
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+# The directory with compose.yaml and .env.
+WorkingDirectory=/opt/umilka
+ExecStart=/usr/bin/docker compose run --rm --no-TTY backup
+TimeoutStartSec=15min

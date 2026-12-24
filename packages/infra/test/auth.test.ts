@@ -42,11 +42,19 @@ describe.each([true, false])("with accounts, when admins need single sign-on: %s
       expect(yield* ask(Redacted.make("t".repeat(43)))).toEqual(nobody)
 
       const learner = yield* join("learner")
-      const admin = yield* join("admin", "admin")
+      // No link makes an admin with a password where they could do nothing: made one afterwards.
+      const admin = yield* join("admin")
+      yield* sql`UPDATE users SET role = 'admin' WHERE username = 'admin'`
+      const seenAs = Effect.map(
+        Auth.use((auth) => auth.whoami(Option.some(admin))),
+        Option.map((visitor) => visitor.admin),
+      )
       expect(yield* ask(learner)).toEqual(user)
       const admits = { ...user, admin: "granted" }
       expect(yield* ask(admin)).toEqual(adminRequireSso ? { ...user, admin: "Forbidden, needs admin-sso" } : admits)
+      expect(yield* seenAs).toEqual(Option.some(adminRequireSso ? "needs-sso" : "yes"))
       yield* sql`UPDATE sessions SET method = 'oidc'`
+      expect(yield* seenAs).toEqual(Option.some("yes"))
       expect(yield* ask(admin)).toEqual(admits)
       expect(yield* ask(learner)).toEqual(user)
 

@@ -1,0 +1,44 @@
+/** To the next version and back on one database, by changing the image in .env. */
+import { afterAll, beforeAll, expect, inject, it } from "vitest"
+import { docker } from "../support/sandbox.ts"
+import { goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { makeStack } from "./stack.ts"
+
+const stack = makeStack()
+beforeAll(() => stack.up())
+afterAll(() => stack.remove())
+
+const migrations = async (): Promise<ReadonlyArray<string>> =>
+  JSON.parse(
+    await stack.inside(`
+      import { DatabaseSync } from "node:sqlite"
+      const rows = new DatabaseSync("/data/app.sqlite").prepare("SELECT name FROM effect_sql_migrations ORDER BY migration_id").all()
+      console.log(JSON.stringify(rows.map(({ name }) => name)))`),
+  )
+
+const image = () => docker(["inspect", `${stack.project}-app-1`, "--format", "{{.Config.Image}}"])
+
+it("keeps every step of a learner who works before the upgrade, on it, and after the way back", async () => {
+  const { images } = inject("surroundings")
+  await setUpAdmin(stack)
+  const learner = await inviteLearner(stack)
+  await goOn(learner, 2)
+  const before = await migrations()
+
+  await stack.compose("run", "--rm", "backup")
+  stack.configure({ APP_IMAGE: images.next })
+  await stack.up()
+  expect(await image()).toBe(images.next)
+  expect(await migrations()).toEqual([...before, "next"])
+  expect(await progress(learner)).toMatch(/^2 of 12/)
+  await goOn(learner, 2)
+
+  stack.configure({ APP_IMAGE: images.app })
+  await stack.up()
+  expect(await image()).toBe(images.app)
+  // Its schema stays the newer one: nothing is undone.
+  expect(await migrations()).toEqual([...before, "next"])
+  expect(await progress(learner)).toMatch(/^4 of 12/)
+  await goOn(learner)
+  expect(await progress(learner)).toMatch(/^6 of 12/)
+})

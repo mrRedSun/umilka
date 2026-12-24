@@ -1,0 +1,11 @@
+[Unit]
+Description=Copy the umilka database every night
+
+[Timer]
+OnCalendar=*-*-* 03:30
+RandomizedDelaySec=10min
+# After a night that was missed, the copy is made at the next boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
