@@ -114,7 +114,7 @@ END
   local accelerator=(-accel "tcg,thread=multi,tb-size=384" -cpu max)
   [ ! -w /dev/kvm ] || accelerator=(-accel kvm -cpu host)
   echo "QEMU with ${accelerator[1]%%,*}: ${cores} CPU, $memory MiB of memory, $disk GB of disk"
-  qemu-system-x86_64 "${accelerator[@]}" -smp "$cores" -m "$memory" -display none -monitor none -serial "file:$work/console.log" \
+  qemu-system-x86_64 "${accelerator[@]}" -smp "$cores" -m "$memory" -display none -monitor none -serial "file:$work/$address/console.log" \
     -device virtio-scsi-pci -drive file=disk.qcow2,if=none,id=disk,cache=unsafe -device scsi-hd,drive=disk \
     -drive file=seed.img,if=ide,format=raw,media=cdrom \
     -netdev "user,id=net,$way_out,$forwards" \
