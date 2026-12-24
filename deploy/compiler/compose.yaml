@@ -1,33 +1,19 @@
 # The production compile sandbox: every job in an nsjail of its own (docs/adr/0002).
 #
-# docs/COMPILE-MACHINE.md sets up its machine from nothing and looks after it. There, compile-machine.sh does
-# all that follows from the app's host.
-#
-# It runs in a directory with this file, seccomp.json, .env and secrets/, as root:
-#
-#   apparmor_parser --replace apparmor.profile      on a host with AppArmor
-#   docker compose up --detach --wait
+# compile-machine.sh runs it on its machine from the app's host, and docs/DEPLOY.md is the way there. What this
+# file needs is all here, for whoever starts it in another way: a directory with this file, seccomp.json, .env
+# and secrets/, and on a host with AppArmor the profile in apparmor.profile, loaded.
 #
 # .env has COMPILER_IMAGE, and COMPILER_LISTEN when the app is on another machine. No secret belongs in it.
-# COMPILER_IMAGE is in the release notes, as ghcr.io/mrredsun/umilka-compiler:<version>@sha256:<digest>.
-# compile-machine.sh checks that digest on the app's host. The machine cannot reach ghcr.io: it gets the image
-# loaded, and names it by its version alone.
 #
 # secrets/ is a directory that only root may enter, with
-#   token      what the app has as COMPILER_TOKEN, 32 characters or more: openssl rand -hex 32
+#   token      what the app has as COMPILER_TOKEN, 32 characters or more
 #   key.pem    the key of the service's certificate
-#   cert.pem   the certificate, which is no secret
+#   cert.pem   the certificate, which is no secret. certificates.sh makes both, and the CA that the app pins
 # Compose mounts such files as they are, with the owner and the mode they have on the host. So token and
-# key.pem belong to user 10001, the service's, with mode 0400. Nobody else has to be able to read them:
-#   install -o 10001 -g 10001 -m 0400 <file> secrets/
+# key.pem belong to user 10001, the service's, with mode 0400. Nobody else has to be able to read them.
 #
-# certificates.sh makes the private CA, which the app pins, and the certificate:
-#   ./certificates.sh ca <ca directory>                                      once, on the app's host
-#   ./certificates.sh certificate <ca directory> secrets <name or address>   now, and again to renew
-#
-# The service reads its files when it starts. This puts a new certificate or a new token to use, and
-# interrupts the jobs that run. After a new certificate the app needs no change. After a new token it
-# needs the same one:
+# The service reads its files when it starts, so a new certificate or token needs a new container:
 #   docker compose up --detach --wait --force-recreate compiler
 #
 # Two containers from one image, so nothing that handles a job shares a container with the token:
