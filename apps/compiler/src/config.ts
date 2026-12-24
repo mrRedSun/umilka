@@ -23,6 +23,8 @@ const ServiceVariables = Config.all({
   tokenFile: Config.option(Config.String("COMPILER_TOKEN_FILE")),
   certFile: Config.option(Config.String("TLS_CERT_FILE")),
   keyFile: Config.option(Config.String("TLS_KEY_FILE")),
+  /** Listens on this Unix socket instead of a port. */
+  socket: Config.option(Config.String("COMPILER_SOCKET")),
   port: Config.Port("PORT").pipe(Config.withDefault(8080)),
   slots: count("COMPILER_SLOTS", 1, 2),
   /** None: the app has the queue. For whoever asks a worker without one, such as several apps in a test. */
@@ -36,7 +38,8 @@ export const orRefuseToStart = <A, R>(ready: Effect.Effect<A, SandboxFault, R>):
   Effect.mapError(ready, ({ detail }) => new ConfigRefused({ message: detail }))
 
 /** What is wrong with the variables themselves, before a file is opened. */
-const refusals = ({ appEnv, jail, token, tokenFile, certFile, keyFile }: Config.Success<typeof ServiceVariables>) => {
+const refusals = (variables: Config.Success<typeof ServiceVariables>) => {
+  const { appEnv, jail, socket, token, tokenFile, certFile, keyFile } = variables
   const production = appEnv === "production"
   const problems: Array<string> = []
   const need = (name: string, value: Option.Option<unknown>, needed: boolean) => {
@@ -45,6 +48,14 @@ const refusals = ({ appEnv, jail, token, tokenFile, certFile, keyFile }: Config.
   // The dev jail keeps nothing confidential.
   if (production && jail === "dev") {
     problems.push("JAIL=dev isolates nothing and is refused with APP_ENV=production")
+  }
+  if (Option.isSome(socket)) {
+    const useless: ReadonlyArray<Option.Option<unknown>> = [token, tokenFile, certFile, keyFile]
+    // Whoever gives it one believes that it is asked for.
+    if (useless.some(Option.isSome)) {
+      problems.push("COMPILER_SOCKET takes no token and no certificate: whoever may open the socket may compile")
+    }
+    return problems
   }
   if (production && Option.isSome(token)) {
     problems.push("COMPILER_TOKEN is refused with APP_ENV=production, because docker inspect shows it")
@@ -80,11 +91,16 @@ const readTls = Effect.fnUntraced(function* (certFile: string, keyFile: string) 
   return { cert, key: Redacted.make(key) } satisfies Tls
 })
 
-/** Fails with every broken rule at once. In production the token and the key come from files alone. */
+/**
+ * Fails with every broken rule at once. In production the token and the key come from files alone. Only on a
+ * Unix socket is there no token: no other machine gets there, and the file system says who does.
+ */
 export const serviceConfig = Effect.gen(function* () {
-  const { token: given, tokenFile, certFile, keyFile, ...config } = yield* ServiceVariables
-  const problems = refusals({ token: given, tokenFile, certFile, keyFile, ...config })
+  const variables = yield* ServiceVariables
+  const problems = refusals(variables)
   if (problems.length > 0) return yield* new ConfigRefused({ message: problems.join("; ") })
+  const { token: given, tokenFile, certFile, keyFile, socket, port, ...config } = variables
+  if (Option.isSome(socket)) return { ...config, listen: { path: socket.value }, token: undefined, tls: undefined }
 
   const token = Option.isSome(tokenFile)
     ? yield* contentOf("COMPILER_TOKEN_FILE", tokenFile.value)
@@ -96,7 +112,7 @@ export const serviceConfig = Effect.gen(function* () {
   }
   const tls =
     Option.isSome(certFile) && Option.isSome(keyFile) ? yield* readTls(certFile.value, keyFile.value) : undefined
-  return { ...config, token: Redacted.make(token), tls }
+  return { ...config, listen: { port }, token: Redacted.make(token), tls }
 })
 export type ServiceConfig = Effect.Success<typeof serviceConfig>
 

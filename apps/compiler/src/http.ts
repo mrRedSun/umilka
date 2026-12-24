@@ -1,4 +1,5 @@
 /** What the service and the jails share: a bounded HTTP server, JSON logs and a clean stop. */
+import { chmod, rm } from "node:fs/promises"
 import { createServer } from "node:http"
 import { createServer as createTlsServer } from "node:https"
 import type { ListenOptions } from "node:net"
@@ -41,6 +42,16 @@ export const boundedServer = (listen: ListenOptions, tls?: Tls) =>
       { ...listen, disablePreemptiveShutdown: true },
     ),
     Layer.succeed(HttpIncomingMessage.MaxBodySize, ByteSize.fromInputUnsafe(maxBodyBytes)),
+  )
+
+/** The same on a Unix socket, which its user and its group may open. */
+export const socketServer = (path: string) =>
+  Layer.unwrap(
+    // A killed container leaves its socket file behind, and listening on it again would fail.
+    Effect.as(
+      Effect.promise(() => rm(path, { force: true })),
+      Layer.effectDiscard(Effect.promise(() => chmod(path, 0o660))).pipe(Layer.provideMerge(boundedServer({ path }))),
+    ),
   )
 
 export const runService = <E>(service: Layer.Layer<never, E>): void =>

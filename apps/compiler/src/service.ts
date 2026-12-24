@@ -1,6 +1,5 @@
 /**
- * The HTTP side: checks the token, the job and the queue, and asks the jail. Holds the token and
- * never runs a compiler itself.
+ * The HTTP side: checks the token, the job and the queue, and asks the jail. Never runs a compiler itself.
  */
 import { createHash, timingSafeEqual } from "node:crypto"
 import {
@@ -25,12 +24,15 @@ export const tokenMatches = (given: string, expected: Redacted.Redacted<string>)
   return timingSafeEqual(digest(given), digest(Redacted.value(expected)))
 }
 
-export const AuthLive = (token: Redacted.Redacted<string>): Layer.Layer<SandboxAuth> =>
+/** Without a token everybody gets in who reaches the service, which only a Unix socket allows (config.ts). */
+export const AuthLive = (token: Redacted.Redacted<string> | undefined): Layer.Layer<SandboxAuth> =>
   Layer.succeed(
     SandboxAuth,
     SandboxAuth.of({
       bearer: (handler, { credential }) =>
-        tokenMatches(Redacted.value(credential), token) ? handler : Effect.fail(new SandboxDenied()),
+        token === undefined || tokenMatches(Redacted.value(credential), token)
+          ? handler
+          : Effect.fail(new SandboxDenied()),
     }),
   )
 
