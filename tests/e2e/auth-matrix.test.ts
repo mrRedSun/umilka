@@ -46,9 +46,9 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   BeginAccount: { token: "t".repeat(43), purpose: "invite", username: "eve", displayName: "Eve" },
   BeginLink: {},
   Unlink: { provider: "https://sso.example.org/", subject: "nobody" },
-  GetUsers: { after: null },
+  GetUsers: { after: null, search: "a" },
   GetInvites: {},
-  GetAuditLog: { before: null },
+  GetAuditLog: { before: null, user: "admin", action: "sign-in" },
   CreateInvite: { role: "user" },
   RevokeInvite: { id: "0".repeat(64) },
   CreateReset: { userId: "0".repeat(26) },
@@ -224,8 +224,11 @@ describe("with accounts", () => {
       ["RevokeInvite", { id: "0".repeat(63) }],
       ["SetDisabled", { userId: "ada", disabled: true }],
       ["SetRole", { userId: "0".repeat(26), role: "owner" }],
-      ["GetUsers", { after: "x".repeat(65) }],
-      ["GetAuditLog", { before: 1.5 }],
+      ["GetUsers", { after: "x".repeat(65), search: null }],
+      ["GetUsers", { after: null, search: "x".repeat(65) }],
+      ["GetAuditLog", { before: 1.5, user: null, action: null }],
+      ["GetAuditLog", { before: null, user: "x".repeat(65), action: null }],
+      ["GetAuditLog", { before: null, user: null, action: "made-up" }],
     ]
     for (const [name, input] of bad) expect(await post(name, bodyOf(input))).toEqual([400, "Bad request"])
     for (const body of ["", "{", "null", "[]", '{"data":{}}']) {
