@@ -18,7 +18,8 @@ first where it runs.
 | Compiles at once | one | one for each VM. You can add more at any time |
 | Steps you skip | [5b](#5b-the-compiler-in-small-vms) | [5a](#5a-the-compiler-on-the-same-machine) |
 
-You can begin with one machine and move the compiler into a VM later. Accounts and progress stay.
+You can begin with one machine and [move the compiler into a VM](#move-the-compiler-into-a-vm-later) later. Accounts
+and progress stay.
 
 **Everything on one machine:**
 
@@ -120,10 +121,10 @@ TAG=$(git describe --tags --always) docker buildx bake
 docker image ls 'umilka/*'
 ```
 
-You see `umilka/umilka-app` and `umilka/umilka-compiler`, both with the same tag. Their names, such as
-`umilka/umilka-app:v0.1.0`, are what steps 4 and 5 ask for.
+You see the names of two images, such as `umilka/umilka-app:v0.1.0` and `umilka/umilka-compiler:v0.1.0`. If you wrote
+`main`, there is a short row of letters and digits after the colon. Steps 4 and 5 ask for these names.
 
-**Or download them,** if the owner of the repository gave you access. Make a token on GitHub that may do nothing
+**Or let Docker download them,** if the owner of the repository gave you access. Make a token on GitHub that may do nothing
 but read packages (a classic token with `read:packages`), and paste it when the command asks for a password:
 
 ```sh
@@ -131,7 +132,8 @@ docker login ghcr.io --username <your GitHub name>
 ```
 
 You see `Login Succeeded`. The names of both images are in the notes of the release. They look like
-`ghcr.io/mrredsun/umilka-app:0.1.0@sha256:<digest>`. Copy them with everything after the `@`.
+`ghcr.io/mrredsun/umilka-app:0.1.0@sha256:<digest>`. Use them in steps 4 and 5, with everything after the `@`. Docker
+downloads them when it needs them.
 
 ## 3. The identity provider
 
@@ -159,7 +161,7 @@ curl -s https://id.example.com/.well-known/openid-configuration | grep -o '"issu
 
 You see a line like `"issuer":"https://id.example.com"`. The part in the second pair of quotes is the issuer, with a
 `/` at the end if there is one. When nothing appears, the address has a longer path: look for "issuer" or
-"discovery" in the provider's documentation.
+"discovery" in the provider's documentation, and put that path in front of `/.well-known`.
 
 ## 4. The settings
 
@@ -229,7 +231,7 @@ cd /opt/umilka-compiler
 ./compile-machine.sh keys
 ```
 
-The last line you see begins with `ssh-ed25519`. It is a public key. You need it two steps from here.
+The last line you see begins with `ssh-ed25519`. It is a public key. You need it when you make [the VM](#the-vm).
 
 ```sh
 editor .env
@@ -243,6 +245,8 @@ COMPILER_IMAGE=umilka/umilka-compiler:v0.1.0
 ```
 
 #### The firewall of Proxmox
+
+*This step and the next one are written from the documentation of Proxmox, and were not tried on a real host yet.*
 
 The rules that lock the VM in count only when the firewall of the whole datacenter is on. Look, on the **Proxmox
 host**, as root:
@@ -341,6 +345,10 @@ The `start` runs it once, now, and takes a minute or so. The end of the log is t
 
 ## 6. Start the app
 
+Does the certificate of your identity provider come from a CA of your own? Then add
+[one more file](OPERATIONS.md#an-identity-provider-with-a-private-ca) first. With a certificate that every browser
+accepts, go on.
+
 **Everything on one machine:**
 
 ```sh
@@ -358,19 +366,17 @@ starts the app:
 **Both.** The command returns when the app is healthy, after half a minute at most. See for yourself:
 
 ```sh
+curl --write-out '\n' http://127.0.0.1:3000/healthz
 cd /opt/umilka
-curl http://127.0.0.1:3000/healthz
 docker compose logs --no-log-prefix app | grep 'a compile worker'
 ```
 
-The first answer is `ok`. The second is a line with `a compile worker is up`. If it says `does not answer` or
+The first answer is `ok`. The second is a line with `a compile worker is up`. A "compile worker" is the app's name for
+a place where the compiler runs. If the line says `does not answer` or
 `must not be used`, the reason is in the same line, under `detail`.
 
 If the app does not start, `docker compose logs app` has a line that begins with `cannot start:` or names the setting
 that is wrong. Correct it in `.env` and start the app again with `docker compose up --detach --wait`.
-
-An identity provider whose certificate comes from a private CA needs
-[one more file](OPERATIONS.md#an-identity-provider-with-a-private-ca).
 
 ## 7. The address and https
 
@@ -403,7 +409,7 @@ certificate by itself from then on. With it you accept the terms of Let's Encryp
 
 ```sh
 certbot --nginx --domain umilka.example.com --email you@example.com --agree-tos --no-eff-email
-curl https://umilka.example.com/healthz
+curl --write-out '\n' https://umilka.example.com/healthz
 ```
 
 The answer is `ok`.
@@ -523,3 +529,24 @@ compiling goes on while the first one restarts. It takes about ten minutes.
 
 The nightly run looks after both from now on, one after the other. Repeat this for a third one.
 [Taking one away](COMPILE-MACHINE.md#take-one-away) is in the other document.
+
+## Move the compiler into a VM later
+
+For somebody who began with everything on one machine. The site is away for less than a minute, at the end.
+
+1. Do all of [5b](#5b-the-compiler-in-small-vms). The app does not notice.
+2. Stop the app and the compiler beside it. Without `--volumes`, so the data stays:
+
+   ```sh
+   cd /opt/umilka
+   docker compose down
+   ```
+
+3. Take the compiler on this machine out of the settings, and start the app with the VM:
+
+   ```sh
+   sed -i -E 's/^(COMPOSE_FILE|COMPILER_IMAGE)=/#&/' .env
+   /opt/umilka-compiler/compile-machine.sh app
+   ```
+
+4. Look for `a compile worker is up`, as in [step 6](#6-start-the-app).
