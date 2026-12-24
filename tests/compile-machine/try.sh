@@ -156,6 +156,7 @@ follow "Add a second compile machine" 2
 follow "Add a second compile machine" 3
 app_has "the app uses both" 2
 follow "Add a second compile machine" 4
+cd "$control"
 refused "ssh asks which of the two" "which machine?" ./compile-machine.sh ssh uptime
 refused "an address that is not in the list is a mistake" "is not in MACHINES" ./compile-machine.sh update 192.0.2.99
 
