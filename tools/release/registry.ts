@@ -26,20 +26,22 @@ export type Fetch = (
 ) => Promise<Response>
 
 /**
- * What a stranger gets for `reference`, a tag or a digest. Registries that hand out tokens may give one to
- * anybody, so having a token says nothing: the manifest has to be asked for with it. Any answer that is
- * neither the image nor a refusal is an error, because "could not tell" must not pass for "private".
+ * What a stranger gets for `reference`, a tag or a digest, or without one for the list of tags: that tells
+ * whether the package is public before it has the tag in question. Registries that hand out tokens may give one to
+ * anybody, so having a token says nothing: the thing itself has to be asked for with it. Any answer that is
+ * neither the thing nor a refusal is an error, because "could not tell" must not pass for "private".
  */
 export const isPublic = async (
   registry: Registry,
   image: Image,
-  reference: string,
+  reference?: string,
   request: Fetch = fetch,
 ): Promise<boolean> => {
   const get = (url: string, headers: Record<string, string> = {}) =>
     request(url, { headers, signal: AbortSignal.timeout(30_000) })
   const refused = ({ status }: Response) => status === 401 || status === 403 || status === 404
-  const url = `${isLocal(registry) ? "http" : "https"}://${registry.host}/v2/${registry.owner}/${image}/manifests/${reference}`
+  const path = reference === undefined ? "tags/list" : `manifests/${reference}`
+  const url = `${isLocal(registry) ? "http" : "https"}://${registry.host}/v2/${registry.owner}/${image}/${path}`
   const unclear = (what: string, { status }: Response) =>
     new Error(`cannot tell whether ${nameOf(registry, image)} is private: ${what} answered ${status}`)
 

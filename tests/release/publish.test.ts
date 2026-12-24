@@ -111,8 +111,10 @@ describe("a release", () => {
     const archives = writeArchives(work, "1.0.0", commit)
     const pushed = publish(registry, credentials, { archives, version: "1.0.0", commit })
     await expect(pushed).rejects.toThrow(`${nameOf(registry, "umilka-app")} IS PUBLIC`)
-    const again = publish(registry, credentials, { archives, version: "1.0.0", commit })
+    const next = { version: "1.0.1", commit: "d".repeat(40) }
+    const again = publish(registry, credentials, { archives: writeArchives(work, next.version, next.commit), ...next })
     await expect(again).rejects.toThrow("Nothing was pushed")
+    for (const tag of [next.version, next.commit]) expect(await pull(registry, "umilka-app", tag)).toBe(404)
   })
 
   it("fails with a wrong password", async () => {

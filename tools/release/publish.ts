@@ -88,16 +88,16 @@ export const publish = async (registry: Registry, credentials: Credentials, rele
         )
     }
 
+    for (const image of images)
+      if (await isPublic(registry, image))
+        throw new Error(`${nameOf(registry, image)} is public. Nothing was pushed. Make the package private first.`)
     const pushes = plan(release, digests)
     const present = pushes.map((push) => ({ ...push, now: digestAt(push.image, push.tag) }))
-    for (const { image, tag, digest, now } of present) {
+    for (const { image, tag, digest, now } of present)
       if (now !== undefined && now !== digest)
         throw new Error(
           `${nameOf(registry, image)}:${tag} exists and is another image (${now}). Release a new version.`,
         )
-      if (await isPublic(registry, image, tag))
-        throw new Error(`${nameOf(registry, image)} is public. Nothing was pushed. Make the package private first.`)
-    }
     for (const { archive, image, tag, now } of present) {
       if (now !== undefined) continue
       call(
