@@ -86,7 +86,8 @@ services:
       interval: 5m
       timeout: 15s
       retries: 3
-      start_period: 1m
+      # Until the first good answer, for a machine that has to read everything from its disk.
+      start_period: 5m
       start_interval: 500ms
 
   jail:
