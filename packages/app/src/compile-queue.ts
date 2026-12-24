@@ -123,10 +123,13 @@ export const makeCompileQueue = (places: number): Effect.Effect<InTurn, never, C
       yield* call
     }).pipe(Effect.catchTag("CompilerUnavailable", sendAway), Effect.forever, Effect.forkScoped)
 
-    /** A slot, and how many waited. Called where nothing interrupts; only the wait itself is `restore`d. */
+    /**
+     * A slot, and how many waited. `goOn` runs as soon as the job has a slot or a place in the line. Called where nothing
+     * interrupts; only the wait itself is `restore`d.
+     */
     const slotFor = Effect.fnUntraced(function* (
       turn: Turn,
-      { again, leftMs }: { readonly again: boolean; readonly leftMs: number },
+      { again, leftMs, goOn }: { readonly again: boolean; readonly leftMs: number; readonly goOn: Effect.Effect<void> },
       restore: <A, E, R>(wait: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>,
     ) {
       const late = again
@@ -135,7 +138,10 @@ export const makeCompileQueue = (places: number): Effect.Effect<InTurn, never, C
       if (leftMs <= 0) return yield* late
       if (line.size === 0) {
         const slot = yield* workers.take
-        if (Option.isSome(slot)) return { slot: slot.value, queued: 0 }
+        if (Option.isSome(slot)) {
+          yield* goOn
+          return { slot: slot.value, queued: 0 }
+        }
       }
       // A job that comes back had its place already.
       if (!again && line.size >= places) return yield* new CompilerBusy()
@@ -143,6 +149,7 @@ export const makeCompileQueue = (places: number): Effect.Effect<InTurn, never, C
       line.add(job, again)
       const queued = line.size
       somebodyWaits.openUnsafe()
+      yield* goOn
       const leave = Effect.suspend(() => (line.remove(job) ? Effect.void : (job.slot?.release ?? Effect.void)))
       const slot = yield* restore(
         Deferred.await(job.called).pipe(Effect.timeoutOrElse({ duration: leftMs, orElse: () => Effect.fail(late) })),
@@ -151,19 +158,22 @@ export const makeCompileQueue = (places: number): Effect.Effect<InTurn, never, C
     })
 
     return (turn, use) =>
-      Effect.flatMap(Clock.currentTimeMillis, (cameAt) => {
-        const once = (again: boolean) =>
-          Effect.uninterruptibleMask((restore) =>
+      Effect.flatMap(Clock.currentTimeMillis, (cameAt) =>
+        Effect.uninterruptibleMask((restore) => {
+          const attempt = (again: boolean, goOn: Effect.Effect<void>): ReturnType<typeof use> =>
             Effect.gen(function* () {
               const from = yield* Clock.currentTimeMillis
-              const { slot, queued } = yield* slotFor(turn, { again, leftMs: cameAt + maxWaitMs - from }, restore)
+              const { slot, queued } = yield* slotFor(turn, { again, leftMs: cameAt + maxWaitMs - from, goOn }, restore)
               const waitMs = (yield* Clock.currentTimeMillis) - from
-              return yield* restore(use(slot, { queued, waitMs })).pipe(Effect.ensuring(slot.release))
-            }),
+              return yield* restore(use(slot, { queued, waitMs })).pipe(
+                // It is in the line again before its slot is free, so nobody gets in between.
+                Effect.catchTag("WorkerLost", (lost) => (again ? Effect.fail(lost) : attempt(true, slot.release))),
+                Effect.ensuring(slot.release),
+              )
+            })
+          return attempt(false, Effect.void).pipe(
+            Effect.catchTag("WorkerLost", ({ detail }) => Effect.fail(new CompilerUnavailable({ detail }))),
           )
-        return once(false).pipe(
-          Effect.catchTag("WorkerLost", () => once(true)),
-          Effect.catchTag("WorkerLost", ({ detail }) => Effect.fail(new CompilerUnavailable({ detail }))),
-        )
-      })
+        }),
+      )
   })

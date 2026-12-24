@@ -4,7 +4,7 @@ import { CompilerUnavailable, compileBudget, Execution, Learning } from "@worksp
 import { CourseId, StepId } from "@workspace/domain"
 import { Deferred, Effect, Fiber } from "effect"
 import { TestClock } from "effect/testing"
-import { compiled, learner, logged, makeApp, sourceFiles, technology } from "./support.ts"
+import { compiled, fakeWorker, learner, logged, makeApp, sourceFiles, technology } from "./support.ts"
 
 const run = (main: string) =>
   Effect.gen(function* () {
@@ -44,6 +44,27 @@ describe("the log", () => {
       expect(only(lines, "compile")[0]).toEqual({
         ...{ message: "compile", purpose: "run", cached: false, outcome: "compiled" },
       })
+    }),
+  )
+
+  it.effect("names the worker that was lost, and the one that had the job next", () =>
+    Effect.gen(function* () {
+      const [one, two] = [fakeWorker({ compile: () => Effect.never }), fakeWorker()]
+      const lines = yield* logged(
+        Effect.gen(function* () {
+          yield* settle
+          const job = yield* Effect.forkChild(run("a"))
+          yield* settle
+          yield* TestClock.adjust(200)
+          yield* one.stop
+          yield* Fiber.join(job)
+        }).pipe(Effect.provide(makeApp({ workers: [one.worker, two.worker] }))),
+      )
+      expect(only(lines, "sandbox")).toEqual([
+        { message: "sandbox", worker: 1, workersUp: 2, queued: 0, waitMs: 0, compileMs: 200, outcome: "lost" },
+        { message: "sandbox", worker: 2, workersUp: 1, queued: 0, waitMs: 0, compileMs: 0, outcome: "compiled" },
+      ])
+      expect(only(lines, "compile")).toHaveLength(1)
     }),
   )
 

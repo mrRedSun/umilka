@@ -106,10 +106,11 @@ export const makeCompilePool = (
       })
     /** Something went wrong with a job. The worker gets no other one until it has answered a new question. */
     const doubt = (member: Member) =>
-      Effect.suspend(() => {
+      Effect.gen(function* () {
         member.doubts += 1
+        yield* takeDown(member)
+        // Last, because the watching fiber may go on at once, and it asks only a worker that is down or idle.
         member.askNow.openUnsafe()
-        return takeDown(member)
       })
 
     const say = (member: Member, line: string, more: Readonly<Record<string, unknown>>, isGood: boolean) => {

@@ -58,11 +58,13 @@ const compile = (url: URL | ReadonlyArray<URL>, production = false, caFile: stri
   Effect.runPromise(
     Effect.result(
       CompileWorkers.use((workers) =>
-        Effect.gen(function* () {
-          const slot = yield* workers.take
-          const nobody = Effect.fail({ _tag: "nobody" as const })
-          return yield* Effect.result(Option.isNone(slot) ? nobody : slot.value.compile(unit))
-        }),
+        Effect.result(
+          Effect.gen(function* () {
+            const slot = yield* workers.take
+            if (Option.isNone(slot)) return yield* Effect.fail({ _tag: "nobody" as const })
+            return yield* slot.value.compile(unit)
+          }),
+        ),
       ).pipe(
         Effect.provide(
           CompileWorkersRemote({

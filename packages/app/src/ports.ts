@@ -386,8 +386,8 @@ export const isCacheable = (output: CompilerOutput): output is CacheableOutput =
   output._tag !== "LimitExceeded" || output.limit === "output"
 
 /**
- * A place for one job on a compile worker, taken. Whoever has it gives it back, once: as long as they do
- * not, nobody else gets it.
+ * A place for one job on a compile worker, taken. Nobody else gets it until whoever has it gives it back.
+ * Giving it back a second time does nothing.
  */
 export interface CompileSlot {
   /** Which worker, by its place in the settings, from 1. For the log. */
