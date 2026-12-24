@@ -188,7 +188,7 @@ describe("requests", () => {
 
   it("without a session reach the course page, the credits and the licences", async () => {
     for (const path of ["/courses/rust-fundamentals", "/credits"]) expect((await raw(app, path)).status).toBe(200)
-    for (const name of ["Apache-2.0", "CC-BY-4.0", "OFL-1.1"]) {
+    for (const name of ["Apache-2.0", "CC-BY-4.0", "OFL-1.1-Mona-Sans", "OFL-1.1-Handjet", "shadcn-ui"]) {
       const { status, body, headers } = await raw(app, `/licenses/${name}.txt`)
       expect([status, headers["content-type"]]).toEqual([200, "text/plain; charset=utf-8"])
       expect(body).toBe(readFileSync(join(import.meta.dirname, "../../LICENSES", `${name}.txt`), "utf8"))

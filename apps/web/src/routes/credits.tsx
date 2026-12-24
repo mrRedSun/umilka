@@ -30,12 +30,12 @@ function Credits() {
   const compiler = images?.compiler.filter((part) => !isInPrograms(part)) ?? []
   return (
     <Page>
-      <h1 className="font-semibold text-3xl">Credits and licences</h1>
-      <p className="mt-3 text-lg text-muted-foreground">
+      <h1>Credits and licences</h1>
+      <p className="mt-4 text-muted-foreground">
         This site stands on other people's work. Here is whose, and under which terms.
       </p>
 
-      <h2 className="mt-12 font-semibold text-xl">Course material</h2>
+      <h2 className="mt-14">Course material</h2>
       {sources.map((source) => (
         <section key={source.url} aria-label={source.title} className="mt-3">
           <SourceNotice source={source} />
@@ -43,17 +43,44 @@ function Credits() {
       ))}
       <p className="mt-3">Each lesson lists the pages it adapts, what changed, and which steps are new.</p>
 
-      <h2 className="mt-12 font-semibold text-xl">Fonts</h2>
+      <h2 className="mt-14">Fonts</h2>
       <p className="mt-3">
-        IBM Plex Sans and IBM Plex Mono. Copyright © 2017 IBM Corp. with Reserved Font Name "Plex". The official files,
-        unmodified, under the{" "}
-        <a href="/licenses/OFL-1.1.txt" className="link">
-          SIL Open Font License 1.1
+        <a href="https://github.com/github/mona-sans" className="link" rel="noopener noreferrer">
+          Mona Sans and Mona Sans Mono
+        </a>
+        . Copyright 2022 The Mona Sans Project Authors, with Reserved Font Name "Mona". Under the{" "}
+        <a href="/licenses/OFL-1.1-Mona-Sans.txt" className="link">
+          SIL Open Font License 1.1 of Mona Sans
+        </a>
+        .
+      </p>
+      <p className="mt-3">
+        <a href="https://github.com/rosettatype/handjet" className="link" rel="noopener noreferrer">
+          Handjet
+        </a>
+        . Copyright 2018 The Handjet Project Authors. Under the{" "}
+        <a href="/licenses/OFL-1.1-Handjet.txt" className="link">
+          SIL Open Font License 1.1 of Handjet
+        </a>
+        .
+      </p>
+      <p className="mt-3">
+        This site serves parts of them, with fewer characters and styles, under names of their own as the licence asks.
+      </p>
+      <h2 className="mt-14">Components</h2>
+      <p className="mt-3">
+        The buttons, dialogs and other controls began as{" "}
+        <a href="https://ui.shadcn.com" className="link" rel="noopener noreferrer">
+          shadcn/ui
+        </a>
+        , copyright 2023 shadcn, under the{" "}
+        <a href="/licenses/shadcn-ui.txt" className="link">
+          MIT licence
         </a>
         .
       </p>
 
-      <h2 className="mt-12 font-semibold text-xl">In the programs you compile</h2>
+      <h2 className="mt-14">In the programs you compile</h2>
       <p className="mt-3">
         Every program you run here contains parts of the Rust standard library, copyright the Rust Project contributors.
         It is available under the{" "}
@@ -64,7 +91,7 @@ function Credits() {
       </p>
       {images !== null && <PartList parts={programs} />}
 
-      <h2 className="mt-12 font-semibold text-xl">Software on this page</h2>
+      <h2 className="mt-14">Software on this page</h2>
       <p className="mt-3">
         The open-source packages your browser downloads.{" "}
         <a href="/licenses/browser-packages.txt" className="link">
@@ -73,7 +100,7 @@ function Credits() {
       </p>
       <PartList parts={packages} />
 
-      <h2 className="mt-12 font-semibold text-xl">Software on the server</h2>
+      <h2 className="mt-14">Software on the server</h2>
       {images === null ? (
         <p className="mt-3">
           This is a development build. A release lists here everything in its two container images.
@@ -84,9 +111,9 @@ function Credits() {
             This site runs from two container images. Whoever may download them finds the source code of their Debian
             packages next to them, under the same version with "-sources" at its end.
           </p>
-          <h3 className="mt-8 font-semibold">The app</h3>
+          <h3 className="mt-8">The app</h3>
           <PartList parts={images.app} />
-          <h3 className="mt-8 font-semibold">The compiler</h3>
+          <h3 className="mt-8">The compiler</h3>
           <PartList parts={compiler} />
         </>
       )}
