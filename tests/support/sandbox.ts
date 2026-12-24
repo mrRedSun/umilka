@@ -36,11 +36,13 @@ export const docker = async (
   args: ReadonlyArray<string>,
   env: Record<string, string> = {},
   timeout = 0,
+  cwd = process.cwd(),
 ): Promise<string> => {
   const { stdout } = await run("docker", [...args], {
     env: { ...process.env, COMPILER_IMAGE, ...env },
     maxBuffer: 64 * 1024 * 1024,
     timeout,
+    cwd,
   })
   return stdout.trim()
 }
