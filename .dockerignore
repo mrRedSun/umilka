@@ -17,5 +17,7 @@
 !apps/web/server
 !apps/web/scripts
 !courses
+!tools/notices/*.ts
+!tools/release/sources.ts
 !LICENSES
 !NOTICE

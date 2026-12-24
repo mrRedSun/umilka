@@ -18,9 +18,15 @@ Every command runs in the directory that holds `compose.yaml` and `.env`. The ex
   single sign-on. [DESIGN.md](DESIGN.md#registering-the-app-at-a-provider) says how to register it.
 - A running compile service with the nsjail jail, reachable over https, its token, and the certificate
   of the CA that signed its certificate.
-- Access to the app's image. Images are not published yet
-  ([#20](https://github.com/mrRedSun/umilka/issues/20)). Until then, build one from a checkout on the
-  host with `docker build -f apps/web/Dockerfile -t umilka-app:<commit> .` and use that name.
+- Access to the app's image. The packages are private, so sign in once, as root, with a GitHub token that
+  may do nothing but read packages (a classic token with `read:packages`):
+
+  ```sh
+  docker login ghcr.io --username <your GitHub name>
+  ```
+
+  Docker keeps the token in `/root/.docker/config.json`, readable for root. The images and their digests
+  are in the notes of each release ([RELEASES.md](RELEASES.md)).
 
 ## Install
 
@@ -35,7 +41,14 @@ Every command runs in the directory that holds `compose.yaml` and `.env`. The ex
    ```
 
 2. Fill in `.env`. Its comments say what each line is, and
-   [DESIGN.md](DESIGN.md#configuration) lists the other settings.
+   [DESIGN.md](DESIGN.md#configuration) lists the other settings. `APP_IMAGE` is the line from the release
+   notes, version and digest. Docker goes by the digest, so nobody can put another image in its place:
+
+   ```sh
+   APP_IMAGE=ghcr.io/mrredsun/umilka-app:0.1.0@sha256:<digest>
+   ```
+
+   The compile service takes `COMPILER_IMAGE` from the same notes.
 3. Store a copy of `SECRET_KEY` where the backups are not.
 4. Set up the [reverse proxy](#reverse-proxy).
 5. Start the app. The command returns once the app is healthy.
@@ -201,10 +214,10 @@ because compile profiles are only added.
    ```
 
 2. Compare `compose.yaml` and `.env.example` with those of the new release, and take over what changed.
-3. Change `APP_IMAGE` in `.env`, then start it.
+3. Change `APP_IMAGE` in `.env` to the line in the release notes, then start it.
 
    ```sh
-   docker compose pull app      # not for an image you built here
+   docker compose pull app
    docker compose up --detach --wait
    ```
 

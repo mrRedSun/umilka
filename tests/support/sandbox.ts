@@ -16,7 +16,9 @@ import { Effect, Redacted, Result, Schema } from "effect"
 const run = promisify(execFile)
 const file = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url))
 
-const { TEST_JAIL = "dev", COMPILER_IMAGE = "umilka-dev/compiler:local" } = process.env
+const { TEST_JAIL = "dev", TEST_COMPILER_IMAGE } = process.env
+/** TEST_COMPILER_IMAGE is a finished image, such as the one about to be published. It is not built again. */
+const COMPILER_IMAGE = TEST_COMPILER_IMAGE ?? process.env.COMPILER_IMAGE ?? "umilka-dev/compiler:local"
 if (TEST_JAIL !== "dev" && TEST_JAIL !== "nsjail") throw new Error("TEST_JAIL is dev or nsjail")
 /** The jail this run tests. */
 export const jail: "dev" | "nsjail" = TEST_JAIL
@@ -42,8 +44,10 @@ export const docker = async (
 }
 
 /** Once per run, before any stack starts. Both jails are in the one image. */
-export const buildImage = () =>
-  docker(["compose", "-f", devFile, "build", "--quiet"], { COMPILER_TOKEN: "unused while building" })
+export const buildImage = async (): Promise<void> => {
+  if (TEST_COMPILER_IMAGE !== undefined) return
+  await docker(["compose", "-f", devFile, "build", "--quiet"], { COMPILER_TOKEN: "unused while building" })
+}
 
 export interface Sandbox extends CompileClient {
   readonly url: string
@@ -58,10 +62,10 @@ export interface Sandbox extends CompileClient {
 /** Who the processes of a container are. The nsjail container starts as root and does not stay it. */
 const userOf = (service: string) => (service === "jail" ? "65534:65534" : "10001:10001")
 
-export const startSandbox = async (kind = jail): Promise<Sandbox> => {
+export const startSandbox = async (kind = jail, image = COMPILER_IMAGE): Promise<Sandbox> => {
   const project = `${projectPrefix}${randomBytes(4).toString("hex")}`
   const token = randomBytes(32).toString("hex")
-  const env = { COMPILER_PORT: "0", COMPILER_TOKEN: token }
+  const env = { COMPILER_IMAGE: image, COMPILER_PORT: "0", COMPILER_TOKEN: token }
   const compose = (...args: ReadonlyArray<string>) =>
     docker(["compose", "-f", composeFiles[kind], "-p", project, ...args], env)
   const stop = async () => {

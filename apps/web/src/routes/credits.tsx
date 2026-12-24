@@ -1,13 +1,15 @@
 /**
  * Credits and licences: public. The works the courses adapt, the fonts, the Rust standard library
- * that is part of every compiled program, and the software in the browser bundle.
+ * that is part of every compiled program, the software in the browser bundle, and everything in the
+ * two images of this release.
  */
 import { createFileRoute } from "@tanstack/react-router"
 import { SourceNotice } from "../components/attribution.tsx"
+import { PartList } from "../components/part-list.tsx"
 import { Page } from "../components/shell.tsx"
 import { pageTitle } from "../lib/page-title.ts"
 import { call } from "../server/call.ts"
-import { GetCredits } from "../server/contracts.ts"
+import { GetCredits, type PartCredit } from "../server/contracts.ts"
 import { getCredits } from "../server/functions.ts"
 
 export const Route = createFileRoute("/credits")({
@@ -21,7 +23,11 @@ export const Route = createFileRoute("/credits")({
 })
 
 function Credits() {
-  const { sources, packages } = Route.useLoaderData()
+  const { sources, packages, images } = Route.useLoaderData()
+  const inPrograms = new Set(images?.compiler.filter((part) => part.inPrograms).map(({ name }) => name))
+  const isInPrograms = ({ name, within }: PartCredit) => inPrograms.has(within ?? name)
+  const programs = images?.compiler.filter(isInPrograms) ?? []
+  const compiler = images?.compiler.filter((part) => !isInPrograms(part)) ?? []
   return (
     <Page>
       <h1 className="font-semibold text-3xl">Credits and licences</h1>
@@ -56,6 +62,7 @@ function Credits() {
         </a>{" "}
         or the MIT licence.
       </p>
+      {images !== null && <PartList parts={programs} />}
 
       <h2 className="mt-12 font-semibold text-xl">Software on this page</h2>
       <p className="mt-3">
@@ -64,19 +71,25 @@ function Credits() {
           All their licence texts
         </a>
       </p>
-      <ul className="mt-4 gap-x-8 text-sm sm:columns-2">
-        {packages.map(({ name, version, licence }) => (
-          <li
-            key={`${name}@${version}`}
-            className="flex break-inside-avoid justify-between gap-4 border-border border-b py-1.5"
-          >
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              {name} <span className="text-muted-foreground">{version}</span>
-            </span>
-            <span className="shrink-0 text-muted-foreground">{licence}</span>
-          </li>
-        ))}
-      </ul>
+      <PartList parts={packages} />
+
+      <h2 className="mt-12 font-semibold text-xl">Software on the server</h2>
+      {images === null ? (
+        <p className="mt-3">
+          This is a development build. A release lists here everything in its two container images.
+        </p>
+      ) : (
+        <>
+          <p className="mt-3">
+            This site runs from two container images. Whoever may download them finds the source code of their Debian
+            packages next to them, under the same version with "-sources" at its end.
+          </p>
+          <h3 className="mt-8 font-semibold">The app</h3>
+          <PartList parts={images.app} />
+          <h3 className="mt-8 font-semibold">The compiler</h3>
+          <PartList parts={compiler} />
+        </>
+      )}
     </Page>
   )
 }

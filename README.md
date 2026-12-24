@@ -61,7 +61,8 @@ pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, ups
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
 pnpm check:nsjail    # the same against the production jail; needs Docker 28 and cgroup v2
 pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
-pnpm check:deploy    # the app's image as production starts it; needs Docker, nsjail's needs, openssl, Chromium
+pnpm check:deploy    # both images as production starts them; needs Docker, nsjail's needs, openssl, Chromium
+pnpm check:release   # the push of a release, to a registry on this machine; needs Docker
 pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
 pnpm jail:cost       # what a compile job costs in each jail
@@ -143,7 +144,8 @@ exception and its reason.
 
 Deployment is Docker Compose: the app on one host (`deploy/app`) and the compile service in its own VM
 (`deploy/compiler`). [docs/OPERATIONS.md](docs/OPERATIONS.md) is the way to install and run the app.
-Images will be built and published only by CI ([#20](https://github.com/mrRedSun/umilka/issues/20)).
+CI alone publishes the images; [docs/RELEASES.md](docs/RELEASES.md) says how a release is made. To build
+both here: `docker buildx bake`.
 
 ## Content licences
 

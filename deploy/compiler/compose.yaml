@@ -3,6 +3,9 @@
 #   sudo apparmor_parser --replace deploy/compiler/apparmor.profile    # on a host with AppArmor
 #   COMPILER_IMAGE=... COMPILER_TOKEN=... docker compose -f deploy/compiler/compose.yaml up --detach --wait
 #
+# COMPILER_IMAGE is in the release notes, as ghcr.io/mrredsun/umilka-compiler:<version>@sha256:<digest>.
+# The host signs in to ghcr.io first, as docs/OPERATIONS.md says for the app.
+#
 # Two containers from one image, so nothing that handles a job shares a container with the token:
 #   compiler  user 10001, holds the token, answers HTTP, never runs rustc, has no capability
 #   jail      user 65534, runs nsjail, has no network and no secret

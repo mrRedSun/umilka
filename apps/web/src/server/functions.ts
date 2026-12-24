@@ -35,6 +35,7 @@ export const getCredits = createServerFn({ method: "POST" })
       Effect.all({
         sources: Learning.use((l) => l.credits),
         packages: SiteFiles.use(({ packages }) => Effect.succeed(packages)),
+        images: SiteFiles.use(({ images }) => Effect.succeed(images)),
       }),
     ),
   )

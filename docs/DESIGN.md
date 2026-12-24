@@ -850,7 +850,8 @@ set; this is how the platform meets it.
 
 - **Licence texts.** Unmodified copies of both upstream licence files and of the fonts' licence are
   in `LICENSES/`, copied into the image and served at `/licenses/<name>.txt`, with the licences of the
-  npm packages in the browser bundle at `/licenses/browser-packages.txt`.
+  npm packages in the browser bundle at `/licenses/browser-packages.txt` and one file for each part of
+  the two images.
 - **Code headers and change notices.** Adapted code keeps its complete upstream header and
   carries a change notice; original code says so. `content validate` fails otherwise;
   `content upstream` checks "Unmodified" claims byte for byte against the pinned commit.
@@ -867,8 +868,12 @@ set; this is how the platform meets it.
   details above, both licence texts, and the open-source software we distribute: the npm
   packages in the browser bundle (Vite's `build.license` writes their licence file at build
   time; minification keeps legal comments), fonts (IBM Plex, OFL-1.1, the official files unmodified) and icons, the Rust standard library
-  compiled into every program learners download, and the published images' contents (Node,
-  rustc and LLVM, nsjail), from notices the image build generates.
+  compiled into every program learners download, and everything in the two published images.
+- **Notices of the images.** `tools/notices` makes one list for each image while it is built, from the
+  package databases, lock files and licence files of the pinned versions. A part without a licence text,
+  or a file that belongs to no part, fails the build. The app's image takes the compiler's list from the
+  same build (`docker-bake.hcl`), so both are of one commit. The source code that the GPL, LGPL and
+  MPL ask for is published next to the images ([RELEASES.md](RELEASES.md#whose-work-is-in-the-images)).
 - **Dependencies.** CI checks every dependency's licence against an allowlist of permissive
   licences; anything unknown or copyleft fails until a person decides.
 
@@ -913,6 +918,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | `DATA_DIR` | `/data` | SQLite and artifact cache |
 | `CATALOG_DIR` | `/app/catalog` | course bundles, baked into the image |
 | `LICENSES_DIR`, `CLIENT_DIR` | `/app/LICENSES`, `/app/client` | licence texts and the browser half of the build; the app does not start without the texts |
+| `NOTICES_DIR` | `/app/notices` | the lists of what is in the two images. Production does not start without them; a development build has none, and `/credits` says so |
 | `SECRET_KEY` | required | 32 bytes, base64; seals TOTP secrets and the OIDC state cookie |
 | `ADMIN_REQUIRE_SSO` | `true` | must be true in production; true is refused without an issuer, because no admin could do anything |
 | `PASSWORD_LOGIN` | `true` | `false` needs an issuer |
@@ -939,13 +945,14 @@ with its name. Production refuses insecure combinations instead of warning.
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
-| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to an nsjail compiler: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, a dev-jail compiler refused | `pnpm check:deploy`, a CI job of its own |
+| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to an nsjail compiler: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, a dev-jail compiler refused; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
+| Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
-licence check and the web build, all through `pnpm check`. Image builds and an image
-vulnerability scan join when CI publishes images (phase 8). The sandbox and browser suites are
+licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
+release does, scans them and rehearses the push. The sandbox and browser suites are
 CI jobs of their own, because they need Docker and Chromium.
 
 ## Deployment
@@ -954,8 +961,7 @@ CI jobs of their own, because they need Docker and Chromium.
   root, tmpfs `/tmp`, volume `/data`, all capabilities dropped, `no-new-privileges`, health
   check `/healthz`, `stop_grace_period: 30s`) behind the existing reverse proxy. Course
   bundles, `LICENSES/`, NOTICE and the licences of every npm package in it are baked into the image. The
-  server is bundled, so the image has no `node_modules`: 58 MB to pull. Notices for Node itself come with
-  publishing ([#20](https://github.com/mrRedSun/umilka/issues/20)).
+  server is bundled, so the image has no `node_modules`: 59 MB to pull.
 - Compile VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
@@ -963,7 +969,8 @@ CI jobs of their own, because they need Docker and Chromium.
   only, outbound denied. TLS with a private CA the app pins; bearer token from a compose
   secret.
 - Images are built, scanned and pushed to private GHCR only by GitHub Actions, after every
-  check passes, tagged with the version and the commit SHA. Compose files reference digests.
+  check passes, tagged with the version and the commit SHA. Compose files reference digests. A tag on
+  `main` starts it ([RELEASES.md](RELEASES.md)).
 - Backups: a one-shot compose service copies SQLite with `VACUUM INTO` while the app runs, every night
   from a systemd timer of the host. It has no network and no secret. A copy gets its name after an
   integrity check, and the newest 14 are kept. The same service restores, and refuses while the app has

@@ -1,7 +1,7 @@
 /** The built server started with settings it must refuse. No sandbox is needed: it never gets that far. */
 import { execFile, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
-import { mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
@@ -9,7 +9,15 @@ import { catalogDir } from "./app.ts"
 
 const root = join(import.meta.dirname, "../..")
 const dataDir = mkdtempSync(join(tmpdir(), "umilka-e2e-boot-"))
-afterAll(() => rmSync(dataDir, { recursive: true, force: true }))
+/** In the place of the lists that the image build makes. Production does not start without them. */
+const noticesDir = mkdtempSync(join(tmpdir(), "umilka-e2e-notices-"))
+for (const name of ["app", "compiler"]) {
+  const part = { name: "a part", version: "1.0", identifier: "MIT", text: "Permission is hereby granted" }
+  writeFileSync(join(noticesDir, `${name}.json`), JSON.stringify([part]))
+}
+afterAll(() => {
+  for (const directory of [dataDir, noticesDir]) rmSync(directory, { recursive: true, force: true })
+})
 
 const settings = {
   APP_ENV: "development",
@@ -40,6 +48,7 @@ const production = {
   ...{ APP_ENV: "production", AUTH_MODE: "accounts", PUBLIC_ORIGIN: "https://learn.example.org" },
   ...{ COMPILER_URL: "https://127.0.0.1:9", COMPILER_CA_FILE: join(root, "tests/e2e/boot.test.ts") },
   ...{ OIDC_ISSUER: "https://127.0.0.1:9", OIDC_CLIENT_ID: "umilka", OIDC_CLIENT_SECRET: "client-secret-value" },
+  NOTICES_DIR: noticesDir,
 }
 
 describe("the server does not start", () => {
@@ -77,6 +86,7 @@ describe("the server does not start", () => {
     ["half an identity provider", { OIDC_CLIENT_SECRET: undefined }, "one is missing"],
     ["an address without TLS", { PUBLIC_ORIGIN: "http://localhost:3000" }, "PUBLIC_ORIGIN must be https"],
     ["a compiler without TLS", { COMPILER_URL: "http://127.0.0.1:9" }, "COMPILER_URL must be https"],
+    ["no list of what is in the images", { NOTICES_DIR: root }, "NOTICES_DIR"],
     ["the development learner", { AUTH_MODE: "dev-learner" }, "AUTH_MODE=dev-learner is refused"],
   ])("as production with single sign-on and %s", async (_name, change, message) => {
     const { code, stderr } = await start({ ...production, ...change })
