@@ -64,7 +64,7 @@ const four = step("arithmetic", "fibonacci-overflow")
 
 const quiz = (page: Page) => ({
   position: page.getByRole("heading", { name: /^Question \d of \d$/ }),
-  answers: page.getByRole("group"),
+  answers: page.getByRole("group", { name: /^Question/ }),
   answer: (name: string | RegExp) => page.getByRole("radio", { name }).or(page.getByRole("checkbox", { name })),
   check: page.getByRole("button", { name: "Check answer" }),
   onward: page.getByRole("button", { name: "Next question" }),
@@ -272,13 +272,14 @@ describe("the page of a question", () => {
       expect(last.bottom).toBeLessThan(bar.top)
       expect(bar.bottom).toBeCloseTo(height, 0)
       expect(await overflow(page)).toBe(0)
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - innerHeight)).toBe(0)
     }
     for (const width of [320, 390]) {
       await page.setViewportSize({ width, height: 844 })
       const { program, first, last } = await boxes(page)
       expect(first.top).toBeGreaterThanOrEqual(program.bottom)
       expect(first.width).toBeGreaterThan(width - 60)
-      expect(last.top).toBeGreaterThan(first.bottom)
+      expect(last.top, `${width} px`).toBeGreaterThan(first.bottom)
       expect(await overflow(page)).toBe(0)
     }
     await page.setViewportSize({ width: 820, height: 1180 })

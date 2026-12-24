@@ -204,79 +204,82 @@ const QuestionView = ({
               </section>
             )}
           </div>
-          <div className="credits">{credits}</div>
         </>
       }
     >
-      <form onSubmit={submit} noValidate className="answers">
-        <h2 id={`${id}how`}>{several ? "Choose every answer that is right" : "Choose one answer"}</h2>
-        <fieldset
-          ref={options}
-          aria-labelledby={`${id}position ${id}prompt`}
-          aria-describedby={`${id}how`}
-          className="mt-4 grid gap-3"
-        >
-          {question.options.map((option, index) => {
-            const chosen = selected.includes(option.id)
-            const says = chosen && feedback !== null && !several
-            return (
-              <div key={option.id} className={cn("choice", chosen && tone(feedback, several), right && "is-over")}>
-                <label>
-                  <input
-                    type={several ? "checkbox" : "radio"}
-                    name={`${id}option`}
-                    value={option.id}
-                    checked={chosen}
-                    aria-disabled={right || undefined}
-                    aria-keyshortcuts={letterAt(index)}
-                    onChange={({ target }) => choose(option.id, target.checked)}
-                  />
-                  <span aria-hidden="true" className="letter">
-                    {letterAt(index)}
-                  </span>
-                  <DocView doc={option.text} className="min-w-0 flex-1 font-semibold" />
-                  {/* The input says that it is chosen, and the text below how it went. */}
-                  {chosen && (
-                    <span aria-hidden="true" className="ml-auto shrink-0 font-bold max-sm:[&_span]:sr-only">
-                      <State is={right ? "done" : says ? "failed" : "current"}>
-                        {right ? "Right" : says ? "Not right" : "Chosen"}
-                      </State>
-                    </span>
-                  )}
-                </label>
-                <div aria-live="polite" className="choice-words">
-                  {says && verdict}
-                </div>
-                {says && wrong && <FallingStitches />}
-              </div>
-            )
-          })}
-        </fieldset>
-        {several && (
-          <div aria-live="polite" className={cn("verdict", right && "on-done", wrong && "on-failed")}>
-            {verdict}
-          </div>
-        )}
-        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
-          <Button
-            ref={button}
-            variant={isLastRight ? "outline" : "primary"}
-            type="submit"
-            inactive={busy || isLastRight}
-            aria-busy={busy || undefined}
+      <div className="answers">
+        <form onSubmit={submit} noValidate>
+          <h2 id={`${id}how`}>{several ? "Choose every answer that is right" : "Choose one answer"}</h2>
+          <fieldset
+            ref={options}
+            aria-labelledby={`${id}position ${id}prompt`}
+            aria-describedby={`${id}how`}
+            className="mt-4 grid gap-3"
           >
-            {isLastRight ? "Answered" : right ? <Onward>Next question</Onward> : "Check answer"}
-            {!right && <CornerDownLeft aria-hidden="true" className="key-hint size-4.5" />}
-          </Button>
-          {problem !== null ? (
-            <Problem>{problem}</Problem>
-          ) : (
-            <p className="font-semibold">
-              {wrong ? (several ? "Change your answer." : "Choose another answer.") : right ? ending.words : null}
-            </p>
+            {question.options.map((option, index) => {
+              const chosen = selected.includes(option.id)
+              const says = chosen && feedback !== null && !several
+              return (
+                <div key={option.id} className={cn("choice", chosen && tone(feedback, several), right && "is-over")}>
+                  <label>
+                    <input
+                      type={several ? "checkbox" : "radio"}
+                      name={`${id}option`}
+                      value={option.id}
+                      checked={chosen}
+                      aria-disabled={right || undefined}
+                      aria-keyshortcuts={letterAt(index)}
+                      onChange={({ target }) => choose(option.id, target.checked)}
+                    />
+                    <span aria-hidden="true" className="letter">
+                      {letterAt(index)}
+                    </span>
+                    <DocView doc={option.text} className="min-w-0 flex-1 font-semibold" />
+                    {/* The input says that it is chosen, and the text below how it went. */}
+                    {chosen && (
+                      <span aria-hidden="true" className="ml-auto shrink-0 font-bold max-sm:[&_span]:sr-only">
+                        <State is={right ? "done" : says ? "failed" : "current"}>
+                          {right ? "Right" : says ? "Not right" : "Chosen"}
+                        </State>
+                      </span>
+                    )}
+                  </label>
+                  <div aria-live="polite" className="choice-words">
+                    {says && verdict}
+                  </div>
+                  {says && wrong && <FallingStitches />}
+                </div>
+              )
+            })}
+          </fieldset>
+          {several && (
+            <div aria-live="polite" className={cn("verdict", right && "on-done", wrong && "on-failed")}>
+              {verdict}
+            </div>
           )}
-        </div>
-      </form>
+          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+            <Button
+              ref={button}
+              variant={isLastRight ? "outline" : "primary"}
+              type="submit"
+              inactive={busy || isLastRight}
+              aria-busy={busy || undefined}
+            >
+              {isLastRight ? "Answered" : right ? <Onward>Next question</Onward> : "Check answer"}
+              {!right && <CornerDownLeft aria-hidden="true" className="key-hint size-4.5" />}
+            </Button>
+            {problem !== null ? (
+              <Problem>{problem}</Problem>
+            ) : (
+              <p className="font-semibold">
+                {wrong ? (several ? "Change your answer." : "Choose another answer.") : right ? ending.words : null}
+              </p>
+            )}
+          </div>
+        </form>
+        {/* Not under the question: with the Tab key the answers come next. */}
+        <div className="credits">{credits}</div>
+      </div>
     </Desk>
   )
 }

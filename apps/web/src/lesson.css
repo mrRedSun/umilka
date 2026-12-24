@@ -137,6 +137,10 @@ body:has(> .lesson) {
     order: 5;
     border-top: 1px solid var(--border);
   }
+  .answers .credits {
+    margin-top: 2rem;
+    padding: 1.5rem 0 0;
+  }
   .for-exercise .about,
   .for-quiz .about,
   .for-text .about,
@@ -267,6 +271,12 @@ body:has(> .lesson) {
     margin-top: 2rem;
     padding-top: 1rem;
     border-top: 1px solid var(--border);
+  }
+  /* At the lower edge when there is room, as far from the answers as it can be. */
+  .answers {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
   }
   .work {
     display: grid;
@@ -649,7 +659,7 @@ body:has(> .lesson) {
     translate: 3rem 0;
   }
 }
-.slides-in :is(.question, .answers > h2, .choice) {
+.slides-in :is(.question, .answers h2, .choice) {
   animation: slide-in 260ms var(--ease-out) backwards;
 }
 .slides-in .choice:nth-child(2) {
@@ -833,7 +843,7 @@ body:has(> .lesson) {
   .turns-done::before {
     content: none;
   }
-  .slides-in :is(.question, .answers > h2, .choice) {
+  .slides-in :is(.question, .answers h2, .choice) {
     animation: appear 120ms linear;
   }
   .is-new > :is(.sewn-letter, .sewn-triangle) {

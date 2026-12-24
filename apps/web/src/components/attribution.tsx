@@ -53,7 +53,7 @@ const AllCredits = () => (
  * The rest is a click away: each page with its copyright and its changes, and the terms.
  */
 export const LessonCredits = ({ attribution }: { readonly attribution: LessonAttribution | null }) => (
-  <section aria-labelledby="credits-title">
+  <section aria-labelledby="credits-title" className="relative">
     <h2 id="credits-title" className="sr-only">
       Where this lesson comes from
     </h2>

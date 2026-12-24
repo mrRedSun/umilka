@@ -49,7 +49,7 @@ describe("the end of a lesson", () => {
     expect(ends).toBeGreaterThan(600)
     expect(ends).toBeLessThanOrEqual(850)
     expect(
-      await mark.evaluate((element) => element.closest("[aria-hidden]") !== null || element.innerText === ""),
+      await mark.evaluate((element) => element.closest("[aria-hidden]") !== null || element.textContent === ""),
     ).toBe(true)
     // The keyboard and a screen reader are where the news is.
     expect(await title.evaluate((element) => element === document.activeElement)).toBe(true)
