@@ -71,7 +71,7 @@ and grant this repository write access under "Package settings" -> "Manage Actio
 access from the public repository.
 
 If `publish` ever says that a package **is public**, change its visibility or delete it on GitHub at once
-("Package settings", "Danger Zone" — GitHub warns that a public package cannot always be made private again)
+("Package settings", "Danger Zone"; GitHub warns that a public package cannot always be made private again)
 and treat what was in the images as published.
 
 ## What is public and what is not
@@ -80,8 +80,8 @@ The source repository is public. The two container packages on ghcr.io (`umilka-
 are private and stay private.
 
 - **Who can start a release.** Only someone who can push a `vX.Y.Z` tag on `main`. Pull requests from forks
-  run only [ci.yml](../.github/workflows/ci.yml) with `contents: read` (no package access, no secrets, and no
-  uploaded artifact). Because the private packages grant Actions access to this repository, review any change
+  run only [ci.yml](../.github/workflows/ci.yml) with `contents: read` (no package access and no secrets). A
+  run uploads a small list of what it tests, and `main` ignores that list when it comes from a fork. Because the private packages grant Actions access to this repository, review any change
   under `.github/workflows/` before approving a fork pull request, as a fork workflow could ask for
   `packages: read`.
 - **Workflow logs.** All logs of `ci.yml` and `release.yml` are public for GitHub's retention period (90 days
