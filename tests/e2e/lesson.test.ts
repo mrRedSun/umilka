@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { exercise, step, useApp } from "./app.ts"
+import { exercise, openStep, step, useApp } from "./app.ts"
 import { fib, right } from "./programs.ts"
 
 const app = useApp()
@@ -59,13 +59,17 @@ describe("text with links to its code, and with a task", () => {
     expect(await page.locator(".prose").first().innerText()).not.toMatch(/code:|block:|overflow>/)
   })
 
-  it("shows the background and the task in one piece", async () => {
+  it("shows the background, then the task under a heading of its own", async () => {
     const { page } = await app.visit(step("arithmetic", "fibonacci"))
-    const instructions = page.locator(".prose").first()
-    expect(await instructions.innerText()).toMatch(
-      /^The Fibonacci sequence begins with \[0, 1\]\.[^#]+previous two\.\s+Write a function fib\(n\)/,
+    const instructions = page.getByRole("region", { name: "Instructions" })
+    expect(await instructions.locator(".prose").first().innerText()).toMatch(
+      /^The Fibonacci sequence begins with \[0, 1\]\.[^#]+previous two\.$/,
     )
-    expect(await instructions.getByRole("heading").count()).toBe(0)
+    expect(await instructions.getByRole("region", { name: "Task" }).innerText()).toMatch(
+      /^Task\s+Write a function fib\(n\)/,
+    )
+    // The title says what kind of step it is, so nothing else does.
+    expect(await page.getByText("Exercise", { exact: true }).count()).toBe(0)
   })
 })
 
@@ -97,14 +101,15 @@ describe("an exercise", () => {
 
   it("fails a check with what was expected and what came, then passes", async () => {
     const { page } = await app.visit(step("arithmetic", "fibonacci"))
-    const { write, check, output, status, next } = exercise(page)
+    const { write, check, checks, status, next } = exercise(page)
     await write(fib("n"))
     await check.click()
     await expect.poll(() => status.innerText()).toBe("1 of 4 checks passed.")
-    const text = await output.innerText()
-    expect(text).toMatch(/Passed: fib\(0\) is 0 and fib\(1\) is 1/)
+    const text = await checks.innerText()
+    expect(text).toMatch(/fib\(0\) is 0 and fib\(1\) is 1\s+Passed/)
+    expect(text).toMatch(/1 of 4 passed/)
     expect(text).toMatch(/Expected\s+fib\(20\) = 6765\s+Your code gave\s+fib\(20\) = 20/)
-    expect(text).toMatch(/Failed: a hidden check/)
+    expect(text).toMatch(/A hidden check\s+Failed/)
     expect(await next.count()).toBe(0)
 
     await write(right.fibonacci)
@@ -116,11 +121,11 @@ describe("an exercise", () => {
 
   it("says what a failed comparison wanted and got", async () => {
     const { page } = await app.visit(step("arithmetic", "fibonacci"))
-    const { write, check, output, status } = exercise(page)
+    const { write, check, checks, status } = exercise(page)
     await write(fib("n + 1"))
     await check.click()
     await expect.poll(() => status.innerText()).toBe("0 of 4 checks passed.")
-    expect(await output.innerText()).toMatch(/fib\(0\)\s+Expected\s+0\s+Your code gave\s+1/)
+    expect(await checks.innerText()).toMatch(/fib\(0\)\s+Expected\s+0\s+Your code gave\s+1/)
   })
 
   it("gives hints one at a time and keeps them", async () => {
@@ -132,7 +137,7 @@ describe("an exercise", () => {
     await page.getByText("Hint 2").waitFor()
     expect(await page.getByRole("button", { name: /hint/ }).count()).toBe(0)
     // Still there after a look at another step, and after a reload.
-    await page.getByRole("link", { name: "Arithmetic", exact: true }).click()
+    await openStep(page, "Arithmetic")
     await page.getByRole("heading", { level: 1, name: "Arithmetic" }).waitFor()
     await page.goBack()
     await page.getByText("Hint 2").waitFor()
@@ -177,7 +182,10 @@ describe("an exercise", () => {
     const undo = page.getByRole("button", { name: "Undo" })
     await expect
       .poll(async () => {
-        const [message, bar] = await Promise.all([undo.boundingBox(), page.getByText("Well done.").boundingBox()])
+        const [message, bar] = await Promise.all([
+          undo.boundingBox(),
+          page.getByRole("navigation", { name: "Lesson progress" }).boundingBox(),
+        ])
         return message !== null && bar !== null && message.y + message.height < bar.y
       })
       .toBe(true)
@@ -276,7 +284,7 @@ describe("a quiz", () => {
     await page.getByText("Question 2 of 3").waitFor()
 
     // Coming back goes on with the first open question, with and without a reload.
-    await page.getByRole("link", { name: "Values", exact: true }).click()
+    await openStep(page, "Values")
     await page.getByRole("heading", { level: 1, name: "Values" }).waitFor()
     await page.goBack()
     await page.getByText("Question 2 of 3").waitFor()

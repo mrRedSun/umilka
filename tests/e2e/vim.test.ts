@@ -30,7 +30,7 @@ describe("an exercise with the keyboard alone", () => {
     const { page } = await app.visit(step("values", "two-lines"))
     const { editor, status, next } = exercise(page)
     await editor.waitFor()
-    await tabTo(page, "header [aria-haspopup=menu]")
+    await tabTo(page, "header > [aria-haspopup=menu]")
     await page.keyboard.press("Enter")
     await page.getByRole("menuitem", { name: "Settings" }).waitFor()
     await page.keyboard.press("Enter")

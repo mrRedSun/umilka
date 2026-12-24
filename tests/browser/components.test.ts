@@ -224,6 +224,46 @@ describe("with the keyboard", () => {
   })
 })
 
+describe("the line between two panels", () => {
+  const line = () => page.getByRole("separator", { name: "Width of the panel" })
+  const width = () => page.locator("#panel").evaluate((element) => element.getBoundingClientRect().width)
+  const chosen = () => page.evaluate(() => localStorage.getItem("panel:reading"))
+
+  it("moves with the arrow keys, says where it is, and stops at the limits", async () => {
+    const own = await width()
+    await line().focus()
+    await page.keyboard.press("ArrowRight")
+    expect((await width()) - own).toBeCloseTo(24, 0)
+    await expect.poll(async () => Number(await line().getAttribute("aria-valuenow"))).toBeGreaterThan(41)
+    await page.keyboard.press("Home")
+    expect(await width()).toBeCloseTo(160, 0)
+    // What is kept is what it became.
+    expect(Number(await chosen())).toBeGreaterThan(10)
+    // The bars of the gallery stand over its middle. With a real mouse it is in tests/e2e/panels.test.ts.
+    await line().dispatchEvent("dblclick")
+    expect(await width()).toBeCloseTo(own, 0)
+    expect(await chosen()).toBeNull()
+  })
+
+  it("moves with a finger", async () => {
+    await page.context().close()
+    await open({ hasTouch: true })
+    await line().scrollIntoViewIfNeeded()
+    const own = await width()
+    const box = await line().boundingBox()
+    if (box === null) throw new Error("no line")
+    const [x, y] = [box.x, box.y + 40]
+    const touch = await page.context().newCDPSession(page)
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", by = 0) =>
+      touch.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: x + by, y }] })
+    await send("touchStart")
+    for (const by of [10, 30, 50]) await send("touchMove", by)
+    await send("touchEnd")
+    expect((await width()) - own).toBeCloseTo(50, 0)
+    expect(await chosen()).not.toBeNull()
+  })
+})
+
 describe("the look", () => {
   const states: ReadonlyArray<readonly [name: string, prepare: () => Promise<unknown>]> = [
     ["at rest", async () => {}],
