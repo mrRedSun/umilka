@@ -756,7 +756,7 @@ describe("restraint", () => {
       api.setVim("main.rs", true)
       api.remount("main.rs")
       // Other code in the same editor: everything in it is made anew.
-      api.replace("main.rs", api.view("main.rs").state.sliceDoc())
+      api.replace("main.rs", `${api.view("main.rs").state.sliceDoc()}\n`)
     })
     expect(await page().evaluate(() => document.querySelectorAll(".cm-motionCursors, .cm-motionFlashes").length)).toBe(
       2,

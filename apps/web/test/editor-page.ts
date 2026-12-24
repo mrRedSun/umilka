@@ -139,10 +139,7 @@ const api = {
   },
   view: (id: string) => get(id).view,
   /** Something outside the editor puts other text in it. */
-  replace: (id: string, text: string) => {
-    const { view } = get(id)
-    view.setState(editor.replaceText(view.state, text))
-  },
+  replace: (id: string, source: string) => editor.replaceText(get(id).view, { source, hidden: [] }),
   /** What the browser would do: true when it asks before closing the page. */
   asksBeforeClosing: () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })),
 }

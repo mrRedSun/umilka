@@ -103,7 +103,7 @@ export const CodeEditor = ({
   useEffect(() => {
     const mounted = view.current
     if (kit === null || mounted === null || revision === 0) return
-    mounted.setState(kit.editor.replaceText(mounted.state, latest.current.source))
+    kit.editor.replaceText(mounted, latest.current)
   }, [kit, revision])
 
   useEffect(() => {
