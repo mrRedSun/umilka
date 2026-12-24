@@ -56,10 +56,10 @@ const cloth = (shape: "u" | ">"): string =>
 const [letter, triangle] = [cloth("u"), cloth(">")]
 
 /** Two drawings, one over the other, because only an element of the page can be uncovered by a gradient. */
-const Shape = ({ stitches, className }: { readonly stitches: string; readonly className: string }) => {
+const Shape = ({ stitches }: { readonly stitches: string }) => {
   const id = useId()
   return (
-    <svg viewBox={`0 0 ${columns * size} ${chart.length * size}`} aria-hidden="true" className={className}>
+    <svg viewBox={`0 0 ${columns * size} ${chart.length * size}`} aria-hidden="true">
       <defs>
         <pattern id={id} width={size} height={size} patternUnits="userSpaceOnUse">
           <g stroke="currentColor" strokeWidth="2.7" strokeLinecap="round">
@@ -75,7 +75,11 @@ const Shape = ({ stitches, className }: { readonly stitches: string; readonly cl
 
 export const SewnMark = ({ isNew }: { readonly isNew: boolean }) => (
   <div className={cn("sewn-mark", isNew && "is-new")}>
-    <Shape stitches={letter} className="sewn-letter" />
-    <Shape stitches={triangle} className="sewn-triangle" />
+    <div className="sewn-letter">
+      <Shape stitches={letter} />
+    </div>
+    <div className="sewn-triangle">
+      <Shape stitches={triangle} />
+    </div>
   </div>
 )

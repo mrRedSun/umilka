@@ -447,6 +447,11 @@ body:has(> .lesson) {
   cursor: pointer;
   transition: background-color 120ms;
 }
+/* Code in large words, or on a colour, needs no ground of its own. */
+.for-quiz :is(.ask, .choice) :not(pre) > code {
+  padding: 0;
+  background: none;
+}
 /* The code in front is what the row is about, so the thread is there and not in the sentence too. */
 .prose .part:not(pre) > code {
   padding: 0;
@@ -511,9 +516,9 @@ body:has(> .lesson) {
   display: grid;
   width: calc(34 * 5px);
 }
-.sewn-mark > svg {
+.sewn-mark > * {
+  position: relative;
   grid-area: 1 / 1;
-  width: 100%;
 }
 @media (min-width: 60rem) {
   .lesson-end {
@@ -536,34 +541,35 @@ body:has(> .lesson) {
 }
 @keyframes pull-in {
   from {
-    translate: -50vw;
+    translate: -60vw;
+  }
+  70% {
+    translate: 0.75rem;
   }
 }
 .is-new > .sewn-letter {
   mask-image: linear-gradient(55deg, #000 var(--sewn), transparent calc(var(--sewn) + 4%));
   animation: sew-letter 440ms linear;
 }
-/* The thread it comes on, as long as the green is wide. */
 .is-new > .sewn-triangle {
-  animation: pull-in 420ms var(--ease-tug) 330ms backwards;
+  animation: pull-in 420ms var(--ease-out) 330ms backwards;
 }
-.sewn-mark::before {
+/* The thread it comes on, which is gone when it is there. */
+.sewn-triangle::before {
   content: "";
-  grid-area: 1 / 1;
-  align-self: start;
-  width: 100vw;
+  position: absolute;
+  inset: 30% 41% auto -100vw;
   height: 3px;
-  margin: 30% 0 0 calc(62% - 100vw);
   border-radius: 99px;
   background: currentColor;
   opacity: 0;
 }
-.is-new::before {
+.is-new > .sewn-triangle::before {
   animation: pull-thread 420ms linear 330ms;
 }
 @keyframes pull-thread {
   from,
-  60% {
+  50% {
     opacity: 1;
   }
 }
@@ -611,12 +617,6 @@ body:has(> .lesson) {
   border: 1.5px solid var(--input);
   border-radius: 7px;
   font-weight: 700;
-}
-/* Code in large words, or on a colour, needs no ground of its own. */
-.for-quiz .ask :not(pre) > code,
-.choice :not(pre) > code {
-  padding: 0;
-  background: none;
 }
 /* The words begin where the answer does, and a line of them is not longer than one reads well. */
 .choice-words > * {
@@ -839,7 +839,7 @@ body:has(> .lesson) {
   .is-new > :is(.sewn-letter, .sewn-triangle) {
     animation: appear 160ms linear;
   }
-  .is-new::before {
+  .is-new > .sewn-triangle::before {
     animation: none;
   }
 }
