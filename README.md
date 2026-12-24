@@ -75,9 +75,15 @@ the last add and remove Docker networks, and Chromium drops its open requests wh
 (`net::ERR_NETWORK_CHANGED`). At its end `check:sandbox` also looks for containers left behind, and
 would find those of the others. CI gives each suite a machine of its own.
 
+CI runs a suite only when a change touches something it tests. [tools/ci.ts](tools/ci.ts) has the rule, and
+says what a change starts: `node tools/ci.ts courses/rust/x.md apps/web/src/y.tsx`. A file it does not know
+starts everything. A draft pull request runs `pnpm check` alone, so keep one a draft while you still push to
+it. `main` does not repeat what a pull request passed with exactly the same files. The weekly run and a release
+run everything.
+
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
-needs the network, so CI runs it as its own job.
+needs the network, so it is not part of `pnpm check`. CI runs it after that.
 
 ### Accounts
 

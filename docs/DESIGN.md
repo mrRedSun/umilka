@@ -977,7 +977,8 @@ with its name. Production refuses insecure combinations instead of warning.
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
 licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
 release does, scans them and rehearses the push. The sandbox and browser suites are
-CI jobs of their own, because they need Docker and Chromium.
+CI jobs of their own, because they need Docker and Chromium. `tools/ci.ts` decides which of these jobs a
+change needs. It leaves a job out only when it is certain; a release and the weekly run have all of them.
 
 ## Deployment
 
