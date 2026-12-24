@@ -179,7 +179,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Build
         run: |
-          export REVISION="$(git rev-parse HEAD)"
+          REVISION="$(git rev-parse HEAD)"
+          export REVISION
           echo "REVISION=$REVISION" >> "$GITHUB_ENV"
           docker buildx create --use --driver docker-container --driver-opt "image=$BUILDKIT"
           docker buildx bake --progress plain release
