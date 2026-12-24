@@ -44,7 +44,7 @@ services:
       # Throwaway: made for this container and used nowhere else.
       COMPILER_TOKEN: ${COMPILER_TOKEN:?generate a throwaway one with openssl rand -hex 32}
       COMPILER_SLOTS: ${COMPILER_SLOTS:-2}
-      COMPILER_QUEUE: ${COMPILER_QUEUE:-16}
+      COMPILER_QUEUE: ${COMPILER_QUEUE:-0}
     ports: ["127.0.0.1:${COMPILER_PORT:-8787}:8080"]
     networks: [compiler]
     volumes: ["jail-socket:/run/jail:ro"]

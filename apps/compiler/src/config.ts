@@ -25,7 +25,8 @@ const ServiceVariables = Config.all({
   keyFile: Config.option(Config.String("TLS_KEY_FILE")),
   port: Config.Port("PORT").pipe(Config.withDefault(8080)),
   slots: count("COMPILER_SLOTS", 1, 2),
-  queue: count("COMPILER_QUEUE", 0, 16),
+  /** None: the app has the queue. For whoever asks a worker without one, such as several apps in a test. */
+  queue: count("COMPILER_QUEUE", 0, 0),
 })
 
 export class ConfigRefused extends Data.TaggedError("ConfigRefused")<{ readonly message: string }> {}

@@ -39,7 +39,7 @@ const refusal = <A, E>(config: Effect.Effect<A, E>, env: Record<string, string |
 
 describe("serviceConfig", () => {
   it("has safe defaults", () => {
-    expect(Result.getOrThrow(load(serviceConfig, service))).toMatchObject({ port: 8080, slots: 2, queue: 16 })
+    expect(Result.getOrThrow(load(serviceConfig, service))).toMatchObject({ port: 8080, slots: 2, queue: 0 })
   })
 
   it("never starts as production with the dev jail, and production is the default", () => {
