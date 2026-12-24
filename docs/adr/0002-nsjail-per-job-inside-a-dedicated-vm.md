@@ -10,7 +10,7 @@ Production compile workers run in a dedicated Proxmox VM with its own kernel, no
 
 ## How it runs
 
-Two containers from one image, as in dev. `compiler` holds the token and answers HTTP. `jail` has no network and no secret, and starts one nsjail per job. They share a tmpfs with a Unix socket, nothing else. `apps/compiler/jail/rustc.cfg` and `rustc.policy` are the configuration, `deploy/compiler/` the containers.
+Two containers from one image, as in dev. `compiler` holds the token and the key of its certificate and answers https. `jail` has no network and no secret, and starts one nsjail per job. They share a tmpfs with a Unix socket, nothing else. `apps/compiler/jail/rustc.cfg` and `rustc.policy` are the configuration, `deploy/compiler/` the containers.
 
 - **`CAP_SYS_ADMIN` is not needed.** Neither is a privileged container or the Docker socket. The CI escape suite passes without them on Ubuntu 24.04 (kernel 7.0, Docker 28.0.4, AppArmor on), and so does a Docker host without AppArmor. nsjail gets its rights from a user namespace of its own.
 - **What the jail container needs instead.** Docker 28 or later with `writable-cgroups=true`, cgroup v2, unprivileged user namespaces, a seccomp profile that adds `clone`, `mount`, `pivot_root`, `sethostname` and `umount2` to Docker's default, and on a host with AppArmor the profile `umilka-jail`. The added calls make the VM's kernel easier to reach from that container. In exchange its profile allows Unix sockets only, and a job gets a much shorter list of calls.

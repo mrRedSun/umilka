@@ -1,0 +1,169 @@
+/** The course page: every module and lesson with its state, and who the course is adapted from. */
+import { rmSync } from "node:fs"
+import type { Page } from "playwright"
+import { afterAll, describe, expect, it } from "vitest"
+import { catalogDir, useApp } from "./app.ts"
+import { accessibilityProblems } from "./axe.ts"
+import { finishSteps, longCourse, makeCatalog } from "./courses.ts"
+import { expectToFit } from "./layout.ts"
+
+const path = "/courses/rust-fundamentals"
+const lesson = (page: Page, name: string) =>
+  page
+    .getByRole("region", { name: "Lessons" })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("link", { name }) })
+
+const expectGoodLooks = async (page: Page) => {
+  expect(await accessibilityProblems(page)).toEqual([])
+  await expectToFit(page)
+}
+
+const expectCredits = async (page: Page) => {
+  const source = page.getByRole("region", { name: "Where this course comes from" })
+  await source.getByRole("link", { name: "Comprehensive Rust" }).first().waitFor()
+  for (const licence of ["CC-BY-4.0", "Apache-2.0"]) {
+    const address = await source.getByRole("link", { name: licence, exact: true }).getAttribute("href")
+    expect((await page.request.get(new URL(address ?? "/nowhere", page.url()).href)).status(), licence).toBe(200)
+  }
+  await source.getByText("What changed:").waitFor()
+  // The top of the page says so too, and leads there.
+  await page.setViewportSize({ width: 1440, height: 700 })
+  await page.getByRole("link", { name: "source and licences" }).click()
+  const top = () => source.evaluate((at) => at.getBoundingClientRect().top)
+  await expect.poll(top).toBeLessThan(350)
+}
+
+describe("the real course", () => {
+  const app = useApp()
+  const course = async (done: number) => {
+    const visit = await app.visit(path)
+    finishSteps(app, catalogDir, "rust-fundamentals", done)
+    await visit.page.reload()
+    return visit
+  }
+
+  it("starts a new learner at the first step", async () => {
+    const { page } = await app.visit(path)
+    await page.getByText("0 of 12 steps done. 0 of 2 lessons done.").waitFor()
+    await lesson(page, "Types and values").getByText("Not started").waitFor()
+    await expectGoodLooks(page)
+    await expectCredits(page)
+    await page.getByRole("region", { name: "Continue" }).getByRole("link", { name: "Start" }).click()
+    await page.getByRole("heading", { level: 1, name: "Hello, World" }).waitFor()
+  })
+
+  it("says how far each lesson is, in a column where icon, word and minutes stand on one line", async () => {
+    const { page } = await course(10)
+    await page.getByText("10 of 12 steps done. 1 of 2 lessons done.").waitFor()
+    await lesson(page, "Types and values").getByText("Done", { exact: true }).waitFor()
+    await lesson(page, "Arithmetic, inference and Fibonacci").getByText("4 of 6 steps").waitFor()
+
+    const middles = await page.locator("summary.row, li.row").evaluateAll((rows) =>
+      rows.map((row) => {
+        const middle = (at: Element) => {
+          const range = document.createRange()
+          range.selectNodeContents(at)
+          const { top, bottom } = range.getBoundingClientRect()
+          return (top + bottom) / 2
+        }
+        const icon = row.querySelector("svg:not(.unfolds-arrow)")
+        const state = icon?.parentElement
+        const minutes = state?.previousElementSibling
+        const name = row.querySelector("h3, a")
+        if (!icon || !state || !minutes || !name) throw new Error("a row without a state")
+        const box = icon.getBoundingClientRect()
+        const line = middle(minutes)
+        return [(box.top + box.bottom) / 2, middle(state), middle(name)].map((at) => Math.abs(at - line))
+      }),
+    )
+    expect(middles).toHaveLength(3)
+    for (const distance of middles.flat()) expect(distance).toBeLessThanOrEqual(1)
+    await expectGoodLooks(page)
+  })
+
+  it("says that the course is finished, and every lesson stays open", async () => {
+    const { page } = await course(12)
+    await page.getByText("All 12 steps done. 2 of 2 lessons done.").waitFor()
+    await expectGoodLooks(page)
+    await page.getByRole("region", { name: "Finished" }).getByRole("link", { name: "Go over it again" }).click()
+    await page.getByRole("heading", { level: 1 }).waitFor()
+    expect(new URL(page.url()).pathname).toBe("/learn/rust-fundamentals/types-and-values")
+  })
+})
+
+describe("signed out", () => {
+  const app = useApp({ authMode: "accounts" })
+
+  it("shows the lessons without a state, credits the source, and comes back after signing in", async () => {
+    const { page } = await app.visit(path)
+    await lesson(page, "Types and values").getByText("18 min").waitFor()
+    for (const words of [/steps done/, "Not started", "Done"]) expect(await page.getByText(words).count()).toBe(0)
+    await expectGoodLooks(page)
+    await expectCredits(page)
+    await page.getByRole("link", { name: "Sign in to start" }).click()
+    await page.getByRole("heading", { level: 1, name: "Sign in" }).waitFor()
+    expect(new URL(page.url()).searchParams.get("to")).toBe(path)
+  })
+})
+
+describe("a long course", () => {
+  const catalog = makeCatalog([longCourse])
+  const app = useApp({ catalog })
+  afterAll(() => rmSync(catalog, { recursive: true, force: true }))
+  const long = async (options = {}) => {
+    const visit = await app.visit(`/courses/${longCourse.id}`, options)
+    finishSteps(app, catalog, longCourse.id, 15)
+    await visit.page.reload()
+    await visit.page.getByText("15 of 270 steps done. 2 of 45 lessons done.").waitFor()
+    return visit
+  }
+  const shownLessons = (page: Page) => page.locator("li.row a:visible").count()
+
+  it("has the module to go on with open, and opens the others one by one or all at once", async () => {
+    const { page } = await long()
+    expect(await shownLessons(page)).toBe(6)
+    await expectGoodLooks(page)
+    await page.getByRole("button", { name: "Open all modules" }).click()
+    await expect.poll(() => shownLessons(page)).toBe(45)
+    await expectGoodLooks(page)
+    await page.getByRole("button", { name: "Close all modules" }).click()
+    await expect.poll(() => shownLessons(page)).toBe(0)
+    const module = page.locator("summary", { hasText: "Error handling" })
+    await module.focus()
+    await page.keyboard.press("Enter")
+    await page.getByRole("link", { name: "Panics" }).waitFor()
+  })
+
+  it("keeps the list of modules in view from 1280 px, and says in it where the reader is", async () => {
+    const { page } = await long({ viewport: { width: 1280, height: 800 } })
+    const modules = page.getByRole("navigation", { name: "Modules" })
+    await page.getByRole("button", { name: "Open all modules" }).click()
+    await modules.getByRole("link", { name: "Borrowing and lifetimes" }).click()
+    await page.getByRole("link", { name: "Elision" }).waitFor()
+    await expect.poll(() => modules.locator("[aria-current]").innerText()).toBe("Borrowing and lifetimes")
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(800)
+    const box = await modules.boundingBox()
+    expect(box?.y).toBeGreaterThanOrEqual(0)
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(800)
+    await page.setViewportSize({ width: 1279, height: 800 })
+    expect(await modules.isVisible()).toBe(false)
+  })
+
+  it("can be turned back while a module opens, and moves nothing for who asked for that", async () => {
+    const { page } = await long()
+    const module = page.locator("details", { hasText: "Error handling" })
+    const running = () => module.evaluate((at) => at.getAnimations({ subtree: true }).length)
+    await module.locator("summary").click()
+    expect(await running()).toBeGreaterThan(0)
+    await module.locator("summary").click()
+    // The animation may not have begun yet, so its absence says nothing.
+    await page.getByRole("link", { name: "Panics" }).waitFor({ state: "hidden" })
+    await expect.poll(running).toBe(0)
+
+    await page.emulateMedia({ reducedMotion: "reduce" })
+    await module.locator("summary").click()
+    expect(await running()).toBe(0)
+    await page.getByRole("link", { name: "Panics" }).waitFor()
+  })
+})

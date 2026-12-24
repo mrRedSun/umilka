@@ -41,7 +41,11 @@ const pages = [
 describe("with the keyboard alone", () => {
   it.each(pages)("the header of $name leads home, to the course, the settings and the admin pages", async (from) => {
     const { page } = await signedIn(from.path)
-    const back = () => page.goto(`${app.server().origin}${from.path}`)
+    const back = async () => {
+      await page.goto(`${app.server().origin}${from.path}`)
+      // A key pressed before the page is live opens no menu.
+      await page.waitForLoadState("networkidle")
+    }
     const choose = async (item: string) => {
       await tabTo(page, "Account")
       await page.keyboard.press("Enter")
@@ -151,7 +155,7 @@ describe("on a phone", () => {
     await header(page)
       .getByRole("navigation")
       .evaluate((nav, title) => {
-        const last = [...nav.querySelectorAll("a, span")].at(-1)
+        const last = [...nav.querySelectorAll("a, [aria-haspopup] > span")].at(-1)
         if (last != null) last.textContent = title
       }, longTitle)
     expect(await header(page).innerText()).toContain(longTitle)

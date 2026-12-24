@@ -11,9 +11,9 @@ import {
   CourseContents,
   CourseName,
   CourseOverview,
-  CourseSummary,
   Draft,
   Forbidden,
+  HomePage,
   InviteSummary,
   LessonPage,
   LinkedIdentity,
@@ -68,11 +68,11 @@ export const contract = <const C extends ContractCapability, I, II, A, AE, E, EE
   c: Contract<C, I, II, A, AE, E, EE>,
 ): Contract<C, I, II, A, AE, E, EE> => c
 
-export const GetCourses = contract({
-  name: "GetCourses",
+export const GetHome = contract({
+  name: "GetHome",
   capability: "learn",
   input: Schema.Struct({}),
-  success: Schema.Array(CourseSummary),
+  success: HomePage,
   errors: Forbidden,
 })
 

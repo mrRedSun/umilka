@@ -54,8 +54,7 @@ const Toasts = () => {
 export const Toaster = () => (
   <Base.Provider toastManager={manager} limit={1} timeout={6_000}>
     <Base.Portal>
-      {/* On a phone the bar has its message in a row of its own. */}
-      <Base.Viewport className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--bar)+1rem)] max-sm:bottom-[calc(var(--bar)+3rem)] z-30 grid outline-none *:pointer-events-auto">
+      <Base.Viewport className="pointer-events-none fixed inset-x-4 bottom-[calc(var(--bar)+var(--above-bar,0rem)+1rem)] z-30 grid outline-none *:pointer-events-auto">
         <Toasts />
       </Base.Viewport>
     </Base.Portal>
