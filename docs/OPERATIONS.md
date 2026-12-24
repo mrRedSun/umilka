@@ -10,7 +10,7 @@ Every command runs in the directory that holds `compose.yaml` and `.env`. The ex
 
 ## What you need
 
-- A host with Docker and Compose v2, about 1 GB of free memory, and a few GB of disk: the artifact
+- A host with Docker 25 or later and Compose v2, about 1 GB of free memory, and a few GB of disk: the artifact
   cache alone may grow to 1 GiB (`ARTIFACT_CACHE_BYTES`).
 - A reverse proxy that ends https for the app's address.
 - An OpenID Connect provider. The app does not start in production without one, because an admin needs
@@ -23,7 +23,8 @@ Every command runs in the directory that holds `compose.yaml` and `.env`. The ex
 
 ## Install
 
-1. Copy the files. `.env` holds secrets, so only its owner may read it.
+1. Copy the files. `.env` holds secrets, so only its owner may read it. Whoever may use Docker on this
+   host can read them too.
 
    ```sh
    sudo install -d -m 0750 /opt/umilka

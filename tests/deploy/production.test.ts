@@ -31,6 +31,13 @@ describe("the app in production", () => {
     })
   })
 
+  it("is unhealthy when nothing answers", async () => {
+    const check = (...more: ReadonlyArray<string>) =>
+      stack.compose("exec", "-T", ...more, "app", "/nodejs/bin/node", "server/healthcheck.ts")
+    await check()
+    await expect(check("--env", "PORT=1")).rejects.toThrow()
+  })
+
   it("has the courses, the licences and the notices in it", async () => {
     const files = ["NOTICE", "LICENSES/Apache-2.0.txt", "dist/server/licences.json", "client/licences.json"]
     const read = `

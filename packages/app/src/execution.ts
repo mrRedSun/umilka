@@ -102,15 +102,14 @@ const notCompiled = (output: NotCompiled, shown = (diagnostics: ReadonlyArray<Di
 const outcomes = { Compiled: "compiled", CompileFailed: "compile-failed", LimitExceeded: "limit-exceeded" } as const
 
 /** Around all of a Run or a Check, because more than one place in them refuses. */
-const measureRefusals = <A, E extends { readonly _tag: string }, R>(
-  purpose: Purpose["purpose"],
-  answer: Effect.Effect<A, E | ExecutionRefused, R>,
-) =>
-  Effect.tapError(answer, (error) =>
-    error instanceof ExecutionRefused
-      ? measure({ event: "compile-refused", purpose, reason: error.reason })
-      : Effect.void,
-  )
+const measureRefusals =
+  (purpose: Purpose["purpose"]) =>
+  <A, E, R>(answer: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.tapError(answer, (error) =>
+      error instanceof ExecutionRefused
+        ? measure({ event: "compile-refused", purpose, reason: error.reason })
+        : Effect.void,
+    )
 
 export const ExecutionLive = (
   options: ExecutionOptions,
@@ -236,77 +235,66 @@ export const ExecutionLive = (
 
       return Execution.of({
         compileRun: (a, { technology: id, mode, files }) =>
-          measureRefusals(
-            "run",
-            Effect.gen(function* () {
-              const technology = yield* technologyOf(id)
-              if (technology.compile === undefined) {
-                return yield* refused("unsupported", `${technology.displayName} programs are not compiled here`)
-              }
-              yield* admitSource(technology, files)
-              const unit = yield* planned(technology.harness.planRun(files, mode))
-              const output = yield* admit(
-                a,
-                unit,
-                { purpose: "run", courseId: null, stepId: null },
-                yield* chargeFor(a),
-              )
-              return output._tag === "Compiled"
-                ? { _tag: "Compiled" as const, artifactId: output.artifactId, warnings: output.warnings }
-                : notCompiled(output)
-            }),
-          ),
+          Effect.gen(function* () {
+            const technology = yield* technologyOf(id)
+            if (technology.compile === undefined) {
+              return yield* refused("unsupported", `${technology.displayName} programs are not compiled here`)
+            }
+            yield* admitSource(technology, files)
+            const unit = yield* planned(technology.harness.planRun(files, mode))
+            const output = yield* admit(a, unit, { purpose: "run", courseId: null, stepId: null }, yield* chargeFor(a))
+            return output._tag === "Compiled"
+              ? { _tag: "Compiled" as const, artifactId: output.artifactId, warnings: output.warnings }
+              : notCompiled(output)
+          }).pipe(measureRefusals("run")),
 
         prepareCheck: (a, { courseId, stepId, files }) =>
-          measureRefusals(
-            "check",
-            Effect.gen(function* () {
-              const { course, step } = yield* locateExercise(catalog, courseId, stepId)
-              const technology = yield* technologyOf(course.technology)
-              const { harness } = technology
-              const workspace = exerciseWorkspace(step, files)
-              yield* admitSource(technology, workspace)
-              const checks = step.checks.items
-              const plan = yield* planned(harness.planCheck(workspace, checks))
-              const [first, ...rest] = plannedChecks(plan)
-              if (first === undefined) return yield* refused("unsupported", "This exercise has no checks")
+          Effect.gen(function* () {
+            const { course, step } = yield* locateExercise(catalog, courseId, stepId)
+            const technology = yield* technologyOf(course.technology)
+            const { harness } = technology
+            const workspace = exerciseWorkspace(step, files)
+            yield* admitSource(technology, workspace)
+            const checks = step.checks.items
+            const plan = yield* planned(harness.planCheck(workspace, checks))
+            const [first, ...rest] = plannedChecks(plan)
+            if (first === undefined) return yield* refused("unsupported", "This exercise has no checks")
 
-              const hidden = checks.filter(({ visibility }) => visibility === "hidden").map(({ id }) => id)
-              const shown = (diagnostics: ReadonlyArray<Diagnostic>) =>
-                harness.withoutHiddenChecks(diagnostics, { hidden, starter: step.starter })
+            const hidden = checks.filter(({ visibility }) => visibility === "hidden").map(({ id }) => id)
+            const shown = (diagnostics: ReadonlyArray<Diagnostic>) =>
+              harness.withoutHiddenChecks(diagnostics, { hidden, starter: step.starter })
 
-              const ready = (payload: Payload) =>
-                Effect.map(
-                  store.issueTicket(a.userId, { courseId, stepId, fingerprint: behaviorOf(step).fingerprint() }),
-                  ({ id }) => ({ _tag: "Ready" as const, ticket: id, plan: [first, ...rest] as const, payload }),
-                )
-              if (technology.compile === undefined) {
-                const [head, ...tail] = plan.units.map(({ entry, files }) => ({ entry, files }))
-                if (head === undefined) return yield* refused("unsupported", "This exercise has nothing to run")
-                return yield* ready({ _tag: "Sources", units: [head, ...tail] })
-              }
-
-              const charge = yield* chargeFor(a)
-              const outputs = yield* Effect.forEach(
-                plan.units,
-                (unit) => admit(a, unit, { purpose: "check", courseId, stepId }, charge),
-                { concurrency: "unbounded" },
+            const ready = (payload: Payload) =>
+              Effect.map(
+                store.issueTicket(a.userId, { courseId, stepId, fingerprint: behaviorOf(step).fingerprint() }),
+                ({ id }) => ({ _tag: "Ready" as const, ticket: id, plan: [first, ...rest] as const, payload }),
               )
-              const built = outputs.flatMap((output) => (output._tag === "Compiled" ? [output] : []))
-              const failed = outputs.find((output) => output._tag !== "Compiled")
-              if (failed !== undefined) return notCompiled(failed, shown)
-              const [head, ...tail] = built.map(({ artifactId }) => artifactId)
+            if (technology.compile === undefined) {
+              const [head, ...tail] = plan.units.map(({ entry, files }) => ({ entry, files }))
               if (head === undefined) return yield* refused("unsupported", "This exercise has nothing to run")
-              // Two builds of the same files warn twice, and a check's own warnings are the author's.
-              const own = (file: FilePath | undefined) => file !== undefined && workspace[file] !== undefined
-              const warnings = new Map(
-                shown(built.flatMap((output) => output.warnings))
-                  .filter(({ file }) => own(file))
-                  .map((warning) => [warning.rendered, warning]),
-              )
-              return yield* ready({ _tag: "Wasm", artifacts: [head, ...tail], warnings: [...warnings.values()] })
-            }),
-          ),
+              return yield* ready({ _tag: "Sources", units: [head, ...tail] })
+            }
+
+            const charge = yield* chargeFor(a)
+            const outputs = yield* Effect.forEach(
+              plan.units,
+              (unit) => admit(a, unit, { purpose: "check", courseId, stepId }, charge),
+              { concurrency: "unbounded" },
+            )
+            const built = outputs.flatMap((output) => (output._tag === "Compiled" ? [output] : []))
+            const failed = outputs.find((output) => output._tag !== "Compiled")
+            if (failed !== undefined) return notCompiled(failed, shown)
+            const [head, ...tail] = built.map(({ artifactId }) => artifactId)
+            if (head === undefined) return yield* refused("unsupported", "This exercise has nothing to run")
+            // Two builds of the same files warn twice, and a check's own warnings are the author's.
+            const own = (file: FilePath | undefined) => file !== undefined && workspace[file] !== undefined
+            const warnings = new Map(
+              shown(built.flatMap((output) => output.warnings))
+                .filter(({ file }) => own(file))
+                .map((warning) => [warning.rendered, warning]),
+            )
+            return yield* ready({ _tag: "Wasm", artifacts: [head, ...tail], warnings: [...warnings.values()] })
+          }).pipe(measureRefusals("check")),
 
         artifact: (a, id) =>
           Effect.gen(function* () {
