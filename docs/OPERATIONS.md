@@ -6,7 +6,7 @@ another machine and is `deploy/compiler`; its runbook is
 [#18](https://github.com/mrRedSun/umilka/issues/18).
 
 Every command runs in the directory that holds `compose.yaml` and `.env`. The examples use
-`/opt/umilka`.
+`/opt/umilka`, which only root can read, so run them as root (`sudo -i`).
 
 ## What you need
 
