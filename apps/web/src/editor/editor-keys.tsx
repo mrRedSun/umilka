@@ -15,8 +15,8 @@ const Row = ({
   readonly children: ReactNode
 }) => (
   <>
-    <dt>
-      {typed !== undefined && <kbd className="whitespace-nowrap font-mono">{typed}</kbd>}
+    <dt className="whitespace-nowrap font-mono">
+      {typed !== undefined && <kbd className="font-mono">{typed}</kbd>}
       {typed !== undefined && press !== undefined && ", "}
       {press !== undefined && <Keys of={press} />}
     </dt>
