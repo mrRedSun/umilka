@@ -64,7 +64,7 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile-service client, rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
 | `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
-| `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading) its browser facet (`./client`: CodeMirror mode, runtime), and its grammar for the server (`./parser`). |
+| `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading), its browser facet (`./client`: CodeMirror mode, runtime) and its grammar for the server (`./parser`). |
 | `packages/content` | build time | The content compiler, lock rules, NOTICE generation, the content CLI. |
 | `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the editor and its lazy Vim chunk, the credits page, the composition root (`src/server/runtime.ts`). |
 | `apps/compiler` | sandbox service | The compile service that runs in the VM: HttpApi server, jail, toolchain profiles. |

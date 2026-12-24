@@ -1,4 +1,4 @@
-/** Which module the reader is at: the last one that begins above the middle of the window. */
+/** Which module the reader is at: the last one that reaches into the upper third of the window. */
 import type { ModuleOverview } from "@workspace/app"
 import { useEffect, useState } from "react"
 import { moduleAnchor } from "./words.ts"

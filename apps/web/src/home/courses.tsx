@@ -58,7 +58,7 @@ export const CourseContents = ({
 }) => (
   <section aria-labelledby="this-course">
     <h2 id="this-course">
-      <Link to="/courses/$courseId" params={{ courseId: course.id }} className="link font-[inherit]!">
+      <Link to="/courses/$courseId" params={{ courseId: course.id }} className="link [font-weight:inherit]!">
         {course.title}
       </Link>
     </h2>
