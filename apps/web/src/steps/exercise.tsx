@@ -15,11 +15,12 @@ import { VimTrouble } from "../editor/vim-trouble.tsx"
 import { CodeBlockView } from "../lesson/code-block.tsx"
 import { FileTabs } from "../lesson/file-tabs.tsx"
 import { diagnosticsOf, OutputPanel } from "../lesson/output.tsx"
+import { saveWords } from "../lesson/save-problem.ts"
 import { Passed, StepBar } from "../lesson/step-bar.tsx"
 import { useTechnology } from "../lesson/technology.tsx"
 import { useExecution } from "../lesson/use-execution.ts"
 import { useWorkspace } from "../lesson/use-workspace.ts"
-import { type Snapshot, sameFiles } from "../lesson/workspace.ts"
+import { sameFiles } from "../lesson/workspace.ts"
 import { cn } from "../lib/cn.ts"
 import { keepsEditorFocus } from "../lib/keep-focus.ts"
 import { plural } from "../lib/plural.ts"
@@ -35,21 +36,6 @@ const orderedPaths = (view: View): readonly [FilePath, ...Array<FilePath>] => {
   const [first, ...rest] = [...paths.filter((path) => !locked(path)), ...paths.filter(locked)]
   if (first === undefined) throw new Error("an exercise has at least one file")
   return [first, ...rest]
-}
-
-const notBuffered = "This browser could not keep a copy either, so closing the page loses it."
-
-const saveWords = ({ save, buffered }: Pick<Snapshot, "save" | "buffered">): string => {
-  switch (save._tag) {
-    case "Saved":
-      return "Saved"
-    case "Unsaved":
-      return "Saving"
-    case "Retrying":
-      return buffered ? "Not saved yet. Trying again." : `Not saved yet. Trying again. ${notBuffered}`
-    case "Refused":
-      return buffered ? `Not saved: ${save.detail}` : `Not saved: ${save.detail}. ${notBuffered}`
-  }
 }
 
 export const ExerciseStep: StepRenderer<"exercise"> = (props) => {

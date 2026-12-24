@@ -9,5 +9,7 @@ export const callFailedWords = ({ status, late }: CallFailed): string => {
     : "Something went wrong on the server. Try again."
 }
 
+export const stepChangedWords = "This step has changed. Reload the page."
+
 export const inputRefusedWords =
   "This was not sent: it is too long, or not what this page expects. Change it and try again."

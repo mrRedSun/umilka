@@ -99,6 +99,46 @@ describe("code that is too large", () => {
   })
 })
 
+describe("a step that was changed or removed while the page was open", () => {
+  it("says so, stops asking while the learner types on, and keeps the code over a reload", async () => {
+    const { page } = await app.visit(twoLines)
+    const { editor, write } = exercise(page)
+    let gone = true
+    let saves = 0
+    // The real server's answer about a step it does not have.
+    await page.route("**/_serverFn/**", async (route) => {
+      const body = route.request().postData()
+      if (!body?.includes("// mine")) return route.continue()
+      saves += 1
+      await route.continue(gone ? { postData: body.replace("two-lines", "no-such-step") } : {})
+    })
+    const said = page.locator("[aria-live=polite]", {
+      hasText: /^Not saved\. This step has changed\. Reload the page\.$/,
+    })
+    await write("// mine\n")
+    await said.waitFor()
+    await page.keyboard.insertText("// typed on\n")
+    // Longer than the wait after typing and the first pause between tries.
+    await page.waitForTimeout(4_000)
+    expect(saves).toBe(1)
+    expect(await said.count()).toBe(1)
+
+    // Opening the exercise again asks once more.
+    await leave(page)
+    await comeBack(page)
+    await said.waitFor()
+    await page.waitForTimeout(3_000)
+    expect(saves).toBe(2)
+    expect(await editor.innerText()).toContain("// typed on")
+
+    gone = false
+    await page.reload()
+    await expect.poll(() => editor.innerText()).toContain("// mine\n// typed on")
+    await isSaved(page)
+    expect(stored()).toContain("// mine\n// typed on")
+  })
+})
+
 describe("coming back to an exercise", () => {
   it("shows the draft that another tab saved meanwhile, and the next edit grows from it", async () => {
     const { page } = await app.visit(twoLines)

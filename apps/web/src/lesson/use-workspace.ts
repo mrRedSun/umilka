@@ -5,13 +5,13 @@ import { Effect, Exit, Scope } from "effect"
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { EditorSession } from "../editor/session.ts"
 import { ask } from "../lib/ask.ts"
-import { inputRefusedWords } from "../lib/call-failed.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import { SaveDraft } from "../server/contracts.ts"
 import { saveDraft } from "../server/functions.ts"
+import { notWrittenWords, problemOf } from "./save-problem.ts"
 import { crashBuffer } from "./storage.ts"
 import { usePureTechnology } from "./technology.tsx"
-import { makeWorkspace, type SaveProblem, type Snapshot, type Workspace, type WorkspaceOptions } from "./workspace.ts"
+import { makeWorkspace, type Snapshot, type Workspace, type WorkspaceOptions } from "./workspace.ts"
 
 type ExerciseView = ViewOf<"exercise">
 
@@ -27,28 +27,13 @@ interface Desk {
 /** In the browser only: on the server this would be shared between learners. */
 const desks = new Map<string, Desk>()
 
-const lost: SaveProblem = { _tag: "Lost" }
-
 /** What the server would refuse is not sent. */
 const saveTo =
   (courseId: CourseId, { id: stepId }: ExerciseView, policy: SourcePolicy): WorkspaceOptions["save"] =>
   (files) => {
     const refusal = refuseSource(policy, files)
-    if (refusal !== null) return Effect.fail({ _tag: "Refused", detail: refusal.detail })
-    return Effect.mapError(ask(saveDraft, SaveDraft, { courseId, stepId, files }), (error): SaveProblem => {
-      switch (error._tag) {
-        case "ExecutionRefused":
-          return { _tag: "Refused", detail: error.detail }
-        case "InputRefused":
-          return { _tag: "Refused", detail: inputRefusedWords }
-        case "CallFailed":
-        case "Forbidden":
-        case "NotFound":
-        // They can sign in again in another tab.
-        case "Unauthenticated":
-          return lost
-      }
-    })
+    if (refusal !== null) return Effect.fail(problemOf(refusal))
+    return Effect.mapError(ask(saveDraft, SaveDraft, { courseId, stepId, files }), problemOf)
   }
 
 const deskFor = (
@@ -63,6 +48,7 @@ const deskFor = (
   const existing = desks.get(key)
   if (existing?.content === content) {
     if (draft !== null) Effect.runFork(existing.workspace.offer(draft))
+    existing.workspace.resume()
     return existing
   }
   // What it still had to save is in the crash buffer, for the new one to send.
@@ -80,9 +66,7 @@ const deskFor = (
   const session = new EditorSession()
   session.save = async () => {
     await Effect.runPromise(workspace.flush)
-    const { save } = workspace.snapshot()
-    if (save._tag === "Refused") return save.detail
-    return save._tag === "Retrying" ? "the server cannot be reached. Trying again." : null
+    return notWrittenWords(workspace.snapshot().save)
   }
   const desk = { workspace, session, scope, content }
   desks.set(key, desk)
