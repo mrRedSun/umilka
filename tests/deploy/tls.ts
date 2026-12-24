@@ -13,13 +13,14 @@ export const names = {
   app: "app.test",
   issuer: "issuer.test",
   compiler: "compiler.test",
+  secondCompiler: "second-compiler.test",
   devCompiler: "dev-compiler.test",
 } as const
 
 /** ca.pem, cert.pem and key.pem, for `names`. For one run of the tests, so anybody may read the key. */
 export const makeCertificates = (directory: string): void => {
   const script = join(import.meta.dirname, "../../deploy/compiler/certificates.sh")
-  const { compiler: _, ...proxied } = names
+  const { compiler: _, secondCompiler: __, ...proxied } = names
   execFileSync(script, ["ca", directory], { stdio: "pipe" })
   execFileSync(script, ["certificate", directory, directory, ...Object.values(proxied)], { stdio: "pipe" })
   chmodSync(join(directory, "key.pem"), 0o644)

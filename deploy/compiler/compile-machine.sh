@@ -122,7 +122,7 @@ apply() {
   tar --create --numeric-owner compose.yaml seccomp.json apparmor.profile secrets |
     on_machine "tar --extract --numeric-owner --same-permissions --directory $directory"
   # It listens on every address the machine has, so that a restart never waits for one of them.
-  { grep -E '^(COMPILER_SLOTS|COMPILER_QUEUE|JAIL_MEMORY)=' .env || true
+  { grep -E '^(COMPILER_SLOTS|JAIL_MEMORY)=' .env || true
     printf 'COMPILER_IMAGE=%s\nCOMPILER_LISTEN=0.0.0.0:8787\n' "$tag"; } | on_machine "cat > $directory/.env"
   # What is in /etc/apparmor.d is loaded at every boot, before Docker starts. Images that nothing uses go:
   # going back sends the old one again.

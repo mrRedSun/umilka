@@ -432,17 +432,45 @@ export type CacheableOutput =
 export const isCacheable = (output: CompilerOutput): output is CacheableOutput =>
   output._tag !== "LimitExceeded" || output.limit === "output"
 
-/** The sandbox. Prod adapter: HTTPS to the compile VM. Dev adapter: same protocol to a local container. */
-export class Compiler extends Context.Service<
-  Compiler,
-  {
-    readonly compile: (unit: BuildUnit) => Effect.Effect<CompilerOutput, CompilerUnavailable | CompilerBusy>
-  }
->()("app/Compiler") {}
+/**
+ * A place for one job on a compile worker, taken. Nobody else gets it until whoever has it gives it back.
+ * Giving it back a second time does nothing.
+ */
+export interface CompileSlot {
+  /** Which worker, by its place in the settings, from 1. For the log. */
+  readonly worker: number
+  /** How many workers took jobs at that moment, this one included. For the log. */
+  readonly workersUp: number
+  readonly compile: (
+    unit: BuildUnit,
+  ) => Effect.Effect<CompilerOutput, WorkerLost | CompilerTooSlow | CompilerUnavailable | CompilerBusy>
+  readonly release: Effect.Effect<void>
+}
 
-/** The sandbox's own queue is full. */
+/**
+ * The compile workers, as slots. How many there are, which of them answer and how a job gets there is the
+ * adapter's business; who gets a slot is the queue's (compile-queue.ts).
+ */
+export class CompileWorkers extends Context.Service<
+  CompileWorkers,
+  {
+    /** Takes a slot if one is free now. */
+    readonly take: Effect.Effect<Option.Option<CompileSlot>>
+    /** Waits until a slot is free, without taking it. Fails when no worker is there and none comes back soon. */
+    readonly free: Effect.Effect<void, CompilerUnavailable>
+  }
+>()("app/CompileWorkers") {}
+
+/** The worker went away before it had answered. Another one can do the job. */
+export class WorkerLost extends Schema.TaggedError<WorkerLost>()("WorkerLost", { detail: Schema.String }) {}
+
+/** A worker had the job for as long as a compile may take. */
+export class CompilerTooSlow extends Schema.TaggedError<CompilerTooSlow>()("CompilerTooSlow", {}) {}
+
+/** Nobody had time for the job: the queue is full, its turn did not come, or others use the worker. */
 export class CompilerBusy extends Schema.TaggedError<CompilerBusy>()("CompilerBusy", {}) {}
 
+/** No worker is there, or the one that had the job said that it cannot do it. */
 export class CompilerUnavailable extends Schema.TaggedError<CompilerUnavailable>()("CompilerUnavailable", {
   detail: Schema.String,
 }) {}

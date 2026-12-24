@@ -88,7 +88,7 @@ describe("the service", () => {
       expect(response.status).toBe(200)
       expect(await response.json()).toEqual({ _tag: "Compiled", wasm: "AQI=", warnings: [] })
       const health = await fetch(`${url}/v1/health`, { headers: { authorization } })
-      expect(await health.json()).toEqual({ profiles: ["rust-wasip1-v1"], jail: "dev" })
+      expect(await health.json()).toEqual({ profiles: ["rust-wasip1-v1"], jail: "dev", slots: 1 })
     }))
 
   it("refuses every request without the right token, before it reads the body", () => {

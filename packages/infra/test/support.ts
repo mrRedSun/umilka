@@ -1,5 +1,5 @@
 /**
- * The application on in-memory SQLite, with a scripted compiler and a small course. The services
+ * The application on in-memory SQLite, with scripted compile workers and a small course. The services
  * are tested here and not in packages/app, because this package may know both sides.
  */
 import { mkdtempSync, rmSync } from "node:fs"
@@ -10,17 +10,18 @@ import {
   type Authorized,
   type Capability,
   CodePictures,
-  Compiler,
-  type CompilerBusy,
   type CompilerOutput,
-  type CompilerUnavailable,
+  CompilerUnavailable,
+  CompileWorkers,
   Courses,
   DevLearnerAuthLive,
   ExecutionLive,
   type ExecutionOptions,
   LearnerDirectory,
   LearningLive,
+  WorkerLost,
 } from "@workspace/app"
+import type { SandboxBusy } from "@workspace/compiler-protocol"
 import {
   type BuildUnit,
   type Catalog,
@@ -34,12 +35,15 @@ import {
   TechnologyId,
   type UserId,
 } from "@workspace/domain"
-import { Effect, Layer, Logger, Option, Result, Schema } from "effect"
+import { Deferred, Effect, Layer, Logger, Option, Result, Schema } from "effect"
 import {
   ArtifactStoreFs,
   CompileLogSql,
+  type CompilerRefused,
+  type CompileWorker,
   LearnerDirectorySql,
   LearningStoreSql,
+  makeCompilePool,
   RateLimitsMemory,
   SecureRandomLive,
   sqlLayer,
@@ -198,8 +202,8 @@ export const indexOf = (source: unknown): CourseIndex => {
 export const catalogOf = (...sources: ReadonlyArray<unknown>): Catalog =>
   new Map(sources.map((source) => indexOf(source)).map((index) => [index.course.id, index]))
 
-/** What the scripted compiler does with one unit, and everything it was asked. */
-export type Compile = (unit: BuildUnit) => Effect.Effect<CompilerOutput, CompilerUnavailable | CompilerBusy>
+/** What a scripted worker does with one unit. */
+export type Compile = (unit: BuildUnit) => Effect.Effect<CompilerOutput, SandboxBusy | WorkerLost | CompilerUnavailable>
 export const compiled: Compile = (unit) =>
   Effect.succeed({
     _tag: "Compiled",
@@ -207,13 +211,67 @@ export const compiled: Compile = (unit) =>
     warnings: [],
   })
 
+/** The learner's program in a unit. */
+export const mainOf = (unit: BuildUnit): string => unit.files[entry] ?? ""
+
+/** A compile worker without a machine: it can be stopped in the middle of its jobs, and started again. */
+export const fakeWorker = ({ slots = 1, compile = compiled }: { slots?: number; compile?: Compile } = {}) => {
+  let gone = Deferred.makeUnsafe<never, WorkerLost>()
+  const state = {
+    slots,
+    isThere: true,
+    refusal: null as CompilerRefused | null,
+    asked: 0,
+    /** The program of every job it was given, in order. */
+    jobs: [] as Array<string>,
+    running: 0,
+    /** The most it ever had at once. */
+    most: 0,
+  }
+  const worker: CompileWorker = {
+    ask: Effect.suspend((): CompileWorker["ask"] => {
+      state.asked += 1
+      if (!state.isThere) return Effect.fail(new CompilerUnavailable({ detail: "ECONNREFUSED" }))
+      return state.refusal === null ? Effect.succeed({ slots: state.slots }) : Effect.fail(state.refusal)
+    }),
+    compile: (unit) =>
+      Effect.suspend(() => {
+        if (!state.isThere) return Effect.fail(new WorkerLost({ detail: "ECONNREFUSED" }))
+        state.jobs.push(mainOf(unit))
+        state.running += 1
+        state.most = Math.max(state.most, state.running)
+        const ends = Effect.sync(() => {
+          state.running -= 1
+        })
+        return Effect.raceFirst(compile(unit), Deferred.await(gone)).pipe(Effect.ensuring(ends))
+      }),
+  }
+  return {
+    state,
+    worker,
+    stop: Effect.suspend(() => {
+      state.isThere = false
+      const before = gone
+      gone = Deferred.makeUnsafe()
+      return Deferred.fail(before, new WorkerLost({ detail: "ECONNRESET" }))
+    }),
+    start: Effect.sync(() => {
+      state.isThere = true
+    }),
+  }
+}
+
 export const makeApp = (options: {
+  /** What the only worker does, which takes one job at a time. */
   readonly compile?: Compile
+  /** Workers of the test's own instead of that one. */
+  readonly workers?: ReadonlyArray<CompileWorker>
   readonly catalog?: Catalog
   readonly execution?: Partial<ExecutionOptions>
   readonly technology?: Technology
 }) => {
   const { compile = compiled, catalog = catalogOf(courseSource), execution = {} } = options
+  const { workers = [fakeWorker({ compile }).worker] } = options
   const Files = Layer.unwrap(
     Effect.acquireRelease(
       Effect.sync(() => mkdtempSync(join(tmpdir(), "app-"))),
@@ -226,7 +284,7 @@ export const makeApp = (options: {
     CompileLogSql,
     RateLimitsMemory,
     Files,
-    Layer.succeed(Compiler, { compile }),
+    Layer.effect(CompileWorkers, makeCompilePool(workers, { timeoutMs: 20_000 })),
     Layer.succeed(Courses, { catalog, diagrams: new Map([["a.svg", "<svg/>"]]) }),
     TechnologiesStatic([options.technology ?? technology]),
     // The colours are the web app's, and tested there.
@@ -234,7 +292,7 @@ export const makeApp = (options: {
   ).pipe(Layer.provideMerge(sqlLayer(":memory:")), Layer.provide(SecureRandomLive))
   return Layer.mergeAll(
     LearningLive,
-    ExecutionLive({ concurrency: 1, queue: 2, timeoutMs: 20_000, ...execution }),
+    ExecutionLive({ queue: 2, ...execution }),
     DevLearnerAuthLive("development"),
   ).pipe(Layer.provideMerge(Ports))
 }

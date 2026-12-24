@@ -1,11 +1,11 @@
 /**
  * App <-> compile sandbox contract. The ONE place HttpApi is used across machines: a
- * machine-to-machine API with a typed client (infra/CompilerRemote, `content verify`) and server
+ * machine-to-machine API with a typed client (infra/compile-worker.ts, `content verify`) and server
  * (apps/compiler). Both sides decode.
  */
 
 import { CompileProfileId, Diagnostic, FilePath, SourceFiles } from "@workspace/domain"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSecurity } from "effect/http-api"
 
 export const CompileJob = Schema.Struct({
@@ -27,7 +27,10 @@ export const CompileReply = Schema.TaggedUnion({
 })
 export type CompileReply = typeof CompileReply.Type
 
-/** All jail slots busy and the sandbox's own queue full. The app maps this to "busy". */
+/**
+ * All slots busy and the sandbox's own queue full. The job was not taken. An app that counts the slots
+ * sees this only for the moment in which the worker still ends a job that somebody stopped.
+ */
 export class SandboxBusy extends Schema.TaggedError<SandboxBusy>()("SandboxBusy", {}, { httpApiStatus: 503 }) {}
 
 /** The job decodes but this sandbox cannot build it: an unknown profile, or a missing entry file. */
@@ -58,8 +61,16 @@ export class SandboxAuth extends HttpApiMiddleware.Service<SandboxAuth>()("Sandb
 
 export const SandboxHealth = Schema.Struct({
   profiles: Schema.Array(CompileProfileId),
-  /** "nsjail" in production. The app refuses to start in production against "dev". */
+  /** "nsjail" in production. The app gives a worker that says "dev" no job in production. */
   jail: Schema.Literals(["nsjail", "dev"]),
+  /**
+   * How many jobs it takes at once. A release that does not say it yet gets one at a time, which is
+   * right for every worker.
+   */
+  slots: Schema.Int.pipe(
+    Schema.check(Schema.isBetween({ minimum: 1, maximum: 64 })),
+    Schema.withDecodingDefaultKey(Effect.succeed(1)),
+  ),
 })
 export type SandboxHealth = typeof SandboxHealth.Type
 

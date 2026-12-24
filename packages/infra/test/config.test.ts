@@ -40,7 +40,7 @@ describe("appConfig", () => {
       host: "127.0.0.1",
       port: 3000,
       dataDir: "/data",
-      compiler: { concurrency: 2, queue: 16, timeoutMs: 20_000 },
+      compiler: { queue: 16, timeoutMs: 20_000 },
     })
   })
 
@@ -53,6 +53,16 @@ describe("appConfig", () => {
       expect(config.oidcLabel).toBe("SSO")
       expect(JSON.stringify(config)).not.toContain(production.SECRET_KEY)
     }
+  })
+
+  it("takes one compile worker as release 0.1.0 did, or several with commas between them", () => {
+    const urls = (COMPILER_URL: string) =>
+      Result.getOrThrow(load({ ...production, COMPILER_URL, COMPILE_CONCURRENCY: "2" })).compiler.urls.map(String)
+    expect(urls("https://compiler.example.org:8787")).toEqual(["https://compiler.example.org:8787/"])
+    expect(urls("https://one.example.org, https://two.example.org:8787")).toEqual([
+      "https://one.example.org/",
+      "https://two.example.org:8787/",
+    ])
   })
 
   it("refuses the development learner in production, which is the default environment", () => {
@@ -129,7 +139,12 @@ describe("appConfig", () => {
     ["SECRET_KEY", "c2hvcnQ="],
     ["COMPILER_TOKEN", "short"],
     ["COMPILER_CA_FILE", "/nowhere/ca.pem"],
-    ["COMPILE_CONCURRENCY", "0"],
+    ["COMPILE_QUEUE", "-1"],
+    ["COMPILER_URL", ""],
+    ["COMPILER_URL", "compiler.example.org"],
+    ["COMPILER_URL", "ftp://compiler.example.org"],
+    ["COMPILER_URL", "http://127.0.0.1:8787,"],
+    ["COMPILER_URL", "http://127.0.0.1:8787,http://127.0.0.1:8787/"],
     ["ARTIFACT_CACHE_BYTES", "1000"],
     ["AUTH_MODE", "open"],
     ["TRUSTED_PROXY_HOPS", "0"],
@@ -144,6 +159,10 @@ describe("appConfig", () => {
   it.each([
     [{ PUBLIC_ORIGIN: "http://learn.example.org" }, "PUBLIC_ORIGIN must be https"],
     [{ COMPILER_URL: "http://compiler.example.org" }, "COMPILER_URL must be https"],
+    [
+      { COMPILER_URL: "https://one.example.org,http://two.example.org" },
+      "COMPILER_URL must be https in production, for every compile worker",
+    ],
     [{ COMPILER_CA_FILE: undefined }, "COMPILER_CA_FILE is required"],
     [{ ADMIN_REQUIRE_SSO: "false" }, "ADMIN_REQUIRE_SSO must be true"],
     [
