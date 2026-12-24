@@ -24,7 +24,7 @@ followed on a fresh Ubuntu 24.04 machine, with a few gaps. [What was tried](#wha
 
 ## What you need
 
-- A Proxmox VE host with 4 CPU cores, 4 GiB of memory and 20 GB of disk to spare, and root on it.
+- A host with Proxmox VE 9.1 or later, 4 CPU cores, 4 GiB of memory and 20 GB of disk to spare, and root on it.
 - A free, fixed IPv4 address for the machine, and one for the app's host.
 - On the app's host: root, Docker 28 or later, `openssl`, `curl`, and OpenSSH 8.5 or later. Check the last one
   with `ssh -V`.
@@ -361,6 +361,9 @@ policy_in: DROP
 policy_out: DROP
 ipfilter: 1
 
+[IPSET ipfilter-net0]
+192.0.2.20
+
 [RULES]
 IN ACCEPT -source 192.0.2.10 -p tcp -dport 22
 IN ACCEPT -source 192.0.2.10 -p tcp -dport 8787
@@ -369,7 +372,8 @@ IN ACCEPT -source 192.0.2.10 -p tcp -dport 8787
 - **In:** only the app's host, on the compiler's port and on ssh. ssh is the administrator's way in.
 - **Out:** nothing. There is no rule for names (DNS) or time (NTP). Answers to the app's host pass, because they
   belong to a connection that it opened.
-- `ipfilter` keeps the machine from using another address than its own.
+- `ipfilter` and its set keep the machine from using another address than its own. When you give the machine
+  another address, change it in the set too, or nobody reaches it.
 
 The rules are Proxmox's and not the machine's, so that nobody who breaks into the machine can change them.
 

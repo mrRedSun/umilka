@@ -1,5 +1,5 @@
-# Follows docs/COMPILE-MACHINE.md on a fresh Ubuntu 24.04 machine: tests/compile-machine/try.sh. Minutes are
-# scarce, so it runs by hand, or when a pull request changes what it tries.
+# Follows docs/COMPILE-MACHINE.md on a fresh Ubuntu 24.04 machine: tests/compile-machine/try.sh. It takes
+# long, so it runs by hand, or when a pull request changes what it tries.
 name: Compile machine
 
 on:
