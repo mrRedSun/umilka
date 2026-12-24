@@ -27,6 +27,8 @@ const InlineView = ({ inline }: { readonly inline: Inline }): ReactNode => {
           {inlines(inline.children)}
         </a>
       )
+    case "CodeLink":
+      return inlines(inline.children)
   }
 }
 const inlines = (children: ReadonlyArray<Inline>) => each(children, (inline) => <InlineView inline={inline} />)

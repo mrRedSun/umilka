@@ -57,6 +57,8 @@ export type Draft = typeof Draft.Type
 
 export const StepSlot = Schema.Struct({
   view: StepViewSchema,
+  /** How long the step takes: the author's number, or what its kind usually takes. */
+  minutes: Schema.Int,
   status: StepStatus,
   /**
    * Feedback the learner has already been given, encoded by the step's kind: hints they revealed,
@@ -135,6 +137,8 @@ const Resume = Schema.Struct({
   lessonTitle: Schema.String,
   stepId: StepId,
   stepTitle: Schema.String,
+  /** As in StepSlot. */
+  stepMinutes: Schema.Int,
 })
 
 export const CourseSummary = Schema.Struct({

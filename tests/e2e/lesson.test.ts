@@ -39,6 +39,36 @@ describe("an explainer", () => {
   })
 })
 
+describe("text with links to its code, and with a task", () => {
+  it("reads as plain sentences, and offers no link that leads nowhere", async () => {
+    const { page } = await app.visit(step("values", "hello-world"))
+    const list = page.locator(".prose li")
+    expect(await list.allInnerTexts()).toEqual([
+      "Functions are introduced with fn.",
+      "The main function is the entry point of the program.",
+      "Blocks are delimited by curly braces like in C and C++.",
+      "Statements end with ;.",
+      "println is a macro, indicated by the ! in the invocation.",
+      "Rust strings are UTF-8 encoded and can contain any Unicode character.",
+    ])
+    expect(await list.locator("code").allInnerTexts()).toEqual(["fn", "main", ";", "println", "!"])
+    expect(await page.locator(".prose a").count()).toBe(0)
+
+    await page.goto(new URL(step("arithmetic", "arithmetic"), page.url()).href)
+    await page.getByText("Here is the same program with i16, which is too small for the result:").waitFor()
+    expect(await page.locator(".prose").first().innerText()).not.toMatch(/code:|block:|overflow>/)
+  })
+
+  it("shows the background and the task in one piece", async () => {
+    const { page } = await app.visit(step("arithmetic", "fibonacci"))
+    const instructions = page.locator(".prose").first()
+    expect(await instructions.innerText()).toMatch(
+      /^The Fibonacci sequence begins with \[0, 1\]\.[^#]+previous two\.\s+Write a function fib\(n\)/,
+    )
+    expect(await instructions.getByRole("heading").count()).toBe(0)
+  })
+})
+
 describe("an exercise", () => {
   it("shows a compile error in words, then in full, and at its line in the editor", async () => {
     const { page } = await app.visit(step("values", "make-it-mutable"))

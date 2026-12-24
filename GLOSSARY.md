@@ -53,6 +53,14 @@ _Avoid_: quiz item
 A program shown inside a step. It can be runnable, editable, or expected to fail to compile or to panic.
 _Avoid_: snippet, playground, example
 
+**Code link**:
+A link from a step's text to one of its code blocks, or to a piece of the code in it.
+_Avoid_: reference, anchor
+
+**Task**:
+The part of an exercise's instructions that says what the learner has to do. What stands before it is background.
+_Avoid_: assignment, goal
+
 **Starter**:
 The files an exercise gives the learner to begin with.
 _Avoid_: template, skeleton, scaffold
