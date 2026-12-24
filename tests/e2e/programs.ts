@@ -405,5 +405,5 @@ export const answers = {
   "matching-quiz": [["Number input"], ["Expected value is 5, actual is 123"], ["No"]],
   "methods-and-traits-quiz": [["No"], ["Polly wants a cracker"], ["&mut self"]],
   "deriving-quiz": [['Player { name: "", strength: 0, hit_points: 0 }'], ["No"], ["true false"]],
-  "generics-quiz": [["No"], ["8"], ["One, which finds each talk in a vtable at run time"]],
+  "generics-quiz": [["No"], ["Vec<Box<dyn Pet>>"], ["One, which finds each talk in a vtable at run time"]],
 } as const

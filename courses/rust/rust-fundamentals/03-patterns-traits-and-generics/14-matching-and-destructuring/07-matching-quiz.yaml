@@ -22,14 +22,14 @@ questions:
       }
     options:
       - id: a
-        text: Number input
-      - id: b
         text: Something else
         feedback: The arms are tried in order, and `'7'` is in the range `'0'..='9'`.
+      - id: b
+        text: Number input
       - id: c
         text: "Lowercase: 7"
         feedback: An earlier arm matches first, and a digit is not lowercase anyway.
-    answer: a
+    answer: b
     explanation: "`'7'` falls in the inclusive range `'0'..='9'`, the first arm that matches."
   - id: shadowing-pattern
     type: predict-output
@@ -49,14 +49,14 @@ questions:
       }
     options:
       - id: a
-        text: "Expected value is 5, actual is 123"
-      - id: b
         text: Value was something else
         feedback: "`expected` in the pattern is a new variable, which matches anything. It does not compare with the outer `expected`."
-      - id: c
+      - id: b
         text: "Expected value is 5, actual is 5"
         feedback: The new `expected` is bound to the matched value, 123.
-    answer: a
+      - id: c
+        text: "Expected value is 5, actual is 123"
+    answer: c
     explanation: |
       A name in a pattern always makes a new variable that matches anything, so the first arm
       wins, with `expected` bound to 123. To compare, use `5`, a `const`, or a guard such as

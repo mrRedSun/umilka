@@ -1,6 +1,6 @@
 {
   "course": "rust-fundamentals",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "steps": {
     "absolute-value": {
       "kind": "exercise",
@@ -89,7 +89,7 @@
     },
     "deriving-quiz": {
       "kind": "quiz",
-      "fingerprint": "555f196f436bbf1f708e5b30c1e03de11231f5925f5ef2a92d9ff0a21656ed57",
+      "fingerprint": "dbbf446f02ff80c3c346aa1b34e4959125bdcbb93113d389cafed0f172f13c17",
       "status": "active"
     },
     "destructuring": {
@@ -184,7 +184,7 @@
     },
     "generics-quiz": {
       "kind": "quiz",
-      "fingerprint": "d3dbc32a611ad86df9ce48b843a82db1febdbc8a72976931f097dfe90b322fee",
+      "fingerprint": "76502873afe848e1ca4d2fe0eb4c5dddc4ae0e3df3d6f824fe0f77dbed5641d6",
       "status": "active"
     },
     "geometry": {
@@ -279,7 +279,7 @@
     },
     "matching-quiz": {
       "kind": "quiz",
-      "fingerprint": "d7bc4a5ac52ad418a7cd8138ce57f139189154b501f482652ab923dd46711e75",
+      "fingerprint": "3ba92fa19c13dcf83d4a3fae0f7abea05990101c11712120f2c6a0fdd7413317",
       "status": "active"
     },
     "meters-per-second": {
@@ -299,7 +299,7 @@
     },
     "methods-and-traits-quiz": {
       "kind": "quiz",
-      "fingerprint": "2472a216587e7a47b16bb9e87c832fc4144400d85594fabfbaf692e1f199f1aa",
+      "fingerprint": "e8a830e0685529ba1d95a3f686d2d13d7fd3ecdc23585ccba57edbab6aa0d863",
       "status": "active"
     },
     "middle-slice": {

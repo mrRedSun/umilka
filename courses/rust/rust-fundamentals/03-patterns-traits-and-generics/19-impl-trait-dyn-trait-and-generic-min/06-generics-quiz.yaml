@@ -22,45 +22,41 @@ questions:
       Rust checks `pick` once, for every `T`, and not every `T` can be added. Only integers are
       passed in here, but that does not matter. A bound such as `T: std::ops::Add<Output = T>`
       would make it compile.
-  - id: fat-pointer
-    type: predict-output
-    prompt: What does this program print on this platform?
-    code: |
-      # // Copyright 2024 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/generics/dyn-trait.md): the size of a reference to a
-      # // trait object, which the instructor notes describe as a pair of pointers.
-      trait Pet {}
-
-      fn main() {
-          println!("{}", std::mem::size_of::<&dyn Pet>());
-      }
+  - id: mixed-pets
+    type: single-choice
+    prompt: >-
+      `Dog` and `Cat` both implement `Pet`, and their values have different sizes. Which type can
+      hold a `Dog` and a `Cat` in one list?
     options:
       - id: a
-        text: "8"
+        text: "`Vec<impl Pet>`"
+        feedback: >-
+          `impl Pet` stands for one type that the compiler picks, and it is allowed only in a
+          function's parameters and return type. A `let` with it does not compile.
       - id: b
-        text: "16"
-        feedback: That is the size on a 64-bit desktop. Pointers here are 32 bits.
+        text: "`Vec<dyn Pet>`"
+        feedback: >-
+          A `Vec` keeps its elements side by side, so each needs a size known when compiling. A
+          `dyn Pet` could be either animal, so it has none.
       - id: c
-        text: "4"
-        feedback: A `&dyn Pet` holds two pointers, one to the value and one to the vtable.
-    answer: a
+        text: "`Vec<Box<dyn Pet>>`"
+    answer: c
     explanation: |
-      A `&dyn Pet` is a fat pointer: a pointer to the value and a pointer to the vtable. Each is 4
-      bytes on `wasm32`, so 8 in all.
+      Every `Box<dyn Pet>` is the same size, a pointer to the value and one to its vtable, wherever
+      the `Dog` or `Cat` itself is. That is how one list holds both.
   - id: one-function
     type: single-choice
     prompt: A function takes `&dyn Pet` and is called with a `Dog` and with a `Cat`. How many versions of it does the compiler make?
     options:
       - id: a
-        text: One, which finds each `talk` in a vtable at run time
-      - id: b
         text: Two, one for each type
         feedback: That is what a generic function, or `&impl Pet`, gets.
+      - id: b
+        text: One, which finds each `talk` in a vtable at run time
       - id: c
         text: None until the program runs
         feedback: The function is compiled ahead of time like any other; only the lookup of `talk` waits for run time.
-    answer: a
+    answer: b
     explanation: |
       With `dyn`, there is one version, and each call looks up the method in the vtable of the
       value's type. With generics, the compiler makes a version for each type.

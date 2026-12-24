@@ -17,7 +17,7 @@ adaptedFrom:
     steps: [dyn-trait, generics-quiz]
     changes: >-
       Instructor notes became prose, with the sizes of the pointers on wasm32 and an example that
-      prints them; the size of `&dyn Pet` became a quiz question.
+      prints them; the trait object behind a pointer became a quiz question.
   - path: src/generics/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
@@ -35,4 +35,5 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [generics-quiz]
     changes: Returning `left + right` from `pick`, from the instructor notes, became a quiz question.
-# Original to this course: countdown-iterator, total-area, and the third question of generics-quiz.
+# Original to this course: countdown-iterator, total-area, and the second and third questions of
+# generics-quiz.
