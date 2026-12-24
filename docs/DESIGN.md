@@ -624,6 +624,12 @@ them, and the ones that move or change something are off while Vim's keys are co
 - **One program saves a draft** (`lesson/workspace.ts`, [ADR 0008](adr/0008-router-loaders-own-server-data-effect-owns-what-waits.md)).
   It sends one save at a time and tries a lost one again after 2, 5, 15 and then every 30 seconds.
   Typing on ends the pause, never a save that is under way.
+- **What an answer means for the next save** is decided in one place (`lesson/save-problem.ts`). No
+  answer and "signed out" are tried again by themselves, so a learner who signs in again in another tab
+  need not touch this one. Files that are refused wait for a change. A step that is no longer there, or
+  an account that may not save, ends the tries: the page says so, typing on is kept in the crash buffer
+  only, and opening the exercise again or reloading the page asks once more. If the step is gone, the lesson
+  then opens at the first step that is not done. The code stays in browser storage, and no page shows it.
 - **Two sides with something new.** A lesson that is loaded again brings the server's draft to an
   exercise that is still open in memory. A draft older than this page's last save changes nothing, and
   cursor and undo history stay. A newer one is shown. If this page has changes that are not saved, the
@@ -928,7 +934,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Application | services on in-memory SQLite with a fake compiler and TestClock: admission (rate limit, single flight, busy, cache hit skips the queue), ticket scoping across users, evidence rejection, two concurrent evidence writes equal the sequential result, authorization matrix (role, method, admin-requires-SSO), session ending on password change, TOTP replay, link single use and expiry, backoff |
 | Single sign-on | against an issuer of our own (`packages/infra/test/issuer.ts`): the good flow; wrong state, nonce, audience, issuer and signature, an expired token, a code used twice, new keys, an issuer that is down, silent or wrong; then linking, unlinking and invites on SQLite | vitest, `packages/infra/test/{oidc,single-sign-on,administration}.test.ts` | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
-| Drafts | pauses between tries, one save at a time, what a flush waits for, a crash buffer of any size, a second device before and during an exercise | `@effect/vitest` with a test clock, `apps/web/test/workspace.test.ts`; two tabs and two browsers in `tests/e2e/drafts.test.ts` |
+| Drafts | what each answer says and whether another try is made, pauses between tries, one save at a time, what a flush waits for, a crash buffer of any size, a second device before and during an exercise | `@effect/vitest` with a test clock, `apps/web/test/{workspace,save-problem}.test.ts`; two tabs, two browsers and a step that is gone in `tests/e2e/drafts.test.ts` |
 | Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, `pnpm check:browser` |
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
@@ -1039,6 +1045,9 @@ Phase 4 built the lesson page. What it changed here, and why:
 - Editor settings moved from `AccountStore` to `LearningStore`, and `LearnerDirectory` is the one
   account operation that exists before accounts, so no adapter is half written.
 - Progress is resumed at the first step that is not done, also when a lesson is opened without one.
+- A step that waits for the server before it moves on uses `next.goAfter`. It moves only if the
+  address has not changed since, so a learner who has chosen another page stays there, also while that
+  page is still loading.
 
 Phase 5 built Vim mode. "Vim mode" and "Keys that meet" above were rewritten from what the library
 really does:
