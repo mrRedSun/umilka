@@ -1,39 +1,67 @@
 /** What the keys of the editor do: in the settings, and on `:help` in Vim. */
 import type { ReactNode } from "react"
+import { Keys } from "../components/keys.tsx"
+import type { Shortcut } from "../lib/keyboard.ts"
+import { useVisitor } from "../lib/visitor.ts"
 
-const Row = ({ keys, children }: { readonly keys: string; readonly children: ReactNode }) => (
+const Row = ({
+  typed,
+  press,
+  children,
+}: {
+  /** The same on every keyboard. */
+  readonly typed?: string
+  readonly press?: Shortcut
+  readonly children: ReactNode
+}) => (
   <>
     <dt>
-      <kbd className="whitespace-nowrap font-mono">{keys}</kbd>
+      {typed !== undefined && <kbd className="whitespace-nowrap font-mono">{typed}</kbd>}
+      {typed !== undefined && press !== undefined && ", "}
+      {press !== undefined && <Keys of={press} />}
     </dt>
     <dd className="text-muted-foreground">{children}</dd>
   </>
 )
 
-export const EditorKeys = ({ vim }: { readonly vim: boolean }) => (
-  <>
+export const EditorKeys = ({ vim }: { readonly vim: boolean }) => {
+  const mac = useVisitor().keyboard === "mac"
+  return (
     <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-5 gap-y-2 text-sm">
-      <Row keys="Ctrl+Enter">Run{vim && ", in every mode"}</Row>
-      <Row keys="Ctrl+Shift+Enter">Check, in an exercise</Row>
+      <Row press="run">Run{vim && ", in every mode"}</Row>
+      <Row press="check">Check, in an exercise</Row>
       {vim ? (
         <>
-          <Row keys="Esc Esc Tab">Leave the editor, from insert mode</Row>
-          <Row keys=":w">Save now, in an exercise. Your code is also saved as you type.</Row>
-          <Row keys="y, d">Copy to the clipboard too</Row>
-          <Row keys={'"+p, Ctrl+Shift+V'}>Paste from the clipboard</Row>
-          <Row keys="zo, zc">Open and close folded lines</Row>
-          <Row keys="Ctrl+Backspace">Delete a word. Ctrl+W would close the tab.</Row>
-          <Row keys=":noh, Ctrl+L">Clear the search marks</Row>
-          <Row keys=":help">Show these keys while you write</Row>
+          <Row typed="Esc Esc Tab">Leave the editor, from insert mode</Row>
+          <Row typed=":w">Save now, in an exercise. Your code is also saved as you type.</Row>
+          <Row typed="y, d">Copy to the clipboard too</Row>
+          <Row typed={'"+p'} press="paste">
+            Paste from the clipboard
+          </Row>
+          <Row typed="zo, zc">Open and close folded lines</Row>
+          <Row press="deleteWord">
+            Delete a word
+            {!mac && (
+              <>
+                . <Keys of="closeTab" /> would close the tab.
+              </>
+            )}
+          </Row>
+          <Row typed=":noh" press="clearMarks">
+            Clear the search marks
+          </Row>
+          <Row typed=":help">Show these keys while you write</Row>
         </>
       ) : (
         <>
-          <Row keys="Esc Tab">Leave the editor</Row>
-          <Row keys="Ctrl+F">Search</Row>
-          <Row keys="Ctrl+Space">Suggest a word</Row>
+          <Row typed="Esc Tab">Leave the editor</Row>
+          <Row press="search">Search</Row>
+          <Row press="suggest">
+            Suggest a word
+            {mac && ". If that changes the language of the keyboard, just type: words come up by themselves."}
+          </Row>
         </>
       )}
     </dl>
-    <p className="mt-4 text-muted-foreground text-sm">On a Mac, Cmd works in place of Ctrl for Run and Check.</p>
-  </>
-)
+  )
+}
