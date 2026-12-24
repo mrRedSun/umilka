@@ -6,7 +6,7 @@ export const toDisable = (username: string): Question => ({
   confirm: "Disable",
   danger: true,
   children:
-    "They are signed out everywhere and cannot sign in. Invites they made stop working. Their progress is kept.",
+    "They are signed out everywhere and cannot sign in. Invites and reset links they made stop working. Their progress is kept.",
 })
 
 export const toMakeAdmin = (username: string): Question => ({
@@ -19,7 +19,8 @@ export const toMakeLearner = (username: string): Question => ({
   title: `Make a learner of ${username}?`,
   confirm: "Make a learner",
   danger: true,
-  children: "The admin pages are closed to them at once. Invites they made stop working. Their progress is kept.",
+  children:
+    "The admin pages are closed to them at once. Invites and reset links they made stop working. Their progress is kept.",
 })
 
 export const toTurnOffCodes = (username: string): Question => ({
