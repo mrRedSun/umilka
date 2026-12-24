@@ -489,8 +489,16 @@ fails once that has expired.
 | `COMPILER_TOKEN` | unset | the token itself, for development; refused in production, because `docker inspect` shows it |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | required in production | PEM files. Without them the service speaks http |
 | `PORT` | 8080 | |
+| `COMPILER_SOCKET` | unset | a Unix socket to listen on instead of the port, for the app on the same machine. There is no token and no TLS then, and settings for them are refused |
 | `COMPILER_SLOTS` | 2 | jobs at once. `/v1/health` says it, and the app goes by that. `deploy/compiler/compose.yaml` sets 1 |
 | `COMPILER_QUEUE` | 0 | jobs that may wait in the service. The app has the queue, so this is only for a service that several apps share, as in our tests |
+
+**On the app's machine.** `deploy/app/one-machine.yaml` puts these two containers next to the app
+([ADR 0010](adr/0010-one-machine-uses-the-same-worker-behind-a-unix-socket.md)). The service then listens on a
+Unix socket that only it and the app have, and neither container has a network. Every other row of the table
+above is the same. `tests/deploy/one-machine.test.ts` compares the containers, and looks from inside them for the
+app's data, settings and port. What is missing is the VM: in the table of threats, "then the VM kernel" is the app's
+own kernel, and nothing stands behind it.
 
 `pnpm check:nsjail` runs the escape suite against these containers, in CI too. Every file the dev
 jail leaks is "not found" there. It adds a probe in the compiler's place, for system calls and limits
@@ -1175,8 +1183,8 @@ with its name. Production refuses insecure combinations instead of warning.
 | `OIDC_ISSUER`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | unset | all or none; required in production, refused with `dev-learner`. The issuer is `https://`, or on this machine in development |
 | `OIDC_LABEL` | `SSO` | what the buttons call it: "Sign in with ..." |
 | `TRUSTED_PROXIES`, `TRUSTED_PROXY_HOPS` | empty, 1 | addresses and networks whose `X-Forwarded-For` counts, and how many such proxies there are at most (1 to 8). Behind a proxy that is not listed, all visitors share one sign-in budget |
-| `COMPILER_URL` | required | the address of each compile worker, with commas between them; `https://` in production, and no address twice |
-| `COMPILER_TOKEN`, `COMPILER_CA_FILE` | required | one of each for all workers; the CA file only in production |
+| `COMPILER_URL` | required | the address of each compile worker, with commas between them; `https://` in production, or `unix:/<path>` for the socket of one on this machine; no address twice |
+| `COMPILER_TOKEN`, `COMPILER_CA_FILE` | required | one of each for all workers; the CA file only in production. A worker behind a socket has neither |
 | `COMPILE_QUEUE` | 16 | how many jobs may wait in the app for a worker |
 | `COMPILE_TIMEOUT_MS` | 20000 | from the moment a worker has the job; the worker itself ends one after 15 s. Above 25000 the reverse proxy has to wait longer than 60 s |
 | `ARTIFACT_CACHE_BYTES` | 1 GiB | at least 64 MiB |
@@ -1224,6 +1232,8 @@ change needs. It leaves a job out only when it is certain; a release and the wee
   only, outbound denied; its updates and images come from the app host over ssh
   ([COMPILE-MACHINE.md](COMPILE-MACHINE.md#how-updates-and-images-get-in)). The service speaks https with a certificate of a private CA that the app pins;
   its key and the bearer token are compose secrets ("Production sandbox").
+- Or all of it on one machine, for learners the operator knows: `deploy/app/one-machine.yaml` over the two compose
+  files above, with a Unix socket between app and worker ("Production sandbox").
 - Images are built, scanned and pushed to private GHCR only by GitHub Actions, after every
   check passes, tagged with the version and the commit SHA. Compose files reference digests. A tag on
   `main` starts it ([RELEASES.md](RELEASES.md)).

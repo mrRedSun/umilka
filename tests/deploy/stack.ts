@@ -14,7 +14,7 @@ import { client } from "../../packages/infra/test/issuer.ts"
 import { docker } from "../support/sandbox.ts"
 import { makeProxy, names } from "./tls.ts"
 
-const deploy = join(import.meta.dirname, "../../deploy/app")
+const deploy = join(import.meta.dirname, "../../deploy")
 export const origin = `https://${names.app}`
 /** Whom the reverse proxy says the visitor is. */
 export const visitor = "203.0.113.7"
@@ -43,14 +43,25 @@ const networkIsSettled = async () => {
   }
 }
 
-export const makeStack = () => {
+/** The files of docs/OPERATIONS.md, "Everything on one machine", next to those of every installation. */
+const filesHere = {
+  "app/one-machine.yaml": "one-machine.yaml",
+  "compiler/compose.yaml": "compiler.yaml",
+  "compiler/seccomp.json": "seccomp.json",
+}
+
+/** With `oneMachine` the app has its compile worker next to it, and otherwise the one of setup.ts. */
+export const makeStack = ({ oneMachine = false } = {}) => {
   const { images, tls, network, tokens, issuer, compiler } = inject("surroundings")
   const project = `umilka-deploy-test-${randomBytes(4).toString("hex")}`
   const directory = mkdtempSync(join(tmpdir(), `${project}-`))
-  for (const file of ["compose.yaml", ".env.example"]) cpSync(join(deploy, file), join(directory, file))
+  const files = { "app/compose.yaml": "compose.yaml", "app/.env.example": ".env.example" }
+  for (const [from, to] of Object.entries({ ...files, ...(oneMachine ? filesHere : {}) })) {
+    cpSync(join(deploy, from), join(directory, to))
+  }
   /** Puts the CA whose compile service the app takes where compose.yaml expects it. */
   const pin = (ca: string) => cpSync(ca, join(directory, "compiler-ca.pem"))
-  pin(join(compiler.directory, "ca/ca.pem"))
+  if (!oneMachine) pin(join(compiler.directory, "ca/ca.pem"))
   // What is different here from a real installation: a network with the neighbours on it, and an
   // identity provider whose certificate no public CA signed, set up as docs/OPERATIONS.md says.
   writeFileSync(
@@ -73,8 +84,12 @@ export const makeStack = () => {
     APP_LISTEN: "127.0.0.1:0",
     PUBLIC_ORIGIN: origin,
     SECRET_KEY: randomBytes(32).toString("base64"),
-    COMPILER_URL: `https://${names.compiler}:8080`,
-    COMPILER_TOKEN: tokens.nsjail,
+    ...(oneMachine
+      ? {
+          COMPOSE_FILE: "compose.yaml:compiler.yaml:one-machine.yaml:compose.override.yaml",
+          COMPILER_IMAGE: images.compiler,
+        }
+      : { COMPILER_URL: `https://${names.compiler}:8080`, COMPILER_TOKEN: tokens.nsjail }),
     OIDC_ISSUER: `https://${names.issuer}`,
     OIDC_CLIENT_ID: client.id,
     OIDC_CLIENT_SECRET: client.secret,
@@ -92,8 +107,9 @@ export const makeStack = () => {
   }
   configure()
 
+  // In the directory, as an operator does: Compose looks for the files of COMPOSE_FILE where it is started.
   const compose = (...args: ReadonlyArray<string>) =>
-    docker(["compose", "--project-directory", directory, "--project-name", project, ...args])
+    docker(["compose", "--project-name", project, ...args], { COMPILER_IMAGE: images.compiler }, 0, directory)
   let port = ""
   let browser: Browser | undefined
   const proxy = makeProxy(
@@ -111,9 +127,10 @@ export const makeStack = () => {
     /** Starts what .env names. Returns once a browser can use it, and says why when it never is healthy. */
     up: async () => {
       try {
-        await compose("up", "--detach", "--wait", "--wait-timeout", "30")
+        // A jail tests itself first, which takes longer than an app.
+        await compose("up", "--detach", "--wait", "--wait-timeout", oneMachine ? "90" : "30")
       } catch (cause) {
-        throw new Error(`the app did not start:\n${await compose("logs", "--no-log-prefix", "app")}`, { cause })
+        throw new Error(`the app did not start:\n${await compose("logs", "--no-log-prefix")}`, { cause })
       }
       port = await compose("port", "app", "3000")
       await networkIsSettled()

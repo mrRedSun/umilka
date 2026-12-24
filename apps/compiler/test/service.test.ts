@@ -1,6 +1,6 @@
 /** The whole HTTP service on a real port, with a fake jail behind it. */
 import { execFile } from "node:child_process"
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, statSync, writeFileSync } from "node:fs"
 import { request } from "node:https"
 import { join } from "node:path"
 import { connect } from "node:tls"
@@ -9,7 +9,7 @@ import { Deferred, Effect, Layer, Logger, Redacted } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { describe, expect, it } from "vitest"
-import { boundedServer, maxBodyBytes, type Tls } from "../src/http.ts"
+import { boundedServer, maxBodyBytes, socketServer, type Tls } from "../src/http.ts"
 import { Jail, type JailExit } from "../src/jail.ts"
 import { AuthLive, JobsLive } from "../src/service.ts"
 import { certificates, makeCertificates, temporary } from "./certificates.ts"
@@ -41,20 +41,32 @@ const countingJail = () => {
 const withService = <A>(
   jail: Partial<Jail["Service"]>,
   use: (service: Service) => Promise<A>,
-  { slots = 1, queue = 1, tls }: { slots?: number; queue?: number; tls?: Tls } = {},
+  {
+    slots = 1,
+    queue = 1,
+    tls,
+    socket,
+  }: {
+    slots?: number
+    queue?: number
+    tls?: Tls /** Instead of the port, and then without a token. */
+    socket?: string
+  } = {},
 ): Promise<A> => {
   const logs: Array<string> = []
   const app = HttpRouter.serve(
     HttpApiBuilder.layer(CompilerApi).pipe(
       Layer.provide(JobsLive({ slots, queue })),
-      Layer.provide(AuthLive(Redacted.make(token))),
+      Layer.provide(AuthLive(socket === undefined ? Redacted.make(token) : undefined)),
     ),
     { disableLogger: true, disableListenLog: true },
   ).pipe(
     Layer.provide(
       Layer.succeed(Jail, Jail.of({ kind: "dev", run: () => Effect.succeed(compiled), ready: Effect.void, ...jail })),
     ),
-    Layer.provideMerge(boundedServer({ port: 0, host: "127.0.0.1" }, tls)),
+    Layer.provideMerge(
+      socket === undefined ? boundedServer({ port: 0, host: "127.0.0.1" }, tls) : socketServer(socket),
+    ),
     Layer.provide(Logger.layer([Logger.map(Logger.formatJson, (line) => logs.push(line))])),
   )
   return Effect.runPromise(
@@ -298,6 +310,28 @@ describe("the service with a certificate", () => {
       expect((await check(url, development)).code).toBe(0)
       expect((await check(url, { ...development, COMPILER_TOKEN: "wrong" })).code).toBe(1)
     }))
+})
+
+describe("the service on a socket", () => {
+  it("takes the place of a socket that was left behind, for its user and group alone, and asks for no token", () => {
+    const socket = join(temporary(), "compiler.sock")
+    writeFileSync(socket, "")
+    const check = () =>
+      new Promise<number>((resolve) => {
+        const script = join(import.meta.dirname, "../src/healthcheck.ts")
+        const child = execFile(process.execPath, [script], { env: { COMPILER_SOCKET: socket } })
+        child.on("exit", (code) => resolve(code ?? 1))
+      })
+    return withService(
+      {},
+      async () => {
+        expect(statSync(socket).isSocket()).toBe(true)
+        expect(statSync(socket).mode & 0o777).toBe(0o660)
+        expect(await check()).toBe(0)
+      },
+      { socket },
+    ).then(async () => expect(await check()).toBe(1))
+  })
 })
 
 describe("certificates.sh", () => {

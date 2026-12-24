@@ -84,6 +84,32 @@ that is there again within 10 seconds. So with two workers you can upgrade or re
 and learners only wait a little longer. With one, those who press Run in the meantime are told that the compiler
 does not answer, once it is away for more than 10 seconds. Lessons can be read all the time.
 
+## Everything on one machine
+
+With a single server, the app and one compile worker can run side by side on it, without a VM.
+[DEPLOY.md](DEPLOY.md#5a-the-compiler-on-the-same-machine) installs it. Then `docker compose up --detach --wait` starts
+both, and every other command in this document stays the same. When the worker does not start, the reason is in
+`docker compose logs jail compiler`.
+
+### What you give up
+
+The jail around each program is the same as in a VM, and so are the walls of the worker's containers. They have no
+network at all, and see nothing of the app: not its data, not its settings, not its port.
+
+What is missing is the VM, a second kernel around the jail. If somebody finds a fault in this machine's kernel and
+uses it from inside a jail, they get out onto your server. The app's database, its secrets and everything else on
+the server are then theirs. In a VM they would have an empty machine that reaches nothing.
+
+- **Fine for people you know**: yourself, friends, colleagues, a class.
+- **Not for strangers**, and not on a server with something on it that you cannot afford to lose. [Move the
+  compiler into a VM](DEPLOY.md#move-the-compiler-into-a-vm-later) for that.
+
+In both cases, install the kernel's security updates soon, and restart the server when they need it. The app writes a
+warning to its log at every start, `The compiler shares this machine with the app`, so that nobody forgets.
+
+There is no certificate to renew and no token. The app reaches the worker through a Unix socket, which cannot lead
+to another machine. A worker on another machine always needs https.
+
 ## Backups
 
 `docker compose run --rm backup` copies the database while the app runs. The copy appears under its
@@ -222,9 +248,10 @@ Release 0.1.0 is such a one. `COMPILE_CONCURRENCY` does nothing any more: delete
 2. Get the files of the new release: `cd /opt/umilka-source && git fetch --tags && git checkout v0.2.0`. In
    `deploy/app`, compare `compose.yaml`, `.env.example` and the two `umilka-backup` units with yours, and
    take over what changed. After a change to a unit, run `systemctl daemon-reload`. If the compiler runs on this
-   machine, do the same with the files of [step 5a](DEPLOY.md#5a-the-compiler-on-the-same-machine).
-3. Change `APP_IMAGE` in `.env` to the line in the release notes, and `COMPILER_IMAGE` too if the line is in use
-   there. If you build the images yourself, build them again as in
+   machine, do the same with the files of [step 5a](DEPLOY.md#5a-the-compiler-on-the-same-machine), and load the
+   AppArmor profile again after a change to it.
+3. Change `APP_IMAGE` in `.env` to the line in the release notes, and `COMPILER_IMAGE` to the one of
+   the same release if that line is in use. If you build the images yourself, build them again as in
    [DEPLOY.md](DEPLOY.md#2-the-files-and-the-images), and take the new names. Then start it.
 
    ```sh
@@ -270,7 +297,7 @@ previous version can read, and no test holds that.
 
 `docker compose ps` shows whether the app is healthy. The check asks `/healthz`, which reads from the
 database. A container that is unhealthy is not restarted by Docker; one that exits is. The compile
-workers have a health check of their own and do not count here.
+workers have a health check of their own and do not count here. One on this machine has its own lines there.
 
 ### When the app is not healthy
 

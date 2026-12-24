@@ -178,7 +178,7 @@ The isolated environment where the server compiles learner code. It never runs t
 _Avoid_: jail (except for the per-job mechanism), container, runner
 
 **Compile worker**:
-One running compile service with its jail, usually a small VM. The app gives it jobs; it knows nothing of learners or of other compile workers.
+One running compile service with its jail, usually a small VM. With a single server it can be on the app's machine. The app gives it jobs; it knows nothing of learners or of other compile workers.
 _Avoid_: worker alone (the browser has Web Workers), compile server, node
 
 **Compile job**:

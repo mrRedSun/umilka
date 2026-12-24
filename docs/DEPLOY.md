@@ -14,7 +14,7 @@ first where it runs.
 | For whom | you and people you know | anybody, strangers too |
 | You need | one server | one server, and a host with Proxmox VE 9.1 or later |
 | Each program is compiled in | a locked box of its own (nsjail), in a container | the same, in a VM that reaches nothing |
-| Somebody who breaks out of all that is | on the server, next to the app and its data | in a VM with nothing in it |
+| Somebody who breaks out of all that is | on the server, with [everything on it](OPERATIONS.md#what-you-give-up) | in a VM with nothing in it |
 | Compiles at once | one | one for each VM. You can add more at any time |
 | Steps you skip | [5b](#5b-the-compiler-in-small-vms) | [5a](#5a-the-compiler-on-the-same-machine) |
 
@@ -532,21 +532,17 @@ The nightly run looks after both from now on, one after the other. Repeat this f
 
 ## Move the compiler into a VM later
 
-For somebody who began with everything on one machine. The site is away for less than a minute, at the end.
+For somebody who began with everything on one machine. The site is away for a few seconds, at the end.
 
 1. Do all of [5b](#5b-the-compiler-in-small-vms). The app does not notice.
-2. Stop the app and the compiler beside it. Without `--volumes`, so the data stays:
+2. Take the compiler on this machine out of the settings, and start the app with the VM. The last command removes the
+   compiler that ran here:
 
    ```sh
    cd /opt/umilka
-   docker compose down
-   ```
-
-3. Take the compiler on this machine out of the settings, and start the app with the VM:
-
-   ```sh
    sed -i -E 's/^(COMPOSE_FILE|COMPILER_IMAGE)=/#&/' .env
    /opt/umilka-compiler/compile-machine.sh app
+   docker compose up --detach --wait --remove-orphans
    ```
 
-4. Look for `a compile worker is up`, as in [step 6](#6-start-the-app).
+3. Look for `a compile worker is up`, as in [step 6](#6-start-the-app).

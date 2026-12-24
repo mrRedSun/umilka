@@ -1,5 +1,5 @@
-# The app and one compile worker on the same machine, without a VM. docs/OPERATIONS.md, "Everything on one
-# machine", says how to install it, what you give up and for whom that is fine.
+# The app and one compile worker on the same machine, without a VM. docs/DEPLOY.md installs it, and
+# docs/OPERATIONS.md, "Everything on one machine", says what you give up and for whom that is fine.
 #
 # It is the third of three files, which .env names in this order. Then every command is the one that
 # compose.yaml names, and `docker compose up --detach --wait` starts all of it:
@@ -21,7 +21,7 @@ name: umilka-app
 services:
   app:
     environment:
-      # COMPILER_URL stays empty in .env.
+      # COMPILER_URL stays empty in .env. With an address there the app does not start, because it has no CA here.
       COMPILER_URL: ${COMPILER_URL:-unix:/run/compiler/compiler.sock}
       COMPILER_CA_FILE: !reset null
     configs: !reset []
@@ -42,7 +42,7 @@ services:
     volumes: ["compiler-socket:/run/compiler"]
 
   jail:
-    # When the processor is busy, the app gets four times as much of it. Its share is 1024.
+    # When both want the processor, the app gets more of it. Its share is Docker's default, 1024.
     cpu_shares: 256
 
 volumes:
