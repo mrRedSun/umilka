@@ -17,6 +17,7 @@ const actions: Readonly<Record<AuditAction, string>> = {
   "reset-created": "Reset link made",
   "user-disabled": "Account disabled",
   "user-enabled": "Account enabled",
+  "role-changed": "Role changed",
   "setup-completed": "First account made",
 }
 
@@ -25,6 +26,8 @@ const details: Readonly<Record<string, string>> = {
   "method oidc": "with single sign-on",
   "role admin": "for an admin",
   "role user": "for a learner",
+  "role-changed role admin": "now an admin",
+  "role-changed role user": "now a learner",
   "reason password": "wrong name or password",
   "reason code": "wrong code",
   "reason changed": "the account changed meanwhile",
@@ -35,7 +38,8 @@ const details: Readonly<Record<string, string>> = {
 }
 
 export const actionWords = (action: string): string => (actions as Readonly<Record<string, string>>)[action] ?? action
-export const detailWords = ({ detail }: AuditSummary): string =>
+export const detailWords = ({ action, detail }: AuditSummary): string =>
   Object.entries(detail)
-    .map(([key, value]) => details[`${key} ${value}`] ?? `${key} ${value}`)
+    .map(([key, value]) => `${key} ${value}`)
+    .map((words) => details[`${action} ${words}`] ?? details[words] ?? words)
     .join(", ")

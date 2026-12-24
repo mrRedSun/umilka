@@ -116,6 +116,15 @@ export const AccountStoreSql = (
       const otherAdmin = (userId: UserId, ways: WaysIn) => sql`
         EXISTS (SELECT 1 FROM users u
                 WHERE u.role = 'admin' AND u.disabled = 0 AND u.id <> ${userId} AND ${getsIn(ways)})`
+      /** Whether the site can do without the row of `users` that the statement is at as an admin. */
+      const canBeSpared = (userId: UserId, ways: WaysIn) =>
+        sql`(role <> 'admin' OR disabled = 1 OR ${otherAdmin(userId, ways)})`
+      const isActiveAdmin = (id: UserId | null) =>
+        sql`EXISTS (SELECT 1 FROM users WHERE id = ${id} AND role = 'admin' AND disabled = 0)`
+
+      /** An invite is a way back in for whoever kept its link. */
+      const endLinksOf = (creator: UserId) =>
+        sql`DELETE FROM one_time_links WHERE created_by = ${creator} AND used_at IS NULL`
 
       return AccountStore.of({
         userByUsername: (username) =>
@@ -210,8 +219,7 @@ export const AccountStoreSql = (
             const made = yield* sql`
               INSERT INTO one_time_links (token_hash, purpose, user_id, role, created_by, created_at, expires_at)
               SELECT ${blob(tokenHash)}, ${purpose}, ${userId}, ${role}, ${createdBy}, ${now}, ${expiresAt}
-              WHERE ${createdBy} IS NULL
-                 OR EXISTS (SELECT 1 FROM users WHERE id = ${createdBy} AND role = 'admin' AND disabled = 0)
+              WHERE ${createdBy} IS NULL OR ${isActiveAdmin(createdBy)}
               RETURNING purpose`
             return made.length === 1
           }).pipe(inTransaction),
@@ -338,10 +346,7 @@ export const AccountStoreSql = (
 
         setDisabled: (userId, disabled, lastAdmin) =>
           Effect.gen(function* () {
-            const spared =
-              disabled && lastAdmin !== null
-                ? sql`(role <> 'admin' OR disabled = 1 OR ${otherAdmin(userId, lastAdmin)})`
-                : sql`1 = 1`
+            const spared = disabled && lastAdmin !== null ? canBeSpared(userId, lastAdmin) : sql`1 = 1`
             const changed = yield* sql`
               UPDATE users SET disabled = ${disabled ? 1 : 0} WHERE id = ${userId} AND ${spared} RETURNING id`
             if (changed.length === 0) {
@@ -350,9 +355,23 @@ export const AccountStoreSql = (
             }
             if (disabled) {
               yield* sql`DELETE FROM sessions WHERE user_id = ${userId}`
-              // An invite is a way back in for whoever kept its link.
-              yield* sql`DELETE FROM one_time_links WHERE created_by = ${userId} AND used_at IS NULL`
+              yield* endLinksOf(userId)
             }
+            return "done" as const
+          }).pipe(inTransaction),
+
+        setRole: (userId, role, by, admin) =>
+          Effect.gen(function* () {
+            const holds = (condition: ReturnType<typeof canBeSpared>) =>
+              Effect.map(sql`SELECT 1 FROM users u WHERE id = ${userId} AND ${condition}`, ({ length }) => length > 0)
+            const there = yield* sql`SELECT id FROM users WHERE id = ${userId}`
+            if (there.length === 0) return "nobody" as const
+            if (role === "admin") {
+              if (!(yield* holds(isActiveAdmin(by)))) return "not-allowed" as const
+              if (!admin.password && !(yield* holds(getsIn(admin)))) return "not-linked" as const
+            } else if (!(yield* holds(canBeSpared(userId, admin)))) return "last-admin" as const
+            yield* sql`UPDATE users SET role = ${role} WHERE id = ${userId}`
+            if (role === "user") yield* endLinksOf(userId)
             return "done" as const
           }).pipe(inTransaction),
 

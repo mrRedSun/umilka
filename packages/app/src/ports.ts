@@ -200,6 +200,17 @@ export class AccountStore extends Context.Service<
       disabled: boolean,
       lastAdmin: WaysIn | null,
     ) => Effect.Effect<"done" | "last-admin" | "nobody">
+    /**
+     * `by` is the admin who does it, and makes nobody an admin who is no active one any more. A new admin
+     * needs an identity at the provider where an admin gets in no other way. Taking the role away also
+     * ends every unused link the account made, and is refused like disabling.
+     */
+    readonly setRole: (
+      userId: UserId,
+      role: Role,
+      by: UserId,
+      admin: WaysIn,
+    ) => Effect.Effect<"done" | "last-admin" | "nobody" | "not-linked" | "not-allowed">
 
     readonly identities: (userId: UserId) => Effect.Effect<ReadonlyArray<Identity & { readonly createdAt: number }>>
     /**
@@ -460,6 +471,7 @@ export type AuditAction =
   | "reset-created"
   | "user-disabled"
   | "user-enabled"
+  | "role-changed"
   | "setup-completed"
 
 /** Words from this list only, so no token, password, code or typed name can end up in the log. */

@@ -448,6 +448,9 @@ export class StillNeeded extends Schema.TaggedError<StillNeeded>()("StillNeeded"
   by: Schema.Literals(["account", "site"]),
 }) {}
 
+/** An admin gets in with single sign-on only here, and this account has none linked. */
+export class NotLinked extends Schema.TaggedError<NotLinked>()("NotLinked", {}) {}
+
 export const LinkedIdentity = Schema.Struct({
   provider: Schema.String,
   subject: Schema.String,
@@ -567,5 +570,12 @@ export class Administration extends Context.Service<
       disabled: boolean,
       client: Client,
     ) => Effect.Effect<void, NotFound | StillNeeded>
+    /** Takes the role from nobody who is the last admin who can get in. */
+    readonly setRole: (
+      a: Authorized<"admin">,
+      userId: UserId,
+      role: Role,
+      client: Client,
+    ) => Effect.Effect<void, NotFound | StillNeeded | NotLinked | Forbidden>
   }
 >()("app/Administration") {}

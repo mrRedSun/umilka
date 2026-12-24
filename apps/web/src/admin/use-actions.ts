@@ -1,14 +1,14 @@
 /** What an admin can do, without a word about how it looks: one thing at a time, and what came of it. */
 import { useRouter } from "@tanstack/react-router"
-import type { InviteSummary, StillNeeded, UserSummary } from "@workspace/app"
+import type { InviteSummary, NotLinked, StillNeeded, UserSummary } from "@workspace/app"
 import type { Role } from "@workspace/domain"
 import type { Redacted } from "effect"
 import { useState } from "react"
 import { generalWords } from "../account/words.ts"
 import type { Said } from "../components/section.tsx"
-import { createInvite, createReset, removeTotp, revokeInvite, setDisabled } from "../server/admin-functions.ts"
+import { createInvite, createReset, removeTotp, revokeInvite, setDisabled, setRole } from "../server/admin-functions.ts"
 import { call, type Envelope } from "../server/call.ts"
-import { CreateInvite, CreateReset, RemoveTotp, RevokeInvite, SetDisabled } from "../server/contracts.ts"
+import { CreateInvite, CreateReset, RemoveTotp, RevokeInvite, SetDisabled, SetRole } from "../server/contracts.ts"
 
 /** A link that is shown once. */
 export interface FreshLink {
@@ -16,10 +16,13 @@ export interface FreshLink {
   readonly url: Redacted.Redacted<string>
 }
 
-type Refusal = Parameters<typeof generalWords>[0] | StillNeeded
+type Refusal = Parameters<typeof generalWords>[0] | StillNeeded | NotLinked
 
 const words = (error: Refusal): string => {
   if (error._tag === "StillNeeded") return "This is the last admin who can get in. Make another one first."
+  if (error._tag === "NotLinked") {
+    return "Nothing changed: an admin needs single sign-on here. They have to link it in their settings first."
+  }
   if (error._tag === "NotFound") return "That is gone meanwhile. Here is how it is now."
   return generalWords(error)
 }
@@ -77,6 +80,11 @@ export const useUserActions = () => {
       run(
         () => call(setDisabled, SetDisabled, { userId: id, disabled: false }),
         () => `${username} can sign in again.`,
+      ),
+    giveRole: ({ id, username }: UserSummary, role: Role) =>
+      run(
+        () => call(setRole, SetRole, { userId: id, role }),
+        () => `${username} is ${role === "admin" ? "an admin" : "a learner"} now.`,
       ),
   }
 }
