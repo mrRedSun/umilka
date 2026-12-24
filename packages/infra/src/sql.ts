@@ -45,13 +45,18 @@ export const decodeRows = <A, I>(schema: Schema.Codec<A, I>) => {
 export const totalOf = (rows: Effect.Effect<unknown, SqlError.SqlError>) =>
   Effect.map(Effect.flatMap(rows, decodeRows(Schema.Struct({ n: Schema.Int }))), ([row]) => row?.n ?? 0)
 
+/** The one letter of a living alphabet with two small forms: the last stands at the end of a word. */
+const sigmas = "Σσς"
+
 /**
  * The pattern for GLOB that finds `text` anywhere, in upper or lower case, and takes every character of it
  * as itself. LIKE and lower() know the case of a to z only, and people write their names in any script.
  */
 export const containing = (text: string): string => {
   const letters = [...text].map((letter) => {
-    const cases = [...new Set([letter, letter.toLowerCase(), letter.toUpperCase()])]
+    const cases = (
+      sigmas.includes(letter) ? [...sigmas] : [...new Set([letter, letter.toLowerCase(), letter.toUpperCase()])]
+    )
       // The other case of a few letters is two letters, as with the German sharp s.
       .filter((one) => [...one].length === 1)
     return cases.length > 1 || "*?[".includes(letter) ? `[${cases.join("")}]` : letter

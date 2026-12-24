@@ -147,7 +147,7 @@ describe("users", () => {
     Effect.gen(function* () {
       const a = yield* root
       yield* people({
-        ...{ anna: "Grace", bea: "Joanna Doe", cyr: "Роман", umlaut: "Ärne", sharp: "Weiß" },
+        ...{ anna: "Grace", bea: "Joanna Doe", cyr: "Роман", umlaut: "Ärne", sharp: "Weiß", sigma: "Νίκος" },
         ...{ under_score: "One", underxscore: "Two", percent: "100% sure", hundred: "1000 sure" },
         ...{ marks: "a*b?c[d]e^f", plain: "axbxcxd" },
       })
@@ -165,6 +165,8 @@ describe("users", () => {
         ["рОМ", ["cyr"]],
         ["äR", ["umlaut"]],
         ["weiß", ["sharp"]],
+        ["ΚΟΣ", ["sigma"]],
+        ["κοσ", ["sigma"]],
         ["_", ["under_score"]],
         ["0%", ["percent"]],
         ["%", ["percent"]],
@@ -175,7 +177,7 @@ describe("users", () => {
       ] as const) {
         expect(yield* found(search), search).toEqual(names)
       }
-      expect(yield* found("")).toHaveLength(12)
+      expect(yield* found("")).toHaveLength(13)
     }))
 
   test("are found page by page, each once, with the number of all of them", () =>
