@@ -515,6 +515,11 @@ the engine lacks or does otherwise.
 fold, deletes nothing, puts the cursor back and says so. Given again, it deletes. Two things pass:
 deleting the whole text (`ggdG`, `:%d`), and replacing (`:s`), which opens the fold it changes.
 
+**Other code in the editor** comes with "Start over", "Put it in the editor", "Restore my code" and the
+Undo of a message. `replaceText` (`editor/editor.ts`) changes the text from the first difference to the
+last, folds the licence header again and shows the first line that is the learner's. The change is one step of undo, with
+either set of keys, and the header stays folded after it.
+
 **Two editors on a page.** The engine has one state for the page. Registers, macros, search history,
 `:map` and what `.` repeats are shared, like buffers of one Neovim. Marks, jumps, undo, the search
 and `:w` belong to the editor they were used in; the jump list is ours for that reason. Going to
@@ -743,13 +748,53 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 - **Motion** is CSS. With `prefers-reduced-motion` nothing travels.
 - **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
   changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
-  menu. In a lesson that is the course and the lesson's name, elsewhere Home and up to three courses. On a
-  phone it is a line of its own that wraps: nothing in the header is ever cut off, so the button
-  says "Account" and the menu has the name.
+  menu. In a lesson that is the course and the lesson's name, which opens the menu of its steps, elsewhere
+  Home and up to three courses. On a phone it is a line of its own that wraps: nothing in the header is ever
+  cut off, so the button says "Account" and the menu has the name.
 - **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
   takes no clicks, and the new page has the focus on its heading before it has finished fading
   (`lib/page-start.ts`). There is none between the steps of a lesson: the learner is at work there, and an
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
+
+### The lesson
+
+`lesson.css` arranges it; the parts are in `apps/web/src/lesson/` and `steps/`. Every step stands between
+the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on. An
+exercise is a desk: text, checks and help on the left, the editor beside it, Run and Check under the editor,
+then the output.
+
+| Window | An exercise |
+| --- | --- |
+| from 1600 px | three columns; the output has its own |
+| from 1100 px | two columns, the output under the code. The desk fills the window and each panel scrolls by itself |
+| from 760 px | one page: background and task side by side, the code over the whole width, output and checks side by side |
+| below | one page in the order of the work: task, code, Run and Check, output, checks |
+
+- **One markup for all of it.** Below 1100 px the two sides dissolve (`display: contents`) and `order` puts
+  their parts in a row. `reading-flow` makes the Tab key follow what is seen. Only Chromium has it so far;
+  elsewhere Tab goes through the text and the checks first, then the code.
+- **The state of the steps** is held once, by `OpenLessonProvider` in the root route, above the header and the
+  page (ADR 0008). The header's menu, the bottom bar and the step read it from there with `useOpenLesson`, so
+  a passed check shows in all three at the same moment.
+- **Panels** (`lib/panels.ts`, `components/ui/splitter.tsx`) are resized by mouse, finger, arrow keys, `Home`
+  and `End`. A double click gives a panel its own size back, `Escape` ends a move, and the palette resets all
+  of them. The size is a share of the room there is, kept in this browser only. A script in the head sets it
+  before the first paint, so nothing moves afterwards. The limits are in `lesson.css` alone, and the splitter tells a
+  screen reader the size that was measured, not the one that was asked for. It is our own module: the
+  libraries write style attributes into the server's HTML, which the policy blocks.
+- **Checks** (`lesson/checks.tsx`) are listed before the first run, each as not run, passed or failed. The
+  first one that failed is open and says what was expected and what came. Of a hidden check the learner
+  learns only that it failed.
+
+| What moves | How | Time |
+| --- | --- | --- |
+| A check passed | a seam closes under it, each a little after the one above | 170 ms, all within 350 ms |
+| A check failed | its stitches come off and fall | 480 ms, all within 540 ms |
+| The step is done | the green runs from the button that did it into the bottom bar | 480 ms |
+
+All three are CSS on what is already there: the words and buttons are the new ones from the first frame, a key
+or a click never waits, and a new Check starts from the beginning. With `prefers-reduced-motion` nothing falls
+or spreads; seam and words fade in.
 
 ### Home and the course page
 
@@ -767,7 +812,8 @@ the words for a state or a duration, is in `course/words.ts`.
   editor has, so the browser loads no editor for it. It takes at most 24 lines of 160 characters, cut before
   they are parsed: a learner can save much more. A screen reader hears whose code it is and in which file.
 - **Progress is sewn** (`components/stitches.tsx`): SVG in the server's page, because the policy allows no style
-  attribute and no `data:` image. It cannot be used without the numbers in words beside it.
+  attribute and no `data:` image. `Stitches` comes with the numbers in words. `Seam` is the drawing alone, for the
+  bottom bar of a lesson, where each piece is a link that has its own words.
 - **A course of up to ten rows** is open and says what each lesson teaches. In a longer one the module to go on with
   is open, and a link to a module opens that one. From 1280 px the list of modules stays in view.
 - **A high window** gets higher rows, larger code and a higher card, so its lower part is not empty.
@@ -829,7 +875,10 @@ editor against what is painted behind it: selection, matches, current line, erro
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
 included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
 five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `accounts-pages.test.ts`,
-`settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts` and `palette.test.ts` go from every page to every other by keyboard. `pnpm check:size`, part of
+`settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
+and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
+parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
+page again. `pnpm check:size`, part of
 `pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
@@ -846,7 +895,8 @@ five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `
   img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none';
   frame-ancestors 'none'; form-action 'self'`. The way to the identity provider is a navigation by
   script, so no form needs its address. No `unsafe-eval`, no
-  `wasm-unsafe-eval`. The nonce is per request and passed to Start's hydration script.
+  `wasm-unsafe-eval`. The nonce is per request and passed to Start's hydration script
+  and to the script in the head that applies the theme and the size of the panels.
 - The worker script has its own CSP: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'`. Every
   built file carries it; it means something only on a worker's script. Anything else that is not a
   page gets `default-src 'none'`.

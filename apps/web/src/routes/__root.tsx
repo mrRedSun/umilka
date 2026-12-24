@@ -12,8 +12,10 @@ import { Button, buttonVariants } from "../components/ui/button.tsx"
 import { Toaster } from "../components/ui/toast.tsx"
 import mono from "../fonts/mono.woff2?url"
 import sans from "../fonts/sans.woff2?url"
+import { OpenLessonProvider } from "../lesson/open-lesson.tsx"
 import { usePageStart } from "../lib/page-start.ts"
 import { pageTitle } from "../lib/page-title.ts"
+import { panelScript } from "../lib/panels.ts"
 import { themeScript } from "../lib/theme.ts"
 import { page, useVisitor } from "../lib/visitor.ts"
 import { PaletteProvider, usePalette } from "../palette/palette.tsx"
@@ -33,7 +35,7 @@ export const Route = createRootRoute({
       { title: pageTitle() },
     ],
     links: [font(sans), font(mono), { rel: "stylesheet", href: styles }, favicon],
-    scripts: [{ children: themeScript }],
+    scripts: [{ children: themeScript + panelScript }],
   }),
   shellComponent: RootDocument,
   component: Root,
@@ -59,8 +61,10 @@ function Root() {
 const Frame = ({ children }: { readonly children: ReactNode }) => (
   <PaletteProvider>
     <SignedOut />
-    <SiteHeader />
-    {children}
+    <OpenLessonProvider>
+      <SiteHeader />
+      {children}
+    </OpenLessonProvider>
     <Toaster />
   </PaletteProvider>
 )
@@ -106,7 +110,7 @@ function Broken() {
 
 function RootDocument({ children }: { readonly children: ReactNode }) {
   return (
-    // The theme script sets data-theme before React sees the page.
+    // The scripts in the head set the theme and the sizes of the panels before React sees the page.
     <html lang="en" suppressHydrationWarning>
       <head>
         {/* Start adds the nonce as a meta tag, which it and the editor read in the browser. */}

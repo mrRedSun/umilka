@@ -94,7 +94,10 @@ describe("the whole course", () => {
     expect(await overflow()).toBe(0)
     await run.tap()
     await expect.poll(() => status.innerText()).toMatch(/does not compile/)
-    const [panel, bar] = [await output.boundingBox(), await run.boundingBox()]
+    const progress = page.getByRole("navigation", { name: "Lesson progress" })
+    // The page may still be on its way there.
+    await expect.poll(async () => ((await output.boundingBox())?.y ?? 844) < 744).toBe(true)
+    const [panel, bar] = [await output.boundingBox(), await progress.boundingBox()]
     expect(panel?.y).toBeGreaterThan(0)
     expect(panel?.y).toBeLessThan((bar?.y ?? 0) - 100)
     expect(await overflow()).toBe(0)

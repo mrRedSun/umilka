@@ -18,7 +18,7 @@ export const AccountMenu = () => {
       trigger={
         <Button variant="ghost" size="bar">
           <UserRound aria-hidden="true" className={icon} />
-          <span className="max-sm:sr-only">Account</span>
+          <span className="max-lg:sr-only">Account</span>
         </Button>
       }
     >
@@ -63,7 +63,7 @@ const ForVisitors = ({ accounts }: { readonly accounts: boolean }) => (
       trigger={
         <Button variant="ghost" size="bar">
           <SunMoon aria-hidden="true" className={icon} />
-          <span className="max-sm:sr-only">Theme</span>
+          <span className="max-lg:sr-only">Theme</span>
         </Button>
       }
     >

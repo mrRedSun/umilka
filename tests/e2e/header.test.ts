@@ -151,7 +151,7 @@ describe("on a phone", () => {
     await header(page)
       .getByRole("navigation")
       .evaluate((nav, title) => {
-        const last = [...nav.querySelectorAll("a, span")].at(-1)
+        const last = [...nav.querySelectorAll("a, [aria-haspopup] > span")].at(-1)
         if (last != null) last.textContent = title
       }, longTitle)
     expect(await header(page).innerText()).toContain(longTitle)

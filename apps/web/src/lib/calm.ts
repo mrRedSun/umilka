@@ -5,3 +5,6 @@ export const isCalm = (): boolean => {
   query ??= window.matchMedia("(prefers-reduced-motion: reduce)")
   return query.matches
 }
+
+/** How the page scrolls to something by itself. */
+export const behaviour = (): ScrollBehavior => (isCalm() ? "auto" : "smooth")

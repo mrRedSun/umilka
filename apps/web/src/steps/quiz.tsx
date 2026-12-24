@@ -5,15 +5,15 @@ import { DocView } from "../components/doc.tsx"
 import { State, StateIcon } from "../components/state.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { CodeBlockView } from "../lesson/code-block.tsx"
-import { Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
+import { Onward, Passed, StepBar } from "../lesson/step-bar.tsx"
 import { cn } from "../lib/cn.ts"
 import { usePageActions } from "../palette/page-actions.ts"
-import { isDone, type StepRenderer } from "./types.ts"
+import { isDone, type StepRenderer, type StepRendererProps } from "./types.ts"
 
 type Question = ViewOf<"quiz">["questions"][number]
 type Feedback = FeedbackOf<"quiz">
 
-export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, recall, status, send, next }) => {
+export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, credits, place, recall, status, send, next }) => {
   const { questions } = view
   const [feedback, setFeedback] = useState<ReadonlyMap<QuestionId, Feedback>>(
     // A wrong answer from before is no longer on the page, so neither is what was said about it.
@@ -31,30 +31,28 @@ export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, recall, status, 
 
   const following = questions[index + 1]
   return (
-    <>
-      <div className="mx-auto max-w-2xl px-4">{heading}</div>
-      <QuestionView
-        key={question.id}
-        question={question}
-        position={`Question ${index + 1} of ${questions.length}`}
-        feedback={feedback.get(question.id) ?? null}
-        answer={async (selected) => {
-          const sent = await send({ _tag: "Answer", questionId: question.id, selected })
-          if (!sent.ok) return sent.message
-          setFeedback((before) => new Map(before).set(question.id, sent.feedback))
-          return null
-        }}
-        retry={() =>
-          setFeedback((before) => {
-            const after = new Map(before)
-            after.delete(question.id)
-            return after
-          })
-        }
-        done={isDone(status)}
-        next={following === undefined ? next : { label: "Next question", go: () => setIndex(index + 1) }}
-      />
-    </>
+    <QuestionView
+      key={question.id}
+      {...{ heading, credits, place }}
+      question={question}
+      position={`Question ${index + 1} of ${questions.length}`}
+      feedback={feedback.get(question.id) ?? null}
+      answer={async (selected) => {
+        const sent = await send({ _tag: "Answer", questionId: question.id, selected })
+        if (!sent.ok) return sent.message
+        setFeedback((before) => new Map(before).set(question.id, sent.feedback))
+        return null
+      }}
+      retry={() =>
+        setFeedback((before) => {
+          const after = new Map(before)
+          after.delete(question.id)
+          return after
+        })
+      }
+      done={isDone(status)}
+      next={following === undefined ? next : { label: "Next question", go: () => setIndex(index + 1) }}
+    />
   )
 }
 
@@ -72,7 +70,10 @@ const QuestionView = ({
   retry,
   done,
   next,
-}: {
+  heading,
+  credits,
+  place,
+}: Pick<StepRendererProps<"quiz">, "heading" | "credits" | "place"> & {
   readonly question: Question
   readonly position: string
   readonly feedback: Feedback | null
@@ -111,8 +112,9 @@ const QuestionView = ({
   }
 
   return (
-    <form onSubmit={submit} noValidate>
-      <div className="lesson-content mx-auto max-w-2xl px-4 pb-16">
+    <form onSubmit={submit} noValidate className="contents">
+      <div className="lesson-content page">
+        {heading}
         <fieldset aria-describedby={`${id}-feedback`}>
           <legend className="w-full">
             <span className="block text-muted-foreground">{position}</span>
@@ -176,15 +178,11 @@ const QuestionView = ({
             </>
           )}
         </div>
+        {credits}
       </div>
-      <StepBar
-        tone={right && done ? "done" : "plain"}
-        message={
-          problem !== null ? <Problem>{problem}</Problem> : right && done && <Passed moving={false}>Step done</Passed>
-        }
-      >
-        <Button variant="primary" type="submit" inactive={busy} aria-busy={busy || undefined}>
-          {right ? next.label : "Check"}
+      <StepBar place={place} problem={problem} done={right && done}>
+        <Button variant="primary" className="max-sm:px-4" type="submit" inactive={busy} aria-busy={busy || undefined}>
+          {right ? <Onward>{next.label}</Onward> : "Check"}
         </Button>
       </StepBar>
     </form>
