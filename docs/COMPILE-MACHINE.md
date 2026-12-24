@@ -274,13 +274,18 @@ Upgrade this machine first, then the app.
    grep COMPILER_IMAGE .env
    ```
 
-2. The release notes name the files under `deploy/compiler` that changed. Keep the old ones, then copy the new ones
-   from a checkout of the new release:
+2. The release notes name the files under `deploy/compiler` that changed. When there are none, go to step 3.
+   Otherwise keep the old ones, then copy the new ones from a checkout of the new release:
 
    ```sh
    install -d previous
    cp compile-machine.sh certificates.sh compose.yaml seccomp.json apparmor.profile previous/
+   cd <checkout>/deploy/compiler
+   cp compile-machine.sh certificates.sh compose.yaml seccomp.json apparmor.profile /opt/umilka-compiler/
+   cd /opt/umilka-compiler
    ```
+
+   Compare `.env.example` with your `.env`, and take over what is new.
 
 3. Change `COMPILER_IMAGE` in `.env` to the line in the release notes. Then:
 
