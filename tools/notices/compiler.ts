@@ -25,8 +25,8 @@ const WASI = {
   llvm: "895aa2c896ada719451be2e3673c83da8ddf1141",
 }
 
-export const imageFiles = (root: string): ReadonlyArray<ImageFile> =>
-  filesBelow(root).map((path) => {
+export const imageFiles = (root: string, skip?: RegExp): ReadonlyArray<ImageFile> =>
+  filesBelow(root, "", skip).map((path) => {
     const file = join(root, path)
     return lstatSync(file).isSymbolicLink() ? { path, link: readlinkSync(file) } : { path }
   })

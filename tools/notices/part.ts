@@ -1,6 +1,6 @@
 /**
  * One piece of somebody else's work in an image, with the text its licence asks us to pass on. The
- * shape is that of Vite's licences.json, which lists the npm packages of the web build, plus two fields.
+ * shape is that of Vite's licences.json, which lists the npm packages of the web build, plus three fields.
  */
 import { writeFileSync } from "node:fs"
 
@@ -12,7 +12,9 @@ export interface Part {
   readonly text: string
   /** The name of the part it is built into. */
   readonly within?: string
-  /** Its Debian source package as `name version`. tools/sources.ts fetches these. */
+  /** It ends up in the programs that learners compile, and so do the parts within it. */
+  readonly inPrograms?: true
+  /** Its Debian source package as `name version`. tools/release/sources.ts fetches these. */
   readonly source?: string
 }
 

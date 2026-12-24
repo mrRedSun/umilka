@@ -30,6 +30,8 @@ services:
     build:
       context: ../..
       dockerfile: apps/compiler/Dockerfile
+      # Everything that runs, without the licence notices that a published image needs.
+      target: sandbox
     user: "10001:10001"
     # The group that may open the jail's socket.
     group_add: ["65534"]

@@ -226,7 +226,12 @@ export const standardLibraryParts = ({ version, documents, library, libraries }:
   const texts = standardTexts(documents, ["Apache-2.0", "MIT", "Unicode-3.0", "BSD-2-Clause", "LLVM-exception"])
   return [
     {
-      ...{ name: standardLibrary, version: line(version, "release"), identifier: "Apache-2.0 OR MIT" },
+      ...{
+        name: standardLibrary,
+        version: line(version, "release"),
+        identifier: "Apache-2.0 OR MIT",
+        inPrograms: true,
+      },
       text: joinTexts([["Copyright", inTree], ...own, ...texts]),
     },
     ...crates,
@@ -314,11 +319,17 @@ export const wasiParts = async (
         name: "wasi-libc",
         version: `wasi-sdk ${pinned.sdk}`,
         identifier: "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
+        inPrograms: true,
       },
       text: joinTexts([...texts, ["dlmalloc/src/malloc.c", malloc]]),
     },
     {
-      ...{ name: "LLVM libunwind", version: `wasi-sdk ${pinned.sdk}`, identifier: "Apache-2.0 WITH LLVM-exception" },
+      ...{
+        name: "LLVM libunwind",
+        version: `wasi-sdk ${pinned.sdk}`,
+        identifier: "Apache-2.0 WITH LLVM-exception",
+        inPrograms: true,
+      },
       text: await fromGitHub("llvm/llvm-project", pinned.llvm, "libunwind/LICENSE.TXT"),
     },
   ]

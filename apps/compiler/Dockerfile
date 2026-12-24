@@ -96,7 +96,6 @@ RUN pnpm install --frozen-lockfile --filter @workspace/compiler...
 COPY packages/domain/src packages/domain/src
 COPY packages/compiler-protocol/src packages/compiler-protocol/src
 COPY tools/notices tools/notices
-COPY apps/compiler/licences.ts apps/compiler/
 COPY apps/compiler/src apps/compiler/src
 RUN pnpm --filter @workspace/compiler build
 

@@ -2,11 +2,12 @@
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 
-/** Every file and link below `root`, relative to it. Does not follow links. */
-export const filesBelow = (root: string, directory = ""): ReadonlyArray<string> =>
+/** Every file and link below `root`, relative to it, without what matches `skip`. Does not follow links. */
+export const filesBelow = (root: string, directory = "", skip?: RegExp): ReadonlyArray<string> =>
   readdirSync(join(root, directory), { withFileTypes: true }).flatMap((entry) => {
     const path = directory === "" ? entry.name : `${directory}/${entry.name}`
-    return entry.isDirectory() ? filesBelow(root, path) : [path]
+    if (skip?.test(path)) return []
+    return entry.isDirectory() ? filesBelow(root, path, skip) : [path]
   })
 
 const licenceName = /^(?:.*[-._])?(?:licen[cs]es?|copying|copyright|unlicense)(?:[-._].*)?$/i
