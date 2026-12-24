@@ -7,11 +7,11 @@ import { Logo } from "./logo.tsx"
 import { ThemeToggle } from "./theme-toggle.tsx"
 
 export const SiteHeader = ({ children }: { readonly children?: ReactNode }) => (
-  <header className="flex h-(--header) items-center gap-4 border-border border-b px-4 sm:px-6">
-    <Link to="/" className="shrink-0">
+  <header className="flex h-(--header) items-center gap-4 border-border border-b px-4 sm:px-8">
+    <Link to="/" className="flex h-11 shrink-0 items-center rounded-sm">
       <Logo compact={children !== undefined} />
     </Link>
-    <div className="min-w-0 flex-1 truncate text-muted-foreground text-sm">{children}</div>
+    <div className="min-w-0 flex-1 truncate p-1 text-muted-foreground">{children}</div>
     <Profile />
     <ThemeToggle />
   </header>
@@ -21,7 +21,7 @@ const Profile = () => {
   const { accounts, learner } = useVisitor()
   if (learner === null) {
     return accounts ? (
-      <Link to="/sign-in" className="link shrink-0 text-sm">
+      <Link to="/sign-in" className="link shrink-0">
         Sign in
       </Link>
     ) : null
@@ -31,14 +31,14 @@ const Profile = () => {
   return (
     <>
       {learner.admin !== "no" && (
-        <Link to="/admin" className="link shrink-0 text-sm">
+        <Link to="/admin" className="link shrink-0">
           Admin
         </Link>
       )}
       <Link
         to="/settings"
         aria-label={name === null ? undefined : `Settings: ${name}`}
-        className="link min-w-0 max-w-32 truncate text-sm"
+        className="link min-w-0 max-w-32 truncate"
       >
         {name ?? "Settings"}
       </Link>
@@ -47,7 +47,7 @@ const Profile = () => {
 }
 
 export const SiteFooter = ({ className }: { readonly className?: string }) => (
-  <footer className={cn("mx-auto w-full max-w-3xl px-4 py-8 text-muted-foreground text-sm sm:px-6", className)}>
+  <footer className={cn("mx-auto w-full max-w-3xl px-4 py-10 text-muted-foreground sm:px-6", className)}>
     <Link to="/credits" className="link">
       Credits and licences
     </Link>
@@ -58,7 +58,7 @@ export const SiteFooter = ({ className }: { readonly className?: string }) => (
 export const SkipLink = () => (
   <a
     href="#main"
-    className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-background focus:px-4 focus:py-2"
+    className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-primary focus:px-4 focus:py-2 focus:font-bold focus:text-primary-foreground"
   >
     Skip to the content
   </a>
@@ -71,7 +71,7 @@ export const Page = ({ children, wide = false }: { readonly children: ReactNode;
     <main
       id="main"
       tabIndex={-1}
-      className={cn("mx-auto w-full px-4 pt-10 pb-6 outline-none sm:px-6", !wide && "max-w-3xl")}
+      className={cn("mx-auto w-full px-4 pt-10 pb-8 outline-none sm:px-6 sm:pt-12", !wide && "max-w-3xl")}
     >
       {children}
     </main>
@@ -90,8 +90,8 @@ export const Message = ({
   readonly action: ReactNode
 }) => (
   <Page>
-    <h1 className="font-semibold text-3xl">{title}</h1>
-    <div className="mt-3 max-w-prose text-lg text-muted-foreground">{children}</div>
+    <h1>{title}</h1>
+    <div className="mt-4 max-w-prose text-muted-foreground">{children}</div>
     <div className="mt-8">{action}</div>
   </Page>
 )

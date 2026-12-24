@@ -1,4 +1,5 @@
 /** Light, dark, or whatever the system says. Kept in this browser only. */
+import { ChevronDown } from "lucide-react"
 import { useEffect, useState } from "react"
 import { readLocal, writeLocal } from "../lesson/storage.ts"
 
@@ -26,19 +27,25 @@ export const ThemeToggle = () => {
     else document.documentElement.dataset.theme = next
   }
   return (
-    <label className="flex items-center gap-2 text-muted-foreground text-sm">
+    <label className="flex items-center gap-2 text-muted-foreground">
       <span className="max-sm:sr-only">Theme</span>
-      <select
-        value={theme}
-        onChange={({ target }) => isTheme(target.value) && choose(target.value)}
-        className="h-8 rounded border border-border-strong bg-background px-2 text-foreground"
-      >
-        {themes.map((value) => (
-          <option key={value} value={value}>
-            {labels[value]}
-          </option>
-        ))}
-      </select>
+      <span className="relative">
+        <select
+          value={theme}
+          onChange={({ target }) => isTheme(target.value) && choose(target.value)}
+          className="h-10 cursor-pointer appearance-none rounded-full border-[1.5px] border-input bg-background pr-9 pl-4 font-semibold text-foreground transition-colors hover:border-foreground active:bg-muted"
+        >
+          {themes.map((value) => (
+            <option key={value} value={value}>
+              {labels[value]}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 right-3 my-auto size-4 text-foreground"
+        />
+      </span>
     </label>
   )
 }

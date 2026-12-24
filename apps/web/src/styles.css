@@ -1,93 +1,142 @@
 @import "tailwindcss";
 @import "./fonts.css";
+@import "./tokens.css";
 
-/*
- * shadcn/ui's token names over one neutral scale and one accent. `light-dark()` picks by
- * color-scheme, which follows the system until the learner chooses.
- */
 :root {
-  color-scheme: light dark;
-
-  --background: light-dark(#ffffff, #15181b);
-  --surface: light-dark(#f5f7f7, #1c2024);
-  --foreground: light-dark(#1a2024, #e4e8ea);
-  --muted-foreground: light-dark(#566068, #a1abb2);
-  --border: light-dark(#dce1e3, #2e353a);
-  --border-strong: light-dark(#838d94, #6d7880);
-
-  --primary: light-dark(#0b6b57, #5ecbb0);
-  --primary-hover: light-dark(#085343, #82dac4);
-  --primary-foreground: light-dark(#ffffff, #0d1f1b);
-  --primary-quiet: light-dark(#e7f3f0, #1a2f2b);
-
-  --destructive: light-dark(#b3261e, #ff9a90);
-  --destructive-quiet: light-dark(#fcefee, #33201f);
-  --ring: var(--primary);
-
-  --code: light-dark(#f8f9f9, #1a1e21);
-  --code-active: light-dark(#eef1f2, #22272b);
-  --code-selection: light-dark(#cfe6e0, #2c4a44);
-  --syntax-comment: light-dark(#5d6870, #98a3aa);
-  --syntax-keyword: light-dark(#0b6b57, #5ecbb0);
-  --syntax-literal: light-dark(#8a4b08, #e3b877);
-  --syntax-type: light-dark(#2f5d9b, #93bdf0);
-
-  --header: 3.5rem;
+  --header: 4rem;
   --bar: 4.5rem;
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
-
 @theme inline {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-sans: "App Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "App Mono", ui-monospace, monospace;
+  --font-digits: "App Digits", ui-monospace, monospace;
 
+  /* Three sizes, and one for code. They grow with the window: see html below. */
+  --text-*: initial;
+  --text-base: 1rem;
+  --text-base--line-height: 1.6;
+  --text-heading: 1.3125rem;
+  --text-heading--line-height: 1.25;
+  --text-title: 2.2rem;
+  --text-title--line-height: 1.1;
+  --text-mono: 0.9375rem;
+  --text-mono--line-height: 1.625rem;
+  --font-weight-normal: 450;
+  --font-weight-semibold: 650;
+  --font-weight-bold: 750;
+
+  --color-*: initial;
+  --color-transparent: transparent;
+  --color-current: currentColor;
   --color-background: var(--background);
-  --color-surface: var(--surface);
   --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
-  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
   --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
-  --color-primary-quiet: var(--primary-quiet);
   --color-destructive: var(--destructive);
-  --color-destructive-quiet: var(--destructive-quiet);
   --color-ring: var(--ring);
+  --color-backdrop: var(--backdrop);
+  --color-working: var(--current);
+  --color-working-foreground: var(--current-foreground);
+  --color-working-mark: var(--current-mark);
+  --color-done: var(--done);
+  --color-done-mark: var(--done-mark);
   --color-code: var(--code);
+
+  --radius-*: initial;
+  --radius-sm: 4px;
+  --radius-md: 7px;
+  --radius-lg: 12px;
+  --radius-xl: 14px;
+
+  --ease-out: var(--ease-out);
+  --ease-tug: var(--ease-tug);
 }
 
 @layer base {
   html {
+    /* 16 px on a phone, 18 px on the widest screens; larger when the reader's own setting is. */
+    font-size: clamp(100%, 84% + 0.1786vw, 112.5%);
     font-family: var(--font-sans);
     background: var(--background);
     color: var(--foreground);
   }
   body {
     min-height: 100dvh;
+    font-weight: 450;
     line-height: 1.6;
     -webkit-font-smoothing: antialiased;
   }
-  h1,
-  h2,
-  h3 {
+  h1 {
+    font-size: 2.2rem;
+    font-stretch: 125%;
+    font-weight: 850;
+    line-height: 1.1;
+    letter-spacing: -0.022em;
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  h2 {
+    font-size: 1.3125rem;
+    font-weight: 750;
+    line-height: 1.25;
+    letter-spacing: -0.012em;
     text-wrap: balance;
   }
-  :focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
+  h3,
+  h4 {
+    font-weight: 700;
   }
-  button:not(:disabled),
+  b,
+  strong {
+    font-weight: 700;
+  }
+  code,
+  kbd,
+  pre {
+    font-variant-ligatures: none;
+  }
+  :focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 3px;
+  }
+  button:not(:disabled, [aria-disabled="true"]),
   summary,
   label:has(input) {
     cursor: pointer;
   }
+  ::selection {
+    background: light-dark(#ffe59a, #383069);
+    color: var(--foreground);
+  }
+  @media (max-width: 47.5rem) {
+    h1 {
+      font-size: 2rem;
+    }
+  }
+}
+/* Numbers that count something: which step, how many are left. */
+@utility digits {
+  font-family: var(--font-digits);
+  font-size: 1.45em;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  vertical-align: -0.03em;
+}
+
+.on-code ::selection {
+  background: var(--code-selection);
+}
+/* A state on an area in its own colour: the drawing inside the mark is cut out of it. */
+.on-current ::selection,
+.on-done ::selection,
+.on-failed ::selection {
+  background: color-mix(in srgb, currentColor 25%, transparent);
 }
 
 /*
@@ -101,22 +150,21 @@
 /* Prose from the Doc tree: one measure, one rhythm. */
 .prose {
   max-width: 42rem;
-  font-size: 1.0625rem;
-  line-height: 1.7;
+}
+.prose p {
+  text-wrap: pretty;
 }
 .prose > * + * {
-  margin-top: 1.125rem;
+  margin-top: 1rem;
 }
-.prose :is(h2, h3, h4) {
-  margin-top: 2rem;
-  font-weight: 600;
-  line-height: 1.35;
+.prose > :is(h2, h3, h4) {
+  margin-top: 2.25rem;
 }
-.prose h2 {
-  font-size: 1.25rem;
+.prose > :is(h2, h3, h4):first-child {
+  margin-top: 0;
 }
-.prose :is(h3, h4) {
-  font-size: 1.0625rem;
+.prose > :is(h2, h3, h4) + * {
+  margin-top: 0.625rem;
 }
 .prose :is(ul, ol) {
   padding-left: 1.375rem;
@@ -135,76 +183,286 @@
 }
 .prose a,
 .link {
-  color: var(--primary);
+  font-weight: 550;
   text-decoration: underline;
-  text-underline-offset: 0.2em;
-  text-decoration-thickness: 1px;
+  text-decoration-color: var(--input);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.25em;
+  transition: text-decoration-color 120ms;
 }
 .prose a:hover,
 .link:hover {
-  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 2.5px;
+}
+.prose a:active,
+.link:active {
+  text-decoration-thickness: 1.5px;
+}
+.prose a:focus-visible,
+.link:focus-visible {
+  border-radius: 2px;
 }
 .prose code:not(.not-prose *) {
   font-family: var(--font-mono);
-  font-size: 0.9em;
+  font-size: 0.94em;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .prose :not(pre, .not-prose *) > code {
-  padding: 0.1em 0.3em;
-  border-radius: 3px;
-  background: var(--code-active);
+  padding: 0.1em 0.35em;
+  border-radius: 5px;
+  background: var(--muted);
 }
 .prose table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9375rem;
-  line-height: 1.6;
 }
 .prose :is(th, td) {
-  padding: 0.5rem 1rem 0.5rem 0;
+  padding: 0.625rem 1.25rem 0.625rem 0;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
 }
 .prose th {
-  font-weight: 600;
+  font-weight: 650;
+}
+
+/* What folds away: a chevron that turns, instead of the browser's triangle. */
+.fold > summary {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  padding-block: 0.625rem;
+  border-radius: 7px;
+  list-style: none;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary::before {
+  content: "";
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: 0.125rem 0.25rem;
+  border: solid currentColor;
+  border-width: 2px 2px 0 0;
+  rotate: 45deg;
+  translate: 0 -0.125rem;
+  transition: rotate 160ms var(--ease-out);
+}
+.fold[open] > summary::before {
+  rotate: 135deg;
+}
+@media (hover: hover) {
+  .fold > summary:hover {
+    text-decoration: underline;
+    text-decoration-color: var(--input);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.25em;
+  }
+}
+.fold > summary:active {
+  color: var(--muted-foreground);
+}
+
+/* One answer of a question: gold when chosen, then green or red. The word is next to the icon. */
+.choice {
+  border: 1.5px solid var(--input);
+  border-radius: 12px;
+  transition:
+    background-color 140ms,
+    border-color 140ms,
+    scale 140ms var(--ease-out);
+}
+.choice:has(:checked) {
+  border-color: transparent;
+}
+.choice:has(:focus-visible) {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .choice:has(input:enabled:not(:checked)):hover {
+    border-color: var(--foreground);
+    background: var(--muted);
+  }
+}
+.choice:has(input:enabled):active {
+  scale: 0.995;
+}
+.choice input {
+  appearance: none;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 2px solid var(--input);
+  border-radius: 50%;
+  outline: none;
+  transition: border-width 140ms var(--ease-out);
+}
+.choice input[type="checkbox"] {
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+}
+.choice input:checked {
+  border-color: currentColor;
+}
+.choice input[type="radio"]:checked {
+  border-width: 6px;
+}
+.choice input[type="checkbox"]:checked {
+  background: currentColor;
+}
+.choice input[type="checkbox"]:checked::after {
+  content: "";
+  width: 0.375rem;
+  height: 0.6875rem;
+  border: solid var(--choice, var(--current));
+  border-width: 0 2.5px 2.5px 0;
+  rotate: 42deg;
+  translate: 0 -0.0625rem;
+}
+.choice.on-done {
+  --choice: var(--done);
+}
+@media (forced-colors: active) {
+  .choice input {
+    appearance: auto;
+  }
+  .choice input[type="checkbox"]:checked::after {
+    content: none;
+  }
+}
+
+.state-half {
+  fill: var(--current-mark);
+}
+.on-current .state-half {
+  fill: currentColor;
+}
+/* Cut out of the mark, so it has the colour of what is behind it. */
+.cut {
+  stroke: var(--background);
+}
+.on-done .cut {
+  stroke: var(--done);
+}
+.on-failed .cut {
+  stroke: var(--failed);
+}
+.on-current .cut {
+  stroke: var(--current);
 }
 
 /* The one moment of celebration: a check mark that draws itself. */
 @keyframes draw {
   from {
-    stroke-dashoffset: 24;
+    stroke-dashoffset: 12;
   }
 }
-.draw-check path {
-  stroke-dasharray: 24;
-  animation: draw 420ms cubic-bezier(0.65, 0, 0.35, 1) 60ms backwards;
+@keyframes pop {
+  from {
+    scale: 0.4;
+  }
+}
+.draw-check {
+  animation: pop 420ms var(--ease-tug);
+}
+.draw-check .cut {
+  stroke-dasharray: 12;
+  animation: draw 320ms var(--ease-pull) 140ms backwards;
 }
 @keyframes settle {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    translate: 0 6px;
   }
 }
 .settle {
-  animation: settle 240ms ease-out;
+  animation: settle 260ms var(--ease-out);
 }
-
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .settle,
-  .draw-check path {
-    animation: none;
+  .draw-check,
+  .draw-check .cut {
+    animation: appear 120ms linear;
+  }
+  *,
+  ::before,
+  ::after {
+    scroll-behavior: auto;
+  }
+}
+/* Turns while something is on its way. Without motion it breathes instead of turning. */
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+.spinner {
+  animation: turn 800ms linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: breathe 1600ms ease-in-out infinite;
   }
 }
 
-dialog::backdrop {
-  background: rgb(0 0 0 / 0.45);
+/*
+ * What opens over the page, on Base UI: it says when something starts and ends, and these are the only
+ * numbers. It comes a little from where it belongs and leaves faster than it came.
+ */
+.floats {
+  transition:
+    opacity 140ms var(--ease-out),
+    scale 180ms var(--ease-out),
+    translate 180ms var(--ease-out);
+}
+.floats[data-starting-style] {
+  opacity: 0;
+  scale: var(--floats-scale, 0.97);
+  translate: 0 var(--floats-shift, 0);
+}
+.floats[data-ending-style] {
+  opacity: 0;
+  scale: var(--floats-scale, 0.97);
+  transition-duration: 90ms;
+  transition-timing-function: ease-in;
+}
+.floats[data-instant] {
+  transition-duration: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .floats {
+    transition-property: opacity;
+  }
+  .floats:is([data-starting-style], [data-ending-style]) {
+    scale: none;
+    translate: none;
+  }
 }
 
 /*
- * A dialog that only tells something, such as `:help`, comes and goes like the editor's popup: the
- * numbers are those of `panel` in editor/motion/tuning.ts. The focus is back in the code at once.
+ * The browser's own dialog, for what the editor opens and only tells something, such as `:help`. It
+ * comes and goes like the editor's popup: the numbers are those of `panel` in editor/motion/tuning.ts.
+ * The focus is back in the code at once.
  */
+dialog::backdrop {
+  background: var(--backdrop);
+}
 dialog.note {
   /* A dialog that is closing is no longer modal, and would lose its place. */
   position: fixed;
@@ -245,5 +503,97 @@ dialog.note[open]::backdrop {
   }
   dialog.note:not([open]) {
     translate: none;
+  }
+}
+
+/* A button is a pill that rises under the pointer and gives way when pressed. */
+.press {
+  transition:
+    translate 120ms var(--ease-out),
+    scale 120ms var(--ease-out),
+    box-shadow 120ms,
+    background-color 120ms;
+}
+.press-line {
+  box-shadow: inset 0 0 0 1.5px var(--input);
+}
+@media (hover: hover) {
+  .press:not([aria-disabled="true"]):hover {
+    translate: 0 -1px;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--press) 35%, transparent);
+  }
+  .press-line:not([aria-disabled="true"]):hover {
+    box-shadow: inset 0 0 0 2.5px var(--foreground);
+  }
+}
+.press:not([aria-disabled="true"]):active {
+  translate: 0 1px;
+  scale: 0.98;
+}
+.press[aria-disabled="true"]:not(.arriving, [aria-busy="true"]) {
+  opacity: 0.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .press:is(:hover, :active) {
+    translate: none;
+    scale: none;
+  }
+}
+@media (forced-colors: active) {
+  .press {
+    border: 1px solid;
+  }
+}
+/* The page is there and its code is not yet. Only a connection slow enough to notice shows it. */
+@keyframes arriving {
+  to {
+    opacity: 0.55;
+  }
+}
+.arriving {
+  animation: arriving 200ms 700ms forwards;
+}
+
+/* One step in the bar of a lesson. The one on screen is taller and framed. */
+.segment {
+  width: 100%;
+  height: 0.5rem;
+  border-radius: 99px;
+  transition:
+    height 160ms var(--ease-out),
+    background-color 200ms;
+}
+/* Hollow until the step has been touched, so the bar reads without its colours. */
+.segment.is-open {
+  box-shadow: inset 0 0 0 1.5px var(--input);
+}
+.segment.is-here {
+  height: 0.875rem;
+  outline: 2px solid var(--foreground);
+  outline-offset: 1.5px;
+}
+@media (hover: hover) {
+  .group:hover > .segment {
+    height: 0.875rem;
+  }
+}
+
+/* The gold of the bar is drawn away to the right, and the green is what stays. */
+@keyframes turns-done {
+  from {
+    clip-path: inset(0);
+  }
+}
+.turns-done::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--current);
+  clip-path: inset(0 0 0 100%);
+  animation: turns-done 520ms var(--ease-pull);
+}
+@media (prefers-reduced-motion: reduce) {
+  .turns-done::before {
+    content: none;
   }
 }
