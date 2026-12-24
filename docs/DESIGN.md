@@ -869,8 +869,8 @@ set; this is how the platform meets it.
 ## Persistence
 
 SQLite under `DATA_DIR`, WAL, `foreign_keys=ON`, `STRICT` tables, epoch-millisecond times.
-Migrations are numbered Effect programs run at boot in a transaction; they are additive
-within a release. Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
+Migrations are numbered Effect programs run at boot in a transaction. They only add, so the previous
+version can use the schema of the next one ([the rule](OPERATIONS.md#migrations)). Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
 indexes that let expired sessions and links be deleted whenever a new one is made, and
 `0003_single_sign_on.ts` the rule of one identity of each issuer for an account.
 
@@ -933,6 +933,8 @@ with its name. Production refuses insecure combinations instead of warning.
 | Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
+| Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to an nsjail compiler: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, a dev-jail compiler refused | `pnpm check:deploy`, a CI job of its own |
+| Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
@@ -942,10 +944,12 @@ CI jobs of their own, because they need Docker and Chromium.
 
 ## Deployment
 
-- App host, Docker Compose: `app` (distroless Node 24 pinned by digest, uid 10001, read-only
+- App host, Docker Compose (`deploy/app`): `app` (distroless Node 24 pinned by digest, uid 10001, read-only
   root, tmpfs `/tmp`, volume `/data`, all capabilities dropped, `no-new-privileges`, health
   check `/healthz`, `stop_grace_period: 30s`) behind the existing reverse proxy. Course
-  bundles, `LICENSES/`, NOTICE and the generated third-party notices are baked into the image.
+  bundles, `LICENSES/`, NOTICE and the licences of every npm package in it are baked into the image. The
+  server is bundled, so the image has no `node_modules`: 58 MB to pull. Notices for Node itself come with
+  publishing ([#20](https://github.com/mrRedSun/umilka/issues/20)).
 - Compile VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
@@ -954,12 +958,18 @@ CI jobs of their own, because they need Docker and Chromium.
   secret.
 - Images are built, scanned and pushed to private GHCR only by GitHub Actions, after every
   check passes, tagged with the version and the commit SHA. Compose files reference digests.
-- Backups: nightly `VACUUM INTO` of SQLite by a one-shot compose service, plus volume
-  snapshots. Upgrade order: compiler first (profiles are additive), then app. Rollback: the
-  previous digest; migrations within a release are additive, so the previous app runs on the
-  new schema.
-- Observability: JSON logs through Effect's logger; metrics for compile queue depth, wait,
-  duration, cache hit rate, refusals by reason and evidence rejections by reason.
+- Backups: a one-shot compose service copies SQLite with `VACUUM INTO` while the app runs, every night
+  from a systemd timer of the host. It has no network and no secret. A copy gets its name after an
+  integrity check, and the newest 14 are kept. The same service restores, and refuses while the app has
+  the database open.
+- Upgrade order: compiler first (profiles are additive), then app. Rollback: the previous digest.
+  The previous app runs on the new schema, because a migration only adds
+  (`packages/infra/test/migration-rule.test.ts`).
+- Observability: JSON logs through Effect's logger. Compile queue depth, wait, duration, cache hits,
+  refusals by reason and evidence rejections by reason are lines in that log
+  (`packages/app/src/metrics.ts`), so there is no metrics port to keep private and nothing to scrape.
+- [OPERATIONS.md](OPERATIONS.md) is the operator's document: install, reverse proxy, backup, restore,
+  upgrade, going back.
 
 ## Synthesis decision
 

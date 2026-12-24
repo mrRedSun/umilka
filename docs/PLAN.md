@@ -58,8 +58,8 @@ phase 8 is [#16](https://github.com/mrRedSun/umilka/issues/16), phase 9 is
    tests of production configurations. A real provider is
    [#22](https://github.com/mrRedSun/umilka/issues/22). Shippable: the production auth model, complete.
 8. **Production deployment ([#16](https://github.com/mrRedSun/umilka/issues/16)).** The nsjail jail with its seccomp policy and the escape suite against it in CI are done
-   ([#17](https://github.com/mrRedSun/umilka/issues/17)). Left: the compile VM runbook (Proxmox VM, firewall, private CA, compose), app
-   compose with backups, health checks, upgrade and rollback docs, images published to private
+   ([#17](https://github.com/mrRedSun/umilka/issues/17)). So is the app's side: its image, compose file, backups, restore, upgrade and rollback
+   ([#19](https://github.com/mrRedSun/umilka/issues/19)). Left: the compile VM runbook (Proxmox VM, firewall, private CA, compose), images published to private
    GHCR by CI with version and SHA tags. Third-party notices for each image (Node, rustc and
    LLVM, the Rust standard library compiled into learners' programs, nsjail) generated in the
    image build and shown on the credits page. Every item in "To test on a real VM" below has a

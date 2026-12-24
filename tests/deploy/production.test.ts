@@ -56,6 +56,10 @@ describe("the app in production", () => {
     await goOn(learner, 1)
     expect(await progress(learner)).toMatch(/^7 of 12/)
 
+    // The app's lock counts in the backup's container too.
+    const underTheApp = stack.compose("run", "--rm", "backup", "restore", "latest", "--replace")
+    await expect(underTheApp).rejects.toThrow("stop the app first")
+
     await stack.compose("down")
     await docker(["volume", "rm", `${stack.project}_data`])
     expect(await stack.compose("run", "--rm", "backup", "restore", "latest")).toMatch(/is restored\./)
