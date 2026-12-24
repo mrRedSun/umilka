@@ -282,7 +282,9 @@ describe("views", () => {
       { id: "yes", text: text("Yes") },
       { id: "no", text: text("No") },
     ])
+    expect(view.questions.map(({ code }) => code?.title ?? null)).toEqual([null, null, null, "Printing nothing"])
     expect(view.questions[2]?.code).toEqual({
+      title: null,
       technology: "rust",
       files: [{ path: "main.rs", source: 'let letter: char = "a";', hidden: [] }],
     })
@@ -294,6 +296,20 @@ describe("views", () => {
     const other: typeof quiz = { ...quiz, questions: [{ ...widths, answer: [widths.options[0].id] }] }
     const same: typeof quiz = { ...quiz, questions: [widths] }
     expect(behaviorOf(other).view()).toEqual(behaviorOf(same).view())
+  })
+})
+
+describe("minutes", () => {
+  it("are the author's, or what a step of that kind usually takes", () => {
+    const minutes = (step: Step) => behaviorOf(step).minutes()
+    expect([explainer, exercise, quiz].map(minutes)).toEqual([2, 4, 3])
+    expect([explainer, exercise, quiz].map((step) => minutes({ ...step, minutes: 15 }))).toEqual([15, 15, 15])
+  })
+
+  it("are a whole number from 1 to 45", () => {
+    const accepts = (minutes: unknown) => Exit.isSuccess(Schema.decodeUnknownExit(Quiz.step)({ ...quiz, minutes }))
+    expect([1, 45].map(accepts)).toEqual([true, true])
+    expect([0, 46, 2.5, "3", null].map(accepts)).toEqual([false, false, false, false, false])
   })
 })
 
@@ -319,8 +335,15 @@ describe("fingerprints", () => {
 
   it("an exercise's ignores prose, titles, visibility, order, editable starter files and the solution", () => {
     const edits: ReadonlyArray<typeof exercise> = [
-      { ...exercise, title: "Renamed", instructions: text("Reworded"), notes: null, hints: [] },
+      {
+        ...exercise,
+        title: "Renamed",
+        instructions: { background: [], task: text("Reworded") },
+        notes: null,
+        hints: [],
+      },
       { ...exercise, id: StepId.make("moved"), mode: "tests" },
+      { ...exercise, minutes: 15 },
       { ...exercise, starter: { ...exercise.starter, [mainRs]: "new" } },
       { ...exercise, solution: { ...exercise.solution, [mainRs]: "new" } },
       withChecks([{ ...first, title: "Renamed", visibility: "hidden" }, second, third]),
@@ -360,6 +383,9 @@ describe("fingerprints", () => {
       { ...quiz, questions: [{ ...suffix, options: [b, { ...a, text: [], feedback: null }] }, widths, letter, prints] },
       { ...quiz, questions: [suffix, { ...widths, answer: [a.id, b.id] }, letter, prints] },
       { ...quiz, questions: [suffix, widths, { ...letter, code: { ...letter.code, editable: true } }, prints] },
+      { ...quiz, minutes: 5 },
+      { ...quiz, questions: [suffix, widths, { ...letter, codeTitle: "A letter" }, prints] },
+      { ...quiz, questions: [suffix, widths, { ...letter, code: { ...letter.code, name: "letter" } }, prints] },
     ]
     for (const edit of edits) expect(fingerprint(edit)).toBe(fingerprint(quiz))
   })

@@ -33,7 +33,13 @@ const resumeOf = (index: CourseIndex, { resume }: CourseTally): CourseSummary["r
   const at = resume === null ? undefined : index.steps.get(resume)
   return at === undefined
     ? null
-    : { lessonId: at.lesson.id, lessonTitle: at.lesson.title, stepId: at.step.id, stepTitle: at.step.title }
+    : {
+        lessonId: at.lesson.id,
+        lessonTitle: at.lesson.title,
+        stepId: at.step.id,
+        stepTitle: at.step.title,
+        stepMinutes: behaviorOf(at.step).minutes(),
+      }
 }
 
 export const LearningLive: Layer.Layer<Learning, never, Courses | LearningStore | Technologies> = Layer.effect(
@@ -112,6 +118,7 @@ export const LearningLive: Layer.Layer<Learning, never, Courses | LearningStore 
               const behavior = behaviorOf(step)
               return {
                 view: behavior.view(),
+                minutes: behavior.minutes(),
                 status,
                 recall: record?.kind === step._tag ? behavior.recall(record.stateJson) : [],
                 draft: drafts.get(step.id) ?? null,

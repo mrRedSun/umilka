@@ -12,6 +12,7 @@ import {
   EvidenceRejected,
   earliest,
   Markdown,
+  StepMinutes,
   Timestamp,
   whyNotBuilt,
 } from "./kind.ts"
@@ -56,9 +57,12 @@ const fields = <M extends Schema.Top, C extends Schema.Top, F extends Schema.Top
     feedback,
   })
   const common = { id: QuestionId, prompt: md, explanation: md }
+  /** `codeTitle` stands above the program, before any answer. */
+  const program = { code, codeTitle: Schema.optionalKey(Schema.NonEmptyString) }
   return {
     id: StepId,
     title: Schema.NonEmptyString,
+    minutes: StepMinutes,
     questions: Schema.NonEmptyArray(
       Schema.Union([
         Schema.Struct({
@@ -74,12 +78,12 @@ const fields = <M extends Schema.Top, C extends Schema.Top, F extends Schema.Top
           answer: Schema.NonEmptyArray(OptionId),
         }),
         /** "Does this compile?" Options are yes and no. `content verify` compiles `code` and checks `answer`. */
-        Schema.Struct({ type: Schema.Literal("does-it-compile"), ...common, code, answer: Schema.Boolean }),
+        Schema.Struct({ type: Schema.Literal("does-it-compile"), ...common, ...program, answer: Schema.Boolean }),
         /** "Predict the output". `content verify` runs `code`: the answer option text must equal stdout. */
         Schema.Struct({
           type: Schema.Literal("predict-output"),
           ...common,
-          code,
+          ...program,
           options: Schema.NonEmptyArray(option),
           answer: OptionId,
         }),
@@ -123,7 +127,14 @@ const QuestionView = Schema.Struct({
   type: Schema.Literals(["single-choice", "multiple-choice", "does-it-compile", "predict-output"]),
   prompt: Doc,
   /** The program alone. A CodeBlock also says what running it should do, which can be the answer. */
-  code: Schema.NullOr(Schema.Struct({ technology: TechnologyId, files: Schema.NonEmptyArray(CodeFile) })),
+  code: Schema.NullOr(
+    Schema.Struct({
+      /** The author's heading for it. */
+      title: Schema.NullOr(Schema.NonEmptyString),
+      technology: TechnologyId,
+      files: Schema.NonEmptyArray(CodeFile),
+    }),
+  ),
   /** For does-it-compile: yes and no, synthesized. */
   options: Schema.Array(Schema.Struct({ id: OptionId, text: Doc })),
 })
@@ -192,11 +203,12 @@ export const questionFingerprint = (question: Question): Digest => {
 
 const toQuestionView = (question: Question): QuestionView => {
   const code = codeOf(question)
+  const title = ("codeTitle" in question ? question.codeTitle : undefined) ?? null
   return {
     id: question.id,
     type: question.type,
     prompt: question.prompt,
-    code: code === null ? null : { technology: code.technology, files: code.files },
+    code: code === null ? null : { title, technology: code.technology, files: code.files },
     options: optionsOf(question).map(({ id, text }) => ({ id, text })),
   }
 }
@@ -229,6 +241,7 @@ const verifyQuestion = (question: Question) =>
 
 export const Quiz = defineStepKind({
   tag: "quiz",
+  usualMinutes: 3,
   authoring: Schema.TaggedStruct(
     "quiz",
     fields(Markdown, QuizCode, Schema.NullOr(Markdown).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null)))),
