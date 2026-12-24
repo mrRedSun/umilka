@@ -94,7 +94,7 @@ part "3. The identity provider"
 on_server "docker run --detach --restart always --name id --network host --volume /root/trial:/repo:ro --entrypoint /nodejs/bin/node \
   umilka/umilka-app:v0.2.0 /repo/source/tests/guide/issuer.ts $issuer /repo/id > /dev/null
   docker run --detach --name pebble --network host --env PEBBLE_VA_ALWAYS_VALID=1 ghcr.io/letsencrypt/pebble:2.8.0 > /dev/null
-  mkdir -p /etc/letsencrypt; printf 'server = https://localhost:14000/dir\nno-verify-ssl = true\n' > /etc/letsencrypt/cli.ini
+  mkdir -p /root/.config/letsencrypt; printf 'server = https://localhost:14000/dir\nno-verify-ssl = true\n' > /root/.config/letsencrypt/cli.ini
   sleep 5; curl -sk https://localhost:15000/roots/0 > /usr/local/share/ca-certificates/pebble.crt; update-ca-certificates > /dev/null 2>&1"
 # With the reader's own value in the place of the example.
 says "the provider names itself" "$(on_server "$(guide "3. The identity provider" | sed "s|https://id.example.com|$issuer|")")" "$issuer"
