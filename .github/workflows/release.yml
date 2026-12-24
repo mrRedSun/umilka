@@ -13,6 +13,11 @@ on:
 
 permissions: {}
 
+# With `shell` named, GitHub adds pipefail: a program that fails in front of a pipe fails the job.
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: publish
   cancel-in-progress: false

@@ -1,9 +1,13 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { type Facts, mergedLine, notes } from "./notes.ts"
 import { type Fetch, isPublic } from "./registry.ts"
 import { releaseProblems, type State } from "./release.ts"
 import { type Accepted, type Finding, findingProblems, parseReport, summary } from "./scan.ts"
 import { filesInDsc, sourcesOf } from "./sources.ts"
+import { run } from "./tools.ts"
 import { compareVersions, latestVersion, versionOfTag } from "./version.ts"
 
 describe("versions", () => {
@@ -105,6 +109,16 @@ describe("whether a stranger can pull", () => {
     await expect(ask(new Response("{}"))).resolves.toBe(true)
   })
 
+  it("is asked for the package itself when there is no tag yet", async () => {
+    const asked: Array<string> = []
+    const request: Fetch = async (url) => {
+      asked.push(url)
+      return Response.json({ tags: ["0.9.0"] })
+    }
+    await expect(isPublic(registry, "umilka-app", undefined, request)).resolves.toBe(true)
+    expect(asked).toEqual(["https://ghcr.io/v2/somebody/umilka-app/tags/list"])
+  })
+
   it("is an error when the answer says neither", async () => {
     await expect(ask(refusal(429))).rejects.toThrow("cannot tell")
     await expect(ask(refusal(), new Response("", { status: 503 }))).rejects.toThrow("cannot tell")
@@ -153,6 +167,20 @@ describe("release notes", () => {
     expect(text).toContain("0004_more")
     expect(text).not.toContain("README")
     expect(notes({ ...facts, previous: undefined })).toContain("The first release.")
+  })
+
+  it("are printed for a commit of this repository", () => {
+    const work = mkdtempSync(join(tmpdir(), "umilka-notes-"))
+    try {
+      const file = join(work, "published.json")
+      writeFileSync(file, JSON.stringify({ registry: facts.registry, digests: facts.digests }))
+      const commit = run("git", ["rev-parse", "HEAD"])
+      const text = run("node", [join(import.meta.dirname, "notes.ts"), file, "999.0.0", commit])
+      expect(text).toContain("APP_IMAGE=ghcr.io/somebody/umilka-app:999.0.0@sha256:aa")
+      expect(text).toContain("## Changes")
+    } finally {
+      rmSync(work, { recursive: true, force: true })
+    }
   })
 
   it("name each pull request once", () => {

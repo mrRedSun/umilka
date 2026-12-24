@@ -63,6 +63,14 @@ export const notes = (facts: Facts): string => {
   ].join("\n")
 }
 
+/** `subject<TAB>body` of a commit on main as one line, if it came from a pull request. */
+export const mergedLine = (entry: string): string | undefined => {
+  const [subject = "", body = ""] = entry.split("\t")
+  const number = /^Merge pull request #(\d+) /.exec(subject)?.[1]
+  if (number !== undefined) return `- ${body.split("\n")[0]?.trim() || subject} (#${number})`
+  return /\(#\d+\)$/.test(subject) ? `- ${subject}` : undefined
+}
+
 if (import.meta.main) {
   await main(() => {
     const [file, version, commit] = process.argv.slice(2)
@@ -82,12 +90,4 @@ if (import.meta.main) {
     const changed = previous === undefined ? [] : git("diff", "--name-only", `v${previous}`, commit)
     process.stdout.write(notes({ ...published, version, commit, previous, changed, merged, accepted }))
   })
-}
-
-/** `subject<TAB>body` of a commit on main as one line, if it came from a pull request. */
-export const mergedLine = (entry: string): string | undefined => {
-  const [subject = "", body = ""] = entry.split("\t")
-  const number = /^Merge pull request #(\d+) /.exec(subject)?.[1]
-  if (number !== undefined) return `- ${body.split("\n")[0]?.trim() || subject} (#${number})`
-  return /\(#\d+\)$/.test(subject) ? `- ${subject}` : undefined
 }
