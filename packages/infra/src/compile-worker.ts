@@ -1,6 +1,6 @@
 /**
- * The compile workers over HTTP: HTTPS with a pinned CA and a bearer token in production, the same
- * protocol to a local container in development. This says what became of one request. What follows from
+ * The compile workers over HTTP: HTTPS with a pinned CA and a bearer token in production, or a Unix socket when
+ * the worker is on this machine, and the same protocol to a local container in development. This says what became of one request. What follows from
  * that for the worker is decided in compile-pool.ts, and for the job in the app's queue.
  */
 import { readFileSync } from "node:fs"
@@ -17,9 +17,9 @@ import { HttpApiClient, HttpApiMiddleware } from "effect/http-api"
 import { CompilerRefused, type CompileWorker, makeCompilePool } from "./compile-pool.ts"
 
 export interface CompileWorkersOptions {
-  /** One address for each worker. */
+  /** One address for each worker. `unix:/<path>` is a socket of this machine. */
   readonly urls: ReadonlyArray<URL>
-  /** One token and one CA for all of them (docs/adr/0009). */
+  /** One token and one CA for all of them (docs/adr/0009) but those behind a socket (docs/adr/0010). */
   readonly token: Redacted.Redacted<string>
   readonly caFile: Option.Option<string>
   readonly timeoutMs: number
@@ -92,52 +92,67 @@ class WatchedHttps extends HttpsAgent {
   }
 }
 
-/** Each request makes a connection of its own, so none is sent into one that died unnoticed. */
-const agents = (caFile: Option.Option<string>) =>
-  Layer.sync(NodeHttpClient.HttpAgent, () => ({
-    http: new WatchedHttp(),
+const isHere = ({ protocol }: URL): boolean => protocol === "unix:"
+
+/**
+ * The way to one worker, and what it wants to see. Each request makes a connection of its own, so none is sent
+ * into one that died unnoticed.
+ */
+const wayTo = (url: URL, { token, caFile }: CompileWorkersOptions) => {
+  const socket: NodeHttpClient.HttpAgentOptions = isHere(url) ? { socketPath: url.pathname } : {}
+  const agents = Layer.sync(NodeHttpClient.HttpAgent, () => ({
+    http: new WatchedHttp(socket),
     https: new WatchedHttps(
       Option.match(caFile, { onNone: () => ({}), onSome: (path) => ({ ca: readFileSync(path) }) }),
     ),
   }))
+  const credentials = HttpApiMiddleware.layerClient(SandboxAuth, ({ next, request }) =>
+    next(isHere(url) ? request : HttpClientRequest.bearerToken(request, token)),
+  )
+  return Layer.merge(credentials, NodeHttpClient.layerNodeHttpNoAgent.pipe(Layer.provide(agents)))
+}
 
 const makeWorker = (url: URL, options: CompileWorkersOptions) =>
-  Effect.map(
-    HttpApiClient.make(CompilerApi, {
-      transformClient: HttpClient.mapRequest(HttpClientRequest.prependUrl(url.origin)),
-    }),
-    ({ jobs }): CompileWorker => ({
-      ask: jobs.health().pipe(
-        Effect.mapError((error) => new CompilerUnavailable({ detail: wordsOf(error) })),
-        Effect.filterOrFail(
-          (health) => sandboxProblem(health, options) === null,
-          (health) => new CompilerRefused({ message: sandboxProblem(health, options) ?? "" }),
+  HttpApiClient.make(CompilerApi, {
+    // A socket has no host. The name is only what the request says.
+    transformClient: HttpClient.mapRequest(HttpClientRequest.prependUrl(isHere(url) ? "http://worker" : url.origin)),
+  }).pipe(
+    Effect.provide(wayTo(url, options)),
+    Effect.map(
+      ({ jobs }): CompileWorker => ({
+        ask: jobs.health().pipe(
+          Effect.mapError((error) => new CompilerUnavailable({ detail: wordsOf(error) })),
+          Effect.filterOrFail(
+            (health) => sandboxProblem(health, options) === null,
+            (health) => new CompilerRefused({ message: sandboxProblem(health, options) ?? "" }),
+          ),
         ),
-      ),
-      compile: ({ profile, output, entry, files }) =>
-        profile === null
-          ? Effect.fail(new CompilerUnavailable({ detail: "the unit names no compile profile" }))
-          : Effect.mapError(jobs.compile({ payload: { profile, output, entry, files } }), (error) => {
-              if (error._tag === "SandboxBusy") return error
-              const detail = wordsOf(error)
-              return lossOf(error) === null ? new CompilerUnavailable({ detail }) : new WorkerLost({ detail })
-            }),
-    }),
+        compile: ({ profile, output, entry, files }) =>
+          profile === null
+            ? Effect.fail(new CompilerUnavailable({ detail: "the unit names no compile profile" }))
+            : Effect.mapError(jobs.compile({ payload: { profile, output, entry, files } }), (error) => {
+                if (error._tag === "SandboxBusy") return error
+                const detail = wordsOf(error)
+                return lossOf(error) === null ? new CompilerUnavailable({ detail }) : new WorkerLost({ detail })
+              }),
+      }),
+    ),
   )
+
+/** So that whoever reads the log knows what is not there. OPERATIONS.md says for whom that is fine. */
+const sayIfHere = (urls: ReadonlyArray<URL>) =>
+  urls.some(isHere)
+    ? Effect.logWarning(
+        "The compiler shares this machine with the app. No VM is around it, so this is for learners you know.",
+      )
+    : Effect.void
 
 /** Every worker of the settings, watched for as long as the app runs. */
 export const CompileWorkersRemote = (options: CompileWorkersOptions): Layer.Layer<CompileWorkers, CompilerRefused> =>
   Layer.effect(
     CompileWorkers,
-    Effect.flatMap(
-      Effect.forEach(options.urls, (url) => makeWorker(url, options)),
-      (workers) => makeCompilePool(workers, options),
+    sayIfHere(options.urls).pipe(
+      Effect.andThen(Effect.forEach(options.urls, (url) => makeWorker(url, options))),
+      Effect.flatMap((workers) => makeCompilePool(workers, options)),
     ),
-  ).pipe(
-    Layer.provide(
-      HttpApiMiddleware.layerClient(SandboxAuth, ({ next, request }) =>
-        next(HttpClientRequest.bearerToken(request, options.token)),
-      ),
-    ),
-    Layer.provide(NodeHttpClient.layerNodeHttpNoAgent.pipe(Layer.provide(agents(options.caFile)))),
   )

@@ -65,6 +65,18 @@ describe("appConfig", () => {
     ])
   })
 
+  it("takes a socket of this machine in production, which needs no token and no CA", () => {
+    const COMPILER_URL = "unix:/run/compiler/compiler.sock"
+    const alone = { ...production, COMPILER_URL, COMPILER_TOKEN: undefined, COMPILER_CA_FILE: undefined }
+    expect(Result.getOrThrow(load(alone)).compiler.urls.map(String)).toEqual([COMPILER_URL])
+
+    // It changes nothing for a worker on another machine next to it.
+    const both = (url: string) => refusal({ ...alone, COMPILER_URL: `${COMPILER_URL},${url}` })
+    expect(both("https://compiler.example.org")).toContain("COMPILER_TOKEN must be at least 32 characters")
+    expect(both("https://compiler.example.org")).toContain("COMPILER_CA_FILE is required in production")
+    expect(both("http://compiler.example.org")).toContain("COMPILER_URL must be https in production")
+  })
+
   it("refuses the development learner in production, which is the default environment", () => {
     const refused = "AUTH_MODE=dev-learner is refused with APP_ENV=production"
     const learner = { ...production, AUTH_MODE: "dev-learner" }
@@ -145,6 +157,11 @@ describe("appConfig", () => {
     ["COMPILER_URL", "ftp://compiler.example.org"],
     ["COMPILER_URL", "http://127.0.0.1:8787,"],
     ["COMPILER_URL", "http://127.0.0.1:8787,http://127.0.0.1:8787/"],
+    ["COMPILER_URL", "unix:/run/compiler.sock,unix:/run/compiler.sock"],
+    ["COMPILER_URL", "unix:"],
+    ["COMPILER_URL", "unix:run/compiler.sock"],
+    ["COMPILER_URL", "unix://compiler.example.org/run/compiler.sock"],
+    ["COMPILER_URL", "unix:/run/compiler.sock?host=compiler.example.org"],
     ["ARTIFACT_CACHE_BYTES", "1000"],
     ["AUTH_MODE", "open"],
     ["TRUSTED_PROXY_HOPS", "0"],
@@ -161,7 +178,7 @@ describe("appConfig", () => {
     [{ COMPILER_URL: "http://compiler.example.org" }, "COMPILER_URL must be https"],
     [
       { COMPILER_URL: "https://one.example.org,http://two.example.org" },
-      "COMPILER_URL must be https in production, for every compile worker",
+      "COMPILER_URL must be https in production, for every compile worker without a unix: socket",
     ],
     [{ COMPILER_CA_FILE: undefined }, "COMPILER_CA_FILE is required"],
     [{ ADMIN_REQUIRE_SSO: "false" }, "ADMIN_REQUIRE_SSO must be true"],

@@ -39,7 +39,9 @@ const refusal = <A, E>(config: Effect.Effect<A, E>, env: Record<string, string |
 
 describe("serviceConfig", () => {
   it("has safe defaults", () => {
-    expect(Result.getOrThrow(load(serviceConfig, service))).toMatchObject({ port: 8080, slots: 2, queue: 0 })
+    expect(Result.getOrThrow(load(serviceConfig, service))).toMatchObject({
+      ...{ listen: { port: 8080 }, slots: 2, queue: 0 },
+    })
   })
 
   it("never starts as production with the dev jail, and production is the default", () => {
@@ -55,7 +57,7 @@ describe("serviceConfig", () => {
   it("reads the token, the certificate and the key from files in production, which is the default", () => {
     for (const APP_ENV of ["production", undefined]) {
       const { token, tls } = Result.getOrThrow(load(serviceConfig, { ...production, APP_ENV }))
-      expect(Redacted.value(token)).toBe(service.COMPILER_TOKEN)
+      expect(token && Redacted.value(token)).toBe(service.COMPILER_TOKEN)
       expect(tls?.cert).toContain("BEGIN CERTIFICATE")
       expect(JSON.stringify({ token, tls })).not.toMatch(/PRIVATE KEY|0123456789abcdef/)
     }
@@ -86,6 +88,27 @@ describe("serviceConfig", () => {
       expect(message).not.toContain(COMPILER_TOKEN)
     }
   })
+
+  const { APP_ENV, JAIL, JAIL_SOCKET } = production
+  const here = { APP_ENV, JAIL, JAIL_SOCKET, COMPILER_SOCKET: "/run/compiler/compiler.sock" }
+
+  it("listens on a socket instead of a port, with no token and no certificate, in production too", () => {
+    const { listen, token, tls } = Result.getOrThrow(load(serviceConfig, here))
+    expect({ listen, token, tls }).toEqual({ listen: { path: here.COMPILER_SOCKET }, token: undefined, tls: undefined })
+  })
+
+  it("refuses the dev jail behind a socket in production", () => {
+    expect(refusal(serviceConfig, { ...here, JAIL: "dev" })).toContain("refused with APP_ENV=production")
+  })
+
+  it.each(["COMPILER_TOKEN", "COMPILER_TOKEN_FILE", "TLS_CERT_FILE", "TLS_KEY_FILE"])(
+    "refuses %s for a socket, where nothing would ask for it",
+    (name) => {
+      const message = refusal(serviceConfig, { ...here, [name]: service.COMPILER_TOKEN })
+      expect(message).toContain("COMPILER_SOCKET takes no token and no certificate")
+      expect(message).not.toContain(service.COMPILER_TOKEN)
+    },
+  )
 
   it("needs the certificate and the key together in development too", () => {
     const { TLS_CERT_FILE, TLS_KEY_FILE } = production
