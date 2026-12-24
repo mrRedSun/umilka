@@ -4,11 +4,12 @@
  */
 import type { ViewOf } from "@workspace/domain"
 import type { CheckedResult } from "@workspace/runner"
-import { type ReactNode, type Ref, useEffect, useRef } from "react"
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef } from "react"
 import { Spinner, State } from "../components/state.tsx"
 import { behaviour } from "../lib/calm.ts"
 import { cn } from "../lib/cn.ts"
 import { plural } from "../lib/plural.ts"
+import { FallingStitches } from "./falling-stitches.tsx"
 import { useHarness } from "./technology.tsx"
 import { type GoTo, Place, Verbatim } from "./verbatim.tsx"
 
@@ -113,9 +114,6 @@ const StateOf = ({ result, running }: { readonly result: CheckedResult | undefin
 /** The `//!` lines are settings for the platform, and the title already says what they say. */
 const withoutHeader = (source: string): string => source.replace(/^(?:\/\/!.*\n)+/, "").trimEnd()
 
-/** The stitches of a check that failed come off. */
-const loose = Array.from({ length: 9 }, (_, index) => index)
-
 const CheckRow = ({
   check: { title, source },
   result,
@@ -167,16 +165,13 @@ const CheckRow = ({
           It tries your code with values you have not seen.
         </p>
       )}
-      {failed && (
-        <span aria-hidden="true" className="falling">
-          {loose.map((index) => (
-            <i key={index} />
-          ))}
-        </span>
-      )}
+      {failed && <FallingStitches />}
     </li>
   )
 }
+
+/** In milliseconds. One seam takes 170 ms (lesson.css), and the last one is closed after half a second. */
+export const seamsApart = (seams: number): number => Math.min(210, 330 / Math.max(seams - 1, 1))
 
 const tally = (checks: ReadonlyArray<Check>, graded: Graded | null, running: boolean): string => {
   if (running) return "Running"
@@ -212,6 +207,14 @@ export const Checks = ({
       list.current?.querySelector("details[open]")?.scrollIntoView({ block: "nearest", behavior: behaviour() })
     }
   }, [first])
+  // Set from here, because the page itself must have no style attributes. Its first paint has no results.
+  useLayoutEffect(() => {
+    if (graded === null) return
+    const seams = [...(list.current?.querySelectorAll<HTMLElement>(".is-sewn") ?? [])]
+    seams.forEach((seam, index) => {
+      seam.style.setProperty("--turn-of-seam", `${Math.round(index * seamsApart(seams.length))}`)
+    })
+  }, [graded])
   const indent = first !== undefined || checks.some(({ source }) => source !== null)
   return (
     <section ref={section} aria-labelledby="checks-title" className="results">

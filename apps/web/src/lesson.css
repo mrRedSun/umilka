@@ -110,6 +110,7 @@ body:has(> .lesson) {
 @media (max-width: 68.6875rem) {
   .desk {
     display: grid;
+    flex: 1;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
     /* The keyboard follows the order on screen, where a browser can. */
@@ -261,6 +262,11 @@ body:has(> .lesson) {
   .results,
   .question {
     margin-top: 2.25rem;
+  }
+  .credits {
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
   }
   .work {
     display: grid;
@@ -493,6 +499,169 @@ body:has(> .lesson) {
   stroke-linecap: round;
 }
 
+/* The end of a lesson: the mark on green, and the words beside it, or below it in a narrow window. */
+.lesson-end {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 15rem 1fr;
+  overflow: clip;
+}
+/* 34 stitches wide. Each is a whole number of pixels, or the pattern would be blurred. */
+.sewn-mark {
+  display: grid;
+  width: calc(34 * 5px);
+}
+.sewn-mark > svg {
+  grid-area: 1 / 1;
+  width: 100%;
+}
+@media (min-width: 60rem) {
+  .lesson-end {
+    grid-template: auto / repeat(2, minmax(0, 1fr));
+  }
+  .sewn-mark {
+    width: calc(34 * round(clamp(8px, 0.74vw, 19px), 1px));
+  }
+}
+/* It is sewn along a slanting edge. The triangle comes when most of the letter is there. 0.8 s in all. */
+@property --sewn {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@keyframes sew-letter {
+  from {
+    --sewn: 0%;
+  }
+}
+@keyframes pull-in {
+  from {
+    translate: -50vw;
+  }
+}
+.is-new > .sewn-letter {
+  mask-image: linear-gradient(55deg, #000 var(--sewn), transparent calc(var(--sewn) + 4%));
+  animation: sew-letter 440ms linear;
+}
+/* The thread it comes on, as long as the green is wide. */
+.is-new > .sewn-triangle {
+  animation: pull-in 420ms var(--ease-tug) 330ms backwards;
+}
+.sewn-mark::before {
+  content: "";
+  grid-area: 1 / 1;
+  align-self: start;
+  width: 100vw;
+  height: 3px;
+  margin: 30% 0 0 calc(62% - 100vw);
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0;
+}
+.is-new::before {
+  animation: pull-thread 420ms linear 330ms;
+}
+@keyframes pull-thread {
+  from,
+  60% {
+    opacity: 1;
+  }
+}
+
+/* One answer of a question: gold when chosen, then green or red, with what there is to say about it inside. */
+.choice {
+  position: relative;
+  border: 1.5px solid var(--input);
+  border-radius: 12px;
+  transition:
+    background-color 140ms,
+    border-color 140ms;
+}
+.choice:is(.on-current, .on-done, .on-failed) {
+  border-color: transparent;
+}
+.choice > label {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  min-height: 3.875rem;
+  padding: 0.75rem 1.25rem 0.75rem 0.875rem;
+}
+.choice.is-over > label {
+  cursor: default;
+}
+.choice input {
+  position: absolute;
+  opacity: 0;
+}
+.choice:has(:focus-visible) {
+  outline: 3px solid var(--ring-outside);
+  outline-offset: 3px;
+}
+.answers {
+  /* The ring is around an answer, on the page's own ground. */
+  --ring-outside: var(--ring);
+}
+.letter {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1.5px solid var(--input);
+  border-radius: 7px;
+  font-weight: 700;
+}
+/* Code in large words, or on a colour, needs no ground of its own. */
+.for-quiz .ask :not(pre) > code,
+.choice :not(pre) > code {
+  padding: 0;
+  background: none;
+}
+/* The words begin where the answer does, and a line of them is not longer than one reads well. */
+.choice-words > * {
+  max-width: 42rem;
+  padding: 0 1.25rem 1rem 3.875rem;
+}
+.verdict:not(:empty) {
+  margin-top: 0.75rem;
+  padding: 1rem 1.25rem;
+  border-radius: 12px;
+}
+@media (hover: hover) {
+  .choice:not(.on-current, .on-done, .on-failed, .is-over):hover {
+    border-color: var(--foreground);
+    background: var(--muted);
+  }
+}
+.choice:not(.is-over):active {
+  border-color: var(--foreground);
+}
+@media (forced-colors: active) {
+  .choice:has(:checked) {
+    outline: 3px solid Highlight;
+  }
+}
+/* The next question comes from the right, its answers one after another. */
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    translate: 3rem 0;
+  }
+}
+.slides-in :is(.question, .answers > h2, .choice) {
+  animation: slide-in 260ms var(--ease-out) backwards;
+}
+.slides-in .choice:nth-child(2) {
+  animation-delay: 30ms;
+}
+.slides-in .choice:nth-child(3) {
+  animation-delay: 60ms;
+}
+.slides-in .choice:nth-child(n + 4) {
+  animation-delay: 90ms;
+}
+
 /* The line between two panels. It is thin, and what can be taken hold of is wider. */
 .splitter {
   position: relative;
@@ -583,15 +752,8 @@ body:has(> .lesson) {
   height: 3px;
   background: repeating-linear-gradient(90deg, var(--done-mark) 0 9px, transparent 9px 13px);
   animation: sew 170ms var(--ease-out) backwards;
-}
-.check.is-sewn:nth-child(2)::after {
-  animation-delay: 60ms;
-}
-.check.is-sewn:nth-child(3)::after {
-  animation-delay: 120ms;
-}
-.check.is-sewn:nth-child(n + 4)::after {
-  animation-delay: 180ms;
+  /* One after another, and all of them within half a second. */
+  animation-delay: calc(var(--turn-of-seam, 0) * 1ms);
 }
 .falling {
   position: absolute;
@@ -670,6 +832,15 @@ body:has(> .lesson) {
   }
   .turns-done::before {
     content: none;
+  }
+  .slides-in :is(.question, .answers > h2, .choice) {
+    animation: appear 120ms linear;
+  }
+  .is-new > :is(.sewn-letter, .sewn-triangle) {
+    animation: appear 160ms linear;
+  }
+  .is-new::before {
+    animation: none;
   }
 }
 @media (forced-colors: active) {
