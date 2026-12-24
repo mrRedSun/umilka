@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import * as contracts from "../src/server/contracts.ts"
 import { technologyClientIds } from "../src/technologies.client.ts"
+import { parserIds } from "../src/technologies.server.ts"
 import { technologies } from "../src/technologies.ts"
 
 const all = Object.entries(contracts).flatMap(([name, value]) =>
@@ -56,6 +57,8 @@ describe("server functions", () => {
 
 describe("technology registries", () => {
   it("list the same technologies for the server and the browser", () => {
-    expect([...technologyClientIds].sort()).toEqual(technologies.map(({ id }) => id).sort())
+    const ids = technologies.map(({ id }) => id).sort()
+    expect([...technologyClientIds].sort()).toEqual(ids)
+    expect([...parserIds].sort()).toEqual(ids)
   })
 })

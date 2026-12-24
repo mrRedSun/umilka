@@ -10,6 +10,7 @@ import type {
   Catalog,
   CheckTicket,
   CheckTicketId,
+  CodeFile,
   CourseId,
   Diagnostic,
   Digest,
@@ -353,6 +354,31 @@ export class LearningStore extends Context.Service<
 export const ticketLifetimeMs = 24 * 60 * 60 * 1000
 export const attemptsKept = 20
 export const compileJobsKeptMs = 90 * 24 * 60 * 60 * 1000
+
+/** What a piece of code is, for its colour. */
+export const CodeTokenKind = Schema.Literals(["comment", "keyword", "type", "string", "number", "macro", "function"])
+export type CodeTokenKind = typeof CodeTokenKind.Type
+
+/** The beginning of a program, to look at and not to work on. */
+export const CodePicture = Schema.Struct({
+  lines: Schema.Array(Schema.Array(Schema.Struct({ text: Schema.String, kind: Schema.NullOr(CodeTokenKind) }))),
+  /** False when the program goes on after these lines, or a line after what is here of it. */
+  isWhole: Schema.Boolean,
+})
+export type CodePicture = typeof CodePicture.Type
+
+export interface CodeToDraw extends CodeFile {
+  readonly technology: TechnologyId
+}
+
+/** Colours code on the server, so a page that only shows some needs no editor. */
+export class CodePictures extends Context.Service<
+  CodePictures,
+  {
+    /** Takes code of any size and gives back a picture of bounded size, however broken the code is. */
+    readonly draw: (code: CodeToDraw) => CodePicture
+  }
+>()("app/CodePictures") {}
 
 // ---------------------------------------------------------------------------------------------
 // Execution
