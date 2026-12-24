@@ -33,14 +33,14 @@ questions:
       }
     options:
       - id: a
-        text: "[0, 7, 0, 0]"
-      - id: b
         text: "[7, 0, 0, 0]"
         feedback: Indexes start at 0, so `a[1]` is the second element.
-      - id: c
+      - id: b
         text: "[0, 0, 0, 0, 7]"
         feedback: "`[0; 4]` is four zeros, and assigning to `a[1]` changes one of them; it adds nothing."
-    answer: a
+      - id: c
+        text: "[0, 7, 0, 0]"
+    answer: c
     explanation: "`[0; 4]` is `[0, 0, 0, 0]`, and `a[1] = 7` changes the second element."
   - id: tuple-field
     type: predict-output
@@ -53,12 +53,12 @@ questions:
       }
     options:
       - id: a
-        text: "x 7"
-      - id: b
         text: "true 7"
         feedback: Positions start at 0, so `t.2` is the third field.
+      - id: b
+        text: "x 7"
       - id: c
         text: "7 x"
         feedback: The format string prints `t.2` first.
-    answer: a
+    answer: b
     explanation: "`t.0` is 7, `t.1` is `true` and `t.2` is `'x'`."

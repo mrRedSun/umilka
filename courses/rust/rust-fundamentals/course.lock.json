@@ -1,6 +1,6 @@
 {
   "course": "rust-fundamentals",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "steps": {
     "absolute-value": {
       "kind": "exercise",
@@ -34,7 +34,7 @@
     },
     "arrays-and-tuples-quiz": {
       "kind": "quiz",
-      "fingerprint": "38f46adb4731748a86d856c79b50c70fb990f44e1de1be45889dfee76fda735d",
+      "fingerprint": "21bdc8a6224fcb07704d5bcc9dc1a0c50340d855fac8b54ddb8f22e76869ddec",
       "status": "active"
     },
     "blocks-and-scopes": {
@@ -234,7 +234,7 @@
     },
     "references-quiz": {
       "kind": "quiz",
-      "fingerprint": "b5411579e816dd34293de849d2a333d12f3e1b9f74a0d79dc6672c4c9f6b0eef",
+      "fingerprint": "75f57b2af69f500a34559b0e166b96862a1cbec32561439b50e746353f440c58",
       "status": "active"
     },
     "rust-and-this-page-quiz": {
@@ -264,7 +264,7 @@
     },
     "slices-and-strings-quiz": {
       "kind": "quiz",
-      "fingerprint": "86d8caf5822bbbf65f50286ae61dae080c5149362656a2f04bf411db44a024e6",
+      "fingerprint": "af458c1d29d545aef0606cb10fa4bfec1b659bef0fd355989d2600eed77e6ee9",
       "status": "active"
     },
     "square": {
@@ -329,7 +329,7 @@
     },
     "validity-quiz": {
       "kind": "quiz",
-      "fingerprint": "6562ba3f2b2a5e9786eb39b0e5e8135f496882a7926a47089d76d0cf51e65e3a",
+      "fingerprint": "20de9752b366ba7a98efe811c235583d842cb755641363dc50e2e07be28e0e8c",
       "status": "active"
     },
     "values": {

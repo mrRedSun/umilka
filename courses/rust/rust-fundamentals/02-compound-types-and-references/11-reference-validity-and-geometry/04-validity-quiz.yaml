@@ -38,28 +38,28 @@ questions:
       }
     options:
       - id: a
-        text: "[10, 20, 30]"
-      - id: b
         text: "[1, 2, 3]"
         feedback: The loop goes over `&mut v`, so `item` refers to each element of `v` itself.
+      - id: b
+        text: "[10, 20, 30]"
       - id: c
         text: "30"
         feedback: "`*item *= 10` changes each element in place; nothing adds them up."
-    answer: a
+    answer: b
     explanation: "Over `&mut v`, the loop gives a `&mut` to each element, and `*item *= 10` changes it."
   - id: no-null
     type: single-choice
     prompt: Why does Rust code need no `null` check before using a reference?
     options:
       - id: a
-        text: A reference always points at a value that is still alive
-      - id: b
         text: Rust checks every reference for `null` at run time
         feedback: There is nothing to check. The compiler makes sure a reference always has a value behind it.
-      - id: c
+      - id: b
         text: A `null` reference makes the program panic
         feedback: Safe Rust cannot make a `null` reference at all.
-    answer: a
+      - id: c
+        text: A reference always points at a value that is still alive
+    answer: c
     explanation: |
       A reference can never be `null`, and the compiler makes sure it never outlives its value.
       For "maybe no value", Rust uses `Option`.
