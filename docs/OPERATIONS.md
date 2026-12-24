@@ -270,7 +270,8 @@ because compile profiles are only added.
    grep APP_IMAGE .env
    ```
 
-2. Compare `compose.yaml` and `.env.example` with those of the new release, and take over what changed.
+2. Compare `compose.yaml`, `.env.example` and the two `umilka-backup` units with those of the new release, and
+   take over what changed. After a change to a unit, run `systemctl daemon-reload`.
 3. Change `APP_IMAGE` in `.env` to the line in the release notes, then start it.
 
    ```sh
