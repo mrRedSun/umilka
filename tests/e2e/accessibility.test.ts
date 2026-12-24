@@ -76,7 +76,7 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
     "a wrong answer",
     step("values", "values-quiz"),
     async (page) => {
-      await page.getByRole("radio", { name: "i32" }).check()
+      await page.getByRole("radio", { name: "let temperature = 20;" }).check()
       await page.getByRole("button", { name: "Check" }).click()
       await page.getByText("Not quite").waitFor()
     },

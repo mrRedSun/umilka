@@ -285,7 +285,8 @@ that must stay confidential.
 
 One YAML file. Graded on the server: answers, explanations and option feedback reach the
 browser only after the learner answers. The quiz is complete when every question has been
-answered correctly. Retries are unlimited.
+answered correctly. Retries are unlimited. What makes a question good, and how to write one, is in the
+[write-questions skill](../.agents/skills/write-questions/SKILL.md).
 
 | `type` | Extra keys | Correct when |
 | --- | --- | --- |
