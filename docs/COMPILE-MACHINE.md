@@ -19,8 +19,8 @@ Addresses here are placeholders:
 | `192.0.2.20` | the compile machine |
 | `192.0.2.1` | the gateway of their network |
 
-**The steps on Proxmox are not tried yet**: `create-vm.sh`, and the firewall. They are marked. All other steps
-were followed on a fresh Ubuntu 24.04 machine. [What was tried](#what-was-tried) has the details.
+**The steps on Proxmox are not tried yet**: `create-vm.sh`, and the firewall. They are marked. The others were
+followed on a fresh Ubuntu 24.04 machine, with a few gaps. [What was tried](#what-was-tried) names them.
 
 ## What you need
 
@@ -398,10 +398,10 @@ hand or when a pull request changes `deploy/compiler`.
 | Steps 1, 5 and 6, with an image by digest from a registry on the same host | yes |
 | Step 4. The key from the console is trusted, and an unknown one refused | yes, without the question that ssh asks |
 | A restart of the machine | yes |
-| A new token, with a small stand-in for the app | yes |
+| Step 7 and a new token | yes, with a small stand-in for the app |
 | A certificate that ends in 20 days: the check fails, the nightly run renews it | yes |
 | A new CA, with a new certificate | yes |
 | Upgrade, going back, and the machine again from nothing | yes |
 | Pulling from ghcr.io | not yet: there is no published release |
-| The timer | not yet. Its command ran as a systemd unit |
+| Step 8, the timer | not yet. Its command ran as a systemd unit |
 | Steps 2 and 3: `create-vm.sh`, Proxmox's firewall, who gets in | not yet ([#18](https://github.com/mrRedSun/umilka/issues/18)) |
