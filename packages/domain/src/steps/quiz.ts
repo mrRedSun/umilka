@@ -141,7 +141,12 @@ const QuestionView = Schema.Struct({
 type QuestionView = typeof QuestionView.Type
 
 const QuizFeedback = Schema.Union([
-  Schema.TaggedStruct("Correct", { questionId: QuestionId, explanation: Doc }),
+  Schema.TaggedStruct("Correct", {
+    questionId: QuestionId,
+    /** The options that had to be chosen, so a learner who comes back sees them again. */
+    chosen: Schema.Array(OptionId),
+    explanation: Doc,
+  }),
   Schema.TaggedStruct("Incorrect", { questionId: QuestionId, hint: Schema.NullOr(Doc) }),
 ])
 
@@ -182,6 +187,12 @@ const answerOf = (question: Question): ReadonlySet<OptionId> => {
       return new Set([question.answer ? yes : no])
   }
 }
+
+/** Said only to a learner who has answered the question. */
+const praise = (question: Question): typeof QuizFeedback.Type => ({
+  ...{ _tag: "Correct", questionId: question.id, explanation: question.explanation },
+  chosen: [...answerOf(question)],
+})
 
 const codeOf = (question: Question): CodeBlock | null => ("code" in question ? question.code : null)
 
@@ -287,14 +298,12 @@ export const Quiz = defineStepKind({
       const at = earliest(prior?.fingerprint === fingerprint ? prior.at : null, now)
       return {
         state: { ...state, correct: { ...state.correct, [question.id]: { fingerprint, at } } },
-        feedback: { _tag: "Correct" as const, questionId: question.id, explanation: question.explanation },
+        feedback: praise(question),
       }
     }),
   recall: (step, state) =>
     step.questions.flatMap((question) =>
-      state.correct[question.id]?.fingerprint === questionFingerprint(question)
-        ? [{ _tag: "Correct" as const, questionId: question.id, explanation: question.explanation }]
-        : [],
+      state.correct[question.id]?.fingerprint === questionFingerprint(question) ? [praise(question)] : [],
     ),
   status: (step, state) => {
     const answeredAt = step.questions.flatMap((question) => {

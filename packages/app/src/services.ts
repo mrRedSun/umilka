@@ -124,9 +124,16 @@ export const LessonAttribution = Schema.Struct({
 export type LessonAttribution = typeof LessonAttribution.Type
 
 export const LessonPage = Schema.Struct({
-  course: Schema.Struct({ id: CourseId, title: Schema.String, technology: TechnologyId, version: Schema.String }),
+  course: Schema.Struct({
+    ...{ id: CourseId, title: Schema.String, technology: TechnologyId, version: Schema.String },
+    /** How many it has. */
+    lessons: Schema.Int,
+    steps: Schema.Int,
+  }),
   lesson: Schema.Struct({
     id: LessonId,
+    /** Its place in the course, from 1. */
+    number: Schema.Int,
     title: Schema.String,
     minutes: Schema.Int,
     objectives: Schema.Array(Schema.String),
@@ -135,7 +142,11 @@ export const LessonPage = Schema.Struct({
   /** Sent with the page so SSR renders the right editor chrome and the client loads Vim only when on. */
   editor: EditorSettings,
   prev: Schema.NullOr(LessonRef),
-  next: Schema.NullOr(LessonRef),
+  /**
+   * Where to go on after this lesson: the next one with something left to do, or else the first one that was
+   * skipped. Null when all the others are done.
+   */
+  next: Schema.NullOr(Schema.Struct({ ...LessonRef.fields, minutes: Schema.Int, wasSkipped: Schema.Boolean })),
   /** Null for a lesson written entirely here. */
   attribution: Schema.NullOr(LessonAttribution),
 })
