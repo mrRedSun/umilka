@@ -610,6 +610,20 @@ them, and the ones that move or change something are off while Vim's keys are co
   `Tab`. The editor's accessible description says so, and so does the list of keys in the settings. In
   standard mode a line in the editor says it too while the focus is there.
 - **Search.** With Vim on, `/` is the only search. CodeMirror's panel does not open.
+- **The palette.** `Ctrl+K`, `⌘ K` on a Mac, opens the search for lessons and actions. The editor comes
+  first: the page takes the key only when nothing in the editor has used it (`palette/palette.tsx` listens
+  on the document, last).
+  - With the standard keys, and in Vim's normal and visual mode, it opens. Neovim gives `<C-k>` no
+    meaning there. Closing it goes back to the same place, mode and selection.
+  - In Vim's insert and Replace mode, in the middle of a command such as `f`, and on the `:` or `/`
+    line, the key stays Vim's on Windows and Linux. There it begins a digraph in Neovim, and whoever has
+    that in their fingers types two letters next, which must not end up in a search. The engine has no
+    digraphs, so the key does nothing, and the status line says to press `Esc` first. Without that
+    the browser would take the key and jump to its address bar.
+  - On a Mac `⌘ K` means nothing to Vim, so it opens in every mode. `⌃ K` stays what it is in every text
+    field there: delete to the end of the line.
+- **Run and Check outside the editor.** Their keys work on the whole page while an exercise is open, but not
+  behind a dialog and not on a link, where the same keys open a tab.
 - **Going to a line.** A click on an error's place, or new text from outside, ends in normal mode.
   Choosing a file with the mouse puts the learner in it; with the arrow keys they stay on the tabs.
 - **Keys Chromium keeps.** A normal tab cannot intercept `Ctrl-W`, `Ctrl-N`, `Ctrl-T` (and
@@ -627,6 +641,7 @@ them, and the ones that move or change something are off while Vim's keys are co
   | Action | Windows, Linux | Mac |
   | --- | --- | --- |
   | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
+  | Search lessons and actions | `Ctrl+K` | `⌘ K` |
   | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
   | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
   | Paste, Vim | `Ctrl+Shift+V` | `⌘ V` |
@@ -668,7 +683,7 @@ them, and the ones that move or change something are off while Vim's keys are co
 `tests/browser/vim-keys.test.ts` has about 190 rows of text, keys and result, for motions, operators,
 text objects, repeating, registers, visual mode, search and `:s`; `¦` marks the cursor.
 `tests/browser/vim.test.ts` has the rest, and `tests/browser/mac-keys.test.ts` presses every key that is
-named for a Mac, in an editor that believes it runs on one. What to expect comes from Neovim's
+named for a Mac, in an editor that believes it runs on one. Both have the cases of `Ctrl-K`. What to expect comes from Neovim's
 documentation. These rows are the contract:
 
 | # | Buffer | Keys | Expect |
@@ -726,11 +741,42 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 - **Components** in `components/ui/` are shadcn/ui's on Base UI, in our tokens. `:help` in Vim mode
   stays a native `<dialog>`: it opens within one key press and gives the focus back to the code.
 - **Motion** is CSS. With `prefers-reduced-motion` nothing travels.
+- **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
+  changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
+  menu. In a lesson that is the course and the lesson's name, elsewhere Home and up to three courses. On a
+  phone it is a line of its own that wraps: nothing in the header is ever cut off, so the button
+  says "Account" and the menu has the name.
+- **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
+  takes no clicks, and the new page has the focus on its heading before it has finished fading
+  (`lib/page-start.ts`). There is none between the steps of a lesson: the learner is at work there, and an
+  editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
+
+### The palette
+
+`apps/web/src/palette/`. One field finds the pages, lessons and steps of the learner's courses, the theme,
+signing out, and what the open page can do.
+
+- **What it finds is data.** `getContents` gives the names of all lessons and steps of the learner's courses
+  to whoever may learn, without progress. It is asked once, when the palette first opens, and not at
+  all for somebody who is signed out. The names of the courses come with the visitor, for the header. The
+  admin pages are listed for admins only; the pages themselves check again.
+- **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step.
+- **Nothing is listed until all of it is there**, so `Enter` never means something else a moment later. If
+  the lessons do not load, the rest is listed and the palette says what is missing.
+- **It is loaded when it opens.** Every page has only the key, the dialog and a plain field, which has the
+  focus at once and keeps what is typed until the list arrives. No key reaches the code.
+- **The list** is Base UI's Autocomplete in our own dialog, not shadcn/ui's command: that is built on cmdk,
+  which brings Radix's dialog beside the one we have. Autocomplete says the active entry and the number of
+  results to a screen reader, and writes no style into the server's HTML.
+- **The shortcuts** are in `lib/keyboard.ts`, which already spelled them; `isPressed` is the one function
+  that compares. TanStack Hotkeys had its first stable version on 2026-12-16, too young for our rule
+  of two weeks, and here it would replace about twenty lines.
 
 What holds it: `tests/browser/components.test.ts` opens every component under the real policy, by
 keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
 editor against what is painted behind it: selection, matches, current line, errors.
-`tests/e2e/accessibility.test.ts` does the same for the pages with axe. `pnpm check:size`, part of
+`tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
+included. `tests/e2e/header.test.ts` and `palette.test.ts` go from every page to every other by keyboard. `pnpm check:size`, part of
 `pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
