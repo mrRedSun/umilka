@@ -15,7 +15,9 @@ import {
   useState,
 } from "react"
 import { cn } from "../lib/cn.ts"
+import { StateIcon } from "./state.tsx"
 import { Button } from "./ui/button.tsx"
+import { Input } from "./ui/input.tsx"
 
 /** What is wrong, in words, by the name of the field. `form` is about all of it. */
 export type Problems = Readonly<Record<string, string>>
@@ -85,8 +87,9 @@ export const Form = ({
         ref={general}
         role="alert"
         tabIndex={-1}
-        className="mt-1 flex min-h-12 items-center text-destructive text-sm outline-none"
+        className="mt-1 flex min-h-14 items-center gap-2 py-2 font-semibold text-destructive leading-snug outline-none"
       >
+        {problems.form !== undefined && <StateIcon is="failed" />}
         {problems.form}
       </p>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -99,7 +102,10 @@ export const Form = ({
   )
 }
 
-type FieldProps = Omit<ComponentProps<"input">, "id" | "className" | "aria-invalid" | "aria-describedby"> & {
+type FieldProps = Omit<
+  ComponentProps<typeof Input>,
+  "id" | "className" | "end" | "aria-invalid" | "aria-describedby"
+> & {
   readonly name: string
   readonly label: string
   readonly hint?: string
@@ -115,35 +121,38 @@ export const Field = ({ label, name, hint, type, ...input }: FieldProps) => {
       <label htmlFor={id} className="font-semibold">
         {label}
       </label>
-      <div className="mt-1 flex items-stretch rounded border border-border-strong bg-background focus-within:outline-2 focus-within:outline-ring focus-within:outline-offset-2 has-aria-invalid:border-destructive">
-        <input
-          id={id}
-          name={name}
-          type={secret && shown ? "text" : type}
-          aria-invalid={problem === undefined ? undefined : true}
-          aria-describedby={`${id}-about`}
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          className="h-11 min-w-0 flex-1 rounded bg-transparent px-3 outline-none"
-          {...input}
-        />
-        {secret && (
-          <Button
-            variant="quiet"
-            size="small"
-            className="h-auto"
-            aria-label={`Show ${label.toLowerCase()}`}
-            aria-pressed={shown}
-            onClick={() => setShown(!shown)}
-          >
-            {shown ? "Hide" : "Show"}
-          </Button>
-        )}
-      </div>
+      <Input
+        id={id}
+        name={name}
+        type={secret && shown ? "text" : type}
+        aria-invalid={problem === undefined ? undefined : true}
+        aria-describedby={`${id}-about`}
+        autoCapitalize="none"
+        autoCorrect="off"
+        spellCheck={false}
+        className="mt-1.5"
+        {...input}
+        end={
+          secret && (
+            <Button
+              variant="quiet"
+              size="inline"
+              className="mx-3.5"
+              aria-label={`Show ${label.toLowerCase()}`}
+              aria-pressed={shown}
+              onClick={() => setShown(!shown)}
+            >
+              {shown ? "Hide" : "Show"}
+            </Button>
+          )
+        }
+      />
       <p
         id={`${id}-about`}
-        className={cn("mt-1 min-h-10 text-sm/5", problem === undefined ? "text-muted-foreground" : "text-destructive")}
+        className={cn(
+          "mt-1.5 min-h-[2.75em] leading-snug",
+          problem === undefined ? "text-muted-foreground" : "font-semibold text-destructive",
+        )}
       >
         {problem ?? hint}
       </p>

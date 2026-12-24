@@ -1,6 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { combinationsOf, inWords, type Keyboard, keyboardOf, type Shortcut } from "../src/lib/keyboard.ts"
+import {
+  ariaKeys,
+  combinationsOf,
+  inWords,
+  isPressed,
+  type Keyboard,
+  keyboardOf,
+  type Shortcut,
+} from "../src/lib/keyboard.ts"
 
 const chrome = (system: string, more = "") =>
   `Mozilla/5.0 (${system}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 ${more}Safari/537.36`
@@ -102,4 +110,30 @@ it("no other file spells out the modifiers of a key it shows", () => {
     // `Ctrl-n` with a hyphen is CodeMirror's notation, in key maps and comments.
     .filter((path) => /Ctrl(?!-)|\bCmd\b|[⌃⌥⇧⌘]/.test(readFileSync(new URL(path, src), "utf8")))
   expect(spelled).toEqual(["lib/keyboard.ts"])
+})
+
+describe("a pressed shortcut", () => {
+  const press = (more: Partial<KeyboardEvent>) => ({
+    ...{ key: "k", code: "KeyK", ctrlKey: false, altKey: false, shiftKey: false, metaKey: false },
+    ...more,
+  })
+  it.each([
+    ["Ctrl+K", { ctrlKey: true }, true, false],
+    ["Command K", { metaKey: true }, false, true],
+    ["with Caps Lock", { key: "K", ctrlKey: true }, true, false],
+    ["on a Cyrillic keyboard", { key: "л", ctrlKey: true }, true, false],
+    ["with Shift too", { key: "K", ctrlKey: true, shiftKey: true }, false, false],
+    ["with AltGr", { ctrlKey: true, altKey: true }, false, false],
+    ["K alone", {}, false, false],
+    // Dvorak: the key in the place of K types a T.
+    ["another Latin letter in its place", { key: "t", ctrlKey: true }, false, false],
+  ])("%s", (_name, keys, pc, mac) => {
+    expect(isPressed(press(keys), "palette", "pc")).toBe(pc)
+    expect(isPressed(press(keys), "palette", "mac")).toBe(mac)
+  })
+
+  it("is written for screen readers by its own names", () => {
+    expect(ariaKeys("palette", "pc")).toBe("Control+K")
+    expect(ariaKeys("check", "mac")).toBe("Shift+Meta+Enter")
+  })
 })

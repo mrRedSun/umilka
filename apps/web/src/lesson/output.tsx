@@ -4,8 +4,8 @@
  */
 import type { CheckId, Diagnostic, ExecOutcome, ViewOf } from "@workspace/domain"
 import type { CheckedResult } from "@workspace/runner"
-import { Check, X } from "lucide-react"
 import type { ReactNode, Ref } from "react"
+import { type Progress, Spinner, State, StateIcon } from "../components/state.tsx"
 import { WithCode } from "../components/with-code.tsx"
 import { cn } from "../lib/cn.ts"
 import { plural } from "../lib/plural.ts"
@@ -51,10 +51,10 @@ const Verbatim = ({
   readonly children: string
 }) => (
   <div>
-    {label !== undefined && <p className="text-muted-foreground text-sm">{label}</p>}
+    {label !== undefined && <p className="text-muted-foreground">{label}</p>}
     <pre
       className={cn(
-        "font-mono text-sm leading-6",
+        "font-mono text-mono",
         drawing ? "overflow-x-auto" : "whitespace-pre-wrap [overflow-wrap:anywhere]",
       )}
       {...(drawing ? { tabIndex: 0 } : {})}
@@ -146,6 +146,8 @@ const Exec = ({ exec }: { readonly exec: ExecOutcome }) => {
   )
 }
 
+const isGreen = (exec: ExecOutcome) => exec._tag === "Exited" && exec.code === 0
+
 const gradeWords = {
   passed: "Passed",
   failed: "Failed",
@@ -155,14 +157,16 @@ const gradeWords = {
 
 const Pair = ({ expected, actual }: { readonly expected: string; readonly actual: string }) => (
   <dl className="grid max-w-xl gap-x-6 gap-y-2 sm:grid-cols-2">
-    {[
-      ["Expected", expected],
-      ["Your code gave", actual],
-    ].map(([label, value]) => (
+    {(
+      [
+        ["Expected", expected, ""],
+        ["Your code gave", actual, "text-destructive"],
+      ] as const
+    ).map(([label, value, tone]) => (
       <div key={label}>
-        <dt className="text-muted-foreground text-sm">{label}</dt>
+        <dt className="text-muted-foreground">{label}</dt>
         <dd>
-          <pre className="whitespace-pre-wrap font-mono text-sm leading-6 [overflow-wrap:anywhere]">
+          <pre className={cn("whitespace-pre-wrap font-mono text-mono [overflow-wrap:anywhere]", tone)}>
             {value === "" ? "(nothing)" : value}
           </pre>
         </dd>
@@ -206,8 +210,8 @@ const FailureView = ({ result, goTo }: { readonly result: CheckedResult; readonl
         (comparison === null ? (
           <Verbatim label="Error output (stderr)">{stderr.trim()}</Verbatim>
         ) : (
-          <details>
-            <summary className="text-muted-foreground text-sm">Full message</summary>
+          <details className="fold">
+            <summary className="text-muted-foreground">Full message</summary>
             <Verbatim>{stderr.trim()}</Verbatim>
           </details>
         ))}
@@ -232,13 +236,9 @@ const CheckResults = ({
       {results.map((result) => {
         const passed = result.grade === "passed"
         const title = byId.get(result.checkId)?.title ?? null
-        const Icon = passed ? Check : X
         return (
           <li key={result.checkId} className="flex gap-3">
-            <Icon
-              aria-hidden="true"
-              className={cn("mt-1 size-4 shrink-0", passed ? "text-primary" : "text-destructive")}
-            />
+            <StateIcon is={passed ? "done" : "failed"} className="mt-[0.25em]" />
             <div className="min-w-0 flex-1 space-y-2">
               <p>
                 <span className="font-semibold">{gradeWords[result.grade]}:</span> {title ?? "a hidden check"}
@@ -247,9 +247,9 @@ const CheckResults = ({
               {result === firstFailure && title !== null && <FailureView result={result} goTo={goTo} />}
               {/* One thing at a time: often the first failure explains the others. */}
               {!passed && result !== firstFailure && title !== null && (
-                <details>
-                  <summary className="text-muted-foreground text-sm">Show why</summary>
-                  <div className="mt-2">
+                <details className="fold">
+                  <summary className="text-muted-foreground">Show why</summary>
+                  <div className="mb-2">
                     <FailureView result={result} goTo={goTo} />
                   </div>
                 </details>
@@ -291,25 +291,31 @@ export const OutputPanel = ({
   const diagnostics = diagnosticsOf(activity, showWarnings)
 
   const testsContent = (tests: ReadonlyArray<{ readonly name: string; readonly exec: ExecOutcome }>) => {
-    const isGreen = (exec: ExecOutcome) => exec._tag === "Exited" && exec.code === 0
     const passed = tests.filter(({ exec }) => isGreen(exec)).length
     return {
+      is: tests.length === 0 ? undefined : passed === tests.length ? ("done" as const) : ("failed" as const),
       headline:
         tests.length === 0 ? "There are no tests to run yet." : `${passed} of ${plural(tests.length, "test")} passed.`,
       body: tests.map(({ name, exec }) => (
         <div key={name}>
           <p className="font-semibold">{name}</p>
-          <p>{isGreen(exec) ? "Passed." : ending(exec)}</p>
+          <p>
+            <State is={isGreen(exec) ? "done" : "failed"}>{isGreen(exec) ? "Passed." : ending(exec)}</State>
+          </p>
           {!isGreen(exec) && <Exec exec={exec} />}
         </div>
       )),
     }
   }
 
-  /** The sentence (announced to screen readers) and what goes under it. */
-  const content = (): { readonly headline: string; readonly body?: ReactNode } => {
-    const notCompiled = `Your code does not compile: ${plural(errorCount(diagnostics), "error")}.`
+  /** The sentence (announced to screen readers), how it went, and what goes under it. */
+  const content = (): { readonly headline: string; readonly is?: Progress | undefined; readonly body?: ReactNode } => {
+    const notCompiled = {
+      is: "failed" as const,
+      headline: `Your code does not compile: ${plural(errorCount(diagnostics), "error")}.`,
+    }
     const stopped = (detail: string) => ({
+      is: "failed" as const,
       headline: "This program could not be compiled.",
       body: <p>{detail}</p>,
     })
@@ -332,44 +338,54 @@ export const OutputPanel = ({
           body: activity.stdout !== "" && <Verbatim>{activity.stdout}</Verbatim>,
         }
       case "Refused":
-        return { headline: activity.error.detail }
+        return { is: "failed", headline: activity.error.detail }
       case "Broken":
-        return { headline: "This page could not run your code. Reload it and try again. Your code is kept." }
+        return {
+          is: "failed",
+          headline: "This page could not run your code. Reload it and try again. Your code is kept.",
+        }
       case "Checked": {
         const { report } = activity
-        if (report._tag === "CompileFailed") return { headline: notCompiled }
+        if (report._tag === "CompileFailed") return notCompiled
         if (report._tag === "CompileStopped") return stopped(report.detail)
         const passed = report.results.filter(({ grade }) => grade === "passed").length
         const total = report.results.length
         return {
+          is: passed === total ? "done" : "failed",
           headline: passed === total ? "All checks passed." : `${passed} of ${plural(total, "check")} passed.`,
           body: <CheckResults results={report.results} checks={checks} goTo={goTo} />,
         }
       }
       case "Ran": {
         const { report } = activity
-        if (report._tag === "TestsCompileFailed") return { headline: notCompiled }
+        if (report._tag === "TestsCompileFailed") return notCompiled
         if (report._tag === "CompileStopped") return stopped(report.detail)
         if (report._tag === "Tests") return testsContent(report.tests)
         const { outcome } = report
         return outcome._tag === "CompileFailed"
-          ? { headline: notCompiled }
-          : { headline: ending(outcome.exec), body: <Exec exec={outcome.exec} /> }
+          ? notCompiled
+          : {
+              is: isGreen(outcome.exec) ? undefined : "failed",
+              headline: ending(outcome.exec),
+              body: <Exec exec={outcome.exec} />,
+            }
       }
     }
   }
-  const { headline, body } = content()
+  const { headline, is, body } = content()
   return (
     <section
       ref={panel}
       aria-label="Output"
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
       tabIndex={0}
-      className={cn("space-y-3 overflow-y-auto px-4 py-3 -outline-offset-2", className)}
+      className={cn("space-y-3 overflow-y-auto px-4 py-3.5 -outline-offset-3 sm:px-6", className)}
     >
-      <p role="status" className={activity._tag === "Idle" ? "text-muted-foreground" : "font-semibold"}>
-        {headline}
-      </p>
+      <div className={cn("flex gap-2.5", activity._tag === "Idle" ? "text-muted-foreground" : "font-bold")}>
+        {is !== undefined && <StateIcon is={is} className="mt-[0.25em]" />}
+        {activity._tag === "Working" && <Spinner className="mt-[0.25em]" />}
+        <p role="status">{headline}</p>
+      </div>
       {body}
       <Diagnostics list={diagnostics} goTo={goTo} />
     </section>

@@ -12,7 +12,7 @@ export const Route = createFileRoute("/setup")({
     <WithLink purpose="setup" newLink="Starting the server again writes a new one to its log, until there is an admin.">
       {(link) => (
         <>
-          <h1 className="font-semibold text-3xl">Set up this site</h1>
+          <h1>Set up this site</h1>
           <p className="mt-3 max-w-prose">
             Make the first account. It is an admin's, and everybody else needs an invite.
           </p>

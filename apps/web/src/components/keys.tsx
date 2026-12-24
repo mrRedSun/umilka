@@ -7,7 +7,7 @@ export const Keys = ({ of }: { readonly of: Shortcut }) =>
   combinationsOf(of, useVisitor().keyboard).map(({ shown, spoken }, index) => (
     <Fragment key={shown}>
       {index > 0 && ", "}
-      <kbd className="whitespace-nowrap font-mono">
+      <kbd>
         {shown === spoken ? (
           shown
         ) : (

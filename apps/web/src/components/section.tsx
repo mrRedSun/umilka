@@ -14,8 +14,8 @@ export const Section = ({
   readonly said?: Said
   readonly children: ReactNode
 }) => (
-  <section aria-label={title} className="mt-12">
-    <h2 className="font-semibold text-xl">{title}</h2>
+  <section aria-label={title} className="mt-14">
+    <h2>{title}</h2>
     {said !== null && (
       <Notice tone={said.tone} className="mt-4 max-w-md">
         {said.words}

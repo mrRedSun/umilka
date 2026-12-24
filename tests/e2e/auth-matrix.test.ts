@@ -21,6 +21,7 @@ const files = { "main.rs": "fn main() {}\n" }
 /** One input for each that its contract takes. A new contract does not compile without one. */
 const inputs: Readonly<Record<ContractName, unknown>> = {
   GetCourses: {},
+  GetContents: {},
   GetCourse: course,
   GetCredits: {},
   GetLesson: { ...course, lessonId: "types-and-values" },
@@ -81,7 +82,7 @@ const pages: Readonly<
   "/settings": ["/settings", 307, 200],
   "/api/artifacts/$artifactId": [`/api/artifacts/${"0".repeat(64)}`, 404, 404],
   "/api/diagrams/$asset": ["/api/diagrams/none.svg", 404, 404],
-  "/licenses/$name": ["/licenses/OFL-1.1.txt", 200, 200],
+  "/licenses/$name": ["/licenses/OFL-1.1-Mona-Sans.txt", 200, 200],
   "/api/oidc/callback": ["/api/oidc/callback?code=made-up&state=made-up", 303, 303],
   "/admin": ["/admin", 307, 404, 200, 307],
   "/admin/users": ["/admin/users", 307, 404, 307, 200],

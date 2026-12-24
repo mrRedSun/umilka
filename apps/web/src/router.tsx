@@ -13,12 +13,21 @@ const requestNonce = (): string | undefined => {
   }
 }
 
+/** Whether the browser can be told what a transition is for. Without that it would animate every change. */
+const transitionsHaveTypes = (): boolean =>
+  typeof window !== "undefined" && (window.CSS?.supports("selector(:active-view-transition-type(a))") ?? false)
+
 export function getRouter() {
   const nonce = requestNonce()
   return createRouter({
     routeTree,
     scrollRestoration: true,
     defaultPreload: "intent",
+    // One page fades into the next. Not between the steps of a lesson: the learner is at work there, and
+    // an editor has no time to be a picture.
+    defaultViewTransition: transitionsHaveTypes() && {
+      types: ({ fromLocation, pathChanged }) => (fromLocation !== undefined && pathChanged ? ["page"] : false),
+    },
     // Lesson data changes through what the learner does here, and those answers update the page.
     defaultStaleTime: 30_000,
     ...(nonce === undefined ? {} : { ssr: { nonce } }),
