@@ -346,7 +346,30 @@ changes the guide or `deploy/`.
 - [try.sh](../tests/compile-machine/try.sh) follows it for VMs, and then this document. QEMU stands in for Proxmox: it starts the image
   and the size of `create-vm.sh`, with everything out of the machines blocked from the first boot on.
 
-@RESULTS@
+**On 2026-12-24** both went well from beginning to end, with Ubuntu 24.04.5, Docker 29.1.3 and Compose 2.40.3. The times
+are from GitHub's runners. Yours depend on your server and its way to the internet.
+
+| Everything on one machine: 4 cores, 4 GB, 20 GB | |
+| --- | --- |
+| Docker | 16 s |
+| both images, built on the server | 1 minute |
+| from the first command to the end, with a lesson, a backup and a restart | under 3 minutes |
+| disk in use at the end | 7.5 GB, 1.6 GB of it before the first command |
+
+| The compiler in VMs: 1 core, 1 GiB, 8 GB each | |
+| --- | --- |
+| the first VM, from its first boot to the running app | 2.5 minutes |
+| a second one | 2 minutes |
+| a restart of a VM, until it compiles again | 22 s |
+| a new token with two VMs | 14 s. Asked about once a second, one VM always took the token the app had |
+| with one VM off | the nightly run looked after the other one, and named the one that was off |
+| also | a certificate that ends soon, a new CA, an upgrade, going back, one VM built again, one VM less |
+
+An earlier run on that day began on one machine and then moved the compiler into a VM, as the guide says. The data stayed,
+and nothing of the old compiler was left.
+
+What stood in for the real thing: the repository came from the checkout, the identity provider was a small one of the
+tests, and [Pebble](https://github.com/letsencrypt/pebble) gave the certificate for the site in the place of Let's Encrypt.
 
 **On a real host** with Proxmox VE 9.3, also on 2026-12-24: `create-vm.sh` made the VM in under two minutes, and the VM
 booted in 20 s. The fingerprint from its console was right, and `update` took 60 s with a restart. The app's host had
