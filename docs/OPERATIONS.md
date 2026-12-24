@@ -85,7 +85,7 @@ Without more words it lists what it can do.
 
 The proxy ends https and passes everything on to `127.0.0.1:3000` over http. It has to
 
-- keep the `Host` header: the app refuses requests for any host but the one in `PUBLIC_ORIGIN`;
+- keep the `Host` header, with its port if it has one: the app refuses requests for any host but the one in `PUBLIC_ORIGIN`;
 - add the visitor's address to `X-Forwarded-For`, or set that header to it;
 - wait 60 seconds for an answer, as nginx does by itself: a compile may queue and then run;
 - take bodies of 1 MiB.
@@ -96,7 +96,7 @@ With nginx, for example:
 location / {
     proxy_pass http://127.0.0.1:3000;
     proxy_http_version 1.1;
-    proxy_set_header Host $host;
+    proxy_set_header Host $http_host;
     proxy_set_header X-Forwarded-For $remote_addr;
     client_max_body_size 1m;
 }
