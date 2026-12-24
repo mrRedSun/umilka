@@ -791,13 +791,19 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Admins work at `/admin`: users (disable, enable, a reset link, TOTP off), invites (make one with a
-  role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
+- Admins work at `/admin`: users (disable, enable, change the role, a reset link, TOTP off), invites (make
+  one with a role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
   once. Their data and actions are in `apps/web/src/admin`, apart from the markup.
-- Disabling a user ends their sessions and deletes the unused invites they made. No admin action may
-  leave the site without an admin who can get in: disabling or unlinking the last one is refused, in
-  the transaction that would do it. "Can get in" follows the configuration: where admins need single
-  sign-on, only an admin with an identity at the configured issuer counts.
+- Disabling a user ends their sessions and deletes the unused links they made. No admin action may
+  leave the site without an admin who can get in: disabling, unlinking or making a learner of the last
+  one is refused, in the transaction that would do it. "Can get in" follows the configuration: where
+  admins need single sign-on, only an admin with an identity at the configured issuer counts.
+- A role changes in the account somebody has, so progress and sessions stay. The next call sees the new
+  role, because every call looks the session up again. Taking the role away deletes the unused links that
+  person made. Where admins need single sign-on, only somebody with an identity at the configured issuer
+  can be made one: an admin with a password session may not link, so the link has to come first. An admin
+  who has just lost the role cannot give it to anybody, not even with a call that was already under way.
+  The page offers no role change and no disabling for one's own account.
 - The server's owner has `pnpm accounts` (`apps/web/scripts/accounts.ts`), which runs the same service
   and store code on the server's database, also while the app runs. It has no such limits, and is the
   way back when no admin can get in: `pnpm accounts invite --admin`.
