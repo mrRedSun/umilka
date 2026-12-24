@@ -1,7 +1,7 @@
 /**
  * The keys umilka names, as they are on the learner's own keyboard. The only place that spells a
- * modifier: components/keys.tsx draws what is said here. docs/DESIGN.md, "Keys that meet", says why
- * each key is the one named.
+ * modifier: components/keys.tsx draws what is said here, and `isPressed` tells whether it was pressed.
+ * docs/DESIGN.md, "Keys that meet", says why each key is the one named.
  */
 
 /** iPad and iPhone count as Mac: their keyboards have Command. Everything else is "pc". */
@@ -30,6 +30,8 @@ export const keyboardOf = (headers: Pick<Headers, "get">): Keyboard =>
 const shortcuts = {
   run: { pc: ["Ctrl-Enter"], mac: ["Cmd-Enter"] },
   check: { pc: ["Ctrl-Shift-Enter"], mac: ["Shift-Cmd-Enter"] },
+  /** Search for a lesson, a step or an action. On a Mac Ctrl-K belongs to every field of text. */
+  palette: { pc: ["Ctrl-K"], mac: ["Cmd-K"] },
   search: { pc: ["Ctrl-F"], mac: ["Cmd-F"] },
   // CodeMirror also binds Alt-i and Alt-` on a Mac. Option makes them dead keys, which it does not recognize.
   suggest: { pc: ["Ctrl-Space"], mac: ["Ctrl-Space"] },
@@ -81,3 +83,36 @@ export const inWords = (shortcut: Shortcut, keyboard: Keyboard): string =>
   combinationsOf(shortcut, keyboard)
     .map(({ spoken }) => spoken)
     .join(" or ")
+
+const ariaNames: Readonly<Record<string, string>> = { Ctrl: "Control", Cmd: "Meta" }
+
+/** For `aria-keyshortcuts`. */
+export const ariaKeys = (shortcut: Shortcut, keyboard: Keyboard): string =>
+  shortcuts[shortcut][keyboard]
+    .map((combination) =>
+      combination
+        .split("-")
+        .map((part) => ariaNames[part] ?? part)
+        .join("+"),
+    )
+    .join(" ")
+
+type Press = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">
+
+/** Letters by their place on the keyboard where it types no Latin ones, as browsers do for their own. */
+const isKey = ({ key, code }: Press, wanted: string): boolean =>
+  /^[a-z]$/i.test(wanted) && !/^[a-z]$/i.test(key)
+    ? code === `Key${wanted}`
+    : key.toLowerCase() === wanted.toLowerCase()
+
+export const isPressed = (press: Press, shortcut: Shortcut, keyboard: Keyboard): boolean =>
+  shortcuts[shortcut][keyboard].some((combination) => {
+    const parts = combination.split("-")
+    return (
+      press.ctrlKey === parts.includes("Ctrl") &&
+      press.altKey === parts.includes("Alt") &&
+      press.shiftKey === parts.includes("Shift") &&
+      press.metaKey === parts.includes("Cmd") &&
+      isKey(press, parts.at(-1) ?? "")
+    )
+  })
