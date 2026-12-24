@@ -132,7 +132,7 @@ export const CodeEditor = ({
       {!readOnly && keys === null && (
         <p
           aria-hidden="true"
-          className="pointer-events-none invisible absolute right-3 bottom-1 z-10 bg-code pl-2 text-muted-foreground text-xs sm:group-focus-within:visible"
+          className="pointer-events-none invisible absolute right-3 bottom-1 z-10 rounded-sm bg-code px-2 text-(--code-muted) sm:group-focus-within:visible"
         >
           Escape, then Tab, leaves the editor
         </p>
@@ -148,18 +148,18 @@ const PlainCode = ({ file, label }: { readonly file: Pick<CodeFile, "source" | "
     aria-label={label}
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
     tabIndex={0}
-    className="h-full overflow-auto py-3 font-mono text-sm leading-6"
+    className="h-full overflow-auto py-3 font-mono text-(--code-foreground) text-mono -outline-offset-3"
   >
     {plainRows(file).map((row) => (
       <div key={row.number} className="flex whitespace-pre">
-        <span aria-hidden="true" className="w-13 shrink-0 pr-2 text-right text-muted-foreground">
+        <span aria-hidden="true" className="w-13 shrink-0 pr-2 text-right text-(--code-muted)">
           {row.number}
         </span>
         <span className="pr-4 pl-5">
           {row._tag === "Line" ? (
             `${row.text}\n`
           ) : (
-            <span className="text-muted-foreground underline underline-offset-[0.2em]">
+            <span className="text-(--code-muted) underline underline-offset-[0.2em]">
               {hiddenLinesLabel(row.count)}
             </span>
           )}
