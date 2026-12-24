@@ -83,8 +83,8 @@ own image, its firewall and items 12 and 13 are not checked yet
    **CI: passes** (`escape-files`, `nsjail`).
 4. The jail's environment is empty except for `TMPDIR`: every other `option_env!` is `None`,
    and the bearer token never reaches it. **CI: passes** (`escape-files`, `nsjail`).
-5. Each limit is enforced and reported as `LimitExceeded` with the right kind: memory 768 MiB,
-   CPU 10 s, wall 15 s, file size 16 MiB, tmpfs 64 MiB, diagnostics 256 KiB. **CI: passes**
+5. Each limit is enforced and reported as `LimitExceeded` with the right kind: memory 256 MiB,
+   CPU 10 s, wall 15 s, file size 4 MiB, tmpfs 64 MiB, diagnostics 256 KiB. **CI: passes**
    (`escape-bombs`, `nsjail`).
 6. `pids.max` 32 per job is enough for rustc and LLVM on every lesson program and test build,
    with no spurious thread failures. **Measured: 8 at most**, nsjail's own two included, over the 38

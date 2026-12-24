@@ -338,7 +338,7 @@ session, submitting arbitrary source.
 | Compile-time environment read | `env!("COMPILER_TOKEN")` | environment cleared inside the jail; the bearer token never enters it |
 | Compile-time code execution | build scripts, procedural macros, `-C linker` | plain `rustc`; argv fixed per profile, never from the request; no `-L` or `--extern`; the sysroot ships `proc_macro` and `test` besides std, but a bin crate can neither define nor load a procedural macro; stable toolchain, `RUSTC_BOOTSTRAP` unset, `#![feature]` fails |
 | rustc or LLVM memory-safety bug | crafted source | namespaces, uid 65534, no capabilities, seccomp allowlist; then the jail container, with no network, no secret and no capability; then the VM kernel; then no egress |
-| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 768 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 16 MiB, tmpfs 64 MiB; the job is killed as soon as its diagnostics pass 256 KiB; only the deterministic `output` outcome is cached (see Run and Check) |
+| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 256 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 4 MiB, tmpfs 64 MiB; the job is killed as soon as its diagnostics pass 256 KiB; only the deterministic `output` outcome is cached (see Run and Check) |
 | Path tricks | `../x.rs`, absolute paths, symlinks | `FilePath` schema in the app; checked again in the sandbox; files written with `O_EXCL` in a fresh directory |
 | Queue flooding | many large distinct compiles | sign-in required; per-user token bucket on misses; single flight per key; global semaphore with bounded waiters; source caps (12 files, 64 KiB) before queueing; request body cap |
 | Lateral movement | an escaped jail | Proxmox firewall: inbound only from the app host, on the compiler port and ssh, outbound denied (DNS included); the VM holds no user data and no credentials except the token it verifies |
@@ -442,7 +442,7 @@ start in production against it.
 | Holds | the bearer token and the key of its certificate, as files | no secret; it refuses to start when it sees a setting for one |
 | Capabilities | none | CHOWN, SETGID, SETUID, SETPCAP for `jail-init`, then none |
 | Network | https on a bridge without NAT, published on `COMPILER_LISTEN`, 127.0.0.1 by default | none |
-| Limits | 384 MiB, 64 pids | 1920 MiB, 256 pids; each job 768 MiB, 32 pids, 2 CPUs, tmpfs 64 MiB |
+| Limits | 256 MiB, 64 pids | 448 MiB, 256 pids; each job 256 MiB, 32 pids, 2 CPUs, tmpfs 64 MiB, 4 MiB per file |
 
 Inside its jail a job has an empty read-only root with the toolchain, two of our helper programs and
 the C library, `/dev/null`, its own `/job`, one variable (`TMPDIR`), no `/proc`, no network interface
@@ -470,7 +470,7 @@ fails once that has expired.
 | `COMPILER_TOKEN_FILE` | required in production | a file with the token, 32 characters or more |
 | `COMPILER_TOKEN` | unset | the token itself, for development; refused in production, because `docker inspect` shows it |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | required in production | PEM files. Without them the service speaks http |
-| `PORT`, `COMPILER_SLOTS`, `COMPILER_QUEUE` | 8080, 2, 16 | |
+| `PORT`, `COMPILER_SLOTS`, `COMPILER_QUEUE` | 8080, 2, 16 | `deploy/compiler/compose.yaml` sets one slot |
 
 `pnpm check:nsjail` runs the escape suite against these containers, in CI too. Every file the dev
 jail leaks is "not found" there. It adds a probe in the compiler's place, for system calls and limits
