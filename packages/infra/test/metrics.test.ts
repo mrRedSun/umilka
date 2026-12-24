@@ -35,9 +35,10 @@ describe("the log", () => {
           yield* run("a")
         }).pipe(Effect.provide(makeApp({ compile }))),
       )
+      const worker = { message: "sandbox", worker: 1, workersUp: 1 }
       expect(only(lines, "sandbox")).toEqual([
-        { message: "sandbox", queued: 0, waitMs: 0, compileMs: 300, outcome: "compiled" },
-        { message: "sandbox", queued: 1, waitMs: 300, compileMs: 0, outcome: "compiled" },
+        { ...worker, queued: 0, waitMs: 0, compileMs: 300, outcome: "compiled" },
+        { ...worker, queued: 1, waitMs: 300, compileMs: 0, outcome: "compiled" },
       ])
       expect(only(lines, "compile").map(({ cached }) => cached)).toEqual([false, false, true])
       expect(only(lines, "compile")[0]).toEqual({

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
-import { CompilerBusy, type CompilerOutput, CompilerUnavailable, compileBudget, Execution } from "@workspace/app"
+import { type CompilerOutput, CompilerUnavailable, compileBudget, Execution } from "@workspace/app"
+import { SandboxBusy } from "@workspace/compiler-protocol"
 import {
   ArtifactId,
   type BuildUnit,
@@ -162,11 +163,15 @@ describe("admission", () => {
   })
 
   it.effect.each([
-    { failure: new CompilerBusy(), reason: "busy" },
+    { failure: new SandboxBusy(), reason: "busy" },
     { failure: new CompilerUnavailable({ detail: "internal address 10.0.0.1" }), reason: "sandbox-unavailable" },
   ])("says $reason without the details", ({ failure, reason }) =>
     Effect.gen(function* () {
-      const refused = yield* Effect.flip(run("a"))
+      const fiber = yield* Effect.forkChild(Effect.flip(run("a")))
+      yield* repeat(20, () => Effect.yieldNow)
+      // A worker that is busy is asked again for a moment.
+      yield* TestClock.adjust(3_000)
+      const refused = yield* Fiber.join(fiber)
       expect(refused.reason).toBe(reason)
       expect(refused.detail).not.toContain("10.0.0.1")
     }).pipe(Effect.provide(makeApp({ compile: () => Effect.fail(failure) }))),
