@@ -154,33 +154,45 @@ describe("every type of question", () => {
     expect(await answer(/20;$/).evaluate((element) => element === document.activeElement)).toBe(true)
   })
 
-  it("follows the rules of accessibility unanswered, wrong and right", async () => {
-    const { page, position, answer, check, onward } = await open(four)
-    const wrongThenRight = [
-      [["let temperature = 20;"], ["let temperature = 20.0;", "let temperature = 20_f64;"]],
-      [[/wrapping_add/], [/^Return a u32/]],
-      [["Yes"], ["No"]],
-      [["1705032704"], ["6000000000"]],
-    ] as const
-    for (const [index, [wrong, right]] of wrongThenRight.entries()) {
-      await expect.poll(() => position.innerText()).toBe(`Question ${index + 1} of 4`)
+  const answers = [
+    { wrong: ["let temperature = 20;"], right: ["let temperature = 20.0;", "let temperature = 20_f64;"] },
+    { wrong: [/wrapping_add/], right: [/^Return a u32/] },
+    { wrong: ["Yes"], right: ["No"] },
+    { wrong: ["1705032704"], right: ["6000000000"] },
+  ] as const
+  it.each([
+    ["several right answers", 1],
+    ["one right answer", 2],
+    ["yes or no", 3],
+    ["what a program prints", 4],
+  ])(
+    "with %s follows the rules of accessibility unanswered, wrong and right",
+    async (_type, number) => {
+      const { page, position, answer, check, onward } = await open(four)
+      for (const { right } of answers.slice(0, number - 1)) {
+        for (const name of right) await answer(name).check()
+        await check.click()
+        await onward.click()
+      }
+      const now = answers[number - 1]
+      if (now === undefined) throw new Error(`there is no question ${number}`)
+      await expect.poll(() => position.innerText()).toBe(`Question ${number} of 4`)
       expect(await accessibilityProblems(page)).toEqual([])
-      for (const name of wrong) await answer(name).check()
+      for (const name of now.wrong) await answer(name).check()
       expect(await accessibilityProblems(page)).toEqual([])
       await check.click()
-      await page.getByText(index === 0 ? "Change your answer." : "Choose another answer.").waitFor()
+      await page.getByText(number === 1 ? "Change your answer." : "Choose another answer.").waitFor()
       // What falls has fallen.
       await page.waitForTimeout(400)
       expect(await accessibilityProblems(page)).toEqual([])
-      if (index === 0) for (const name of wrong) await answer(name).uncheck()
-      for (const name of right) await answer(name).check()
+      if (number === 1) for (const name of now.wrong) await answer(name).uncheck()
+      for (const name of now.right) await answer(name).check()
       await check.click()
-      if (index < 3) await onward.waitFor()
-      else await page.getByText("All 4 questions answered.").waitFor()
+      await (number === 4 ? page.getByText("All 4 questions answered.") : onward).waitFor()
       expect(await accessibilityProblems(page)).toEqual([])
-      if (index < 3) await onward.click()
-    }
-  }, 180_000)
+    },
+    120_000,
+  )
 })
 
 describe("the letters", () => {
