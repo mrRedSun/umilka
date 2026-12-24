@@ -3,10 +3,11 @@
  * and a reverse proxy on the same machine. The commands here are the ones in docs/OPERATIONS.md.
  */
 import { randomBytes } from "node:crypto"
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 import { type Browser, chromium, type Page } from "playwright"
 import { inject } from "vitest"
 import { client } from "../../packages/infra/test/issuer.ts"
@@ -17,6 +18,30 @@ const deploy = join(import.meta.dirname, "../../deploy/app")
 export const origin = `https://${names.app}`
 /** Whom the reverse proxy says the visitor is. */
 export const visitor = "203.0.113.7"
+
+/** One line for each IPv6 address of this machine. Only Linux has the file. */
+const addresses = () => {
+  const file = "/proc/net/if_inet6"
+  return existsSync(file) ? readFileSync(file, "utf8") : ""
+}
+/** An address that the kernel still checks. The flags are the second field from the end. */
+const isTentative = (line: string) => (Number.parseInt(line.trim().split(/\s+/).at(-2) ?? "0", 16) & 0x40) !== 0
+
+/**
+ * The interface of a new container gets its address one to two seconds after the start, when the
+ * container is long healthy. Chromium then drops every connection it is about to make, with
+ * ERR_NETWORK_CHANGED.
+ */
+const networkIsSettled = async () => {
+  const end = Date.now() + 15_000
+  let [seen, since] = [addresses(), Date.now()]
+  while (Date.now() - since < 1000 || seen.split("\n").some(isTentative)) {
+    if (Date.now() > end) throw new Error(`the addresses of this machine keep changing:\n${seen}`)
+    await sleep(50)
+    const now = addresses()
+    if (now !== seen) [seen, since] = [now, Date.now()]
+  }
+}
 
 export const makeStack = () => {
   const { images, tls, network, tokens, issuer } = inject("surroundings")
@@ -72,9 +97,10 @@ export const makeStack = () => {
 
   return {
     project,
+    directory,
     configure,
     compose,
-    /** Starts what .env names. Returns once it is healthy, and says why when it never is. */
+    /** Starts what .env names. Returns once a browser can use it, and says why when it never is healthy. */
     up: async () => {
       try {
         await compose("up", "--detach", "--wait", "--wait-timeout", "30")
@@ -82,6 +108,7 @@ export const makeStack = () => {
         throw new Error(`the app did not start:\n${await compose("logs", "--no-log-prefix", "app")}`, { cause })
       }
       port = await compose("port", "app", "3000")
+      await networkIsSettled()
     },
     logs: () => compose("logs", "--no-log-prefix", "app"),
     /** Runs a script in the app's container. There is no shell in there. */

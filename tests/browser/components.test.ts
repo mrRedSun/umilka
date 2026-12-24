@@ -248,8 +248,8 @@ describe("the look", () => {
         new Promise<ReadonlyArray<string>>((resolve) => {
           const found = new Set<string>()
           document.addEventListener("transitionrun", ({ target, propertyName }) => {
-            const inFloat = target instanceof Element && target.closest(".floats, .press") !== null
-            if (inFloat && ["scale", "translate", "rotate", "transform"].includes(propertyName)) found.add(propertyName)
+            const ours = target instanceof Element && target.closest(".floats, .press, .fold") !== null
+            if (ours && ["scale", "translate", "rotate", "transform"].includes(propertyName)) found.add(propertyName)
           })
           setTimeout(() => resolve([...found]), 1_500)
         }),
@@ -260,6 +260,9 @@ describe("the look", () => {
     await button("Account").click()
     await page.getByRole("menu").waitFor()
     await page.keyboard.press("Escape")
+    await page.getByRole("menu").waitFor({ state: "hidden" })
+    await page.getByText("More", { exact: true }).click()
+    await page.getByText("What was folded.").waitFor()
     expect(await moved).toEqual([])
   })
 })
