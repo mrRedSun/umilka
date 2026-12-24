@@ -13,7 +13,7 @@ import { type App, startApp } from "../../tools/dev-stack.ts"
 /** In this checkout, so two of them can be tested at once. */
 export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
 
-const freePort = () =>
+export const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const probe = createServer()
     probe.on("error", reject).listen(0, "127.0.0.1", () => {
