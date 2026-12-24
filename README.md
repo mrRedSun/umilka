@@ -15,6 +15,7 @@ Nothing is deployed yet.
 - [Design](docs/DESIGN.md): architecture, extension points, request flows, sandbox threat
   model, auth, persistence, testing and deployment.
 - [Operations](docs/OPERATIONS.md): install, reverse proxy, backups, restore, upgrade, going back.
+- [The compile machine](docs/COMPILE-MACHINE.md): the VM that compiles, from nothing, and looking after it.
 - [Course format](docs/COURSE-FORMAT.md): the author's spec.
 - [Plan](docs/PLAN.md): implementation phases and the Rust lesson map.
 - [Glossary](GLOSSARY.md) and [decisions](docs/adr/).
@@ -143,7 +144,8 @@ dependencies between packages, and `tools/licences.ts` the allowed licences with
 exception and its reason.
 
 Deployment is Docker Compose: the app on one host (`deploy/app`) and the compile service in its own VM
-(`deploy/compiler`). [docs/OPERATIONS.md](docs/OPERATIONS.md) is the way to install and run the app.
+(`deploy/compiler`). [docs/OPERATIONS.md](docs/OPERATIONS.md) is the way to install and run the app, and
+[docs/COMPILE-MACHINE.md](docs/COMPILE-MACHINE.md) the way to the VM.
 CI alone publishes the images; [docs/RELEASES.md](docs/RELEASES.md) says how a release is made. To build
 both here: `docker buildx bake`.
 

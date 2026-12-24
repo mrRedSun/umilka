@@ -2,8 +2,8 @@
 
 How to install the app on its own host, and how to look after it: settings behind a reverse proxy,
 backups, restore, upgrade, going back. Addresses here are placeholders. The compile service runs on
-another machine and is `deploy/compiler`; the comments in its `compose.yaml` say how to start it, and its
-runbook is [#70](https://github.com/mrRedSun/umilka/issues/70).
+another machine, which has a document of its own: [COMPILE-MACHINE.md](COMPILE-MACHINE.md). Set that one up
+first. You do it from this host.
 
 Every command runs in the directory that holds `compose.yaml` and `.env`. The examples use
 `/opt/umilka`, which only root can read, so run them as root (`sudo -i`).
@@ -17,7 +17,7 @@ Every command runs in the directory that holds `compose.yaml` and `.env`. The ex
 - An OpenID Connect provider. The app does not start in production without one, because an admin needs
   single sign-on. [DESIGN.md](DESIGN.md#registering-the-app-at-a-provider) says how to register it.
 - A running compile service with the nsjail jail, reachable over https, its token, and the certificate
-  of the CA that signed its certificate.
+  of the CA that signed its certificate. [COMPILE-MACHINE.md](COMPILE-MACHINE.md) ends with all three.
 - Access to the app's image. The packages are private, so sign in once, as root, with a GitHub token that
   may do nothing but read packages (a classic token with `read:packages`):
 
@@ -203,8 +203,8 @@ docker compose exec app /nodejs/bin/node -e 'fs.rmSync("/data/app.sqlite.replace
 
 ## Upgrade
 
-Upgrade the compile service first when the release needs a newer one. An older app works with it,
-because compile profiles are only added.
+Upgrade the compile service first when the release needs a newer one
+([how](COMPILE-MACHINE.md#upgrade)). An older app works with it, because compile profiles are only added.
 
 1. Copy the database, and write down the image that runs now.
 
@@ -290,5 +290,5 @@ log | jq -r 'select(.message == "compile-refused") | .annotations.reason' | sort
 ```
 
 Many `busy` refusals or a growing `queued` mean that the compile service needs more slots.
-`sandbox-unavailable` means that it is away. Many `stale-content` rejections after an upgrade are
+`sandbox-unavailable` means that it is away: [look there](COMPILE-MACHINE.md#look-inside). Many `stale-content` rejections after an upgrade are
 learners who still had the old lesson open.
