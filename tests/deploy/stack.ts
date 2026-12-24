@@ -72,6 +72,7 @@ export const makeStack = () => {
 
   return {
     project,
+    directory,
     configure,
     compose,
     /** Starts what .env names. Returns once it is healthy, and says why when it never is. */
