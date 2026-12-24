@@ -1,51 +1,33 @@
-/**
- * shadcn/ui's dialog on the browser's own <dialog>, which keeps focus inside, makes the page behind it
- * inert, closes on Escape and gives the focus back. (The Radix version writes style attributes and
- * elements that our content security policy blocks.)
- */
-import { type ReactNode, useEffect, useId, useRef } from "react"
+/** shadcn/ui's dialog on Base UI. */
+import { Dialog as Base } from "@base-ui/react/dialog"
+import type { ReactNode } from "react"
 import { cn } from "../../lib/cn.ts"
-import { Button } from "./button.tsx"
+
+/** Shared with the alert dialog. */
+export const backdropClass = "floats fixed inset-0 z-40 bg-backdrop [--floats-scale:1]"
+export const popupClass =
+  "floats fixed inset-0 z-50 m-auto h-fit max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-auto rounded-xl border-[1.5px] border-foreground bg-background p-5 text-foreground outline-none [--floats-shift:8px] sm:px-8 sm:py-7"
 
 export const Dialog = ({
   open,
+  onOpenChange,
   title,
   children,
-  question,
-  onClose,
+  className,
 }: {
   readonly open: boolean
+  readonly onOpenChange: (open: boolean) => void
   readonly title: string
   readonly children: ReactNode
-  /** Makes it a question, with buttons of its own. Otherwise there is one button, to close it. */
-  readonly question?: ReactNode
-  readonly onClose: () => void
-}) => {
-  const dialog = useRef<HTMLDialogElement>(null)
-  const id = useId()
-  useEffect(() => {
-    if (open) dialog.current?.showModal()
-    else dialog.current?.close()
-  }, [open])
-  return (
-    <dialog
-      ref={dialog}
-      role={question === undefined ? undefined : "alertdialog"}
-      aria-labelledby={`${id}-title`}
-      aria-describedby={question === undefined ? undefined : `${id}-text`}
-      onClose={onClose}
-      className={cn(
-        "m-auto w-full max-w-md rounded-md border border-border bg-background p-6 text-foreground",
-        question === undefined && "note",
-      )}
-    >
-      <h2 id={`${id}-title`} className="font-semibold text-lg">
-        {title}
-      </h2>
-      <div id={`${id}-text`} className="mt-2">
+  readonly className?: string
+}) => (
+  <Base.Root open={open} onOpenChange={(next) => onOpenChange(next)}>
+    <Base.Portal>
+      <Base.Backdrop className={backdropClass} />
+      <Base.Popup className={cn(popupClass, className)} inert={!open} aria-hidden={!open || undefined}>
+        <Base.Title>{title}</Base.Title>
         {children}
-      </div>
-      <div className="mt-6 flex flex-wrap gap-3">{question ?? <Button onClick={onClose}>Close</Button>}</div>
-    </dialog>
-  )
-}
+      </Base.Popup>
+    </Base.Portal>
+  </Base.Root>
+)

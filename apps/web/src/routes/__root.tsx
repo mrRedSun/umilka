@@ -1,8 +1,5 @@
 /** Document shell, and the pages for "not found" and "broken". */
 
-import latinMono from "@ibm/plex-mono/fonts/split/woff2/IBMPlexMono-Regular-Latin1.woff2?url"
-import latinSans from "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-Regular-Latin1.woff2?url"
-import latinSemiBold from "@ibm/plex-sans/fonts/split/woff2/IBMPlexSans-SemiBold-Latin1.woff2?url"
 import { createRootRoute, HeadContent, Link, Outlet, Scripts, useRouter } from "@tanstack/react-router"
 import { type ReactNode, useLayoutEffect } from "react"
 import { loadVisitor } from "../account/visitor.ts"
@@ -11,6 +8,8 @@ import { Message, SkipLink } from "../components/shell.tsx"
 import { SignedOut } from "../components/signed-out.tsx"
 import { themeScript } from "../components/theme-toggle.tsx"
 import { Button, buttonVariants } from "../components/ui/button.tsx"
+import mono from "../fonts/mono.woff2?url"
+import sans from "../fonts/sans.woff2?url"
 import { pageTitle } from "../lib/page-title.ts"
 import { page, useVisitor } from "../lib/visitor.ts"
 import styles from "../styles.css?url"
@@ -28,7 +27,7 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: pageTitle() },
     ],
-    links: [font(latinSans), font(latinSemiBold), font(latinMono), { rel: "stylesheet", href: styles }, favicon],
+    links: [font(sans), font(mono), { rel: "stylesheet", href: styles }, favicon],
     scripts: [{ children: themeScript }],
   }),
   shellComponent: RootDocument,

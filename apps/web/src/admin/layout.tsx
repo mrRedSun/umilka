@@ -5,6 +5,7 @@ import { type ReactNode, useState } from "react"
 import { Notice } from "../components/notice.tsx"
 import type { Said } from "../components/section.tsx"
 import { Page } from "../components/shell.tsx"
+import { State } from "../components/state.tsx"
 import { Button } from "../components/ui/button.tsx"
 import type { FreshLink } from "./use-actions.ts"
 
@@ -21,17 +22,17 @@ export const AdminPage = ({
 }) => (
   <Page wide>
     <nav aria-label="Admin pages" className="flex flex-wrap gap-x-6 gap-y-2">
-      <Link to="/admin/users" search={{}} className="link" activeProps={{ className: "font-semibold" }}>
+      <Link to="/admin/users" search={{}} className="link">
         Users
       </Link>
-      <Link to="/admin/invites" className="link" activeProps={{ className: "font-semibold" }}>
+      <Link to="/admin/invites" className="link">
         Invites
       </Link>
-      <Link to="/admin/audit" search={{}} className="link" activeProps={{ className: "font-semibold" }}>
+      <Link to="/admin/audit" search={{}} className="link">
         Audit log
       </Link>
     </nav>
-    <h1 className="mt-6 font-semibold text-3xl">{title}</h1>
+    <h1 className="mt-6">{title}</h1>
     {said !== null && (
       <Notice tone={said.tone} className="mt-4">
         {said.words}
@@ -52,12 +53,16 @@ const OneTimeLink = ({ what, url }: FreshLink) => {
   return (
     <Notice className="mt-4">
       <p>{what} It is not shown again, so send it over a channel you trust.</p>
-      <p className="mt-2 break-all font-mono text-sm">{Redacted.value(url)}</p>
+      <p className="mt-2 break-all font-mono text-mono">{Redacted.value(url)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button size="small" onClick={() => void copy()}>
           Copy
         </Button>
-        {copied !== "no" && <span>{copied === "yes" ? "Copied." : "It could not be copied. Select it instead."}</span>}
+        {copied !== "no" && (
+          <State is={copied === "yes" ? "done" : "failed"}>
+            {copied === "yes" ? "Copied." : "It could not be copied. Select it instead."}
+          </State>
+        )}
       </div>
     </Notice>
   )
@@ -77,12 +82,12 @@ export const Table = ({
   readonly children: ReactNode
 }) => (
   // biome-ignore lint/a11y/noNoninteractiveTabindex: what scrolls has to be reachable by keyboard
-  <section aria-label={label} tabIndex={0} className="relative mt-6 overflow-x-auto">
+  <section aria-label={label} tabIndex={0} className="relative -mx-3 mt-6 overflow-x-auto">
     <table className="w-full text-left">
       <thead>
-        <tr className="border-border border-b">
+        <tr className="border-input border-b">
           {columns.map((name) => (
-            <th key={name} scope="col" className="whitespace-nowrap py-2 pr-6 font-semibold">
+            <th key={name} scope="col" className="whitespace-nowrap px-3 py-2 font-semibold">
               {name}
             </th>
           ))}
@@ -94,8 +99,8 @@ export const Table = ({
 )
 
 export const Row = ({ children }: { readonly children: ReactNode }) => (
-  <tr className="border-border border-b align-top">{children}</tr>
+  <tr className="border-border border-b align-baseline transition-colors hover:bg-muted">{children}</tr>
 )
 export const Cell = ({ children }: { readonly children: ReactNode }) => (
-  <td className="whitespace-nowrap py-3 pr-6">{children}</td>
+  <td className="whitespace-nowrap px-3 py-2.5">{children}</td>
 )

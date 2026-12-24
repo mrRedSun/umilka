@@ -42,8 +42,8 @@ const Terms = ({ creator }: { readonly creator: string }) => (
 const list = (titles: ReadonlyArray<string>) => titles.join(", ")
 
 export const LessonCredits = ({ attribution }: { readonly attribution: LessonAttribution | null }) => (
-  <section aria-labelledby="credits-title" className="text-muted-foreground text-sm">
-    <h2 id="credits-title" className="font-semibold text-foreground">
+  <section aria-labelledby="credits-title" className="text-muted-foreground">
+    <h2 id="credits-title" className="text-foreground">
       Where this lesson comes from
     </h2>
     {attribution === null ? (

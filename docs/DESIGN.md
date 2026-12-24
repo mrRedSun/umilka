@@ -705,6 +705,34 @@ keyboard alone, a failed download, the setting in a second browser, and the acce
 Vim on. `tests/e2e/keys.test.ts` reads the lists of keys as a Mac, Windows and Linux get them, in the
 HTML from the server and after hydration.
 
+## Look
+
+The app has the look of prototype C2 (issue #10), with more accent on the code.
+
+- **Colours** are CSS variables in `apps/web/src/tokens.css`, each with `light-dark()`: shadcn/ui's
+  names for the page, `--current`, `--done` and `--failed` for states, `--code-*` and `--syntax-*` for the
+  editor. A component names what a colour is for and never the colour itself.
+- **A colour says a state**: gold in progress, green done, red failed. It never says it alone:
+  `components/state.tsx` puts an icon and a word with it. The gold main button of the dark theme and
+  the gold cursor are the only other uses.
+- **Areas** `.on-code`, `.on-current`, `.on-done` and `.on-failed` (`styles.css`) give the variables
+  other values, so what stands on them needs no variant.
+- **The editor** is a deep indigo surface in both themes. `.on-code` is always dark, so there is one set of
+  syntax colours. Search matches have a gold frame and no gold ground, because Vim's gold cursor stands
+  on them.
+- **Text** has three sizes and one for code. The root size grows with the window, so everything grows
+  with it. `tools/fonts/subset.py` makes the fonts from pinned official files; the OFL reserves the
+  name "Mona", so the subsets are called App Sans, App Mono and App Digits.
+- **Components** in `components/ui/` are shadcn/ui's on Base UI, in our tokens. `:help` in Vim mode
+  stays a native `<dialog>`: it opens within one key press and gives the focus back to the code.
+- **Motion** is CSS. With `prefers-reduced-motion` nothing travels.
+
+What holds it: `tests/browser/components.test.ts` opens every component under the real policy, by
+keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
+editor against what is painted behind it: selection, matches, current line, errors.
+`tests/e2e/accessibility.test.ts` does the same for the pages with axe. `pnpm check:size`, part of
+`pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
+
 ## Web app security
 
 - One wrapper around Start's handler (`apps/web/src/server/request-policy.ts`) does all of the
@@ -723,9 +751,11 @@ HTML from the server and after hydration.
 - The worker script has its own CSP: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'`. Every
   built file carries it; it means something only on a worker's script. Anything else that is not a
   page gets `default-src 'none'`.
-- The CSP also blocks style attributes in markup. That is why dialogs are the browser's own
-  `<dialog>` and not Radix's, which writes them, and why the editor replaces a selection itself when
-  the learner types over it: Chromium would copy the old colour into a style attribute.
+- The CSP also blocks style attributes in markup. Base UI's popups do not exist in the server's HTML and
+  set their place by script, which the CSP allows. Its switch would bring a style attribute, so the
+  server draws a plain button that looks the same. A component that adds a `<style>` without the nonce
+  cannot be used, which is why toasts are Base UI's and not sonner's. The editor replaces a selection
+  itself when the learner types over it: Chromium would copy the old colour into a style attribute.
 - Also: `Cross-Origin-Opener-Policy: same-origin`, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer`, an empty `Permissions-Policy`, HSTS in production.
 - Content renders from the Doc tree. There is no `dangerouslySetInnerHTML`; raw HTML in
@@ -872,7 +902,7 @@ Apache-2.0 for everything, a discrepancy NOTICE records). Neither licence depend
 whether anyone profits. COURSE-FORMAT.md, "Attribution and licences", is the author's rule
 set; this is how the platform meets it.
 
-- **Licence texts.** Unmodified copies of both upstream licence files and of the fonts' licence are
+- **Licence texts.** Unmodified copies of both upstream licence files and of the fonts' licences are
   in `LICENSES/`, copied into the image and served at `/licenses/<name>.txt`, with the licences of the
   npm packages in the browser bundle at `/licenses/browser-packages.txt` and one file for each part of
   the two images.
@@ -891,7 +921,8 @@ set; this is how the platform meets it.
 - **Credits page** (`/credits`, public): Comprehensive Rust and its contributors with the
   details above, both licence texts, and the open-source software we distribute: the npm
   packages in the browser bundle (Vite's `build.license` writes their licence file at build
-  time; minification keeps legal comments), fonts (IBM Plex, OFL-1.1, the official files unmodified) and icons, the Rust standard library
+  time; minification keeps legal comments), fonts (Mona Sans, Mona Sans Mono and Handjet, OFL-1.1, subsets under names of
+  our own) and icons, shadcn/ui, whose components we changed, the Rust standard library
   compiled into every program learners download, and everything in the two published images.
 - **Notices of the images.** `tools/notices` makes one list for each image while it is built, from the
   package databases, lock files and licence files of the pinned versions. A part without a licence text,

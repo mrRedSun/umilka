@@ -11,7 +11,7 @@ import icon from "./favicon.svg?url"
 const Mark = () => (
   <>
     <path d="M2 2h3.8v7.5a3 3 0 0 0 4.67 2.49L14.98 8.96A6.5 6.5 0 1 1 2 9.5z" />
-    <path className="fill-primary" d="M11 2l6.4 4.3-6.4 4.3z" />
+    <path className="fill-(--logo-run)" d="M11 2l6.4 4.3-6.4 4.3z" />
   </>
 )
 

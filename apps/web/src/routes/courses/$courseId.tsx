@@ -6,6 +6,7 @@ import { SourceNotice } from "../../components/attribution.tsx"
 import { DocView } from "../../components/doc.tsx"
 import { ProgressBar } from "../../components/progress-bar.tsx"
 import { Page } from "../../components/shell.tsx"
+import { StateIcon } from "../../components/state.tsx"
 import { ResumeLink, resumeWords } from "../../lesson/resume.tsx"
 import { pageTitle } from "../../lib/page-title.ts"
 import { plural } from "../../lib/plural.ts"
@@ -37,10 +38,10 @@ function CourseRoute() {
   const { id, title, version, summary, progress, modules, attribution } = Route.useLoaderData()
   return (
     <Page>
-      <h1 className="font-semibold text-4xl leading-tight">{title}</h1>
+      <h1>{title}</h1>
       {progress !== null && (
         <div className="mt-4">
-          <p className="text-lg text-muted-foreground">{resumeWords(progress.tally, progress.resume)}</p>
+          <p className="text-muted-foreground">{resumeWords(progress.tally, progress.resume)}</p>
           <div className="mt-4 max-w-md">
             <ProgressBar done={progress.tally.done} total={progress.tally.total} label="Course progress" />
           </div>
@@ -50,10 +51,8 @@ function CourseRoute() {
       <DocView doc={summary} className="mt-10" />
 
       {modules.map((module) => (
-        <section key={module.id} aria-labelledby={`module-${module.id}`} className="mt-12">
-          <h2 id={`module-${module.id}`} className="font-semibold text-xl">
-            {module.title}
-          </h2>
+        <section key={module.id} aria-labelledby={`module-${module.id}`} className="mt-14">
+          <h2 id={`module-${module.id}`}>{module.title}</h2>
           <p className="mt-1 text-muted-foreground">{module.summary}</p>
           <ol className="mt-4 divide-y divide-border border-border border-y">
             {module.lessons.map((lesson) => (
@@ -61,10 +60,13 @@ function CourseRoute() {
                 <Link
                   to="/learn/$courseId/$lessonId"
                   params={{ courseId: id, lessonId: lesson.id }}
-                  className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-4 hover:bg-surface"
+                  className="-mx-3 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-sm px-3 py-4 leading-snug transition-colors hover:bg-muted active:bg-border"
                 >
-                  <span className="min-w-0 flex-1 basis-64 font-semibold">{lesson.title}</span>
-                  <span className="text-muted-foreground text-sm">
+                  <span className="min-w-0 flex-1 basis-64 font-bold">{lesson.title}</span>
+                  <span className="flex items-center gap-2 text-muted-foreground">
+                    {lesson.done !== null && lesson.done > 0 && (
+                      <StateIcon is={lesson.done === lesson.steps ? "done" : "current"} />
+                    )}
                     {[
                       `${lesson.minutes} minutes`,
                       plural(lesson.exercises, "exercise"),
@@ -80,8 +82,8 @@ function CourseRoute() {
         </section>
       ))}
 
-      <section aria-labelledby="source-title" className="mt-12 text-muted-foreground text-sm">
-        <h2 id="source-title" className="font-semibold text-foreground">
+      <section aria-labelledby="source-title" className="mt-14 text-muted-foreground">
+        <h2 id="source-title" className="text-foreground">
           Where this course comes from
         </h2>
         <div className="mt-2 space-y-3">

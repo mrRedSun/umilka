@@ -2,15 +2,17 @@
 import type { FeedbackOf, OptionId, QuestionId, ViewOf } from "@workspace/domain"
 import { type FormEvent, useId, useState } from "react"
 import { DocView } from "../components/doc.tsx"
+import { State, StateIcon } from "../components/state.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { CodeBlockView } from "../lesson/code-block.tsx"
-import { Passed, StepBar } from "../lesson/step-bar.tsx"
-import type { StepRenderer } from "./types.ts"
+import { Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
+import { cn } from "../lib/cn.ts"
+import { isDone, type StepRenderer } from "./types.ts"
 
 type Question = ViewOf<"quiz">["questions"][number]
 type Feedback = FeedbackOf<"quiz">
 
-export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, recall, send, next }) => {
+export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, recall, status, send, next }) => {
   const { questions } = view
   const [feedback, setFeedback] = useState<ReadonlyMap<QuestionId, Feedback>>(
     // A wrong answer from before is no longer on the page, so neither is what was said about it.
@@ -48,10 +50,17 @@ export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, recall, send, ne
             return after
           })
         }
+        done={isDone(status)}
         next={following === undefined ? next : { label: "Next question", go: () => setIndex(index + 1) }}
       />
     </>
   )
+}
+
+/** Gold while it is only chosen. Of several answers together nobody says which one is wrong. */
+const tone = (feedback: Feedback | null, several: boolean) => {
+  if (feedback?._tag === "Correct") return "on-done"
+  return feedback?._tag === "Incorrect" && !several ? "on-failed" : "on-current"
 }
 
 const QuestionView = ({
@@ -60,6 +69,7 @@ const QuestionView = ({
   feedback,
   answer,
   retry,
+  done,
   next,
 }: {
   readonly question: Question
@@ -69,6 +79,8 @@ const QuestionView = ({
   readonly answer: (selected: ReadonlyArray<OptionId>) => Promise<string | null>
   /** Another option was chosen after a wrong answer. */
   readonly retry: () => void
+  /** The whole step, not this question. */
+  readonly done: boolean
   readonly next: { readonly label: string; readonly go: () => void }
 }) => {
   const id = useId()
@@ -100,18 +112,24 @@ const QuestionView = ({
       <div className="lesson-content mx-auto max-w-2xl px-4 pb-16">
         <fieldset aria-describedby={`${id}-feedback`}>
           <legend className="w-full">
-            <span className="block text-muted-foreground text-sm">{position}</span>
-            <DocView doc={question.prompt} className="mt-1 font-semibold" />
+            <span className="block text-muted-foreground">{position}</span>
+            <DocView doc={question.prompt} className="mt-1 font-bold text-heading leading-snug" />
           </legend>
           {question.code !== null && (
             <div className="mt-4">
               <CodeBlockView block={question.code} />
             </div>
           )}
-          {several && <p className="mt-4 text-muted-foreground">Choose every answer that is right.</p>}
-          <div className="mt-4 divide-y divide-border border-border border-y">
+          {several && <p className="mt-5 text-muted-foreground">Choose every answer that is right.</p>}
+          <div className="mt-4 grid gap-3">
             {question.options.map((option) => (
-              <label key={option.id} className="flex gap-4 py-3 hover:bg-surface has-checked:bg-primary-quiet">
+              <label
+                key={option.id}
+                className={cn(
+                  "choice flex min-h-14 items-center gap-4 px-4 py-3",
+                  selected.includes(option.id) && tone(feedback, several),
+                )}
+              >
                 <input
                   type={several ? "checkbox" : "radio"}
                   name={`${id}-option`}
@@ -119,9 +137,14 @@ const QuestionView = ({
                   checked={selected.includes(option.id)}
                   disabled={right && selected.length > 0}
                   onChange={({ target }) => choose(option.id, target.checked)}
-                  className="mt-1.5 ml-3 size-4 shrink-0 accent-primary"
                 />
-                <DocView doc={option.text} className="min-w-0" />
+                <DocView doc={option.text} className="min-w-0 flex-1" />
+                {/* What is said below, once more where the eyes are. */}
+                {feedback !== null && selected.includes(option.id) && (right || !several) && (
+                  <span aria-hidden="true" className="settle shrink-0 font-bold max-sm:[&_span]:sr-only">
+                    <State is={right ? "done" : "failed"}>{right ? "Right" : "Not this one"}</State>
+                  </span>
+                )}
               </label>
             ))}
           </div>
@@ -131,25 +154,33 @@ const QuestionView = ({
           {feedback?._tag === "Correct" && (
             <>
               <Passed moving={fresh}>Correct</Passed>
-              <DocView doc={feedback.explanation} className="mt-1" />
+              <DocView doc={feedback.explanation} className="mt-2" />
             </>
           )}
           {feedback?._tag === "Incorrect" && (
             <>
-              <p className="font-semibold text-destructive">Not quite</p>
+              <p className="settle flex items-center gap-2.5 font-bold text-destructive">
+                <StateIcon is="failed" className="size-6" />
+                Not quite
+              </p>
               {feedback.hint === null ? (
-                <p className="mt-1">
+                <p className="mt-2">
                   {several ? "Look at each answer again." : "Look again, then choose another answer."}
                 </p>
               ) : (
-                <DocView doc={feedback.hint} className="mt-1" />
+                <DocView doc={feedback.hint} className="mt-2" />
               )}
             </>
           )}
         </div>
       </div>
-      <StepBar message={problem !== null && <p role="alert">{problem}</p>}>
-        <Button variant="primary" type="submit" inactive={busy}>
+      <StepBar
+        tone={right && done ? "done" : "plain"}
+        message={
+          problem !== null ? <Problem>{problem}</Problem> : right && done && <Passed moving={false}>Step done</Passed>
+        }
+      >
+        <Button variant="primary" type="submit" inactive={busy} aria-busy={busy || undefined}>
           {right ? next.label : "Check"}
         </Button>
       </StepBar>

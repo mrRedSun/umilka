@@ -65,7 +65,7 @@ function SignInPage() {
   if (given !== null) {
     return (
       <Page>
-        <h1 className="font-semibold text-3xl">Enter your code</h1>
+        <h1>Enter your code</h1>
         <p className="mt-3 max-w-prose">Your authenticator app shows it, with six digits.</p>
         <Form
           key="code"
@@ -84,7 +84,7 @@ function SignInPage() {
   }
   return (
     <Page>
-      <h1 className="font-semibold text-3xl">Sign in</h1>
+      <h1>Sign in</h1>
       {problem !== undefined && (
         <Notice tone="problem" className="mt-6 max-w-md">
           {signOnWords(problem)}
@@ -107,7 +107,7 @@ function SignInPage() {
         </Form>
       )}
       {signOn !== null && <SignOn label={signOn} to={returnPath(to)} />}
-      <p className="mt-8 max-w-prose text-muted-foreground text-sm">
+      <p className="mt-8 max-w-prose text-muted-foreground">
         {passwords ? "Forgot your password, or have no account?" : "Have no account?"} Ask whoever runs this site for a
         link.
       </p>

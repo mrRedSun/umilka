@@ -20,7 +20,7 @@ const InlineView = ({ inline }: { readonly inline: Inline }): ReactNode => {
     case "Emphasis":
       return <em>{inlines(inline.children)}</em>
     case "Strong":
-      return <strong className="font-semibold">{inlines(inline.children)}</strong>
+      return <strong>{inlines(inline.children)}</strong>
     case "Link":
       return (
         <a href={inline.href} {...(inline.href.startsWith("https:") ? { rel: "noopener noreferrer" } : {})}>
@@ -83,14 +83,14 @@ const BlockView = ({ block }: { readonly block: Block }): ReactNode => {
     case "Preformatted":
       return (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: long lines scroll, so the keyboard has to reach it
-        <pre tabIndex={0} className="overflow-x-auto rounded bg-code px-4 py-3 text-[0.875rem] leading-6">
+        <pre tabIndex={0} className="on-code overflow-x-auto rounded-lg px-5 py-4 text-mono">
           <code>{block.text}</code>
         </pre>
       )
     case "Callout":
       return (
-        <aside className="border-border-strong border-l-2 pl-4">
-          <p className="font-semibold text-muted-foreground text-sm">{tones[block.tone]}</p>
+        <aside className="rounded-lg bg-muted px-5 py-4 [&_code]:bg-background!">
+          <p className="font-bold">{tones[block.tone]}</p>
           <DocView doc={block.children} className="mt-1" />
         </aside>
       )
@@ -106,9 +106,9 @@ const BlockView = ({ block }: { readonly block: Block }): ReactNode => {
       )
     case "Details":
       return (
-        <details>
+        <details className="fold">
           <summary className="font-semibold">{block.summary}</summary>
-          <DocView doc={block.children} className="mt-3" />
+          <DocView doc={block.children} className="mt-1 mb-3" />
         </details>
       )
   }

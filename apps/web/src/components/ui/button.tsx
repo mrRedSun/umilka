@@ -1,46 +1,54 @@
-/** shadcn/ui's Button, with the three weights this app needs. */
+/** shadcn/ui's Button on Base UI, with the three weights this app needs. */
+import { Button as BaseButton } from "@base-ui/react/button"
 import { useHydrated } from "@tanstack/react-router"
 import { cva, type VariantProps } from "class-variance-authority"
 import type { ComponentProps } from "react"
 import { cn } from "../../lib/cn.ts"
+import { Spinner } from "../state.tsx"
 
 export const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded font-semibold transition-colors aria-disabled:cursor-not-allowed aria-disabled:opacity-55",
+  "relative inline-flex shrink-0 select-none items-center justify-center gap-2 font-bold aria-disabled:cursor-not-allowed",
   {
     variants: {
       variant: {
         /** One per screen: the next thing to do. */
-        primary: "bg-primary text-primary-foreground hover:bg-primary-hover",
-        outline: "border border-border-strong bg-background text-foreground hover:bg-surface",
-        quiet: "text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground",
+        primary: "press rounded-full bg-primary text-primary-foreground [--press:var(--primary)]",
+        outline: "press press-line rounded-full text-foreground",
+        quiet:
+          "rounded-sm text-foreground underline decoration-[1.5px] decoration-input underline-offset-4 transition-[text-decoration-color] hover:decoration-[2.5px] hover:decoration-current active:decoration-[1.5px] aria-disabled:opacity-60",
       },
       size: {
-        default: "h-11 px-5 text-base",
-        small: "h-8 px-3 text-sm",
-        inline: "h-8 px-0 text-sm font-normal",
+        default: "min-h-11 px-5 py-2 text-center leading-tight",
+        small: "min-h-9 px-4 text-center leading-tight",
+        inline: "min-h-9 text-left",
       },
     },
     defaultVariants: { variant: "outline", size: "default" },
   },
 )
 
-type ButtonProps = Omit<ComponentProps<"button">, "disabled"> &
+type ButtonProps = Omit<ComponentProps<"button">, "disabled" | "ref"> &
   VariantProps<typeof buttonVariants> & {
     /** Stays focusable, so the keyboard does not lose its place and screen readers can say why. */
     readonly inactive?: boolean
   }
 
-export const Button = ({ className, variant, size, inactive = false, onClick, type, ...props }: ButtonProps) => {
+export const Button = ({ className, variant, size, inactive = false, type, children, ...props }: ButtonProps) => {
   // Before React has taken over the server's page a click would be lost, or send a form by itself.
   const live = useHydrated()
   const waiting = inactive || !live
+  const busy = props["aria-busy"] === true
   return (
-    <button
-      type={live ? (type ?? "button") : "button"}
-      className={cn(buttonVariants({ variant, size }), className)}
-      aria-disabled={waiting || undefined}
-      onClick={waiting ? (event) => event.preventDefault() : onClick}
+    <BaseButton
       {...props}
-    />
+      type={live ? (type ?? "button") : "button"}
+      disabled={waiting}
+      focusableWhenDisabled={waiting}
+      className={cn(buttonVariants({ variant, size }), !live && "arriving", className)}
+    >
+      {busy && <Spinner className="absolute inset-0 m-auto size-5" />}
+      {/* It keeps its width and its name while it is busy. */}
+      {busy ? <span className="opacity-0">{children}</span> : children}
+    </BaseButton>
   )
 }

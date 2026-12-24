@@ -40,11 +40,11 @@ function Home() {
   }
   return (
     <Page>
-      <h1 className="font-semibold text-3xl">Your courses</h1>
+      <h1>Your courses</h1>
       <ul className="mt-8 divide-y divide-border border-border border-y">
         {courses.map(({ id, title, tally, resume }, index) => (
           <li key={id} className="py-8">
-            <h2 className="font-semibold text-xl">
+            <h2>
               <Link to="/courses/$courseId" params={{ courseId: id }} className="hover:underline">
                 {title}
               </Link>
