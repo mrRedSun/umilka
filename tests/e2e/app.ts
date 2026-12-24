@@ -178,9 +178,6 @@ export const fromAccountMenu = async (page: Page, name: string): Promise<void> =
   await page.getByRole("menuitem", { name, exact: true }).click()
 }
 
-/** A page's own links: the header has some of the same. */
-export const linkIn = (page: Page, name: string) => page.getByRole("main").getByRole("link", { name, exact: true })
-
 /** An exercise as a learner sees it. */
 export const exercise = (page: Page) => {
   const code = page.getByRole("region", { name: "Your code" })

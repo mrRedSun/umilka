@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { exercise, linkIn, step, useApp } from "./app.ts"
+import { exercise, step, useApp } from "./app.ts"
 import { fib, right } from "./programs.ts"
 
 const app = useApp()
@@ -296,7 +296,8 @@ describe("progress", () => {
     await app.server().restart()
     await page.goto(app.server().origin)
     await page.getByText("2 of 12 steps done. Next: Print two lines, in Types and values.").waitFor()
-    await linkIn(page, "Rust fundamentals").click()
+    // The header has a link of the same name.
+    await page.getByRole("main").getByRole("link", { name: "Rust fundamentals" }).click()
     await page.getByText("18 minutes, 2 exercises, 2 of 6 steps done").waitFor()
     await page.getByRole("link", { name: "Continue" }).click()
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
