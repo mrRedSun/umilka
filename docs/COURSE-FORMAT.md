@@ -62,8 +62,8 @@ lesson (10 to 25 minutes), with hints and a quiz after it where a question fits.
 exercise can be original or adapted; see "Adapted or original" below.
 
 Time estimates for planning: explainer 2 to 3 minutes, small exercise 4, quiz 3, the guide's
-exercise at its upstream `minutes`. A guide exercise over 20 minutes is split into two parts
-when it has natural parts, so every lesson stays one sitting.
+exercise at its upstream `minutes`, which its `step.yaml` then repeats. A guide exercise over 20
+minutes is split into two parts when it has natural parts, so every lesson stays one sitting.
 
 ## Layout
 
@@ -174,15 +174,23 @@ course and is labelled original in the lesson footer.
 
 ## Steps
 
-Every step has `id`, `kind` and `title`. A step is one of three shapes on disk, and the CLI
-turns each into the same object before the step kind reads it. The CLI knows no kinds, which
-is why a new kind needs no change to it.
+Every step has `id`, `kind` and `title`, and may have `minutes`. A step is one of three shapes on
+disk, and the CLI turns each into the same object before the step kind reads it. The CLI knows no
+kinds, which is why a new kind needs no change to it.
 
 | On disk | Becomes |
 | --- | --- |
 | `NN-slug.md` | the front matter keys, plus `body`: the Markdown after the front matter |
 | `NN-slug.yaml` | the YAML keys |
 | `NN-slug/` with `step.yaml` | the `step.yaml` keys, plus one key per top-level `X.md` (`X: text`), plus one key per subdirectory `D/` (`D: { relative path: text }`) |
+
+### Minutes
+
+`minutes: 15` says how long the step takes: a whole number from 1 to 45. Without it the step counts
+as the usual time of its kind: 2 for an explainer, 4 for an exercise, 3 for a quiz. Give it only when
+a step takes clearly longer or shorter, such as the guide's own exercise. It is the key that
+`lesson.yaml` already has, so there is one word for time, and the usual times are those of
+"Small exercises" above, so most steps need no number.
 
 ### Explainer (`kind: explainer`)
 
@@ -206,14 +214,36 @@ A directory.
 | File or key | Required | Meaning |
 | --- | --- | --- |
 | `step.yaml`: `id`, `kind`, `title` | yes | |
+| `step.yaml`: `minutes` | no | see "Minutes" |
 | `step.yaml`: `mode` | no, default `program` | `tests`: the learner also writes `#[test]` functions (Testing lesson); Run lists and runs each of them in its own instance |
 | `step.yaml`: `readonly` | no, default `[]` | starter paths shown but locked; identical in starter and solution |
-| `instructions.md` | yes | the task |
+| `instructions.md` | yes | the task, and before it any background: see below |
 | `starter/` | yes | the learner's starting files; must contain the technology's entry file (`main.rs`) |
 | `solution/` | yes | same file set as the starter; never sent to the browser unless revealed |
 | `notes.md` | no | shown with the solution after a reveal |
 | `checks/` | yes, at least one visible check | see below |
 | `hints/NN.md` | no | progressive hints, revealed one at a time; revealing is recorded |
+
+#### The task
+
+`## Task` in `instructions.md` parts what the learner has to do from what they read first:
+
+```markdown
+The Fibonacci sequence begins with `[0, 1]`. For `n > 1`, the next number is the sum of the
+previous two.
+
+## Task
+
+Write a function `fib(n)` that calculates the nth Fibonacci number.
+```
+
+Everything before the heading is background and everything after it is the task, further headings
+included. Without the heading the whole file is the task, so leave it out when there is nothing to
+read first. The heading is a plain one because every Markdown viewer then shows the same two parts.
+The page writes its own label, so the word is always `Task`, whatever language the course is in.
+
+A second `## Task`, one with nothing under it, and a heading that only looks like it (`### Task`,
+`## task`, or one inside a list or directive) are errors.
 
 The exercise is complete when one check run passes every current check. The learner may
 reveal the solution at any time. Revealing is recorded and never completes the step; passing
@@ -300,6 +330,20 @@ a correct answer). Options are `{ id, text, feedback }`; `feedback` is optional 
 when that wrong option is chosen. `code` is source in the course's language; `# ` hidden
 lines work as in code fences.
 
+A question with `code` may have `codeTitle`, the heading over the program. Without it the page uses
+words of its own, so write one when it says something about the program:
+
+```yaml
+    prompt: What does this program print?
+    codeTitle: Doubling a size in bytes
+    code: |
+      fn doubled(bytes: u64) -> u64 {
+```
+
+It is plain text, like every `title`, and a key beside `code`, so `code` stays a plain program. The
+learner reads it before answering, so it must not give the answer away. On a question without `code`
+it is an error.
+
 ## Markdown and directives
 
 CommonMark plus GFM tables. Headings `##` to `####` only; the step title is the page's `#`.
@@ -315,6 +359,7 @@ a code fence or directive that is never closed.
 | `:::details{summary="More to explore"}` ... `:::` | collapsed section (where upstream speaker notes go) |
 | `::diagram{src="stack-and-heap.svg" alt="..."}` | SVG from the lesson directory or `assets/`; sanitized at build time, served as an image |
 | `[text](lesson:<lesson-id>)`, `[text](step:<step-id>)` | internal links, checked at build time |
+| `` [`fn`](code:) ``, `[text](code:println!)`, `[text](block:<name>)` | links to the code on the same page, see "Links from text to code" |
 | `[text](https://...)` | external link; only `https:` is allowed |
 | `[text](/credits)`, `[text](/licenses/<name>.txt)` | the only site paths content may link to |
 
@@ -326,6 +371,68 @@ A diagram is SVG with a `viewBox` or numeric `width` and `height`. The sanitizer
 text, markers, gradients and clip paths with presentation attributes, and refuses everything
 else: scripts, event handlers, `style`, `foreignObject`, images, links, DOCTYPE, processing
 instructions and any reference outside the file. A diagram that nothing shows is a warning.
+
+### Links from text to code
+
+A sentence can say which piece of code it explains. The page can then show the two together.
+
+````markdown
+```rust,editable
+fn main() {
+    println!("Hello 🌍!");
+}
+```
+
+- Functions are introduced with [`fn`](code:).
+- [`println`](code:println!) is a macro.
+- [Rust strings](<code:"Hello 🌍!">) are UTF-8 encoded.
+
+[The same program with `i16`](block:overflow) panics, because [the result](<code:a * b>) does not fit.
+
+```rust,should_panic,name=overflow
+fn product(a: i16, b: i16) -> i16 {
+    return a * b;
+}
+
+fn main() {
+    println!("{}", product(300, 300));
+}
+```
+````
+
+| Write | To link to |
+| --- | --- |
+| `` [`fn`](code:) `` | the code that the link's own words are |
+| `[text](code:println!)` | that code |
+| `[text](<code:let x: Vec\<u8\>>)` | code with spaces, unmatched parentheses or quotes: angle brackets around the address, and `\<` and `\>` for `<` and `>` in it |
+| `[text](block:overflow)` | the whole code block whose fence has `name=overflow` |
+
+- **Which place.** The link means the first place where the code stands, in the lines the learner sees
+  (not the hidden ones) and never inside a longer word: `i` is not found in `main`. To mean a later
+  place, write more of its line, such as `takes_i8(y);`. The code is within one line.
+- **Which code block.** A `code:` link looks in the code block that came up last: the nearest one
+  above, or the one that a `block:` link names. A name counts from the start of its paragraph, list
+  item or table cell until the next code block or name. Text before the first code block is about the
+  first one. So a page with one code block, and text that follows its block, need no names.
+- **Names.** `name=` goes on a fence in any language the course teaches. It is kebab-case and unique
+  in its file. Several fences with one `group` are one program, and the group is its name.
+- **Where.** Links work wherever Markdown does, and reach only the code blocks of the same file, or of
+  the same text in a quiz. The starter and a question's `code` are not code blocks of the text.
+
+`content validate` refuses a link to code that is not there, a name no block has, a name used twice, a
+link without words, and a link that CommonMark would show as raw text, such as one with a space and no
+angle brackets.
+
+Why it looks like this:
+
+- They are Markdown links, like `lesson:` and `step:`, so authors learn nothing new, and a viewer that
+  does not know them shows the words and never the syntax.
+- `code:` alone takes the link's words because most links are on the code itself. Nothing is written
+  twice, and nothing has to be escaped.
+- The address is the code and not a line number, because it is true in every language, and adding a
+  line above cannot make it point somewhere else in silence.
+- `block:` stands on words in the sentence, because the reader has to be told which program is meant
+  even where nothing draws the link.
 
 ### Code fences (Rust)
 
@@ -341,6 +448,7 @@ unchanged.
 | ` ```rust,warnunused ` | compiler warnings are shown (hidden otherwise) | compiles and exits 0 |
 | ` ```rust,ignore ` or `noplayground` | static code, not runnable | nothing |
 | ` ```rust,editable,group=garden,file=garden.rs ` | consecutive fences with one `group` form one program with several files (Modules lesson); the group needs a `main.rs` | as for the combined program |
+| ` ```rust,name=overflow ` | a name for links from the text; every technology's fences take it | nothing more |
 
 A line starting with `# ` (or a lone `#`) inside a Rust block is hidden: compiled, folded in
 the editor. A line starting with `##` shows as `#`. Licence headers and change notices are
@@ -466,13 +574,13 @@ Each step kind defines a fingerprint: a digest of only the content that decides 
 
 | Kind | Fingerprint covers | Not covered |
 | --- | --- | --- |
-| Explainer | nothing (constant) | everything |
-| Exercise | check ids, check code, expectations (with panic messages and expected output), time limits, the harness version, and the contents of `readonly` starter files (checks may call into them) | instructions, hints, notes, titles, visibility, editable starter files, the solution |
-| Quiz | per question: type, option ids, answer, the code's text | prompts, explanations, option text and feedback, the order of options and questions |
+| Explainer | nothing (constant) | everything, `minutes` and names of code blocks included |
+| Exercise | check ids, check code, expectations (with panic messages and expected output), time limits, the harness version, and the contents of `readonly` starter files (checks may call into them) | instructions and where their task starts, `minutes`, hints, notes, titles, visibility, editable starter files, the solution |
+| Quiz | per question: type, option ids, answer, the code's text | prompts, explanations, `codeTitle`, `minutes`, option text and feedback, the order of options and questions |
 
 | Content change | Effect on learners |
 | --- | --- |
-| Prose, titles, hints, instructions, explanations, editable starter files | none |
+| Prose, links, titles, `minutes`, hints, instructions, explanations, editable starter files | none |
 | Step moved, renumbered, directory renamed | none |
 | Exercise checks added, removed or changed, or a `readonly` file changed | completed learners see the step as Outdated (still counted as done); in-progress learners must pass the new checks |
 | A quiz question's answer key changed | Outdated until that question is answered again |

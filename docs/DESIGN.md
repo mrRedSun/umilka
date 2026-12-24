@@ -114,6 +114,7 @@ kind-specific:
 | Member | Purpose |
 | --- | --- |
 | `authoring` | decodes the raw step from disk and compiles it (Markdown to Doc, check files to checks); content CLI only |
+| `usualMinutes` | how long such a step takes when its author gives no `minutes` |
 | `step` | the compiled step as stored in the course bundle |
 | `view`, `toView` | what the browser may see; drops answer keys, solutions and hidden check code |
 | `evidence` | what the browser may assert |
