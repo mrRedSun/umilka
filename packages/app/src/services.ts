@@ -37,6 +37,7 @@ import {
 import { Context, type Effect, type Option, type Redacted, Schema } from "effect"
 import type { Authorized, Capability } from "./authorized.ts"
 import {
+  type AuditFilter,
   CodePicture,
   type Identity,
   type LinkInvalid,
@@ -523,6 +524,9 @@ export class StillNeeded extends Schema.TaggedError<StillNeeded>()("StillNeeded"
   by: Schema.Literals(["account", "site"]),
 }) {}
 
+/** An admin gets in with single sign-on only here, and this account has none linked. */
+export class NotLinked extends Schema.TaggedError<NotLinked>()("NotLinked", {}) {}
+
 export const LinkedIdentity = Schema.Struct({
   provider: Schema.String,
   subject: Schema.String,
@@ -611,6 +615,8 @@ export type AuditSummary = typeof AuditSummary.Type
 /** Part of a list that may be long. `next` asks for the part after it; null at the end. */
 export interface PageOf<A, C> {
   readonly items: ReadonlyArray<A>
+  /** In all parts together. */
+  readonly total: number
   readonly next: C | null
 }
 
@@ -618,9 +624,15 @@ export interface PageOf<A, C> {
 export class Administration extends Context.Service<
   Administration,
   {
-    readonly users: (a: Authorized<"admin">, after: string | null) => Effect.Effect<PageOf<UserSummary, string>>
+    readonly users: (
+      a: Authorized<"admin">,
+      page: { readonly after: string | null; readonly search: string | null },
+    ) => Effect.Effect<PageOf<UserSummary, string>>
     readonly invites: (a: Authorized<"admin">) => Effect.Effect<ReadonlyArray<InviteSummary>>
-    readonly auditLog: (a: Authorized<"admin">, before: number | null) => Effect.Effect<PageOf<AuditSummary, number>>
+    readonly auditLog: (
+      a: Authorized<"admin">,
+      page: { readonly before: number | null } & AuditFilter,
+    ) => Effect.Effect<PageOf<AuditSummary, number>>
     readonly createInvite: (
       a: Authorized<"admin">,
       role: Role,
@@ -642,5 +654,12 @@ export class Administration extends Context.Service<
       disabled: boolean,
       client: Client,
     ) => Effect.Effect<void, NotFound | StillNeeded>
+    /** Takes the role from nobody who is the last admin who can get in. */
+    readonly setRole: (
+      a: Authorized<"admin">,
+      userId: UserId,
+      role: Role,
+      client: Client,
+    ) => Effect.Effect<void, NotFound | StillNeeded | NotLinked | Forbidden>
   }
 >()("app/Administration") {}

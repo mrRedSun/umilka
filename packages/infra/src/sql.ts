@@ -6,9 +6,15 @@ import { SqlClient, SqlError } from "effect/sql"
 import init from "./migrations/0001_init.ts"
 import accounts from "./migrations/0002_accounts.ts"
 import singleSignOn from "./migrations/0003_single_sign_on.ts"
+import auditFilters from "./migrations/0004_audit_filters.ts"
 
 /** Numbered in order. A released migration never changes; the next change is the next number. */
-export const migrations = { "0001_init": init, "0002_accounts": accounts, "0003_single_sign_on": singleSignOn }
+export const migrations = {
+  "0001_init": init,
+  "0002_accounts": accounts,
+  "0003_single_sign_on": singleSignOn,
+  "0004_audit_filters": auditFilters,
+}
 
 const Migrated = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })
 
@@ -34,6 +40,28 @@ export const sqlLayer = (filename: string) =>
 export const decodeRows = <A, I>(schema: Schema.Codec<A, I>) => {
   const decode = Schema.decodeUnknownEffect(Schema.Array(schema))
   return (rows: unknown): Effect.Effect<ReadonlyArray<A>> => Effect.orDie(decode(rows))
+}
+
+export const totalOf = (rows: Effect.Effect<unknown, SqlError.SqlError>) =>
+  Effect.map(Effect.flatMap(rows, decodeRows(Schema.Struct({ n: Schema.Int }))), ([row]) => row?.n ?? 0)
+
+/** The one letter of a living alphabet with two small forms: the last stands at the end of a word. */
+const sigmas = "Σσς"
+
+/**
+ * The pattern for GLOB that finds `text` anywhere, in upper or lower case, and takes every character of it
+ * as itself. LIKE and lower() know the case of a to z only, and people write their names in any script.
+ */
+export const containing = (text: string): string => {
+  const letters = [...text].map((letter) => {
+    const cases = (
+      sigmas.includes(letter) ? [...sigmas] : [...new Set([letter, letter.toLowerCase(), letter.toUpperCase()])]
+    )
+      // The other case of a few letters is two letters, as with the German sharp s.
+      .filter((one) => [...one].length === 1)
+    return cases.length > 1 || "*?[".includes(letter) ? `[${cases.join("")}]` : letter
+  })
+  return `*${letters.join("")}*`
 }
 
 /** The database failing is a defect; the caller's own errors pass through. */

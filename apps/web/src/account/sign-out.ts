@@ -8,5 +8,5 @@ import { generalWords } from "./words.ts"
 /** Loads the sign-in page. It resolves only when that did not happen, to the reason. */
 export const signOutHere = async (): Promise<string> => {
   const result = await call(signOut, SignOut, {})
-  return result.ok ? (await enter("/sign-in")).form : generalWords(result.error)
+  return result.ok ? (await enter("/sign-in?left=true")).form : generalWords(result.error)
 }
