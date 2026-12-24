@@ -323,9 +323,9 @@ describe("the logo", () => {
     const colours = () =>
       home.evaluate((link) => [...link.querySelectorAll("path")].map((path) => getComputedStyle(path).fill).slice(0, 2))
     expect(Math.round(await width())).toBe(139)
-    expect(await colours()).toEqual(["rgb(26, 32, 36)", "rgb(11, 107, 87)"])
+    expect(await colours()).toEqual(["rgb(26, 23, 64)", "rgb(11, 138, 104)"])
     await page.getByRole("combobox", { name: "Theme" }).selectOption("dark")
-    expect(await colours()).toEqual(["rgb(228, 232, 234)", "rgb(94, 203, 176)"])
+    expect(await colours()).toEqual(["rgb(243, 240, 255)", "rgb(79, 214, 166)"])
     await page.setViewportSize({ width: 390, height: 844 })
     expect(await width()).toBeLessThan(33)
     expect(await home.count()).toBe(1)
@@ -345,13 +345,13 @@ describe("the logo", () => {
       })
     await page.emulateMedia({ colorScheme: "light" })
     expect(await drawn()).toEqual([
-      [26, 32, 36],
-      [11, 107, 87],
+      [26, 23, 64],
+      [11, 138, 104],
     ])
     await page.emulateMedia({ colorScheme: "dark" })
     expect(await drawn()).toEqual([
-      [228, 232, 234],
-      [94, 203, 176],
+      [243, 240, 255],
+      [79, 214, 166],
     ])
   })
 })
