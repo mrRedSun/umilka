@@ -13,14 +13,23 @@ type Purpose = "run" | "check"
 type Measured =
   /** A program was asked for and there is an answer. `cached` tells hits from misses. */
   | { readonly event: "compile"; readonly purpose: Purpose; readonly cached: boolean; readonly outcome: Compiled }
-  /** A program was compiled. `queued` counts who waited when it came, itself included. */
+  /**
+   * A worker had a job. `queued` counts who waited when the job came, itself included. A job whose worker
+   * was lost has a second line, for the worker that had it next.
+   */
   | {
       readonly event: "sandbox"
+      /** Its place in COMPILER_URL, from 1. */
+      readonly worker: number
+      readonly workersUp: number
       readonly queued: number
       readonly waitMs: number
       readonly compileMs: number
-      /** "failed": the sandbox was busy, away or too slow. "left": nobody waited any more. */
-      readonly outcome: Compiled | "failed" | "left"
+      /**
+       * "lost": the worker went away before it answered. "failed": it was too slow, busy with somebody
+       * else's jobs, or broken. "left": nobody waited any more.
+       */
+      readonly outcome: Compiled | "lost" | "failed" | "left"
     }
   | { readonly event: "compile-refused"; readonly purpose: Purpose; readonly reason: ExecutionRefused["reason"] }
   | {

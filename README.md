@@ -140,7 +140,7 @@ docker compose -f deploy/dev/compose.yaml down --volumes
 | --- | --- | --- |
 | `COMPILER_TOKEN` | required, 32 characters or more | the bearer token of the service |
 | `COMPILER_PORT` | 8787 | port on 127.0.0.1 |
-| `COMPILER_SLOTS`, `COMPILER_QUEUE` | 2, 16 | compiles at once, and how many may wait |
+| `COMPILER_SLOTS`, `COMPILER_QUEUE` | 2, 0 | compiles at once, and how many may wait here; the app has a queue of its own |
 
 The jail keeps no state, so there is nothing to back up. To go back, check out the earlier
 commit and run `up --build` again.

@@ -119,6 +119,8 @@ export const makeStack = () => {
       await networkIsSettled()
     },
     logs: () => compose("logs", "--no-log-prefix", "app"),
+    /** Where this machine reaches the app without the proxy, as host and port. */
+    address: () => port,
     /** Runs a script in the app's container. There is no shell in there. */
     inside: (script: string) => compose("exec", "-T", "app", "/nodejs/bin/node", "--input-type=module", "-e", script),
     /** One browser profile, which knows the names of these tests. */

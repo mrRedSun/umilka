@@ -12,7 +12,7 @@ import { compileSource, jail, programUnit, type Sandbox, startSandbox, twoAtOnce
 
 let sandbox: Sandbox
 beforeAll(async () => {
-  sandbox = await startSandbox(jail, undefined, undefined, twoAtOnce)
+  sandbox = await startSandbox(jail, undefined, undefined, { settings: twoAtOnce })
 })
 afterAll(() => sandbox?.stop())
 

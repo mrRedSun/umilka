@@ -4,8 +4,9 @@
 #   docker compose run --rm backup               one copy of the database; the timer does this every night
 #   docker compose run --rm backup restore latest
 #
-# The compiler is not here: it runs on a machine of its own (deploy/compiler), and the app reaches it
-# over https alone. The app refuses to start when that compiler's jail is not nsjail.
+# The compiler is not here: compile workers run on machines of their own (deploy/compiler), and the app
+# reaches them over https alone. It gives no job to one whose jail is not nsjail, and does not start when
+# there is no other.
 name: umilka-app
 
 x-hardened: &hardened

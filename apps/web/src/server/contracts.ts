@@ -5,6 +5,7 @@
  */
 
 import {
+  AuditAction,
   AuditSummary,
   type Capability,
   CourseContents,
@@ -18,6 +19,7 @@ import {
   LinkedIdentity,
   LinkInvalid,
   NotFound,
+  NotLinked,
   RateLimited,
   RecordResult,
   SignInFailed,
@@ -371,11 +373,15 @@ export const Unlink = contract({
 const Link = Schema.Struct({ url: Schema.RedactedFromValue(Schema.String) })
 const refusedToAdmins = Schema.Union([Forbidden, NotFound])
 
+/** Longer than any username, and as long as a name may be. */
+export const longestFilter = 64
+const Filter = Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(longestFilter))))
+
 export const GetUsers = contract({
   name: "GetUsers",
   capability: "admin",
-  input: Schema.Struct({ after: Schema.NullOr(Schema.String.pipe(Schema.check(Schema.isMaxLength(64)))) }),
-  success: Schema.Struct({ items: Schema.Array(UserSummary), next: Schema.NullOr(Schema.String) }),
+  input: Schema.Struct({ after: Filter, search: Filter }),
+  success: Schema.Struct({ items: Schema.Array(UserSummary), total: Schema.Int, next: Schema.NullOr(Schema.String) }),
   errors: refusedToAdmins,
 })
 
@@ -390,15 +396,17 @@ export const GetInvites = contract({
 export const GetAuditLog = contract({
   name: "GetAuditLog",
   capability: "admin",
-  input: Schema.Struct({ before: Schema.NullOr(Schema.Int) }),
-  success: Schema.Struct({ items: Schema.Array(AuditSummary), next: Schema.NullOr(Schema.Int) }),
+  input: Schema.Struct({ before: Schema.NullOr(Schema.Int), user: Filter, action: Schema.NullOr(AuditAction) }),
+  success: Schema.Struct({ items: Schema.Array(AuditSummary), total: Schema.Int, next: Schema.NullOr(Schema.Int) }),
   errors: refusedToAdmins,
 })
+
+const Role = Schema.Literals(["admin", "user"])
 
 export const CreateInvite = contract({
   name: "CreateInvite",
   capability: "admin",
-  input: Schema.Struct({ role: Schema.Literals(["admin", "user"]) }),
+  input: Schema.Struct({ role: Role }),
   success: Link,
   errors: refusedToAdmins,
 })
@@ -433,4 +441,12 @@ export const SetDisabled = contract({
   input: Schema.Struct({ userId: UserId, disabled: Schema.Boolean }),
   success: Schema.Null,
   errors: Schema.Union([Forbidden, StillNeeded, NotFound]),
+})
+
+export const SetRole = contract({
+  name: "SetRole",
+  capability: "admin",
+  input: Schema.Struct({ userId: UserId, role: Role }),
+  success: Schema.Null,
+  errors: Schema.Union([Forbidden, StillNeeded, NotLinked, NotFound]),
 })

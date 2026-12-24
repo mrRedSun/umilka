@@ -139,6 +139,9 @@ describe("a long course", () => {
     const { page } = await long({ viewport: { width: 1280, height: 800 } })
     const modules = page.getByRole("navigation", { name: "Modules" })
     await page.getByRole("button", { name: "Open all modules" }).click()
+    await expect.poll(() => shownLessons(page)).toBe(45)
+    // A module above that is still opening would push away the one the link leads to.
+    await page.evaluate(() => Promise.allSettled(document.getAnimations().map(({ finished }) => finished)))
     await modules.getByRole("link", { name: "Borrowing and lifetimes" }).click()
     await page.getByRole("link", { name: "Elision" }).waitFor()
     await expect.poll(() => modules.locator("[aria-current]").innerText()).toBe("Borrowing and lifetimes")
@@ -154,8 +157,12 @@ describe("a long course", () => {
     const { page } = await long()
     const module = page.locator("details", { hasText: "Error handling" })
     const running = () => module.evaluate((at) => at.getAnimations({ subtree: true }).length)
-    await module.locator("summary").click()
-    expect(await running()).toBeGreaterThan(0)
+    // In one step: it takes 200 ms, and a slow machine would look too late.
+    const begun = await module.evaluate((at) => {
+      at.querySelector("summary")?.click()
+      return at.getAnimations({ subtree: true }).length
+    })
+    expect(begun).toBeGreaterThan(0)
     await module.locator("summary").click()
     // The animation may not have begun yet, so its absence says nothing.
     await page.getByRole("link", { name: "Panics" }).waitFor({ state: "hidden" })

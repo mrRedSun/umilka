@@ -1,9 +1,9 @@
 # Operating umilka
 
 How to install the app on its own host, and how to look after it: settings behind a reverse proxy,
-backups, restore, upgrade, going back. Addresses here are placeholders. The compile service runs on
-another machine, which has a document of its own: [COMPILE-MACHINE.md](COMPILE-MACHINE.md). Set that one up
-first. You do it from this host.
+backups, restore, upgrade, going back. Addresses here are placeholders. The compile service, called a compile
+worker here, runs on another machine, which has a document of its own: [COMPILE-MACHINE.md](COMPILE-MACHINE.md).
+Set that one up first. You do it from this host.
 
 Every command runs in the directory that holds `compose.yaml` and `.env`. The examples use
 `/opt/umilka`, which only root can read, so run them as root (`sudo -i`).
@@ -67,9 +67,9 @@ Every command runs in the directory that holds `compose.yaml` and `.env`. The ex
 7. Turn on the [nightly backup](#backups).
 
 When the app does not start, `docker compose logs app` has a line that begins with `cannot start:` or
-names the setting that is wrong. It refuses to start with a compile service whose jail is not nsjail.
-A compile service that does not answer does not stop it: lessons can be read, and it is asked again at
-the first compile.
+names the setting that is wrong. It refuses to start with a compile worker whose jail is not nsjail.
+A compile worker that does not answer does not stop it: lessons can be read, and the app asks again until
+the worker is there.
 
 An identity provider whose certificate comes from a private CA needs one more file. Put the CA next to
 `compose.yaml` as `issuer-ca.pem`, and this next to it as `compose.override.yaml`:
@@ -100,7 +100,8 @@ The proxy ends https and passes everything on to `127.0.0.1:3000` over http. It 
 
 - keep the `Host` header, with its port if it has one: the app refuses requests for any host but the one in `PUBLIC_ORIGIN`;
 - add the visitor's address to `X-Forwarded-For`, or set that header to it;
-- wait 60 seconds for an answer, as nginx does by itself: a compile may queue and then run;
+- wait 60 seconds for an answer, as nginx does by itself: a job may wait 30 seconds and then compile for 20.
+  With a larger `COMPILE_TIMEOUT_MS` than 25000 it has to wait longer;
 - take bodies of 1 MiB.
 
 With nginx, for example:
@@ -128,6 +129,71 @@ location / {
 
 To check it, sign in and open the audit log at `/admin/audit`. The network in the new line has to be
 yours. When it is the proxy's, all visitors share one sign-in budget.
+
+## Compile workers
+
+The app has the queue and gives each job to a worker that is free. A worker says itself how many jobs it takes
+at once: `COMPILER_SLOTS` in the `.env` of that worker. Logs name a worker by its place in `COMPILER_URL`,
+from 1.
+
+### Add a compile worker
+
+1. Set up another machine as the first one was, with the files of `deploy/compiler`. It gets the **same token**
+   and a **certificate of its own from the same CA**. On the machine that has the CA:
+
+   ```sh
+   ./certificates.sh certificate <ca directory> compiler2 compiler2.example.com
+   ```
+
+   Copy `cert.pem`, `key.pem` and the token into `secrets/` on the new machine, as the comments in its
+   `compose.yaml` say. In its `.env`, `COMPILER_LISTEN` is the address where the app reaches it, such as
+   `192.0.2.12:8787`. Its firewall lets in only the app's host, and lets nothing out: a worker needs to reach
+   neither the app nor another worker.
+2. Start it there. The command returns once its jail has proved itself.
+
+   ```sh
+   docker compose up --detach --wait
+   ```
+
+3. Add its address to `.env` on the app's host, with a comma and no space:
+
+   ```sh
+   COMPILER_URL=https://compiler1.example.com:8787,https://compiler2.example.com:8787
+   ```
+
+4. Start the app again. It is away for a few seconds.
+
+   ```sh
+   docker compose up --detach --wait
+   docker compose logs --no-log-prefix app | grep 'a compile worker'
+   ```
+
+   There is one line for each: `a compile worker is up`, with its place in the list and its slots. A line that says
+   `does not answer` or `must not be used` has the reason in `detail`, and that worker gets no jobs.
+
+### Take one away
+
+1. Take its address out of `COMPILER_URL` on the app's host, and start the app again. The workers after it move
+   up by one place in the logs.
+
+   ```sh
+   docker compose up --detach --wait
+   ```
+
+2. Stop it on its own machine, and delete its key and its token.
+
+   ```sh
+   docker compose down --volumes
+   rm -r secrets
+   ```
+
+### When one is away
+
+Nothing has to be done in the app. A worker that does not answer gets no jobs, and it gets them again by itself,
+30 seconds after its return at the latest. A job that it had goes to another worker, or back to the same one if
+that is there again within 10 seconds. So with two workers you can upgrade or restart one after the other,
+and learners only wait a little longer. With one, those who press Run in the meantime are told that the compiler
+does not answer, once it is away for more than 10 seconds. Lessons can be read all the time.
 
 ## Backups
 
@@ -260,8 +326,10 @@ docker compose exec app /nodejs/bin/node -e 'fs.rmSync("/data/app.sqlite.replace
 
 ## Upgrade
 
-Upgrade the compile service first when the release needs a newer one
-([how](COMPILE-MACHINE.md#upgrade)). An older app works with it, because compile profiles are only added.
+Upgrade the compile workers first when the release needs a newer one, one after the other
+([how](COMPILE-MACHINE.md#upgrade)). An older app works with them, because compile profiles are only added. A
+newer app works with an older worker too, and gives it one job at a time when it does not say how many it takes.
+Release 0.1.0 is such a one. `COMPILE_CONCURRENCY` does nothing any more: delete the line if you have it.
 
 1. Copy the database, and write down the image that runs now.
 
@@ -318,7 +386,7 @@ previous version can read, and no test holds that.
 
 `docker compose ps` shows whether the app is healthy. The check asks `/healthz`, which reads from the
 database. A container that is unhealthy is not restarted by Docker; one that exits is. The compile
-service has a health check of its own and does not count here.
+workers have a health check of their own and do not count here.
 
 ### When the app is not healthy
 
@@ -365,7 +433,8 @@ These lines are the app's metrics. No line names a learner. The values are under
 | --- | --- | --- |
 | `request` | request | `method`, `route`, `status`, `ms` |
 | `compile` | program that was asked for and answered | `purpose`, `cached`, `outcome` |
-| `sandbox` | program that went to the compile service | `queued` (how many waited, this one included), `waitMs`, `compileMs`, `outcome` |
+| `sandbox` | program that a compile worker had | `worker` (its place in `COMPILER_URL`), `workersUp`, `queued` (how many waited, this one included), `waitMs`, `compileMs`, `outcome` (`lost`: the worker went away; the job has a second line if another one took it) |
+| `a compile worker is up`, `... does not answer`, `... must not be used` | change of a compile worker | `worker`, `workersUp`, `slots` or `detail` |
 | `compile-refused` | Run or Check that was refused | `purpose`, `reason` |
 | `evidence-rejected` | result of a step that the app did not accept | `kind`, `reason` |
 
@@ -379,6 +448,8 @@ log | jq -c 'select(.message == "sandbox") | .annotations' | jq -s 'sort_by(-.wa
 log | jq -r 'select(.message == "compile-refused") | .annotations.reason' | sort | uniq -c
 ```
 
-Many `busy` refusals or a growing `queued` mean that the compile service needs more slots.
-`sandbox-unavailable` means that it is away: [look there](COMPILE-MACHINE.md#look-inside). Many `stale-content` rejections after an upgrade are
+Many `busy` refusals or a growing `queued` mean that there are too few slots: [add a compile
+worker](#add-a-compile-worker), or give one more memory and more `COMPILER_SLOTS`. `sandbox-unavailable` means
+that no worker was there, or that one failed or was too slow; the lines before it say which, and
+[COMPILE-MACHINE.md](COMPILE-MACHINE.md#look-inside) how to look there. Many `stale-content` rejections after an upgrade are
 learners who still had the old lesson open.

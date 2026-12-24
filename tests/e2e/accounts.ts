@@ -114,6 +114,13 @@ export const local = (link: string): string => {
 export const heading = (page: Page, name: string): Promise<void> =>
   page.getByRole("heading", { name, exact: true }).waitFor()
 
+/** Says yes to the question that is open, which has to be this one. */
+export const confirm = async (page: Page, question: string, answer: string): Promise<void> => {
+  const dialog = page.getByRole("alertdialog", { name: question, exact: true })
+  await dialog.getByRole("button", { name: answer, exact: true }).click()
+  await dialog.waitFor({ state: "detached" })
+}
+
 /** The account forms, as a person finds them. */
 export const forms = (page: Page) => {
   const field = (label: string) => page.getByRole("textbox", { name: label, exact: true })

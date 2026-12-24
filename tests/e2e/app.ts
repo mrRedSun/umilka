@@ -59,11 +59,14 @@ export const useApp = ({
   catalog = catalogDir,
   authMode = "dev-learner",
   settings = {},
+  compiler = "compiler",
 }: {
   readonly catalog?: string
   readonly authMode?: "dev-learner" | "accounts"
   /** More variables for the app. */
   readonly settings?: Readonly<Record<string, string>>
+  /** Which sandbox of setup.ts. */
+  readonly compiler?: "compiler" | "smallCompiler"
 } = {}): TestApp => {
   let server: App | undefined
   let browser: Browser | undefined
@@ -89,7 +92,7 @@ export const useApp = ({
           authMode,
           settings,
         },
-        compiler: inject("compiler"),
+        compiler: inject(compiler),
         onLog: (line) => logs.push(line),
       }),
       chromium.launch(),
@@ -138,7 +141,10 @@ export const useApp = ({
       page.on("console", (message) => {
         if (["error", "warning"].includes(message.type())) complaints.push(message.text())
       })
-      page.on("pageerror", (error) => complaints.push(`uncaught: ${error.message}`))
+      page.on("pageerror", ({ message }) => {
+        // How the browser says that the next page came before the last one had faded in. Nothing is lost.
+        if (message !== "Transition was skipped. New ViewTransition started") complaints.push(`uncaught: ${message}`)
+      })
       page.on("response", (response) => {
         const url = new URL(response.url())
         if (url.pathname.startsWith("/assets/") || url.pathname.startsWith("/api/artifacts/")) return

@@ -1,15 +1,15 @@
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync } from "node:fs"
-import { createServer, type Server } from "node:http"
+import { createServer, type Server, type ServerResponse } from "node:http"
 import { createServer as createTlsServer } from "node:https"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
-import { Compiler } from "@workspace/app"
+import { CompileWorkers } from "@workspace/app"
 import { CompileProfileId, FilePath, SourceFiles } from "@workspace/domain"
 import { Effect, Option, Redacted, Result, Schema } from "effect"
 import { afterEach, describe, expect, it, onTestFinished } from "vitest"
-import { CompilerRemote } from "../src/index.ts"
+import { CompileWorkersRemote } from "../src/index.ts"
 
 const profile = CompileProfileId.make("rust-wasip1-v1")
 const unit = {
@@ -19,8 +19,14 @@ const unit = {
   files: Schema.decodeUnknownSync(SourceFiles)({ "main.rs": "fn main() {}" }),
 }
 
-let server: Server | undefined
-afterEach(() => server?.close())
+const servers: Array<Server> = []
+const closeAll = () => {
+  for (const server of servers.splice(0)) {
+    server.closeAllConnections()
+    server.close()
+  }
+}
+afterEach(closeAll)
 
 interface Reply {
   readonly status: number
@@ -28,28 +34,42 @@ interface Reply {
 }
 const healthy: Reply = { status: 200, body: { profiles: [profile], jail: "dev" } }
 
-/** A sandbox that answers as told and records the credentials it was given. */
-const sandbox = async (replies: { health: Reply; compile: Reply }, tls?: { cert: Buffer; key: Buffer }) => {
+/** Answers by itself, or does something else to the connection. */
+type ByHand = (response: ServerResponse) => void
+
+/** A worker that answers as told and records the credentials it was given. */
+const sandbox = async (replies: { health: Reply; compile: Reply | ByHand }, tls?: { cert: Buffer; key: Buffer }) => {
   const seen: Array<string> = []
   const running = (tls === undefined ? createServer() : createTlsServer(tls)).on("request", (request, response) => {
     seen.push(`${request.method} ${request.url} ${request.headers.authorization}`)
     const reply = request.url === "/v1/health" ? replies.health : replies.compile
+    if (typeof reply === "function") return void request.resume().on("end", () => reply(response))
     response.writeHead(reply.status, { "content-type": "application/json" }).end(JSON.stringify(reply.body))
   })
-  server = running
+  servers.push(running)
   await new Promise<void>((resolve) => running.listen(0, "127.0.0.1", resolve))
   const address = running.address()
   if (address === null || typeof address === "string") throw new Error("no port")
   return { url: new URL(`${tls === undefined ? "http" : "https"}://127.0.0.1:${address.port}`), seen, replies }
 }
 
-const compile = (url: URL, production = false, caFile: string | null = null) =>
+/** One job for the workers at these addresses: as the app starts, and when it is up. */
+const compile = (url: URL | ReadonlyArray<URL>, production = false, caFile: string | null = null) =>
   Effect.runPromise(
     Effect.result(
-      Compiler.use((c) => Effect.result(c.compile(unit))).pipe(
+      CompileWorkers.use((workers) =>
+        Effect.result(
+          Effect.gen(function* () {
+            const slot = yield* workers.take
+            if (Option.isNone(slot)) return yield* Effect.fail({ _tag: "nobody" as const })
+            return yield* slot.value.compile(unit)
+          }),
+        ),
+      ).pipe(
         Effect.provide(
-          CompilerRemote({
-            url,
+          CompileWorkersRemote({
+            urls: [url].flat(),
+            timeoutMs: 20_000,
             token: Redacted.make("secret"),
             caFile: Option.fromNullishOr(caFile),
             production,
@@ -60,7 +80,7 @@ const compile = (url: URL, production = false, caFile: string | null = null) =>
     ),
   )
 
-describe("CompilerRemote", () => {
+describe("CompileWorkersRemote", () => {
   it("compiles with the bearer token", async () => {
     const { url, seen } = await sandbox({
       health: healthy,
@@ -72,13 +92,57 @@ describe("CompilerRemote", () => {
   })
 
   it.each([
-    ["busy", { status: 503, body: { _tag: "SandboxBusy" } }, "CompilerBusy"],
     ["broken", { status: 500, body: { _tag: "SandboxFault", detail: "disk" } }, "CompilerUnavailable"],
     ["speaking nonsense", { status: 200, body: { hello: 1 } }, "CompilerUnavailable"],
+    [
+      "another release",
+      { status: 422, body: { _tag: "InvalidJob", detail: "unknown profile" } },
+      "CompilerUnavailable",
+    ],
   ])("tells a sandbox that is %s apart", async (_name, reply, tag) => {
     const { url } = await sandbox({ health: healthy, compile: reply })
     const result = Result.getOrThrow(await compile(url))
     expect(Result.isFailure(result) ? result.failure._tag : "compiled").toBe(tag)
+  })
+
+  it("asks a worker that is still busy again", async () => {
+    let tries = 0
+    const reply: ByHand = (response) => {
+      tries += 1
+      const [status, body] =
+        tries === 1 ? [503, { _tag: "SandboxBusy" }] : [200, { _tag: "LimitExceeded", limit: "cpu" }]
+      response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body))
+    }
+    const { url } = await sandbox({ health: healthy, compile: reply })
+    const result = Result.getOrThrow(await compile(url))
+    expect(Result.isSuccess(result) ? result.success._tag : result.failure._tag).toBe("LimitExceeded")
+    expect(tries).toBe(2)
+  })
+
+  const begins = (response: ServerResponse) => response.writeHead(200, { "content-length": "1000" })
+  it.each<[string, ByHand]>([
+    ["closes the connection", (response) => response.socket?.destroy()],
+    // What the service answers to a job that it interrupts because it is stopped.
+    ["stops", (response) => response.writeHead(503).end()],
+    ["is gone behind its proxy", (response) => response.writeHead(502).end()],
+    ["breaks off in its answer", (response) => begins(response).write("{", () => response.socket?.destroy())],
+  ])("calls a worker lost that %s", async (_name, reply) => {
+    const { url } = await sandbox({ health: healthy, compile: reply })
+    const result = Result.getOrThrow(await compile(url))
+    expect(Result.isFailure(result) ? result.failure._tag : "compiled").toBe("WorkerLost")
+    expect(JSON.stringify(result)).not.toMatch(/127\.0\.0\.1|secret/)
+  })
+
+  it("gives no job to a dev jail in production, and starts when another worker is good", async () => {
+    const answer = { status: 200, body: { _tag: "CompileFailed", diagnostics: [] } }
+    const dev = await sandbox({ health: healthy, compile: answer })
+    const good = await sandbox({
+      health: { status: 200, body: { profiles: [profile], jail: "nsjail" } },
+      compile: answer,
+    })
+    const result = Result.getOrThrow(await compile([dev.url, good.url], true))
+    expect(Result.isSuccess(result) ? result.success._tag : result.failure._tag).toBe("CompileFailed")
+    expect(dev.seen.some((line) => line.startsWith("POST"))).toBe(false)
   })
 
   it("does not start in production against the dev jail, or without the needed profile", async () => {
@@ -94,7 +158,7 @@ describe("CompilerRemote", () => {
     const down = { status: 500, body: { _tag: "SandboxFault", detail: "down" } }
     const { url, seen } = await sandbox({ health: down, compile: healthy })
     const result = Result.getOrThrow(await compile(url))
-    expect(Result.isFailure(result) ? result.failure._tag : "compiled").toBe("CompilerUnavailable")
+    expect(Result.isFailure(result) ? result.failure._tag : "compiled").toBe("nobody")
     expect(seen.some((line) => line.startsWith("POST"))).toBe(false)
   })
 
@@ -117,15 +181,16 @@ describe("CompilerRemote", () => {
     const outcome = async (tls: { cert: Buffer; key: Buffer }) => {
       const { url, seen } = await sandbox(replies(), tls)
       const result = Result.getOrThrow(await compile(url, false, join(work, "pinned", "ca.pem")))
-      server?.close()
+      closeAll()
       return { result: Result.isFailure(result) ? result.failure._tag : "compiled", seen }
     }
     expect(await outcome(certificate("pinned", "127.0.0.1"))).toEqual({
       result: "compiled",
       seen: ["GET /v1/health Bearer secret", "POST /v1/compile Bearer secret"],
     })
-    const refused = { result: "CompilerUnavailable", seen: [] }
+    const refused = { result: "nobody", seen: [] }
     expect(await outcome(certificate("other", "127.0.0.1"))).toEqual(refused)
     expect(await outcome(certificate("pinned", "somebody-else.test"))).toEqual(refused)
-  })
+    // Eight runs of openssl take seconds on a machine that has other work.
+  }, 20_000)
 })

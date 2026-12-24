@@ -102,6 +102,8 @@ export const JobsLive = (options: { readonly slots: number; readonly queue: numb
             )
           }),
         )
-        .handle("health", () => Effect.as(jail.ready, { profiles: [...profiles.keys()], jail: jail.kind }))
+        .handle("health", () =>
+          Effect.as(jail.ready, { profiles: [...profiles.keys()], jail: jail.kind, slots: options.slots }),
+        )
     }),
   )

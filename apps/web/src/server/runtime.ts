@@ -4,7 +4,7 @@
  *
  * Boot fails (non-zero exit, health check never green) when: configuration is invalid
  * (including AUTH_MODE=dev-learner with APP_ENV=production), migrations fail, a catalog bundle
- * does not decode or index, a licence text is missing, or the compile sandbox answers with the
+ * does not decode or index, a licence text is missing, or every compile worker answers with the
  * wrong jail or without a profile a registered technology needs.
  */
 
@@ -32,7 +32,7 @@ import {
   AuditLogSql,
   CatalogFromBundles,
   CompileLogSql,
-  CompilerRemote,
+  CompileWorkersRemote,
   databaseAnswers,
   databaseFile,
   IdentityProviderOidc,
@@ -66,7 +66,7 @@ const Ports = Layer.unwrap(
         LearningStoreSql,
         CompileLogSql,
         ArtifactStoreFs({ directory: `${settings.dataDir}/artifacts`, maxBytes: settings.artifactCacheBytes }),
-        CompilerRemote({
+        CompileWorkersRemote({
           ...settings.compiler,
           production: settings.env === "production",
           profiles: technologies.map(({ compile }) => compile.profile),

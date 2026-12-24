@@ -68,8 +68,10 @@ services:
       COMPILER_TOKEN_FILE: /run/secrets/token
       TLS_KEY_FILE: /run/secrets/key.pem
       TLS_CERT_FILE: /run/cert.pem
+      # How many jobs at once. The app asks for the number, so nothing has to be changed there.
       COMPILER_SLOTS: ${COMPILER_SLOTS:-1}
-      COMPILER_QUEUE: ${COMPILER_QUEUE:-16}
+      # The queue is in the app, so that nobody waits in two places.
+      COMPILER_QUEUE: ${COMPILER_QUEUE:-0}
     secrets: [token, key.pem]
     configs:
       - { source: certificate, target: /run/cert.pem }

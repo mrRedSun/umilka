@@ -74,8 +74,16 @@ interface Joins {
   readonly as: string
 }
 
-/** The directory in which deploy/compiler/compose.yaml runs, and ca/ in it, which an operator keeps elsewhere. */
-export const installNsjail = async (token: string, image = COMPILER_IMAGE, joins?: Joins): Promise<string> => {
+/**
+ * The directory in which deploy/compiler/compose.yaml runs, and ca/ in it, which an operator keeps elsewhere.
+ * `ca` is the one of another worker, for a second one of the same app.
+ */
+export const installNsjail = async (
+  token: string,
+  image = COMPILER_IMAGE,
+  joins?: Joins,
+  ca?: string,
+): Promise<string> => {
   const directory = mkdtempSync(join(tmpdir(), "umilka-compiler-"))
   try {
     for (const name of ["compose.yaml", "seccomp.json"]) cpSync(file(`deploy/compiler/${name}`), join(directory, name))
@@ -87,7 +95,8 @@ export const installNsjail = async (token: string, image = COMPILER_IMAGE, joins
     }
     mkdirSync(join(directory, "secrets"), { mode: 0o700 })
     writeFileSync(join(directory, "secrets/token"), `${token}\n`, { mode: 0o600 })
-    await run(file("deploy/compiler/certificates.sh"), ["ca", join(directory, "ca")])
+    if (ca === undefined) await run(file("deploy/compiler/certificates.sh"), ["ca", join(directory, "ca")])
+    else cpSync(ca, join(directory, "ca"), { recursive: true })
     await makeCertificate(directory, ["127.0.0.1", ...(joins === undefined ? [] : [joins.as])], image)
     return directory
   } catch (cause) {
@@ -118,11 +127,20 @@ export const startSandbox = async (
   kind = jail,
   image = COMPILER_IMAGE,
   joins?: Joins,
-  settings: Readonly<Record<string, string>> = {},
+  {
+    beside,
+    settings = {},
+  }: {
+    /** A worker with the same token and the same CA. */
+    readonly beside?: { readonly token: string; readonly directory: string }
+    /** More variables for the compose file. */
+    readonly settings?: Readonly<Record<string, string>>
+  } = {},
 ): Promise<Sandbox> => {
   const project = `${projectPrefix}${randomBytes(4).toString("hex")}`
-  const token = randomBytes(32).toString("hex")
-  const directory = kind === "nsjail" ? await installNsjail(token, image, joins) : undefined
+  const token = beside?.token ?? randomBytes(32).toString("hex")
+  const ca = beside === undefined ? undefined : join(beside.directory, "ca")
+  const directory = kind === "nsjail" ? await installNsjail(token, image, joins, ca) : undefined
   const [where, env] =
     directory === undefined
       ? [["-f", devFile], { COMPILER_IMAGE: image, COMPILER_PORT: "0", COMPILER_TOKEN: token }]

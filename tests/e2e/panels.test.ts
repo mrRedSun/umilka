@@ -138,6 +138,8 @@ describe("the steps in the header", () => {
     expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Variables")
     await menu(page).focus()
     await page.keyboard.press("Enter")
+    // The menu takes keys only once it has the focus.
+    await expect.poll(() => page.evaluate(() => document.activeElement?.closest("[role=menu]") !== null)).toBe(true)
     await page.keyboard.press("End")
     await page.keyboard.press("Enter")
     await page.getByRole("heading", { level: 1, name: "Rust fundamentals" }).waitFor()
