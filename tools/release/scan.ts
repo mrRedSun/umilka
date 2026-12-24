@@ -87,6 +87,12 @@ export const summary = (findings: ReadonlyArray<Finding>): ReadonlyArray<string>
     })
 }
 
+/** A day of the calendar as YYYY-MM-DD. An acceptance until 2026-99-99 would never end. */
+const isDay = (text: string): boolean => {
+  const time = Date.parse(`${text}T00:00:00Z`)
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === text
+}
+
 /** `today` is YYYY-MM-DD, so days compare as text. */
 export const findingProblems = (
   findings: ReadonlyArray<Finding>,
@@ -99,7 +105,7 @@ export const findingProblems = (
   return [
     ...decisions.flatMap((decision) => {
       const label = `accepted ${decision.id} in ${decision.package}`
-      if (!/^\d{4}-\d\d-\d\d$/.test(decision.until) || decision.reason.trim() === "")
+      if (!isDay(decision.until) || decision.reason.trim() === "")
         return [`${label} needs a reason and a last day, YYYY-MM-DD`]
       if (!serious.some(covers(decision))) return [`${label} matches nothing; remove it`]
       return decision.until < today ? [`${label} was accepted until ${decision.until}`] : []

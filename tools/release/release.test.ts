@@ -62,7 +62,10 @@ describe("what the scan stops", () => {
 
   it("wants a reason, a day, and a finding for each acceptance", () => {
     expect(findingProblems([finding()], today, [{ ...decision, reason: " " }])).toHaveLength(1)
-    expect(findingProblems([finding()], today, [{ ...decision, until: "next year" }])).toHaveLength(1)
+    for (const until of ["next year", "2026-99-99", "2027-02-30", "2027-1-31", ""])
+      expect(findingProblems([finding()], today, [{ ...decision, until }]), until).toEqual([
+        "accepted CVE-1 in libc6 needs a reason and a last day, YYYY-MM-DD",
+      ])
     expect(findingProblems([], today, [decision])).toEqual(["accepted CVE-1 in libc6 matches nothing; remove it"])
   })
 
