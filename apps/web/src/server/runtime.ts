@@ -50,6 +50,7 @@ import {
 } from "@workspace/infra"
 import { Effect, Layer, Logger, ManagedRuntime, Option, Redacted } from "effect"
 import { technologies } from "../technologies.ts"
+import { CodePicturesLive } from "./code-pictures.ts"
 import { signOnCallback } from "./sign-on-path.ts"
 
 export { SiteFiles } from "@workspace/infra"
@@ -73,6 +74,7 @@ const Ports = Layer.unwrap(
         RateLimitsMemory,
         CatalogFromBundles(settings.catalogDir, technologies),
         TechnologiesStatic(technologies),
+        CodePicturesLive,
       ).pipe(Layer.provideMerge(sqlLayer(databaseFile(settings.dataDir))), Layer.provide(AccountCryptoLive)),
     ),
   ),

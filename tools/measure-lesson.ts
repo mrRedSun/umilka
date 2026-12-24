@@ -19,10 +19,13 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * Raised for the header (issue #62): the account menu is on every page and brings Base UI's menu, 17 kB
  * in a lesson with the header and the key of the palette. The palette's list is in "total" only.
  *
- * Styles raised for the lesson's layout (issue #64): the frame at four widths, panels that are resized, the
- * seam and the motion of the checks are CSS, 1.5 kB of it, so that they need no script and no library.
+ * "styles" raised for Home and the course page (issue #63): the card, the rows, modules that open and
+ * close, and the layout for high windows, 1.3 kB together. Every page has the one stylesheet.
+ *
+ * "styles" raised for the lesson's layout (issue #64): the frame at four widths, panels that are resized
+ * and the motion of the checks are CSS, so that they need no script and no library.
  */
-const budgets = { total: 575_000, lesson: 292_000, styles: 12_700, fonts: 88_000 }
+const budgets = { total: 575_000, lesson: 292_000, styles: 13_800, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

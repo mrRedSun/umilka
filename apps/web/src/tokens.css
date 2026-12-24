@@ -31,6 +31,11 @@
   --failed: light-dark(#ffd9dc, #55203a);
   --failed-foreground: light-dark(#1a1740, #f3f0ff);
 
+  /* The stitches of the progress bars. They are the same on every area. */
+  --stitch-done: light-dark(#08765a, #7fe3bd);
+  --stitch-current: light-dark(#f2ab00, #ffc83a);
+  --stitch-open: light-dark(#8882b3, #7a72c0);
+
   --logo-run: light-dark(#0b8a68, #4fd6a6);
 
   /* The code: a deep indigo surface in both themes, and the one place on a page that is for writing. */

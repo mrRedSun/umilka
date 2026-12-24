@@ -5,9 +5,8 @@
 import { type ReactNode, useRef, useState } from "react"
 import { Field, Form } from "../../src/components/form.tsx"
 import { Notice } from "../../src/components/notice.tsx"
-import { ProgressBar } from "../../src/components/progress-bar.tsx"
 import { type Progress, Spinner, State } from "../../src/components/state.tsx"
-import { Seam } from "../../src/components/stitches.tsx"
+import { courseStretches, Seam, Stitches } from "../../src/components/stitches.tsx"
 import { ConfirmDialog } from "../../src/components/ui/alert-dialog.tsx"
 import { Button } from "../../src/components/ui/button.tsx"
 import { Dialog } from "../../src/components/ui/dialog.tsx"
@@ -61,7 +60,12 @@ const Place = () => (
     <Button>Back</Button>
     <Seam
       className="w-24 sm:w-40"
-      steps={(["done", "current", "open", "failed"] as const).map((is) => ({ id: is, is, here: is === "current" }))}
+      gap={1}
+      stretches={(["done", "current", "open", "failed"] as const).map((is) => ({
+        columns: 5,
+        is,
+        here: is === "current",
+      }))}
     />
   </>
 )
@@ -147,7 +151,7 @@ export const Gallery = () => {
         <Spinner />
         <Passed moving={false}>All checks passed.</Passed>
         <div className="w-60">
-          <ProgressBar done={3} total={8} label="Progress" />
+          <Stitches stretches={courseStretches({ done: 3, total: 8 })}>3 of 8 steps done.</Stitches>
         </div>
       </Group>
       {(["on-current", "on-done", "on-failed", "on-code"] as const).map((surface) => (

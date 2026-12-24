@@ -2,7 +2,7 @@
 import { Link } from "@tanstack/react-router"
 import { ArrowLeft } from "lucide-react"
 import { State, StateIcon } from "../components/state.tsx"
-import { Seam, Stitches } from "../components/stitches.tsx"
+import { Seam, stepColumns } from "../components/stitches.tsx"
 import { buttonVariants } from "../components/ui/button.tsx"
 import { Tooltip, TooltipProvider } from "../components/ui/tooltip.tsx"
 import { cn } from "../lib/cn.ts"
@@ -43,8 +43,13 @@ export const LessonPlace = ({ lesson, current }: OpenLesson) => {
           Step {index + 1} of {steps.length}
         </p>
         <Seam
-          className="h-2.5 w-28 sm:hidden"
-          steps={steps.map((slot) => ({ id: slot.view.id, is: progressOf(statusOf(slot)), here: slot === current }))}
+          className="w-28 sm:hidden"
+          gap={1}
+          stretches={steps.map((slot) => ({
+            columns: stepColumns(steps.length, 22),
+            is: progressOf(statusOf(slot)),
+            here: slot === current,
+          }))}
         />
         <TooltipProvider>
           <ol className="flex min-w-0 max-sm:hidden">
@@ -63,7 +68,7 @@ export const LessonPlace = ({ lesson, current }: OpenLesson) => {
                         {...(slot === current ? { "aria-current": "page" as const } : {})}
                         className="group flex h-11 items-center rounded-sm px-0.5 -outline-offset-2"
                       >
-                        <Stitches is={is} here={slot === current} />
+                        <Seam stretches={[{ columns: 7, is, here: slot === current }]} />
                       </Link>
                     }
                   >
