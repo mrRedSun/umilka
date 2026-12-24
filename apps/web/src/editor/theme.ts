@@ -78,8 +78,8 @@ const view = EditorView.theme(
     ".cm-completionDetail": { color: "var(--code-muted)", fontStyle: "normal" },
     "li[aria-selected] > .cm-completionMatchedText, li[aria-selected] > .cm-completionLabel > .cm-completionMatchedText, li[aria-selected] > .cm-completionDetail":
       { color: "inherit" },
-    ".cm-completionIcon": { opacity: "1", color: "var(--code-muted)" },
-    "li[aria-selected] > .cm-completionIcon": { color: "inherit" },
+    // It is the same one for every word.
+    ".cm-completionIcon": { display: "none" },
     ".cm-diagnostic": {
       fontFamily: "var(--font-sans)",
       fontSize: "1rem",
@@ -110,6 +110,8 @@ const view = EditorView.theme(
     ".cm-lint-marker-error": { backgroundColor: "var(--code-error)" },
     ".cm-lint-marker-warning": { backgroundColor: "var(--code-cursor)" },
     ".cm-panels": {
+      // Above the code, but below the bars of the lesson. The library says 300.
+      zIndex: "1",
       backgroundColor: "var(--code-raised)",
       color: "var(--code-foreground)",
       borderColor: "var(--code-border)",
