@@ -118,7 +118,16 @@ const scan = (archive: string, cache: string): ReadonlyArray<Finding> => {
   const mounts = ["--volume", `${directory}:/images:ro`, "--volume", `${cache}:/cache`]
   const settings = ["--env", "GRYPE_DB_AUTO_UPDATE=false", ...environment]
   const outputs = ["--output", "json=/cache/out/report.json", "--output", "cyclonedx-json=/cache/out/packages.json"]
-  run("docker", ["run", "--rm", ...mounts, ...settings, grype, `oci-archive:/images/${basename(archive)}`, ...outputs])
+  run("docker", [
+    "run",
+    "--rm",
+    ...asMe,
+    ...mounts,
+    ...settings,
+    grype,
+    `oci-archive:/images/${basename(archive)}`,
+    ...outputs,
+  ])
   const { components }: { components: ReadonlyArray<{ name: string }> } = JSON.parse(
     readFileSync(join(out, "packages.json"), "utf8"),
   )
@@ -127,6 +136,9 @@ const scan = (archive: string, cache: string): ReadonlyArray<Finding> => {
   if (missed.length > 0) throw new Error(`${archive}: the scanner did not recognise ${missed.join(", ")}`)
   return parseReport(readFileSync(join(out, "report.json"), "utf8"))
 }
+
+/** Or the files in the cache are root's, and nobody else can remove them. */
+const asMe = ["--user", `${process.getuid?.()}:${process.getgid?.()}`]
 
 const environment = [
   ...["--env", "GRYPE_DB_CACHE_DIR=/cache/db", "--env", "TMPDIR=/cache", "--env", "GRYPE_CHECK_FOR_APP_UPDATE=false"],
@@ -139,7 +151,7 @@ if (import.meta.main) {
     if (archives.length === 0) throw new Error("usage: scan.ts <image archive>...")
     // The database is about 4 GB unpacked.
     const cache = mkdtempSync(join(tmpdir(), "umilka-scan-"))
-    const container = ["run", "--rm", "--volume", `${cache}:/cache`, ...environment, grype]
+    const container = ["run", "--rm", ...asMe, "--volume", `${cache}:/cache`, ...environment, grype]
     try {
       run("docker", [...container, "db", "update"])
       const { built } = JSON.parse(run("docker", [...container, "db", "status", "--output", "json"]))
@@ -155,8 +167,6 @@ if (import.meta.main) {
       const problems = [...new Set(findingProblems(findings, new Date().toISOString().slice(0, 10)))]
       if (problems.length > 0) throw new Error(`\nthe scan stops this:\n  ${problems.join("\n  ")}`)
     } finally {
-      // Files in it belong to the container's user, which is root here.
-      run("docker", ["run", "--rm", "--volume", `${cache}:/cache`, "--entrypoint", "/grype", grype, "db", "delete"])
       rmSync(cache, { recursive: true, force: true })
     }
   })

@@ -182,13 +182,15 @@ jobs:
           REVISION="$(git rev-parse HEAD)"
           export REVISION
           echo "REVISION=$REVISION" >> "$GITHUB_ENV"
-          docker buildx create --use --driver docker-container --driver-opt "image=$BUILDKIT"
-          docker buildx bake --progress plain release
-          ls -l images
+          docker buildx create --name release --driver docker-container --driver-opt "image=$BUILDKIT"
+          docker buildx bake --builder release --progress plain release
+          # The scan's database needs the room that the layers of the build take.
+          docker buildx rm release
+          ls -l images; df -h .
         env:
           BUILDKIT: docker.io/moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
       - name: Scan
-        run: node tools/release/scan.ts images/app.tar images/compiler.tar
+        run: node tools/release/scan.ts images/app.tar images/compiler.tar && df -h .
       - name: Rehearse the push
         run: RELEASE_IMAGES="$PWD/images" pnpm check:release
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
