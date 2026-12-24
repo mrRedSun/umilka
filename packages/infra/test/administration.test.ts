@@ -441,6 +441,17 @@ describe("the audit log", () => {
       expect(yield* lines("ada", "totp-enabled")).toEqual([])
     }))
 
+  test("shows what a newer version wrote, after going back to this one", () =>
+    Effect.gen(function* () {
+      const a = yield* root
+      const sql = yield* SqlClient.SqlClient
+      yield* sql`
+        INSERT INTO audit_events (at, action, actor_id, subject_id, network, detail_json)
+        VALUES (0, 'from-the-future', ${a.userId}, NULL, '192.0.2.0/24', '{"new":"word"}')`
+      const { items } = yield* admin((s) => s.auditLog(a, { before: null, ...everything }))
+      expect(items[0]).toMatchObject({ action: "from-the-future", detail: { new: "word" } })
+    }))
+
   test("is filtered with an index, however long it is", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient

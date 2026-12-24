@@ -504,11 +504,12 @@ export interface AuditFilter {
 export interface AuditListed {
   readonly id: number
   readonly at: number
-  readonly action: AuditAction
+  /** An `AuditAction`, or one that only a newer version knows. */
+  readonly action: string
   readonly actor: string | null
   readonly subject: string | null
   readonly network: string
-  readonly detail: AuditDetail
+  readonly detail: Readonly<Record<string, string>>
 }
 
 export class AuditLog extends Context.Service<

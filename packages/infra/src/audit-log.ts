@@ -1,28 +1,21 @@
 /** Who did what to accounts, kept for a year. */
-import { AuditAction, AuditLog } from "@workspace/app"
+import { AuditLog } from "@workspace/app"
 import { Clock, Effect, Layer, Schema } from "effect"
 import { SqlClient } from "effect/sql"
 import { decodeRows, totalOf } from "./sql.ts"
 
 const keptMs = 365 * 24 * 60 * 60 * 1000
 
+/** Any words: after going back a version there are entries here that a newer one wrote. */
 const entries = decodeRows(
   Schema.Struct({
     id: Schema.Int,
     at: Schema.Int,
-    action: AuditAction,
+    action: Schema.String,
     actor: Schema.NullOr(Schema.String),
     subject: Schema.NullOr(Schema.String),
     network: Schema.String,
-    detail: Schema.fromJsonString(
-      Schema.Struct({
-        role: Schema.optionalKey(Schema.Literals(["admin", "user"])),
-        method: Schema.optionalKey(Schema.Literals(["password", "oidc"])),
-        reason: Schema.optionalKey(Schema.Literals(["password", "code", "changed", "identity"])),
-        by: Schema.optionalKey(Schema.Literal("owner")),
-        sessions: Schema.optionalKey(Schema.Literals(["others", "all"])),
-      }),
-    ),
+    detail: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
   }),
 )
 
