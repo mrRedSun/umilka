@@ -54,7 +54,7 @@ app's settings are in [docs/DESIGN.md](docs/DESIGN.md#configuration).
 ```sh
 pnpm check     # everything CI runs: format, lint, types, tests, licences, advisories, web build
 pnpm format    # fix formatting and import order
-pnpm test      # tests only, the layer test included
+pnpm test      # tests only, the layer test included; needs openssl
 pnpm routes    # regenerate the route tree after adding routes
 pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, upstream, build, new
 
