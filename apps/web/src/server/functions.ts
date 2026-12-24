@@ -9,9 +9,9 @@ import {
   CompileRun,
   GetContents,
   GetCourse,
-  GetCourses,
   GetCredits,
   GetEditorSettings,
+  GetHome,
   GetLesson,
   PrepareCheck,
   RecordEvidence,
@@ -21,9 +21,9 @@ import {
 import { decodeInput, serve, servePublic } from "./rpc.server.ts"
 import { SiteFiles } from "./runtime.ts"
 
-export const getCourses = createServerFn({ method: "POST" })
-  .validator(decodeInput(GetCourses))
-  .handler(serve(GetCourses, (_input, auth) => Learning.use((l) => l.courses(auth))))
+export const getHome = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetHome))
+  .handler(serve(GetHome, (_input, auth) => Learning.use((l) => l.home(auth))))
 
 export const getContents = createServerFn({ method: "POST" })
   .validator(decodeInput(GetContents))
