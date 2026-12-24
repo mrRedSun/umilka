@@ -129,7 +129,7 @@ apply() {
   on_machine -n "set -e; cd $directory
     install -m 0644 apparmor.profile /etc/apparmor.d/umilka-jail
     apparmor_parser --replace /etc/apparmor.d/umilka-jail
-    docker compose up --detach --wait --force-recreate --pull never --quiet-pull ||
+    docker compose up --detach --wait --wait-timeout 300 --force-recreate --pull never --quiet-pull ||
       { docker compose logs --no-log-prefix --tail 20; exit 1; }
     docker image prune --all --force > /dev/null"
   check 30

@@ -8,11 +8,11 @@
 import type { CompileReply } from "@workspace/compiler-protocol"
 import { Effect } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { compileSource, jail, programUnit, type Sandbox, startSandbox } from "../support/sandbox.ts"
+import { compileSource, jail, programUnit, type Sandbox, startSandbox, twoAtOnce } from "../support/sandbox.ts"
 
 let sandbox: Sandbox
 beforeAll(async () => {
-  sandbox = await startSandbox()
+  sandbox = await startSandbox(jail, undefined, undefined, { settings: twoAtOnce })
 })
 afterAll(() => sandbox?.stop())
 

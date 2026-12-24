@@ -69,7 +69,7 @@ services:
       TLS_KEY_FILE: /run/secrets/key.pem
       TLS_CERT_FILE: /run/cert.pem
       # How many jobs at once. The app asks for the number, so nothing has to be changed there.
-      COMPILER_SLOTS: ${COMPILER_SLOTS:-2}
+      COMPILER_SLOTS: ${COMPILER_SLOTS:-1}
       # The queue is in the app, so that nobody waits in two places.
       COMPILER_QUEUE: ${COMPILER_QUEUE:-0}
     secrets: [token, key.pem]
@@ -79,15 +79,17 @@ services:
     ports: ["${COMPILER_LISTEN:-127.0.0.1:8787}:8080"]
     networks: [compiler]
     volumes: ["jail-socket:/run/jail:ro"]
-    mem_limit: 384m
-    memswap_limit: 384m
+    mem_limit: 256m
+    memswap_limit: 256m
     pids_limit: 64
     healthcheck: &healthcheck
       test: [CMD, /nodejs/bin/node, /app/healthcheck.mjs]
-      interval: 30s
+      # Each one compiles a program in a jail, which is most of what an idle worker costs.
+      interval: 5m
       timeout: 15s
       retries: 3
-      start_period: 30s
+      # Until the first good answer, for a machine that has to read everything from its disk.
+      start_period: 5m
       start_interval: 500ms
 
   jail:
@@ -109,10 +111,10 @@ services:
     environment:
       JAIL_SOCKET: /run/jail/jail.sock
     volumes: ["jail-socket:/run/jail"]
-    # Two jobs of 768 MiB, this container's own processes and the sources in /job. Each job has its own
-    # limit below this one. More COMPILER_SLOTS need more here.
-    mem_limit: ${JAIL_MEMORY:-1920m}
-    memswap_limit: ${JAIL_MEMORY:-1920m}
+    # One job of 256 MiB, this container's own processes, the self test and the sources in /job. Each job has
+    # its own limit below this one. More COMPILER_SLOTS need more here.
+    mem_limit: ${JAIL_MEMORY:-448m}
+    memswap_limit: ${JAIL_MEMORY:-448m}
     pids_limit: 256
     tmpfs:
       # The sources alone: 256 KiB per job. What a job writes is in a tmpfs of its own.

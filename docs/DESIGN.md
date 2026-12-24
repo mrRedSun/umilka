@@ -355,7 +355,7 @@ session, submitting arbitrary source.
 | Compile-time environment read | `env!("COMPILER_TOKEN")` | environment cleared inside the jail; the bearer token never enters it |
 | Compile-time code execution | build scripts, procedural macros, `-C linker` | plain `rustc`; argv fixed per profile, never from the request; no `-L` or `--extern`; the sysroot ships `proc_macro` and `test` besides std, but a bin crate can neither define nor load a procedural macro; stable toolchain, `RUSTC_BOOTSTRAP` unset, `#![feature]` fails |
 | rustc or LLVM memory-safety bug | crafted source | namespaces, uid 65534, no capabilities, seccomp allowlist; then the jail container, with no network, no secret and no capability; then the VM kernel; then no egress |
-| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 768 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 16 MiB, tmpfs 64 MiB; the job is killed as soon as its diagnostics pass 256 KiB; only the deterministic `output` outcome is cached (see Run and Check) |
+| Resource exhaustion | macro or type recursion, huge `static` arrays, slow linking | cgroup `memory.max` 256 MiB, `pids.max` 32, `RLIMIT_CPU` 10 s, wall 15 s, `RLIMIT_FSIZE` 4 MiB, tmpfs 64 MiB; the job is killed as soon as its diagnostics pass 256 KiB; only the deterministic `output` outcome is cached (see Run and Check) |
 | Path tricks | `../x.rs`, absolute paths, symlinks | `FilePath` schema in the app; checked again in the sandbox; files written with `O_EXCL` in a fresh directory |
 | Queue flooding | many large distinct compiles | sign-in required; per-user token bucket on misses; single flight per key; one bounded queue in which learners take turns; source caps (12 files, 64 KiB) before queueing; request body cap |
 | Lateral movement | an escaped jail | Proxmox firewall: inbound only from the app host, on the compiler port and ssh, outbound denied (DNS included), so a compile worker reaches neither the app nor another worker; the VM holds no user data and no credentials except the token it verifies. All workers share that token and the CA: a token stolen on one of them opens nothing, because there is no way from there to another |
@@ -459,7 +459,7 @@ such a worker no job and does not start when it has no other.
 | Holds | the bearer token and the key of its certificate, as files | no secret; it refuses to start when it sees a setting for one |
 | Capabilities | none | CHOWN, SETGID, SETUID, SETPCAP for `jail-init`, then none |
 | Network | https on a bridge without NAT, published on `COMPILER_LISTEN`, 127.0.0.1 by default | none |
-| Limits | 384 MiB, 64 pids | 1920 MiB, 256 pids; each job 768 MiB, 32 pids, 2 CPUs, tmpfs 64 MiB |
+| Limits | 256 MiB, 64 pids | 448 MiB, 256 pids; each job 256 MiB, 32 pids, 2 CPUs, tmpfs 64 MiB, 4 MiB per file |
 
 Inside its jail a job has an empty read-only root with the toolchain, two of our helper programs and
 the C library, `/dev/null`, its own `/job`, one variable (`TMPDIR`), no `/proc`, no network interface
@@ -489,7 +489,7 @@ fails once that has expired.
 | `COMPILER_TOKEN` | unset | the token itself, for development; refused in production, because `docker inspect` shows it |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` | required in production | PEM files. Without them the service speaks http |
 | `PORT` | 8080 | |
-| `COMPILER_SLOTS` | 2 | jobs at once. `/v1/health` says it, and the app goes by that |
+| `COMPILER_SLOTS` | 2 | jobs at once. `/v1/health` says it, and the app goes by that. `deploy/compiler/compose.yaml` sets 1 |
 | `COMPILER_QUEUE` | 0 | jobs that may wait in the service. The app has the queue, so this is only for a service that several apps share, as in our tests |
 
 `pnpm check:nsjail` runs the escape suite against these containers, in CI too. Every file the dev
@@ -1225,7 +1225,8 @@ change needs. It leaves a job out only when it is certain; a release and the wee
   check `/healthz`, `stop_grace_period: 30s`) behind the existing reverse proxy. Course
   bundles, `LICENSES/`, NOTICE and the licences of every npm package in it are baked into the image. The
   server is bundled, so the image has no `node_modules`: 59 MB to pull.
-- One or more compile workers, each a VM on Proxmox (own kernel; 4 vCPU and 4 GiB to start): Docker Compose `compiler`
+- One or more compile workers, each a VM on Proxmox (own kernel; one core, 1 GiB, 8 GB of disk;
+  [why](COMPILE-MACHINE.md#why-this-size)): Docker Compose `compiler`
   (multi-stage image with rustc, `rust-lld`, the `wasm32-wasip1` target and nsjail from a pinned
   commit; no cargo, no docs, no host standard library, no shell: 227 MB to pull and
   about 625 MB unpacked, of which rustc and LLVM are 325 MB and the target's libraries 106 MB). Proxmox firewall: inbound from the app host

@@ -17,7 +17,9 @@ let second: Sandbox | undefined
 beforeAll(async () => {
   // As docs/OPERATIONS.md says under "Add a compile worker": the same token, a certificate of the same CA.
   const joins = { network, as: names.secondCompiler }
-  second = await startSandbox("nsjail", images.compiler, joins, { token: tokens.nsjail, directory: compiler.directory })
+  second = await startSandbox("nsjail", images.compiler, joins, {
+    beside: { token: tokens.nsjail, directory: compiler.directory },
+  })
   stack = makeStack()
   stack.configure({ COMPILER_URL: `https://${names.compiler}:8080,https://${names.secondCompiler}:8080` })
   await stack.up()

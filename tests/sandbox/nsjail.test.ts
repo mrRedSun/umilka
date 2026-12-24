@@ -73,8 +73,8 @@ describe.runIf(jail === "nsjail")("a job in nsjail", () => {
 
   // The compile bombs (escape-bombs.test.ts) reach these limits through rustc and the linker.
   it.each([
-    ["memory", ["eat", 800 * mib], { signal: "SIGKILL", limit: "memory" }],
-    ["one file", ["write", "/job/out/x", 17 * mib], { signal: "SIGXFSZ", limit: "output" }],
+    ["memory", ["eat", 300 * mib], { signal: "SIGKILL", limit: "memory" }],
+    ["one file", ["write", "/job/out/x", 5 * mib], { signal: "SIGXFSZ", limit: "output" }],
     ["processes and threads", ["threads", 64], { code: 0, refused: { memory: 0, pids: 1 } }],
     ["the wall clock", ["idle", "wall"], { signal: "SIGKILL", limit: "wall" }],
   ])("is stopped at the limit for %s", async (_name, args, expected) => {
@@ -89,8 +89,8 @@ describe.runIf(jail === "nsjail")("a job in nsjail", () => {
   })
 
   it("has room under each limit", async () => {
-    expect((await probe("eat", 700 * mib)).said).toContain("touched")
-    expect((await probe("write", "/job/out/x", 16 * mib)).said).toContain("wrote")
+    expect((await probe("eat", 230 * mib)).said).toContain("touched")
+    expect((await probe("write", "/job/out/x", 4 * mib)).said).toContain("wrote")
     // nsjail and jail-job are two of the 32, and the probe itself is one.
     expect((await probe("threads", 29)).said).toBe("started 29\n")
     expect((await probe("threads", 30)).said).toBe("started 29\n")

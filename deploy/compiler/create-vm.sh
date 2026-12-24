@@ -24,8 +24,9 @@ rules="/etc/pve/firewall/$id.fw"
 grep -qE '^enable: *1' /etc/pve/firewall/cluster.fw 2> /dev/null ||
   fail "the firewall of the datacenter is off. Read \"The firewall\" in docs/COMPILE-MACHINE.md first"
 
-images=https://cloud-images.ubuntu.com/noble/current
-image=noble-server-cloudimg-amd64.img
+# The minimal one has the same kernel and the same updates, and half the packages.
+images=https://cloud-images.ubuntu.com/minimal/releases/noble/release
+image=ubuntu-24.04-minimal-cloudimg-amd64.img
 work="$(mktemp -d -p /var/tmp)"
 trap 'rm -r "$work"' EXIT
 (cd "$work" && curl -fsSO "$images/$image" && curl -fsS "$images/SHA256SUMS" | sha256sum --check --ignore-missing)
@@ -52,12 +53,12 @@ END
 # Without --ciupgrade 0 the first boot waits for updates that it cannot reach. The machine starts jobs of
 # strangers, so the CPU's own virtualization stays out of it.
 qm create "$id" --name umilka-compiler --ostype l26 --onboot 1 \
-  --cpu host,flags=-nested-virt --cores 4 --memory 4096 --balloon 0 \
+  --cpu host,flags=-nested-virt --cores 1 --memory 1024 --balloon 0 \
   --scsihw virtio-scsi-single --scsi0 "$storage:0,import-from=$work/$image,discard=on,iothread=1" \
   --ide2 "$storage:cloudinit" --boot order=scsi0 --serial0 socket --vga serial0 \
   --net0 "virtio,bridge=$bridge,firewall=1" \
   --ciuser root --sshkeys "$key" --ciupgrade 0 --ipconfig0 "ip=$address,gw=$gateway"
-qm disk resize "$id" scsi0 20G
+qm disk resize "$id" scsi0 8G
 qm start "$id"
 echo "Started. This is its console. Wait for the fingerprints of its ssh keys, and leave with Ctrl+O."
 # Not exec: the image in the work directory goes away afterwards.

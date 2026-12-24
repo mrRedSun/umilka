@@ -24,7 +24,8 @@ followed on a fresh Ubuntu 24.04 machine, with a few gaps. [What was tried](#wha
 
 ## What you need
 
-- A host with Proxmox VE 9.1 or later, 4 CPU cores, 4 GiB of memory and 20 GB of disk to spare, and root on it.
+- A host with Proxmox VE 9.1 or later, one CPU core, 1 GiB of memory and 8 GB of disk to spare, and root on it.
+  [Below](#why-this-size) is why that is enough.
 - A free, fixed IPv4 address for the machine, and one for the app's host.
 - On the app's host: root, Docker 28 or later, `openssl`, `curl`, and OpenSSH 8.5 or later. Check the last one
   with `ssh -V`.
@@ -402,16 +403,67 @@ checks the signatures of what it gets. The machine's clock is set on the same oc
 
 Docker is Ubuntu's own package, `docker.io`. So there is one source for everything, and one command updates it.
 
+## Why this size
+
+The machine does one job at a time. For more at once, build a second machine.
+
+| Limit | Value | Measured | Room |
+| --- | --- | --- | --- |
+| Memory of a job | 256 MiB | 49 MiB for the largest job of a lesson, 129 MiB for the largest honest program we could write before the CPU limit ended it | 5 times, and 2 times |
+| Size of a program | 4 MiB | 0.4 MB for the largest of a lesson | 10 times |
+| Memory of the container `jail` | 448 MiB | 335 MiB after 807 jobs. Most of it is files, which the kernel takes back | a full job, and 192 MiB beside it |
+| Memory of the container `compiler` | 256 MiB | 147 MiB at most, during 30 of the largest programs that the limits allow | 1.7 times |
+
+On 2026-12-24, on a machine of this size with KVM on a GitHub runner:
+
+| Memory | |
+| --- | --- |
+| The largest, the median and the smallest of 807 jobs: every compile of 21 lessons, three times | 49 MiB, 34 MiB, 12 MiB |
+| A job that is the first to read the compiler from disk. The kernel takes that part back when it needs it | 184 MiB |
+| The whole machine at rest | 382 MiB of 961 MiB |
+| `compiler` and `jail` at rest | 32 MiB and 188 MiB |
+| `compiler` and `jail` right after those 807 jobs, with files they read | 78 MiB and 335 MiB |
+
+The memory limit ended none of the 807 jobs. Afterwards five programs that try to use up memory, output or time
+each ended at a limit, and the machine went on as before.
+
+| From request to reply | Run | Check |
+| --- | --- | --- |
+| Warm: median and worst of 30 | 75 ms, 113 ms | 92 ms, 111 ms |
+| Cold: nothing in memory, as after a long idle time. The Run came first and read the compiler from disk | 466 to 484 ms | 109 to 127 ms |
+| The first ones after a restart. The service had compiled its test program already | 131 ms | 119 ms |
+
+A slower disk makes the cold Run slower. At rest the machine uses 0.3 % of its core.
+
+The other sizes went through the same. Each ran on another runner, so small differences in time say nothing:
+
+| Machine | Run, warm | Check, warm | Run, cold | Used at rest |
+| --- | --- | --- | --- | --- |
+| minimal image, 1 GiB, 1 core | 97 ms | 118 ms | 879 to 945 ms | 382 MiB |
+| minimal image, 1 GiB, 2 cores | 107 ms | 124 ms | 707 to 793 ms | 490 MiB |
+| minimal image, 768 MiB, 1 core | 119 ms | 143 ms | 779 to 822 ms | 368 MiB |
+| server image, 1 GiB, 1 core | 99 ms | 117 ms | 567 to 646 ms | 459 MiB |
+| server image, 1 GiB, 2 cores | 129 ms | 146 ms | 749 to 782 ms | 532 MiB |
+
+- **One core.** A second one makes no compile faster, as the table shows.
+- **1 GiB.** 768 MiB passed everything too. But the two containers may use 704 MiB together, and
+  of 768 MiB only 709 are left after the kernel. Then the system itself has nothing.
+- **8 GB.** 2.3 GB are in use. An upgrade needs 0.9 GB more until the old image goes.
+- **Ubuntu's minimal image.** It has the same kernel, and gets its updates from the same place. Against the server
+  image it saves 1.2 GB of disk and 77 MiB of memory at rest.
+
+[measure.sh](../tests/compile-machine/measure.sh) measures all of this, for this size or another. It needs a
+computer with KVM.
+
 ## What was tried
 
-[try.sh](../tests/compile-machine/try.sh) follows this document on a machine that nobody has used: Ubuntu's own
-24.04 image, in QEMU, with everything out of it blocked from the first boot on. It does the steps with the same
+[try.sh](../tests/compile-machine/try.sh) follows this document on a machine that nobody has used: the image and the
+size of `create-vm.sh`, in QEMU, with everything out of it blocked from the first boot on. It does the steps with the same
 commands. The workflow [compile-machine.yml](../.github/workflows/compile-machine.yml) runs it on GitHub, by
 hand or when a pull request changes `deploy/compiler`.
 
-On 2026-12-24 it ran on a computer without KVM, so QEMU emulated the CPU. Ubuntu's updates alone take half an hour
-that way. So the run that went through every part began with an image that had them, and Docker, already. Earlier
-runs did steps 1 to 6 on the image as Ubuntu ships it. Linux was 6.8, Docker 29.1.3 and Compose 2.40.3.
+On 2026-12-24 it went through every part there, with KVM, in seven minutes. The machine was installed and healthy
+two and a half minutes after its first boot. Linux was 6.8.0-163.
 
 | Part | Tried |
 | --- | --- |
@@ -428,4 +480,4 @@ Not tried yet, and waiting for the real machine ([#18](https://github.com/mrRedS
 
 - steps 2 and 3: `create-vm.sh`, Proxmox's firewall, and who gets in;
 - pulling from ghcr.io, because there is no published release;
-- how long anything takes. An emulated CPU is many times slower, and says nothing about a real one.
+- how long anything takes on your own host. The times [above](#why-this-size) are from GitHub's.

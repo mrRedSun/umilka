@@ -120,12 +120,22 @@ export interface Sandbox extends CompileClient {
 /** Who the processes of a container are. The nsjail container starts as root and does not stay it. */
 const userOf = (service: string) => (service === "jail" ? "65534:65534" : "10001:10001")
 
-/** `beside` is a worker with the same token and the same CA. */
+/** Room for a second job beside the first, which production's defaults do not have. */
+export const twoAtOnce = { COMPILER_SLOTS: "2", JAIL_MEMORY: "704m" }
+
 export const startSandbox = async (
   kind = jail,
   image = COMPILER_IMAGE,
   joins?: Joins,
-  beside?: { readonly token: string; readonly directory: string },
+  {
+    beside,
+    settings = {},
+  }: {
+    /** A worker with the same token and the same CA. */
+    readonly beside?: { readonly token: string; readonly directory: string }
+    /** More variables for the compose file. */
+    readonly settings?: Readonly<Record<string, string>>
+  } = {},
 ): Promise<Sandbox> => {
   const project = `${projectPrefix}${randomBytes(4).toString("hex")}`
   const token = beside?.token ?? randomBytes(32).toString("hex")
@@ -134,7 +144,7 @@ export const startSandbox = async (
   const [where, env] =
     directory === undefined
       ? [["-f", devFile], { COMPILER_IMAGE: image, COMPILER_PORT: "0", COMPILER_TOKEN: token }]
-      : [["--project-directory", directory], { COMPILER_IMAGE: image }]
+      : [["--project-directory", directory], { COMPILER_IMAGE: image, ...settings }]
   const compose = (...args: ReadonlyArray<string>) => docker(["compose", ...where, "-p", project, ...args], env)
   const stop = async () => {
     await compose("down", "--volumes", "--timeout", "5")
