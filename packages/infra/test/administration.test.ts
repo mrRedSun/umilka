@@ -1,7 +1,7 @@
 /** What admins may do to accounts. Who counts as an admin is in auth.test.ts. */
 import { describe, expect, it } from "@effect/vitest"
-import { Administration, Auth, pageSize } from "@workspace/app"
-import { Digest, UserId } from "@workspace/domain"
+import { Administration, Auth, type Authorized, pageSize } from "@workspace/app"
+import { Digest, type Role, UserId } from "@workspace/domain"
 import { Effect, type Layer, Option, Redacted } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
@@ -177,24 +177,99 @@ describe("users", () => {
     }))
 })
 
-describe("the last admin", () => {
+describe("the role", () => {
+  test("changes with the session somebody has, and takes their unused links away with it", () =>
+    Effect.gen(function* () {
+      const a = yield* root
+      const token = yield* join("ada")
+      const ada = yield* idOf("ada")
+      const setRole = (id: UserId, role: Role) => admin((s) => s.setRole(a, id, role, home))
+      expect(yield* outcome(asAdmin(token))).toBe("Forbidden")
+      yield* setRole(ada, "admin")
+      const theirs = yield* asAdmin(token)
+      const used = yield* admin((s) => s.createInvite(theirs, "user", home))
+      const unused = yield* admin((s) => s.createInvite(theirs, "admin", home))
+      const mine = yield* admin((s) => s.createInvite(a, "user", home))
+      yield* accept(used, "bob")
+
+      yield* setRole(ada, "user")
+      expect(yield* outcome(asAdmin(token))).toBe("Forbidden")
+      expect(yield* alive(token)).toBe("ok")
+      expect(yield* outcome(accept(unused, "backdoor"))).toBe("LinkInvalid")
+      expect(yield* outcome(accept(mine, "eve"))).toBe("ok")
+      expect(yield* outcome(signIn("bob"))).toBe("ok")
+      expect(yield* outcome(setRole(nobody, "admin"))).toBe("NotFound")
+    }))
+
+  test("is given by nobody who lost their own a moment ago", () =>
+    Effect.gen(function* () {
+      const a = yield* root
+      const theirs = yield* asAdmin(yield* join("second", "admin"))
+      const friend = yield* join("friend")
+      const give = Effect.flatMap(idOf("friend"), (id) => admin((s) => s.setRole(theirs, id, "admin", home)))
+      yield* admin((s) => s.setRole(a, theirs.userId, "user", home))
+      expect(yield* outcome(give)).toBe("Forbidden")
+      expect(yield* outcome(asAdmin(friend))).toBe("Forbidden")
+    }))
+
+  test("needs no linked identity where an admin gets in with a password", () =>
+    Effect.gen(function* () {
+      const a = yield* root
+      yield* join("ada")
+      const ada = yield* idOf("ada")
+      expect(yield* outcome(admin((s) => s.setRole(a, ada, "admin", home)))).toBe("ok")
+    }))
+
+  testWith({ adminRequireSso: true })("needs an identity at this provider where admin work needs one", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient
+      const token = yield* join("root")
+      yield* join("ada")
+      yield* sql`UPDATE users SET role = 'admin' WHERE username = 'root'`
+      yield* sql`UPDATE sessions SET method = 'oidc'`
+      const a = yield* asAdmin(token)
+      const ada = yield* idOf("ada")
+      const link = (issuer: string) =>
+        sql`INSERT INTO identities (provider, subject, user_id, created_at) VALUES (${issuer}, 'ada', ${ada}, 0)`
+      const promote = admin((s) => s.setRole(a, ada, "admin", home))
+      expect(yield* outcome(promote)).toBe("NotLinked")
+      yield* link("https://old.example.org/")
+      expect(yield* outcome(promote)).toBe("NotLinked")
+      expect(yield* sql`SELECT role FROM users WHERE id = ${ada}`).toEqual([{ role: "user" }])
+      yield* link(provider)
+      expect(yield* outcome(promote)).toBe("ok")
+      expect(yield* sql`SELECT role FROM users WHERE id = ${ada}`).toEqual([{ role: "admin" }])
+    }),
+  )
+})
+
+/** What leaves the site with one admin fewer. */
+const fewerAdmins = [
+  { what: "disable", take: (a: Authorized<"admin">, id: UserId) => admin((s) => s.setDisabled(a, id, true, home)) },
+  {
+    what: "make a learner",
+    take: (a: Authorized<"admin">, id: UserId) => admin((s) => s.setRole(a, id, "user", home)),
+  },
+]
+
+describe.each(fewerAdmins)("the last admin, to $what", ({ take }) => {
   const byTheSite = { _tag: "StillNeeded", by: "site" }
 
-  test("cannot be disabled, and an admin who cannot get in does not count", () =>
+  test("is refused, and an admin who cannot get in does not count", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const a = yield* root
-      const disable = (id: UserId) => admin((s) => s.setDisabled(a, id, true, home))
+      const go = take(a, a.userId)
       yield* join("ada")
-      expect(yield* Effect.flip(disable(a.userId))).toMatchObject(byTheSite)
+      expect(yield* Effect.flip(go)).toMatchObject(byTheSite)
       yield* join("second", "admin")
       yield* sql`UPDATE users SET password_hash = NULL WHERE username = 'second'`
-      expect(yield* Effect.flip(disable(a.userId))).toMatchObject(byTheSite)
+      expect(yield* Effect.flip(go)).toMatchObject(byTheSite)
       yield* sql`UPDATE users SET password_hash = 'set', disabled = 1 WHERE username = 'second'`
-      expect(yield* Effect.flip(disable(a.userId))).toMatchObject(byTheSite)
-      expect(yield* alive(yield* signInAs("root"))).toBe("ok")
+      expect(yield* Effect.flip(go)).toMatchObject(byTheSite)
+      expect(yield* outcome(asAdmin(yield* signInAs("root")))).toBe("ok")
       yield* sql`UPDATE users SET disabled = 0 WHERE username = 'second'`
-      expect(yield* outcome(disable(a.userId))).toBe("ok")
+      expect(yield* outcome(go)).toBe("ok")
     }))
 
   testWith({ adminRequireSso: true })("needs single sign-on to count where admin work needs it", () =>
@@ -209,10 +284,10 @@ describe("the last admin", () => {
       yield* sql`UPDATE sessions SET method = 'oidc'`
       yield* link("root")
       const a = yield* asAdmin(token)
-      const disable = admin((s) => s.setDisabled(a, a.userId, true, home))
-      expect(yield* Effect.flip(disable)).toMatchObject(byTheSite)
+      const go = take(a, a.userId)
+      expect(yield* Effect.flip(go)).toMatchObject(byTheSite)
       yield* link("second")
-      expect(yield* outcome(disable)).toBe("ok")
+      expect(yield* outcome(go)).toBe("ok")
     }),
   )
 })
@@ -232,10 +307,12 @@ describe("the audit log", () => {
       yield* admin((s) => s.removeTotp(a, ada, there))
       yield* admin((s) => s.setDisabled(a, ada, true, there))
       yield* admin((s) => s.setDisabled(a, ada, false, there))
+      yield* admin((s) => s.setRole(a, ada, "admin", there))
       const log = yield* admin((s) => s.auditLog(a, null))
       const line = ({ action, actor, subject, network, detail }: (typeof log.items)[number]) =>
         `${action} ${actor} ${subject} ${network} ${JSON.stringify(detail)}`
-      expect(log.items.slice(0, 6).map(line)).toEqual([
+      expect(log.items.slice(0, 7).map(line)).toEqual([
+        'role-changed root ada 203.0.113.0/24 {"role":"admin"}',
         "user-enabled root ada 203.0.113.0/24 {}",
         "user-disabled root ada 203.0.113.0/24 {}",
         "totp-disabled root ada 203.0.113.0/24 {}",
