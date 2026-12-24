@@ -6,7 +6,7 @@ import type { Page } from "playwright"
 import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { client, startIssuer } from "../../packages/infra/test/issuer.ts"
 import { carry, cookieOf, forms, heading, linkFrom, local, seed, setupLink, withDatabase } from "./accounts.ts"
-import { step, useApp } from "./app.ts"
+import { fromAccountMenu, step, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
 import { bodyOf, own, raw, serverFunctions } from "./raw.ts"
 
@@ -52,7 +52,7 @@ describe("with single sign-on and passwords", () => {
     expect(await cookieOf(admin)).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax" })
     expect(await ticket(admin)).toBeUndefined()
 
-    await admin.getByRole("link", { name: "Admin" }).click()
+    await fromAccountMenu(admin, "Admin")
     await heading(admin, "Users")
     await admin.getByRole("link", { name: "Invites" }).click()
     await forms(admin).press("Invite a learner")
@@ -66,7 +66,9 @@ describe("with single sign-on and passwords", () => {
     await forms(learner).field("Username").fill("bob")
     await forms(learner).press("Continue with Example ID")
     await heading(learner, "Your courses")
-    expect(await learner.getByRole("link", { name: "Admin" }).count()).toBe(0)
+    await learner.getByRole("button", { name: "Account" }).click()
+    await learner.getByRole("menuitem", { name: "Settings" }).waitFor()
+    expect(await learner.getByRole("menuitem", { name: "Admin" }).count()).toBe(0)
 
     await learner.goto(`${app.server().origin}/settings`)
     await forms(learner).press("Sign out")

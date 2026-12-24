@@ -172,6 +172,15 @@ export const setVim = async (page: Page, on: boolean): Promise<void> => {
   await settings.close()
 }
 
+/** Opens the account menu and chooses in it. */
+export const fromAccountMenu = async (page: Page, name: string): Promise<void> => {
+  await page.getByRole("button", { name: "Account" }).click()
+  await page.getByRole("menuitem", { name, exact: true }).click()
+}
+
+/** A page's own links: the header has some of the same. */
+export const linkIn = (page: Page, name: string) => page.getByRole("main").getByRole("link", { name, exact: true })
+
 /** An exercise as a learner sees it. */
 export const exercise = (page: Page) => {
   const code = page.getByRole("region", { name: "Your code" })

@@ -15,12 +15,35 @@ const vim = (keys: string) => async (page: Page) => {
   await page.locator(".cm-content").first().click()
   await press(page, keys)
 }
+const palette = (query: string) => async (page: Page) => {
+  await page.keyboard.press("Control+k")
+  await page.getByRole("option").first().waitFor()
+  await page.keyboard.type(query)
+}
 const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page: Page) => Promise<void>]> = [
   ["home", "/", nothing],
   ["course", "/courses/rust-fundamentals", nothing],
   ["credits", "/credits", nothing],
   ["settings", "/settings", nothing],
   ["not found", "/nope", nothing],
+  [
+    "the account menu",
+    step("arithmetic", "fibonacci"),
+    async (page) => {
+      await page.getByRole("button", { name: "Account" }).click()
+      await page.getByRole("menu").waitFor()
+    },
+  ],
+  ["the palette", step("arithmetic", "fibonacci"), palette("")],
+  ["the palette with results", "/", palette("type")],
+  [
+    "the palette without a result",
+    "/",
+    async (page) => {
+      await palette("zebra")(page)
+      await page.getByText("Nothing has “zebra” in its name").waitFor()
+    },
+  ],
   ["explainer with a table", step("values", "values"), nothing],
   [
     "explainer after a run",

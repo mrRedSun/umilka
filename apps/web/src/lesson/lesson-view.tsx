@@ -4,20 +4,18 @@ import type { StepSlot } from "@workspace/app"
 import type { StepId, StepStatus } from "@workspace/domain"
 import { useEffect, useRef } from "react"
 import { LessonCredits } from "../components/attribution.tsx"
-import { SiteFooter, SiteHeader } from "../components/shell.tsx"
+import { SiteFooter } from "../components/shell.tsx"
 import { State, StateIcon } from "../components/state.tsx"
-import { Toaster } from "../components/ui/toast.tsx"
+import { dismissToast } from "../components/ui/toast.tsx"
 import { Tooltip, TooltipProvider } from "../components/ui/tooltip.tsx"
 import { VimModeProvider } from "../editor/vim-mode.tsx"
 import { cn } from "../lib/cn.ts"
 import { plural } from "../lib/plural.ts"
 import { StepHost } from "../steps/index.tsx"
-import { isDone } from "../steps/types.ts"
+import { isDone, kindWords } from "../steps/types.ts"
 import { progressOf, statusWords } from "./status.tsx"
 import { TechnologyProvider } from "./technology.tsx"
 import type { Lesson } from "./use-lesson.ts"
-
-const kinds = { explainer: "Read", exercise: "Exercise", quiz: "Quiz" } as const
 
 export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; readonly current: StepSlot }) => {
   const { page, statusOf, recallOf, record } = lesson
@@ -58,6 +56,9 @@ export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; reado
     title.current?.focus({ preventScroll: true })
   }, [id])
 
+  // What it offers to take back is in this lesson.
+  useEffect(() => dismissToast, [])
+
   const status = statusOf(current)
   const words = statusWords(status)
   const heading = (
@@ -73,7 +74,7 @@ export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; reado
         </section>
       )}
       <p className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className="font-bold">{kinds[current.view._tag]}</span>
+        <span className="font-bold">{kindWords[current.view._tag]}</span>
         {words !== null && <State is={progressOf(status)}>{words}</State>}
       </p>
       <h1 ref={title} tabIndex={-1} className="mt-2 outline-none">
@@ -89,17 +90,6 @@ export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; reado
 
   return (
     <TechnologyProvider id={course.technology}>
-      <SiteHeader>
-        <Link to="/courses/$courseId" params={{ courseId: course.id }} className="link">
-          {course.title}
-        </Link>
-        <span className="max-sm:hidden">
-          <span aria-hidden="true" className="px-2">
-            ›
-          </span>
-          {page.lesson.title}
-        </span>
-      </SiteHeader>
       <LessonProgress lesson={lesson} index={index} />
       <VimModeProvider stored={page.editor.vimMode}>
         <main id="main" tabIndex={-1} className="outline-none">
@@ -122,7 +112,6 @@ export const LessonView = ({ lesson, current }: { readonly lesson: Lesson; reado
         </div>
         <SiteFooter className="max-w-2xl sm:px-4" />
       </div>
-      <Toaster />
     </TechnologyProvider>
   )
 }
@@ -238,7 +227,7 @@ const StepNote = ({
 }) => {
   const words = statusWords(status)
   if (here) return <span className="shrink-0 font-bold">You are here</span>
-  if (words === null) return <span className="shrink-0 text-muted-foreground">{kinds[slot.view._tag]}</span>
+  if (words === null) return <span className="shrink-0 text-muted-foreground">{kindWords[slot.view._tag]}</span>
   return (
     <State is={progressOf(status)} className="shrink-0">
       {words}
