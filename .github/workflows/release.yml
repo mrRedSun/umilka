@@ -1,0 +1,140 @@
+# Publishes a release to the private packages on ghcr.io: docs/RELEASES.md. A tag vX.Y.Z on main starts it,
+# and nothing else does: no pull request, no branch and no button.
+#
+#   version → checks (all of ci.yml, and the images) → finished → publish → draft
+#
+# A job runs only when the ones before it passed, so a failing check or a serious finding publishes nothing.
+# `publish` alone may write packages. It installs no dependency and builds nothing.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: tag
+        name: The tag is a version, and its commit is on main
+        run: |
+          [[ "$GITHUB_REF" =~ ^refs/tags/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]] ||
+            { echo "::error::$GITHUB_REF is not a tag like v1.2.3"; exit 1; }
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+          commit="$(git rev-parse HEAD)"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          git merge-base --is-ancestor "$commit" origin/main ||
+            { echo "::error::$commit is not on main, so nobody reviewed it"; exit 1; }
+
+  checks:
+    needs: version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  # ci.yml tests images that its jobs build themselves. These are the files that get published.
+  finished:
+    needs: checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        run: ["check:deploy", "check:nsjail --project bombs --project sandbox"]
+    env:
+      TEST_APP_IMAGE: umilka-app:finished
+      TEST_COMPILER_IMAGE: umilka-compiler:finished
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+        if: startsWith(matrix.run, 'check:deploy')
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+          path: images
+      - run: node tools/release/load.ts images finished
+      - name: Load the jail's AppArmor profile, as the VM does
+        run: sudo apparmor_parser --replace deploy/compiler/apparmor.profile
+      - run: pnpm ${{ matrix.run }}
+
+  publish:
+    needs: [version, finished]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      published: ${{ steps.push.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: images
+          path: images
+      - id: push
+        run: |
+          node tools/release/publish.ts images "$VERSION" "$COMMIT"
+          echo "published=$(tr -d '\n' < images/published.json)" >> "$GITHUB_OUTPUT"
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          COMMIT: ${{ needs.version.outputs.commit }}
+          GITHUB_TOKEN: ${{ github.token }}
+
+  # A draft, which only people who can write to the repository see. A person reads it and publishes it.
+  draft:
+    needs: [version, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: |
+          echo "$PUBLISHED" > published.json
+          node tools/release/notes.ts published.json "$VERSION" "$COMMIT" | tee notes.md
+          gh release view "v$VERSION" > /dev/null 2>&1 ||
+            gh release create "v$VERSION" --draft --verify-tag --title "umilka $VERSION" --notes-file notes.md
+        env:
+          PUBLISHED: ${{ needs.publish.outputs.published }}
+          VERSION: ${{ needs.version.outputs.version }}
+          COMMIT: ${{ needs.version.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}

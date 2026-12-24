@@ -28,10 +28,14 @@ updates:
     commit-message:
       prefix: chore
   - package-ecosystem: docker
-    directory: /apps/compiler
+    directories: [/apps/compiler, /apps/web, /deploy]
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
     commit-message:
       prefix: chore
+    # Together: the build refuses two images that do not share their base.
+    groups:
+      images:
+        patterns: ["*"]
