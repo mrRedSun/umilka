@@ -132,7 +132,7 @@ apply() {
     docker compose up --detach --wait --force-recreate --pull never --quiet-pull ||
       { docker compose logs --no-log-prefix --tail 20; exit 1; }
     docker image prune --all --force > /dev/null"
-  check 0
+  check 30
 }
 
 # The certificate that the service shows, which is not always the one in here. One that has ended counts
@@ -141,7 +141,7 @@ fetch_certificate() {
   openssl s_client -connect "$MACHINE:8787" < /dev/null 2> /dev/null | openssl x509 2> /dev/null
 }
 
-# Waits so many seconds for the first healthy answer: after a restart it takes a moment.
+# Waits so many seconds for the first healthy answer: a busy machine or one that just started needs a moment.
 check() {
   say "Checking $MACHINE"
   local health
@@ -209,7 +209,7 @@ flock --nonblock 9 || fail "it is running already"
 case "$command" in
   update) update ;;
   apply) apply ;;
-  check) check 0 ;;
+  check) check 30 ;;
   nightly) nightly ;;
   token) new_token ;;
 esac
