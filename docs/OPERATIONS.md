@@ -147,9 +147,66 @@ journalctl -u umilka-backup.service -n 5
 docker compose run --rm backup copies           # what there is, the newest first
 ```
 
-A backup that fails leaves the unit in `systemctl --failed`. Nothing else tells you, so watch that.
+A backup that fails leaves the unit in `systemctl --failed`. To hear about it, set up a monitor.
 
-What the copies do not cover:
+### When a night has no good copy
+
+After a good copy the service can call an address. Any monitor will do that expects a regular call and
+raises the alarm when it does not come. So you also hear about a host that is off or a timer that was never
+enabled. Run the monitor on another machine, or have somebody run it for you.
+
+1. Tell the monitor to expect one call a day, and to raise the alarm after 26 hours without one. The timer
+   starts between 03:30 and 03:40 in the host's time zone, and a copy may take 15 minutes.
+2. Put the address it gives you into `backup-monitor.conf`, next to `compose.yaml`. Make the file first, so
+   that only root can ever read it, and use an editor, so that the address is not in the shell's history.
+
+   ```sh
+   install -m 0600 /dev/null backup-monitor.conf
+   editor backup-monitor.conf
+   ```
+
+   ```
+   url = "https://monitor.example.com/<secret>"
+   ```
+
+   It is a configuration file of `curl`, which the host needs. A monitor that wants a POST gets one more
+   line, `request = "POST"`.
+3. Start the service, and see that the call arrived.
+
+   ```sh
+   systemctl start umilka-backup.service
+   journalctl -u umilka-backup.service -n 5
+   ```
+
+Whoever has the address can report a good copy that does not exist, so it is a secret. It has a file of its
+own because the app's container gets everything in `.env`, and because `systemctl show` prints what a unit
+sets with `Environment=`. `curl` reads the file itself, so the address is not in the list of processes, and
+the log never has it. Without the file nothing is called.
+
+The service tries three times, 10 seconds each. If no call gets through, the backup still counts as good,
+and the log has one line: `The copy is good, but the call to the monitor failed: curl error <number>`. The
+usual numbers are 6 (the name is unknown), 7 (nothing listens there), 22 (the monitor answered with an
+error), 26 (the file is not as above) and 28 (no answer in time). The manual of `curl` has the others.
+
+When the alarm goes off:
+
+1. See what happened last, and when the timer runs next.
+
+   ```sh
+   systemctl list-timers umilka-backup.timer
+   journalctl -u umilka-backup.service --since -3days
+   ```
+
+2. If the log says that the copy is good but the call failed, there is a copy. Mend the address or the way
+   to the monitor.
+3. If the copy failed, the log says why. Look for a full disk (`df -h`), for Docker not running, and for a
+   change in `.env`. The older copies are still there.
+4. If there is no line for last night, the host was off or the timer is not enabled.
+5. Run `systemctl start umilka-backup.service`. A good copy makes the call, and the alarm ends.
+
+The call says that the copy was made and checked on this host. It does not say that it left the host.
+
+### What the copies do not cover
 
 - **This host.** They are in the volume `umilka-app_backups`, on the same disk. Take them off the host
   every day. The easiest way is a directory that your host's own backup already covers: make one that
@@ -261,6 +318,38 @@ previous version can read, and no test holds that.
 `docker compose ps` shows whether the app is healthy. The check asks `/healthz`, which reads from the
 database. A container that is unhealthy is not restarted by Docker; one that exits is. The compile
 service has a health check of its own and does not count here.
+
+### When the app is not healthy
+
+Point a monitor that polls an address at `https://<the app's address>/healthz`. The answer is `200` and `ok`
+while the app is healthy, and `503` when it cannot read its database or is stopping. It needs no sign-in and
+says nothing else. Run the monitor on another machine: it then also notices when the host, the proxy, the
+certificate or the network fails. Ask once a minute, wait up to 10 seconds, and raise the alarm after three
+failures in a row, because an upgrade takes the app away for a few seconds.
+
+When the alarm goes off:
+
+1. Ask the app on its host, without the proxy. Use the address in `APP_LISTEN` if you changed it.
+
+   ```sh
+   docker compose ps
+   curl -i http://127.0.0.1:3000/healthz
+   ```
+
+2. If that is `200`, the app is fine, and the fault is in front of it: the proxy, the certificate, the name
+   or the network.
+3. If it is not, read the log and look at the disk before you restart anything. A line that begins with
+   `cannot start:` says what is wrong.
+
+   ```sh
+   docker compose logs --since 1h app
+   df -h
+   ```
+
+4. Start it again: `docker compose restart app`. Docker does this by itself only for a container that exits.
+5. If it began with an upgrade, [go back](#go-back). If the database is damaged, [restore](#restore) a copy.
+
+### The log
 
 The app writes one JSON object per line to its log, and Docker keeps the last 50 MB of it. For
 example, everything that is not routine:
