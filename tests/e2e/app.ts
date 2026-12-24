@@ -172,6 +172,12 @@ export const setVim = async (page: Page, on: boolean): Promise<void> => {
   await settings.close()
 }
 
+/** Opens the account menu and chooses in it. */
+export const fromAccountMenu = async (page: Page, name: string): Promise<void> => {
+  await page.getByRole("button", { name: "Account" }).click()
+  await page.getByRole("menuitem", { name, exact: true }).click()
+}
+
 /** An exercise as a learner sees it. */
 export const exercise = (page: Page) => {
   const code = page.getByRole("region", { name: "Your code" })

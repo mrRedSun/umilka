@@ -13,7 +13,7 @@ import {
   setupLink,
   withDatabase,
 } from "./accounts.ts"
-import { exercise, step, useApp } from "./app.ts"
+import { exercise, fromAccountMenu, step, useApp } from "./app.ts"
 import { right } from "./programs.ts"
 import { raw } from "./raw.ts"
 
@@ -60,7 +60,7 @@ describe("from an empty server", () => {
     await work.next.waitFor()
 
     // TOTP, by typing the key into an authenticator.
-    await page.getByRole("link", { name: /^Settings/ }).click()
+    await fromAccountMenu(page, "Settings")
     await press("Turn on")
     await page.getByRole("img", { name: "QR code for your authenticator app" }).waitFor()
     const key = await page.locator("code").innerText()
@@ -217,8 +217,10 @@ describe("a session that ends in the middle of an exercise", () => {
     expect(drafts()).toHaveLength(1)
     await notice(page).getByRole("link").click()
     // Bob is signed in, so the page opens as his: without ada's code.
-    await page.getByRole("link", { name: "Settings: bob the learner" }).waitFor()
     await work.editor.waitFor()
+    await page.getByRole("button", { name: "Account" }).click()
+    await page.getByRole("menu").getByText("bob the learner").waitFor()
+    await page.keyboard.press("Escape")
     expect(await work.editor.innerText()).not.toContain("from ada")
     expect(drafts()).toEqual([{ username: "ada", files_json: JSON.stringify({ "main.rs": typed }) }])
   })

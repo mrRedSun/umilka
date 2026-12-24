@@ -15,8 +15,11 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
 /**
  * In bytes as they are sent: gzip, and fonts as they are. About five percent above the sizes of the day
  * they were set. A change that needs more says why, and raises them here.
+ *
+ * Raised for the header (issue #62): the account menu is on every page and brings Base UI's menu, 17 kB
+ * in a lesson with the header and the key of the palette. The palette's list is in "total" only.
  */
-const budgets = { total: 540_000, lesson: 275_000, styles: 10_500, fonts: 88_000 }
+const budgets = { total: 575_000, lesson: 292_000, styles: 11_000, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

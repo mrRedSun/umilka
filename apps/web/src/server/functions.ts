@@ -7,6 +7,7 @@ import { Execution, Learning } from "@workspace/app"
 import { Effect } from "effect"
 import {
   CompileRun,
+  GetContents,
   GetCourse,
   GetCourses,
   GetCredits,
@@ -23,6 +24,10 @@ import { SiteFiles } from "./runtime.ts"
 export const getCourses = createServerFn({ method: "POST" })
   .validator(decodeInput(GetCourses))
   .handler(serve(GetCourses, (_input, auth) => Learning.use((l) => l.courses(auth))))
+
+export const getContents = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetContents))
+  .handler(serve(GetContents, (_input, auth) => Learning.use((l) => l.contents(auth))))
 
 export const getCourse = createServerFn({ method: "POST" })
   .validator(decodeInput(GetCourse))

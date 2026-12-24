@@ -6,12 +6,16 @@ import { loadVisitor } from "../account/visitor.ts"
 import { favicon } from "../components/logo.tsx"
 import { Message, SkipLink } from "../components/shell.tsx"
 import { SignedOut } from "../components/signed-out.tsx"
-import { themeScript } from "../components/theme-toggle.tsx"
+import { SiteHeader } from "../components/site-header.tsx"
 import { Button, buttonVariants } from "../components/ui/button.tsx"
+import { Toaster } from "../components/ui/toast.tsx"
 import mono from "../fonts/mono.woff2?url"
 import sans from "../fonts/sans.woff2?url"
+import { usePageStart } from "../lib/page-start.ts"
 import { pageTitle } from "../lib/page-title.ts"
+import { themeScript } from "../lib/theme.ts"
 import { page, useVisitor } from "../lib/visitor.ts"
+import { PaletteProvider } from "../palette/palette.tsx"
 import styles from "../styles.css?url"
 
 const font = (href: string) =>
@@ -53,27 +57,40 @@ function Root() {
   useLayoutEffect(() => {
     page.learner = username
   }, [username])
+  usePageStart()
   return (
-    <>
-      <SignedOut />
+    <Frame>
       <Outlet />
-    </>
+    </Frame>
   )
 }
 
+/** What stays while the page changes. */
+const Frame = ({ children }: { readonly children: ReactNode }) => (
+  <PaletteProvider>
+    <SignedOut />
+    <SiteHeader />
+    {children}
+    <Toaster />
+  </PaletteProvider>
+)
+
 function Broken() {
   const router = useRouter()
+  // It stands in the place of the whole root, so it brings the frame along.
   return (
-    <Message
-      title="This page did not load"
-      action={
-        <Button variant="primary" onClick={() => void router.invalidate()}>
-          Try again
-        </Button>
-      }
-    >
-      <p>Something went wrong on our side. Your progress and your code are saved.</p>
-    </Message>
+    <Frame>
+      <Message
+        title="This page did not load"
+        action={
+          <Button variant="primary" onClick={() => void router.invalidate()}>
+            Try again
+          </Button>
+        }
+      >
+        <p>Something went wrong on our side. Your progress and your code are saved.</p>
+      </Message>
+    </Frame>
   )
 }
 

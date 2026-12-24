@@ -3,6 +3,7 @@ import { useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
+import { usePageActions } from "../palette/page-actions.ts"
 import { isDone, type StepRenderer } from "./types.ts"
 
 export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status, send, next }) => {
@@ -16,6 +17,8 @@ export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status
     setBusy(false)
     if (!sent.ok) setProblem(sent.message)
   }
+  const label = next.label === "Next step" ? "Continue" : next.label
+  usePageActions(busy ? [] : [{ title: label, run: () => void proceed() }])
   return (
     <>
       <div className="lesson-content mx-auto max-w-2xl px-4 pb-16">
@@ -29,7 +32,7 @@ export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status
         }
       >
         <Button variant="primary" inactive={busy} aria-busy={busy || undefined} onClick={proceed}>
-          {next.label === "Next step" ? "Continue" : next.label}
+          {label}
         </Button>
       </StepBar>
     </>

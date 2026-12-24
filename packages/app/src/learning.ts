@@ -25,7 +25,14 @@ import type { Authorized } from "./authorized.ts"
 import { admitSource, locateExercise, locateStep } from "./locate.ts"
 import { measure } from "./metrics.ts"
 import { Courses, LearningStore, type ProgressKey, Technologies } from "./ports.ts"
-import { type CourseOverview, type CourseSummary, Learning, type LessonPage, NotFound } from "./services.ts"
+import {
+  type CourseContents,
+  type CourseOverview,
+  type CourseSummary,
+  Learning,
+  type LessonPage,
+  NotFound,
+} from "./services.ts"
 
 const decodeExerciseEvidence = Schema.decodeUnknownOption(Exercise.evidence)
 
@@ -42,12 +49,28 @@ const resumeOf = (index: CourseIndex, { resume }: CourseTally): CourseSummary["r
       }
 }
 
+const contentsOf = ({ course }: CourseIndex): CourseContents => ({
+  id: course.id,
+  title: course.title,
+  lessons: course.modules.flatMap((module) =>
+    module.lessons.map((lesson) => ({
+      id: lesson.id,
+      title: lesson.title,
+      module: module.title,
+      steps: lesson.steps.map(({ id, title, _tag }) => ({ id, title, kind: _tag })),
+    })),
+  ),
+})
+
 export const LearningLive: Layer.Layer<Learning, never, Courses | LearningStore | Technologies> = Layer.effect(
   Learning,
   Effect.gen(function* () {
     const { catalog, diagrams } = yield* Courses
     const store = yield* LearningStore
     const technologies = yield* Technologies
+
+    /** The catalog does not change while the app runs. */
+    const contents = [...catalog.values()].map(contentsOf)
 
     const courseIndex = (id: CourseId) =>
       Effect.fromNullishOr(catalog.get(id)).pipe(Effect.mapError(() => new NotFound({ what: "course" })))
@@ -190,6 +213,10 @@ export const LearningLive: Layer.Layer<Learning, never, Courses | LearningStore 
             resume: resumeOf(index, tally),
           })),
         ),
+
+      names: Effect.succeed(contents.map(({ id, title }) => ({ id, title }))),
+
+      contents: () => Effect.succeed(contents),
 
       credits: Effect.sync(() =>
         [...catalog.values()].flatMap(({ course }) =>

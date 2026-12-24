@@ -1,0 +1,26 @@
+/** What can be done on the page that is open. The palette lists it, and its keys work wherever the focus is. */
+import { useEffect, useRef } from "react"
+import type { Shortcut } from "../lib/keyboard.ts"
+
+export interface PageAction {
+  readonly title: string
+  readonly shortcut?: Shortcut
+  readonly run: () => void
+}
+
+const shown = new Set<{ readonly current: ReadonlyArray<PageAction> }>()
+
+/** For as long as the component is on the page. */
+export const usePageActions = (actions: ReadonlyArray<PageAction>): void => {
+  const latest = useRef(actions)
+  useEffect(() => {
+    latest.current = actions
+  })
+  useEffect(() => {
+    shown.add(latest)
+    return () => void shown.delete(latest)
+  }, [])
+}
+
+/** A page's own come before those of its parts, whose effects ran earlier. */
+export const pageActions = (): ReadonlyArray<PageAction> => [...shown].reverse().flatMap(({ current }) => current)

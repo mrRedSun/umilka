@@ -1,5 +1,6 @@
 /** shadcn/ui's dropdown menu on Base UI: a button, and what it opens. */
 import { Menu as Base } from "@base-ui/react/menu"
+import { Check } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { cn } from "../../lib/cn.ts"
 
@@ -46,6 +47,30 @@ export const MenuLink = ({
   ...props
 }: Omit<Base.LinkItem.Props, "className"> & { readonly className?: string }) => (
   <Base.LinkItem closeOnClick className={cn(item, className)} {...props} />
+)
+
+/** One of several that exclude each other. Choosing leaves the menu open, so its effect can be seen. */
+export const MenuChoice = <Value extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  readonly label: string
+  readonly value: Value
+  readonly onChange: (value: Value) => void
+  readonly options: ReadonlyArray<{ readonly value: Value; readonly content: ReactNode }>
+}) => (
+  <Base.RadioGroup value={value} onValueChange={(next: Value) => onChange(next)} aria-label={label}>
+    {options.map((option) => (
+      <Base.RadioItem key={option.value} value={option.value} className={item}>
+        {option.content}
+        <Base.RadioItemIndicator className="ml-auto">
+          <Check aria-hidden="true" className="size-4.5" />
+        </Base.RadioItemIndicator>
+      </Base.RadioItem>
+    ))}
+  </Base.RadioGroup>
 )
 
 export const MenuSeparator = () => <Base.Separator className="mx-3 my-1.5 h-px bg-border" />
