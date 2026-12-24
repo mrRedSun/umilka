@@ -1,5 +1,5 @@
 /** Two small pieces of compile admission: one compile per key, and a bounded queue for the slots. */
-import { Effect, Fiber, Scope, Semaphore } from "effect"
+import { Clock, Effect, Fiber, Scope, Semaphore } from "effect"
 
 /**
  * Concurrent callers with the same key share one run. The run belongs to none of them: it goes on
@@ -35,19 +35,28 @@ export const makeSingleFlight = <Key, A, E>(): Effect.Effect<
       )
   })
 
+/** How somebody got their slot. */
+export interface Place {
+  /** How many waited when they came, themselves included. */
+  readonly queued: number
+  readonly waitMs: number
+}
+
 /** At most `concurrency` at once and `queue` waiting. The next one gets `full` instead of a place. */
 export const makeBoundedQueue = <E>(options: {
   readonly concurrency: number
   readonly queue: number
   readonly full: () => E
-}): Effect.Effect<<A, E1, R>(effect: Effect.Effect<A, E1, R>) => Effect.Effect<A, E | E1, R>> =>
+}): Effect.Effect<<A, E1, R>(run: (place: Place) => Effect.Effect<A, E1, R>) => Effect.Effect<A, E | E1, R>> =>
   Effect.map(Semaphore.make(options.concurrency), (slots) => {
     let inside = 0
-    return <A, E1, R>(effect: Effect.Effect<A, E1, R>) =>
-      Effect.suspend((): Effect.Effect<A, E | E1, R> => {
+    return <A, E1, R>(run: (place: Place) => Effect.Effect<A, E1, R>) =>
+      Effect.flatMap(Clock.currentTimeMillis, (cameAt): Effect.Effect<A, E | E1, R> => {
         if (inside >= options.concurrency + options.queue) return Effect.fail(options.full())
         inside += 1
-        return Semaphore.withPermit(slots, effect).pipe(
+        const queued = Math.max(0, inside - options.concurrency)
+        const enter = Effect.flatMap(Clock.currentTimeMillis, (now) => run({ queued, waitMs: now - cameAt }))
+        return Semaphore.withPermit(slots, enter).pipe(
           Effect.ensuring(
             Effect.sync(() => {
               inside -= 1
