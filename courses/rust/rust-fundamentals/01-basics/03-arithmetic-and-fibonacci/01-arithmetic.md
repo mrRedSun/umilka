@@ -19,14 +19,15 @@ fn main() {
 ```
 
 This is the first function other than `main` you have seen, but the meaning should be clear:
-it takes three integers and returns an integer. Functions are covered in more detail later.
-Arithmetic works much like in other languages, with similar precedence.
+it takes [three integers](<code:a: i32, b: i32, c: i32>) and returns an integer. Functions are
+covered in more detail later. Arithmetic works much like in other languages, with similar
+precedence.
 
 What about integer overflow? In C and C++, overflow of _signed_ integers is undefined
-behaviour. In Rust, it is defined. Here is the same program with `i16`, which is too small
-for the result:
+behaviour. In Rust, it is defined. Here is [the same program with `i16`](block:overflow), which is
+too small for the result:
 
-```rust,editable,should_panic
+```rust,editable,should_panic,name=overflow
 # // Copyright 2023 Google LLC
 # // SPDX-License-Identifier: Apache-2.0
 # // Modified from Comprehensive Rust (src/types-and-values/arithmetic.md): i32 changed to i16 to show
@@ -41,9 +42,10 @@ fn main() {
 }
 ```
 
-Programs on this platform are built like a debug build, so the overflow is checked and the
-program panics. A release build would wrap around instead. Rust also offers explicit
-overflowing, saturating and wrapping arithmetic through methods, for example
+Programs on this platform are built like a debug build, so
+[the overflow](<code:a * b + b * c + c * a>) is checked and the program panics. A release build
+would wrap around instead. Rust also offers explicit overflowing, saturating and wrapping
+arithmetic through methods, for example
 `(a * b).saturating_add(b * c).saturating_add(c * a)`.
 
 :::details{summary="More to explore"}

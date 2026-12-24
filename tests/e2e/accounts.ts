@@ -43,7 +43,13 @@ let made = 0
 export const seed = (
   app: TestApp,
   username: string,
-  more: { readonly role?: "admin" | "user"; readonly expiresIn?: number; readonly disabled?: boolean } = {},
+  more: {
+    readonly role?: "admin" | "user"
+    readonly expiresIn?: number
+    readonly disabled?: boolean
+    /** How the session began. */
+    readonly method?: "password" | "oidc"
+  } = {},
 ): string => {
   const token = randomBytes(32).toString("base64url")
   const id = `01ARZ3NDEKTSV4RRFFQ69G${String(++made).padStart(4, "0")}`
@@ -55,10 +61,14 @@ export const seed = (
       )
       .run(id, username, `${username} the learner`, phc, more.role ?? "user", more.disabled ? 1 : 0, now)
     database
-      .prepare(
-        "INSERT INTO sessions (token_hash, user_id, method, created_at, expires_at) VALUES (?, ?, 'password', ?, ?)",
+      .prepare("INSERT INTO sessions (token_hash, user_id, method, created_at, expires_at) VALUES (?, ?, ?, ?, ?)")
+      .run(
+        createHash("sha256").update(token).digest(),
+        id,
+        more.method ?? "password",
+        now,
+        now + (more.expiresIn ?? 3_600_000),
       )
-      .run(createHash("sha256").update(token).digest(), id, now, now + (more.expiresIn ?? 3_600_000))
   })
   return token
 }
@@ -95,6 +105,14 @@ export const setupLink = (app: TestApp): string => {
   if (found === undefined) throw new Error("no setup link was logged")
   return found
 }
+
+/** The path of a link, for `visit`. */
+export const local = (link: string): string => {
+  const { pathname, hash } = new URL(link)
+  return `${pathname}${hash}`
+}
+export const heading = (page: Page, name: string): Promise<void> =>
+  page.getByRole("heading", { name, exact: true }).waitFor()
 
 /** The account forms, as a person finds them. */
 export const forms = (page: Page) => {

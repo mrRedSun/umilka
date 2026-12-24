@@ -21,8 +21,11 @@ export const layers: Readonly<Record<string, Layer>> = {
     outside: {
       effect: "anywhere",
       // Service interfaces for hashing and randomness, ports like our own: infra picks what runs them.
-      "effect/crypto": ["src/accounts.ts", "src/auth.ts", "src/tokens.ts", "src/totp.ts"],
-      "effect/encoding": ["src/tokens.ts"],
+      "effect/crypto": [
+        ...["src/accounts.ts", "src/administration.ts", "src/auth.ts", "src/single-sign-on.ts"],
+        ...["src/tokens.ts", "src/totp.ts"],
+      ],
+      "effect/encoding": ["src/single-sign-on.ts", "src/tokens.ts"],
     },
   },
   "@workspace/compiler-protocol": {
@@ -72,7 +75,7 @@ export const layers: Readonly<Record<string, Layer>> = {
       "@workspace/brand": "anywhere",
       "@workspace/domain": "anywhere",
       "@workspace/app": "anywhere",
-      "@workspace/infra": ["src/server/runtime.ts", "scripts/accounts.ts"],
+      "@workspace/infra": ["src/server/runtime.ts", "scripts/accounts.ts", "scripts/database.ts"],
       "@workspace/runner": "anywhere",
       "@workspace/tech-rust": ["src/technologies.ts", "src/technologies.client.ts"],
       // The content CLI is run from here, because it needs the technology registry.

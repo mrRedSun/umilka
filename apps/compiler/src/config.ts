@@ -1,4 +1,5 @@
 /** Configuration from the environment, checked before anything starts. */
+import type { SandboxFault } from "@workspace/compiler-protocol"
 import { Config, Data, Effect, Redacted, Schema } from "effect"
 
 const AppEnv = Config.Literals(["production", "development"], "APP_ENV").pipe(Config.withDefault("production"))
@@ -23,13 +24,14 @@ const ServiceVariables = Config.all({
 
 export class ConfigRefused extends Data.TaggedError("ConfigRefused")<{ readonly message: string }> {}
 
+/** A jail that cannot work, as a reason not to start. */
+export const orRefuseToStart = <A, R>(ready: Effect.Effect<A, SandboxFault, R>): Effect.Effect<A, ConfigRefused, R> =>
+  Effect.mapError(ready, ({ detail }) => new ConfigRefused({ message: detail }))
+
 /** The rules between variables. The dev jail keeps nothing confidential, so production refuses it. */
 export const serviceConfig = Effect.gen(function* () {
   const config = yield* ServiceVariables
-  if (config.jail === "nsjail") {
-    return yield* new ConfigRefused({ message: "JAIL=nsjail: that jail is not built yet (docs/PLAN.md, phase 8)" })
-  }
-  if (config.appEnv === "production") {
+  if (config.jail === "dev" && config.appEnv === "production") {
     return yield* new ConfigRefused({ message: "JAIL=dev isolates nothing and is refused with APP_ENV=production" })
   }
   if (Redacted.value(config.token).length < 32) {
@@ -39,14 +41,14 @@ export const serviceConfig = Effect.gen(function* () {
 })
 export type ServiceConfig = Effect.Success<typeof serviceConfig>
 
-/** The dev jail's own process. It takes no token, and refuses to start when it can see one. */
-export const jailHostConfig = Effect.gen(function* () {
+/** The jail's own process. It takes no token, and refuses to start when it can see one. */
+export const jailHostConfig = Effect.fnUntraced(function* (kind: ServiceConfig["jail"]) {
   const config = yield* Config.all({
     appEnv: AppEnv,
     socketPath: SocketPath,
     token: Config.option(Config.String("COMPILER_TOKEN")),
   })
-  if (config.appEnv === "production") {
+  if (kind === "dev" && config.appEnv === "production") {
     return yield* new ConfigRefused({ message: "the dev jail is refused with APP_ENV=production" })
   }
   if (config.token._tag === "Some") {

@@ -7,6 +7,8 @@
  *   PORT=3000            the port
  *   HOST=127.0.0.1       the address to listen on
  *   PUBLIC_ORIGIN        the address in the browser; needed when HOST is 0.0.0.0
+ *   OIDC_ISSUER, OIDC_CLIENT_ID, OIDC_CLIENT_SECRET, OIDC_LABEL, ADMIN_REQUIRE_SSO, PASSWORD_LOGIN
+ *                        as in docs/DESIGN.md; without an issuer an admin needs no single sign-on
  */
 import { type ChildProcess, execFile, spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
@@ -38,6 +40,8 @@ export interface AppOptions {
   readonly catalogDir: string
   readonly compiler: CompilerAddress
   readonly authMode?: "dev-learner" | "accounts"
+  /** More variables for the app, such as the identity provider's. */
+  readonly settings?: Readonly<Record<string, string>>
   /** Gets every line the app logs. */
   readonly onLog: (line: string) => void
 }
@@ -101,7 +105,17 @@ export const startSandbox = async (project: string, slots = 2): Promise<Sandbox>
 }
 
 export const startApp = async (options: AppOptions): Promise<App> => {
-  const { host, port, publicOrigin, dataDir, catalogDir, compiler, authMode = "dev-learner", onLog } = options
+  const {
+    host,
+    port,
+    publicOrigin,
+    dataDir,
+    catalogDir,
+    compiler,
+    authMode = "dev-learner",
+    settings = {},
+    onLog,
+  } = options
   let app: ChildProcess | null = null
   const start = async () => {
     mkdirSync(dataDir, { recursive: true })
@@ -124,6 +138,9 @@ export const startApp = async (options: AppOptions): Promise<App> => {
         SECRET_KEY: secretKeyIn(dataDir),
         COMPILER_URL: compiler.url,
         COMPILER_TOKEN: compiler.token,
+        // Its default is true, and that is refused where there is no single sign-on.
+        ...(settings.OIDC_ISSUER === undefined ? { ADMIN_REQUIRE_SSO: "false" } : {}),
+        ...settings,
       },
     })
     app = child
@@ -180,6 +197,11 @@ export const originFor = (host: string, port: number, given: string | undefined)
 /** Where `pnpm dev:stack` keeps its database. */
 export const devDataDir = join(root, "data", "dev")
 
+const passedOn = [
+  ...["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_LABEL", "NODE_EXTRA_CA_CERTS"],
+  ...["ADMIN_REQUIRE_SSO", "PASSWORD_LOGIN"],
+]
+
 /** The app's log is JSON. The one line a person has to act on is shown as text too. */
 const setupLink = (line: string): string | null => {
   if (!line.includes("setupUrl")) return null
@@ -193,6 +215,9 @@ if (import.meta.main) {
     if (AUTH_MODE !== "dev-learner" && AUTH_MODE !== "accounts") {
       throw new Error("AUTH_MODE is dev-learner or accounts")
     }
+    const settings = Object.fromEntries(
+      passedOn.flatMap((name) => [[name, process.env[name] ?? ""]].filter(([, v]) => v)),
+    )
     const port = Number(PORT)
     const publicOrigin = originFor(host, port, PUBLIC_ORIGIN)
     if (AUTH_MODE === "dev-learner" && host !== "127.0.0.1" && host !== "localhost") {
@@ -206,7 +231,16 @@ if (import.meta.main) {
     const sandbox = await startSandbox("umilka-dev")
     let setup: string | null = null
     const app = await startApp({
-      ...{ host, port, publicOrigin, catalogDir, compiler: sandbox, dataDir: devDataDir, authMode: AUTH_MODE },
+      ...{
+        host,
+        port,
+        publicOrigin,
+        catalogDir,
+        compiler: sandbox,
+        dataDir: devDataDir,
+        authMode: AUTH_MODE,
+        settings,
+      },
       onLog: (line) => {
         setup = setupLink(line) ?? setup
         say(line)

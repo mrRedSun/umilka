@@ -44,7 +44,7 @@ export const exercise = Schema.decodeUnknownSync(Exercise.step)({
   _tag: "exercise",
   id: "fibonacci",
   title: "Exercise: Fibonacci",
-  instructions: text("Write fib."),
+  instructions: { background: text("The next number is the sum of the previous two."), task: text("Write fib.") },
   mode: "program",
   starter: { "main.rs": "fn fib() { todo!() }", "util.rs": "pub fn helper() {}" },
   solution: { "main.rs": "SECRET-solution", "util.rs": "pub fn helper() {}" },
@@ -124,6 +124,7 @@ export const quiz = Schema.decodeUnknownSync(Quiz.step)({
       prompt: text("What does it print?"),
       explanation: text("SECRET-explanation-4"),
       code: encodedCode("println!()"),
+      codeTitle: "Printing nothing",
       options: [
         { id: "a", text: text("255"), feedback: null },
         { id: "b", text: text("0"), feedback: text("SECRET-feedback-b") },
@@ -189,7 +190,8 @@ export const kindCases: { readonly [T in StepKindTag]: KindCase<T> } = {
     steps: Arbitrary.map(
       Arbitrary.all({
         title: Arbitrary.schema(Schema.NonEmptyString),
-        instructions: Arbitrary.schema(Doc),
+        background: Arbitrary.schema(Doc),
+        task: Arbitrary.schema(Doc),
         source: Arbitrary.schema(Schema.String),
         solution: Arbitrary.schema(Schema.String),
         hints: oneOf([[], [text("1")], [text("1"), text("2"), text("3")]]),
@@ -199,10 +201,10 @@ export const kindCases: { readonly [T in StepKindTag]: KindCase<T> } = {
           [exercise.checks.items[2] ?? exercise.checks.items[0], exercise.checks.items[0]],
         ] as const),
       }),
-      ({ title, instructions, source, solution, hints, items }) => ({
+      ({ title, background, task, source, solution, hints, items }) => ({
         ...exercise,
         title,
-        instructions,
+        instructions: { background, task },
         starter: { ...exercise.starter, "main.rs": source },
         solution: { ...exercise.starter, "main.rs": solution },
         hints,

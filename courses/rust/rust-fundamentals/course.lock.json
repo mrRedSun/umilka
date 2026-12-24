@@ -1,6 +1,6 @@
 {
   "course": "rust-fundamentals",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "steps": {
     "absolute-value": {
       "kind": "exercise",
@@ -19,7 +19,7 @@
     },
     "blocks-if-match-quiz": {
       "kind": "quiz",
-      "fingerprint": "7ddea86da44440a0f2a3a795826e5697e026fd69c0f80d74f6d6299a9a0cb99d",
+      "fingerprint": "72285bed85b539991feb91323a901dd8341ab164cc5309c9ad8357fc2692bc58",
       "status": "active"
     },
     "call-the-macro": {
@@ -44,7 +44,7 @@
     },
     "fibonacci-overflow": {
       "kind": "quiz",
-      "fingerprint": "f3d6c756a5019471dd463bc9c861662ed25de1960e6214bc41221b6c1fd57fe5",
+      "fingerprint": "f3393430e32c1d3477f790e8c920b9afeb2eb30dccc91012d3b8e82108cd6d57",
       "status": "active"
     },
     "fizzbuzz": {
@@ -89,7 +89,7 @@
     },
     "loops-quiz": {
       "kind": "quiz",
-      "fingerprint": "4d6dbc58422b4a74f269df192e400b2de6776a0871ba44958072ff14dc4ee58b",
+      "fingerprint": "36a2c57cd2de216ff68b6f44378cea042a9c7dbcf975d0d876f79fbbbad67b29",
       "status": "active"
     },
     "macros": {
@@ -124,7 +124,7 @@
     },
     "rust-and-this-page-quiz": {
       "kind": "quiz",
-      "fingerprint": "adeb39035eb000b79a7e68431feb218f26a29a9193cf1cc8a210c2ed743790db",
+      "fingerprint": "4da605ff14b1612251ab16cd14e4277c7697459299ab1ab5299de4f584a1c645",
       "status": "active"
     },
     "seconds-in-days": {
@@ -164,7 +164,7 @@
     },
     "values-quiz": {
       "kind": "quiz",
-      "fingerprint": "6e361815ff0da92130022e91450784ecd1c5a45ed9516e2a1a592672e30efde2",
+      "fingerprint": "6f2cdcef00a377bd6e362ad0b43b6d886f960e29b2f596aa88b73e38b8708da9",
       "status": "active"
     },
     "variables": {

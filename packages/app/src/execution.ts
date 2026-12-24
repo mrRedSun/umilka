@@ -37,10 +37,11 @@ import {
   type Technology,
   type TechnologyId,
 } from "@workspace/domain"
-import { Clock, Effect, Layer, Option, type Result } from "effect"
-import { makeBoundedQueue, makeSingleFlight } from "./admission.ts"
+import { Clock, Effect, Exit, Layer, Option, type Result } from "effect"
+import { makeBoundedQueue, makeSingleFlight, type Place } from "./admission.ts"
 import type { Authorized } from "./authorized.ts"
 import { admitSource, locateExercise } from "./locate.ts"
+import { measure } from "./metrics.ts"
 import {
   ArtifactStore,
   type CachedOutput,
@@ -100,6 +101,16 @@ const notCompiled = (output: NotCompiled, shown = (diagnostics: ReadonlyArray<Di
 
 const outcomes = { Compiled: "compiled", CompileFailed: "compile-failed", LimitExceeded: "limit-exceeded" } as const
 
+/** Around all of a Run or a Check, because more than one place in them refuses. */
+const measureRefusals =
+  (purpose: Purpose["purpose"]) =>
+  <A, E, R>(answer: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+    Effect.tapError(answer, (error) =>
+      error instanceof ExecutionRefused
+        ? measure({ event: "compile-refused", purpose, reason: error.reason })
+        : Effect.void,
+    )
+
 export const ExecutionLive = (
   options: ExecutionOptions,
 ): Layer.Layer<
@@ -120,9 +131,29 @@ export const ExecutionLive = (
       const shared = yield* makeSingleFlight<Digest, UnitOutput, ExecutionRefused>()
       const inSlot = yield* makeBoundedQueue({ concurrency: options.concurrency, queue: options.queue, full: busy })
 
+      const inSandbox = (unit: BuildUnit, { queued, waitMs }: Place) =>
+        Effect.flatMap(Clock.currentTimeMillis, (startedAt) =>
+          compiler.compile(unit).pipe(
+            Effect.timeout(options.timeoutMs),
+            Effect.onExit((exit) =>
+              Effect.flatMap(Clock.currentTimeMillis, (now) =>
+                measure({
+                  event: "sandbox",
+                  ...{ queued, waitMs, compileMs: now - startedAt },
+                  outcome: Exit.isSuccess(exit)
+                    ? outcomes[exit.value._tag]
+                    : Exit.hasInterrupts(exit)
+                      ? "left"
+                      : "failed",
+                }),
+              ),
+            ),
+          ),
+        )
+
       /** One compile in the sandbox, its answer kept when it will always be the same. */
       const compile = (key: Digest, unit: BuildUnit): Effect.Effect<UnitOutput, ExecutionRefused> =>
-        inSlot(compiler.compile(unit).pipe(Effect.timeout(options.timeoutMs))).pipe(
+        inSlot((place) => inSandbox(unit, place)).pipe(
           Effect.catchTags({
             CompilerBusy: () => Effect.fail(busy()),
             CompilerUnavailable: ({ detail }) =>
@@ -170,6 +201,9 @@ export const ExecutionLive = (
           const key = contentDigest({ profile, output, entry, files })
           const record = (result: UnitOutput | null, cached: boolean) =>
             Effect.gen(function* () {
+              if (result !== null) {
+                yield* measure({ event: "compile", purpose: purpose.purpose, cached, outcome: outcomes[result._tag] })
+              }
               yield* log.record({
                 ...purpose,
                 userId: a.userId,
@@ -212,7 +246,7 @@ export const ExecutionLive = (
             return output._tag === "Compiled"
               ? { _tag: "Compiled" as const, artifactId: output.artifactId, warnings: output.warnings }
               : notCompiled(output)
-          }),
+          }).pipe(measureRefusals("run")),
 
         prepareCheck: (a, { courseId, stepId, files }) =>
           Effect.gen(function* () {
@@ -260,7 +294,7 @@ export const ExecutionLive = (
                 .map((warning) => [warning.rendered, warning]),
             )
             return yield* ready({ _tag: "Wasm", artifacts: [head, ...tail], warnings: [...warnings.values()] })
-          }),
+          }).pipe(measureRefusals("check")),
 
         artifact: (a, id) =>
           Effect.gen(function* () {

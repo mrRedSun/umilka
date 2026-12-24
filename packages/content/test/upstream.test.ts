@@ -1,5 +1,5 @@
 /** `content upstream`, offline, against pages recorded from the pinned commit. */
-import { cpSync, readdirSync, readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "@effect/vitest"
@@ -17,7 +17,6 @@ import {
   lessonYaml,
   repository,
   technologies,
-  temporaryDirectory,
 } from "./support.ts"
 
 const base = `https://raw.githubusercontent.com/google/comprehensive-rust/${commit}`
@@ -75,9 +74,7 @@ const cases: ReadonlyArray<readonly [string, Files, string]> = [
 describe("upstream", () => {
   it.effect("passes the sample course and prints what each Modified notice stands for", () =>
     Effect.gen(function* () {
-      const root = temporaryDirectory()
-      cpSync(fileURLToPath(new URL("../../../courses", import.meta.url)), join(root, "courses"), { recursive: true })
-      const result = yield* cli(root, ["upstream"], pages)
+      const result = yield* cli(fileURLToPath(new URL("../../..", import.meta.url)), ["upstream"], pages)
       expect(result.stderr).toBe("")
       expect(result.code).toBe(0)
       expect(result.stdout).toContain("ok: 23 upstream files read, 37 pieces of code with a notice checked")

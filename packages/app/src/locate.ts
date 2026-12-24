@@ -3,11 +3,11 @@ import {
   type Catalog,
   type Course,
   type CourseId,
-  ExecutionRefused,
+  type ExecutionRefused,
+  refuseSource,
   type SourceFiles,
   type Step,
   type StepId,
-  sourcePolicyProblems,
   type Technology,
 } from "@workspace/domain"
 import { Effect } from "effect"
@@ -33,10 +33,8 @@ export const locateExercise = (
     step._tag === "exercise" ? Effect.succeed({ course, step }) : Effect.fail(new NotFound({ what: "exercise" })),
   )
 
-/** A learner's files against the technology's limits. The browser checks the same before it sends them. */
+/** A learner's files against the technology's limits. */
 export const admitSource = (technology: Technology, files: SourceFiles): Effect.Effect<void, ExecutionRefused> => {
-  const problems = sourcePolicyProblems(technology.source, files)
-  return problems.length === 0
-    ? Effect.void
-    : Effect.fail(new ExecutionRefused({ reason: "source-policy", detail: problems.join("; "), retryAfterMs: null }))
+  const refusal = refuseSource(technology.source, files)
+  return refusal === null ? Effect.void : Effect.fail(refusal)
 }

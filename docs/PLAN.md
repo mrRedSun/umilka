@@ -2,8 +2,10 @@
 
 Each phase ends with merged pull requests whose checks pass and whose result can be shown.
 The typed sketch in `packages/` and `apps/` is the contract; a phase that needs to change a
-signature says so in its pull request instead of working around it. Nothing is deployed
-anywhere until phase 7 (single sign-on) is complete.
+signature says so in its pull request instead of working around it. Open work is in the issues:
+phase 8 is [#16](https://github.com/mrRedSun/umilka/issues/16), phase 9 is
+[#23](https://github.com/mrRedSun/umilka/issues/23), and the interface overhaul is
+[#14](https://github.com/mrRedSun/umilka/issues/14).
 
 ## Phases
 
@@ -49,49 +51,56 @@ anywhere until phase 7 (single sign-on) is complete.
    `AccountsLive`: setup link, invites, password and TOTP sign-in, sessions, reset links, rate
    limits, the account pages, the settings page with Vim mode in it, and `pnpm accounts` for the
    server's owner until there are admin pages. Tests: the auth matrix, TOTP replay, link races,
-   backoff, session ending, and boot tests that production refuses `AUTH_MODE=dev-learner` and, until
-   phase 7, every configuration. Shippable: an invite-only app in dev.
-7. **OIDC and admin.** OIDC sign-in, linking and invite acceptance against a fake issuer in
-   tests and Authelia in dev; admin pages for invites, reset links and disabling users; the
-   admin-requires-SSO rule. Shippable: the production auth model, complete.
-8. **Production deployment.** The nsjail jail and its seccomp policy, the escape suite on a
-   privileged CI runner, the compile VM runbook (Proxmox VM, firewall, private CA, compose), app
-   compose with backups, health checks, upgrade and rollback docs, images published to private
-   GHCR by CI with version and SHA tags. Third-party notices for each image (Node, rustc and
-   LLVM, the Rust standard library compiled into learners' programs, nsjail) generated in the
-   image build and shown on the credits page. Every item in "To test on a real VM" below has a
+   backoff, session ending, and boot tests that production refuses `AUTH_MODE=dev-learner`. Shippable: an invite-only app in dev.
+7. **OIDC and admin (done).** OIDC sign-in, linking and invite acceptance; admin pages for invites,
+   users and the audit log; the admin-requires-SSO rule. Tests: a fake issuer with every way to be
+   wrong, the auth matrix with single sign-on sessions and admins, races over the last admin, and boot
+   tests of production configurations. A real provider is
+   [#22](https://github.com/mrRedSun/umilka/issues/22). Shippable: the production auth model, complete.
+8. **Production deployment ([#16](https://github.com/mrRedSun/umilka/issues/16)).** The nsjail jail with its seccomp policy and the escape suite against it in CI are done
+   ([#17](https://github.com/mrRedSun/umilka/issues/17)). So is the app's side: its image, compose file, backups, restore, upgrade and rollback
+   ([#19](https://github.com/mrRedSun/umilka/issues/19)). CI publishes the images to private GHCR with version and SHA tags, scanned, with the notices of everything
+   in them on the credits page ([#20](https://github.com/mrRedSun/umilka/issues/20), [RELEASES.md](RELEASES.md)).
+   Left: the first release, and the compile VM runbook (Proxmox VM, firewall, private CA, compose). Every item in "To test on a real VM" below has a
    recorded result. Shippable: the first deployable release.
-9. **The Rust course.** Lessons below, one module per pull request, each passing `verify`,
+9. **The Rust course ([#23](https://github.com/mrRedSun/umilka/issues/23)).** Lessons below, one module per pull request, each passing `verify`,
    `upstream` and the practice rules with `--deny-warnings`. Can start once phase 4 works and
    run alongside phases 5 to 8.
 
 ### To test on a real VM (phase 8)
 
-The proof could not run nsjail in the dev container, so none of this is known yet. No release
-until every item passes.
+CI answers items 1 to 11 for Ubuntu 24.04 (`pnpm check:nsjail`); each has its result below. The VM's
+own image, its firewall and items 12 and 13 are not checked yet
+([#18](https://github.com/mrRedSun/umilka/issues/18)). No release until every item passes there.
 
 1. nsjail starts a job without `CAP_SYS_ADMIN` on the chosen VM image, with rootless cgroup v2
-   delegation. Record the answer in ADR 0002.
+   delegation. **CI: yes**, ADR 0002 says how. On the VM: the container becomes healthy.
 2. Every file-read probe the dev jail failed (`/etc/passwd`, `/proc/1/environ`,
    `/proc/self/environ`, `../` paths, `#[path]` targets, reads through a const panic) fails with
-   "not found", from an empty tmpfs root with `/proc` disabled.
+   "not found", from an empty tmpfs root with `/proc` disabled. **CI: passes** (`escape-files`).
 3. With two jobs running, neither sees the other's PID, `/proc` entries or `/job` directory.
+   **CI: passes** (`escape-files`, `nsjail`).
 4. The jail's environment is empty except for `TMPDIR`: every other `option_env!` is `None`,
-   and the bearer token never reaches it.
+   and the bearer token never reaches it. **CI: passes** (`escape-files`, `nsjail`).
 5. Each limit is enforced and reported as `LimitExceeded` with the right kind: memory 768 MiB,
-   CPU 10 s, wall 15 s, file size 16 MiB, tmpfs 64 MiB, diagnostics 256 KiB.
+   CPU 10 s, wall 15 s, file size 16 MiB, tmpfs 64 MiB, diagnostics 256 KiB. **CI: passes**
+   (`escape-bombs`, `nsjail`).
 6. `pids.max` 32 per job is enough for rustc and LLVM on every lesson program and test build,
-   with no spurious thread failures.
+   with no spurious thread failures. **Measured: 8 at most**, nsjail's own two included, over the 38
+   compiles of `content verify` with 2 lessons.
 7. The seccomp allowlist lets rustc and rust-lld finish every lesson build, and a disallowed
    syscall kills the job. This needs a helper binary: learner source cannot make syscalls at
-   compile time.
+   compile time. **CI: passes** (`content`, `nsjail`).
 8. No network inside the jail, loopback included, and the VM's egress is denied, DNS
-   included, checked from the VM and from inside a jail.
-9. Only `/dev/null` and `/dev/urandom` exist: `include_bytes!("/dev/zero")` fails with "not
-   found" instead of eating memory.
+   included, checked from the VM and from inside a jail. **CI: passes for the jail and its
+   container.** The VM's egress is not checked yet.
+9. Only `/dev/null` exists: `include_bytes!("/dev/zero")` fails with "not found" instead of eating
+   memory. **CI: passes** (`escape-files`). The compiler does not need `/dev/urandom` either.
 10. The job directory is gone after a success, a failure, a limit kill and a service SIGTERM,
-    and the tmpfs is empty between jobs.
-11. nsjail's startup cost per job, on top of the measured rustc times.
+    and the tmpfs is empty between jobs. **CI: passes** (`escape-bombs`, `nsjail`, `shutdown`), the
+    job's cgroup included.
+11. nsjail's startup cost per job, on top of the measured rustc times. **Measured**, in ADR 0002.
+    `pnpm jail:cost` repeats it on the VM.
 12. The Proxmox firewall: inbound only from the app host on the compiler port, outbound denied.
 13. `/v1/health` reports the jail kind, and the app refuses `dev` in production.
 
@@ -129,7 +138,7 @@ Before a lesson is written, check the licence header of every upstream page it u
 | --- | --- | --- | --- | --- | --- |
 | 1 | Hello, Rust | original, `hello-world/{what-is-rust,benefits}` | E X E X Q | 16 | Opens with "How code runs here" (original): compiled on a server, run in your browser, and the limits. X: change the greeting; fix a missing `!` on `println`. |
 | 2 | Types and values (sample) | `types-and-values/{hello-world,variables,values}` | E X E X E Q | 18 | Built, see `courses/`. X: print two lines; fix an assignment to an immutable variable (A). |
-| 3 | Arithmetic, inference and Fibonacci (sample) | `types-and-values/{arithmetic,inference,exercise,solution}` | E X E X G Q | 30 | Built. X: widen a type that overflows; give one variable one type (A). G: Fibonacci. The panic question is a quiz: recursive `fib(48)` would only time out. |
+| 3 | Arithmetic, inference and Fibonacci (sample) | `types-and-values/{arithmetic,inference,exercise,solution}` | E X E X G Q | 30 | Built. X: widen a type that overflows; give one variable one type (A). G: Fibonacci. Q: choose the fix for a `fib` that overflows. |
 | 4 | Blocks, if and match | `control-flow-basics/{blocks-and-scopes,if,match}` | E X E X E X Q | 22 | X: predict and fix shadowing in a block; complete `abs` using `if` as an expression; turn the number-to-word `match` into a function (A). |
 | 5 | Loops | `control-flow-basics/{loops,loops/for,loops/loop,break-continue,break-continue/labels}` | E X E X E X Q | 22 | X: sum `1..=n` with `for`; `loop` returning a value with `break`; labelled `break` out of a nested search (A). A tip has the learner run `loop {}` to see the 5 s limit on purpose: an example that never ends could not pass `content verify`. |
 | 6 | Functions and the Collatz sequence | `control-flow-basics/{functions,macros,exercise,solution}` | E X E X G | 28 | X: write `square` from scratch; replace the `todo!()` in `fizzbuzz` and inspect with `dbg!` (stderr tab) (A, `macros`). G: Collatz. |

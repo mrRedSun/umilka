@@ -2,10 +2,9 @@
  * Every runtime setting, validated at boot. A missing required value fails startup with the
  * key name. Insecure combinations are refused, never warned about (`refusals`):
  *   APP_ENV=production refuses AUTH_MODE=dev-learner, and requires PUBLIC_ORIGIN https,
- *   COMPILER_URL https with COMPILER_CA_FILE,
- *   ADMIN_REQUIRE_SSO=true and OIDC configured, and refuses a compiler whose health check
- *   reports the dev jail. Single sign-on is phase 7, so until then OIDC settings are refused too
- *   and production does not start.
+ *   COMPILER_URL https with COMPILER_CA_FILE, ADMIN_REQUIRE_SSO=true and an https OIDC_ISSUER with its
+ *   client, and refuses a compiler whose health check reports the dev jail.
+ * What is accepted has a way to sign in, and lets an admin do admin work.
  * Env names carry no product name, so renaming the product never touches deployments.
  */
 import { existsSync } from "node:fs"
@@ -33,6 +32,8 @@ const Variables = Config.all({
   licensesDir: Config.NonEmptyString("LICENSES_DIR").pipe(Config.withDefault("/app/LICENSES")),
   /** What the browser downloads: the client half of the web build. */
   clientDir: Config.NonEmptyString("CLIENT_DIR").pipe(Config.withDefault("/app/client")),
+  /** The licence notices of both images, made while they are built. Only development can be without. */
+  noticesDir: Config.NonEmptyString("NOTICES_DIR").pipe(Config.withDefault("/app/notices")),
   /**
    * "accounts": sessions, sign-in, invites. "dev-learner": every request is one fixed development
    * learner; refused with APP_ENV=production. The default is accounts, so forgetting the variable
@@ -41,12 +42,12 @@ const Variables = Config.all({
   authMode: Config.Literals(["accounts", "dev-learner"], "AUTH_MODE").pipe(Config.withDefault("accounts" as const)),
   adminRequireSso: Config.Boolean("ADMIN_REQUIRE_SSO").pipe(Config.withDefault(true)),
   passwordLogin: Config.Boolean("PASSWORD_LOGIN").pipe(Config.withDefault(true)),
-  oidc: Config.all({
-    issuer: Config.URL("OIDC_ISSUER"),
-    clientId: Config.String("OIDC_CLIENT_ID"),
-    clientSecret: Config.Redacted("OIDC_CLIENT_SECRET"),
-    label: Config.String("OIDC_LABEL").pipe(Config.withDefault("SSO")),
-  }).pipe(Config.option),
+  /** The identity provider, exactly as it names itself. All three, or none. */
+  oidcIssuer: Config.URL("OIDC_ISSUER").pipe(Config.option),
+  oidcClientId: Config.NonEmptyString("OIDC_CLIENT_ID").pipe(Config.option),
+  oidcClientSecret: Config.Redacted("OIDC_CLIENT_SECRET").pipe(Config.option),
+  /** What the buttons call it: "Sign in with ...". */
+  oidcLabel: Config.NonEmptyString("OIDC_LABEL").pipe(Config.withDefault("SSO")),
   /** Addresses and networks whose X-Forwarded-For is believed, such as `172.16.0.0/12`. */
   trustedProxies: Config.Array(Schema.String, "TRUSTED_PROXIES").pipe(Config.withDefault([])),
   /** How many proxies there are between a browser and the app at most. */
@@ -65,7 +66,25 @@ const Variables = Config.all({
   artifactCacheBytes: between("ARTIFACT_CACHE_BYTES", 64 * mebibyte, 1024 * 1024 * mebibyte, 1024 * mebibyte),
 })
 
-export type AppConfigShape = Config.Success<typeof Variables>
+type Given = Config.Success<typeof Variables>
+
+export interface OidcConfig {
+  readonly issuer: URL
+  readonly clientId: string
+  readonly clientSecret: Redacted.Redacted<string>
+}
+export interface AppConfigShape extends Omit<Given, "oidcIssuer" | "oidcClientId" | "oidcClientSecret"> {
+  readonly oidc: Option.Option<OidcConfig>
+}
+
+const oidcOf = ({ oidcIssuer, oidcClientId, oidcClientSecret }: Given): Option.Option<OidcConfig> =>
+  Option.isSome(oidcIssuer) && Option.isSome(oidcClientId) && Option.isSome(oidcClientSecret)
+    ? Option.some({
+        issuer: oidcIssuer.value,
+        clientId: oidcClientId.value,
+        clientSecret: oidcClientSecret.value,
+      })
+    : Option.none()
 
 export class ConfigRefused extends Data.TaggedError("ConfigRefused")<{ readonly message: string }> {}
 
@@ -89,14 +108,18 @@ export const parseProxies = (proxies: ReadonlyArray<string>): Option.Option<Bloc
   return Option.some(list)
 }
 
-/** Where a browser takes a `__Host-` cookie, which has to be Secure. */
-const keepsSecureCookies = ({ protocol, hostname }: URL): boolean =>
-  protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(hostname)
+/** https, or this machine: where a browser takes a `__Host-` cookie, and where a secret may be sent. */
+const isPrivate = ({ protocol, hostname }: URL): boolean =>
+  protocol === "https:" || (protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname))
 
 /** The rules between variables, each broken one in words. */
-const refusals = (config: AppConfigShape): ReadonlyArray<string> => {
+const refusals = (config: Given): ReadonlyArray<string> => {
   const problems: Array<string> = []
   const { env, publicOrigin, compiler } = config
+  const oidc = [config.oidcIssuer, config.oidcClientId, config.oidcClientSecret] as ReadonlyArray<
+    Option.Option<unknown>
+  >
+  const parts = oidc.filter(Option.isSome).length
   if (publicOrigin.href !== `${publicOrigin.origin}/`) {
     problems.push("PUBLIC_ORIGIN is a scheme and a host, such as https://learn.example.org, with no path")
   }
@@ -111,19 +134,31 @@ const refusals = (config: AppConfigShape): ReadonlyArray<string> => {
     problems.push("TRUSTED_PROXIES is a list of addresses and networks, such as 192.0.2.1,172.16.0.0/12")
   }
   if (config.authMode === "accounts") {
-    if (!keepsSecureCookies(publicOrigin)) {
+    if (!isPrivate(publicOrigin)) {
       problems.push(
         "AUTH_MODE=accounts needs an https PUBLIC_ORIGIN, or localhost: browsers keep its cookie nowhere else",
       )
     }
-    if (!config.passwordLogin) {
-      problems.push(
-        "PASSWORD_LOGIN=false leaves no way to sign in until single sign-on is built (docs/PLAN.md, phase 7)",
-      )
+    if (!config.passwordLogin && parts === 0)
+      problems.push("PASSWORD_LOGIN=false needs OIDC_ISSUER: nobody could sign in")
+    if (config.adminRequireSso && parts === 0 && env === "development") {
+      problems.push("ADMIN_REQUIRE_SSO=true needs OIDC_ISSUER: no admin could do anything. Set it to false without one")
     }
+  } else if (parts > 0) problems.push("OIDC_ISSUER needs AUTH_MODE=accounts")
+  if (parts === 1 || parts === 2) {
+    problems.push("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET go together, and one is missing")
   }
-  if (Option.isSome(config.oidc)) {
-    problems.push("OIDC_ISSUER is set, and single sign-on is not built yet (docs/PLAN.md, phase 7)")
+  if (Option.isSome(config.oidcClientSecret) && Redacted.value(config.oidcClientSecret.value) === "") {
+    problems.push("OIDC_CLIENT_SECRET is empty")
+  }
+  if (Option.isSome(config.oidcIssuer)) {
+    const issuer = config.oidcIssuer.value
+    if (issuer.username !== "" || issuer.password !== "" || issuer.search !== "" || issuer.hash !== "") {
+      problems.push("OIDC_ISSUER is an address with no query, fragment, name or password in it")
+    }
+    if (!isPrivate(issuer)) problems.push("OIDC_ISSUER must be https, or on this machine in development")
+    else if (issuer.protocol !== "https:" && env === "production")
+      problems.push("OIDC_ISSUER must be https in production")
   }
   if (env === "development") return problems
 
@@ -132,7 +167,7 @@ const refusals = (config: AppConfigShape): ReadonlyArray<string> => {
   if (compiler.url.protocol !== "https:") problems.push("COMPILER_URL must be https in production")
   if (Option.isNone(compiler.caFile)) problems.push("COMPILER_CA_FILE is required in production")
   if (!config.adminRequireSso) problems.push("ADMIN_REQUIRE_SSO must be true in production")
-  if (Option.isNone(config.oidc)) problems.push("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required")
+  if (parts === 0) problems.push("OIDC_ISSUER, OIDC_CLIENT_ID and OIDC_CLIENT_SECRET are required")
   return problems
 }
 
@@ -140,5 +175,7 @@ const refusals = (config: AppConfigShape): ReadonlyArray<string> => {
 export const appConfig = Effect.gen(function* () {
   const config = yield* Variables
   const problems = refusals(config)
-  return problems.length === 0 ? config : yield* new ConfigRefused({ message: problems.join("; ") })
+  return problems.length === 0
+    ? { ...config, oidc: oidcOf(config) }
+    : yield* new ConfigRefused({ message: problems.join("; ") })
 })

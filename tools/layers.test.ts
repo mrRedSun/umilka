@@ -1,12 +1,16 @@
 import { fileURLToPath } from "node:url"
-import { describe, expect, it } from "vitest"
-import { withImportReader } from "./imports.ts"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { openImportReader } from "./imports.ts"
 import { layers, layerViolations, readWorkspace, type WorkspacePackage } from "./layers.ts"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const workspace = readWorkspace(root)
-const violations = (packages: ReadonlyArray<WorkspacePackage>) =>
-  withImportReader((read) => layerViolations(packages, read))
+const { read, close } = openImportReader()
+const violations = (packages: ReadonlyArray<WorkspacePackage>) => layerViolations(packages, read)
+
+// Nearly all of the work is parsing the workspace. After this a case parses only the file it adds.
+beforeAll(() => void violations(workspace))
+afterAll(close)
 
 /** The real workspace with one file added to one package. */
 const withFile = (name: string, path: string, text: string) =>
@@ -40,7 +44,7 @@ describe("layers", () => {
     [
       "@workspace/web",
       'import { Settings } from "@workspace/infra"',
-      "may not import @workspace/infra; only src/server/runtime.ts, scripts/accounts.ts may",
+      "may not import @workspace/infra; only src/server/runtime.ts, scripts/accounts.ts, scripts/database.ts may",
     ],
     [
       "@workspace/web",

@@ -51,7 +51,6 @@ export class Technologies extends Context.Service<
 // Accounts (users, sessions, one-time links). One port, because the rules span tables: a password
 // change and the end of the other sessions are one transaction, inside the adapter. Every method
 // that acts on something read earlier says what it saw, and does nothing when that has changed.
-// Linked identities join in phase 7.
 
 export interface UserRow {
   readonly id: UserId
@@ -87,6 +86,35 @@ export interface NewLink {
   readonly expiresAt: number
 }
 
+/** Somebody at an identity provider. `provider` is its issuer. Never an email address or a name. */
+export interface Identity {
+  readonly provider: string
+  readonly subject: string
+}
+
+/** What gets somebody in: `provider` is the one identity provider in use, if any. */
+export interface WaysIn {
+  readonly provider: string | null
+  readonly password: boolean
+}
+
+export interface UserListed extends Omit<UserRow, "passwordHash" | "totp"> {
+  readonly hasPassword: boolean
+  readonly totpOn: boolean
+  /** Linked to an identity of the provider in use. */
+  readonly linked: boolean
+  readonly createdAt: number
+}
+
+export interface InviteListed {
+  readonly tokenHash: Digest
+  readonly role: Role
+  /** Null: the server's owner, or somebody who is gone. */
+  readonly createdBy: string | null
+  readonly createdAt: number
+  readonly expiresAt: number
+}
+
 export class AccountStore extends Context.Service<
   AccountStore,
   {
@@ -104,18 +132,23 @@ export class AccountStore extends Context.Service<
      * session, when it has since been disabled, or its password or TOTP has changed.
      */
     readonly openSession: (session: NewSession, seen: UserRow) => Effect.Effect<boolean>
+    /** Opens a session for whoever has this identity. None, and no session, for nobody and for a disabled account. */
+    readonly openIdentitySession: (session: NewSession, identity: Identity) => Effect.Effect<Option.Option<UserId>>
     /** Whose session it was. */
     readonly endSession: (tokenHash: Digest) => Effect.Effect<Option.Option<UserId>>
     readonly endOtherSessions: (userId: UserId, keep: Digest) => Effect.Effect<void>
     readonly otherSessions: (userId: UserId, keep: Digest) => Effect.Effect<number>
 
-    /** A new setup link ends the ones before it, and so does a new reset link of the same account. */
-    readonly createLink: (link: NewLink) => Effect.Effect<void>
-    /** Whether the link can still be used, and for which account. Does not use it. */
+    /**
+     * A new setup link ends the ones before it, and so does a new reset link of the same account.
+     * False, and no link, when `createdBy` is no longer an active admin.
+     */
+    readonly createLink: (link: NewLink) => Effect.Effect<boolean>
+    /** Whether the link can still be used, for which account or role. Does not use it. */
     readonly findLink: (
       tokenHash: Digest,
       purpose: LinkPurpose,
-    ) => Effect.Effect<Option.Option<{ readonly username: string | null }>>
+    ) => Effect.Effect<Option.Option<{ readonly username: string | null; readonly role: Role | null }>>
     /**
      * Uses an invite or setup link (one UPDATE ... RETURNING), makes the account with the link's role
      * and opens its session, all or nothing: a taken name leaves the link as it was. A setup link
@@ -123,9 +156,13 @@ export class AccountStore extends Context.Service<
      */
     readonly createAccount: (
       link: { readonly tokenHash: Digest; readonly purpose: "invite" | "setup" },
-      account: Pick<UserRow, "username" | "displayName"> & { readonly passwordHash: string },
+      account: Pick<UserRow, "username" | "displayName"> &
+        (
+          | { readonly passwordHash: string; readonly identity: null }
+          | { readonly passwordHash: null; readonly identity: Identity }
+        ),
       session: NewSession,
-    ) => Effect.Effect<UserId, LinkInvalid | UsernameTaken>
+    ) => Effect.Effect<UserId, LinkInvalid | UsernameTaken | IdentityTaken>
     /**
      * Uses a reset link, sets the password and ends every session of the account, all or nothing.
      * Opens `session` unless the account has TOTP on: a link alone does not replace the code.
@@ -153,12 +190,85 @@ export class AccountStore extends Context.Service<
     /** Without a code: for the server's owner. */
     readonly removeTotp: (userId: UserId) => Effect.Effect<void>
 
-    /** Disabling ends every session of the account. */
-    readonly setDisabled: (userId: UserId, disabled: boolean) => Effect.Effect<void>
+    /**
+     * Disabling ends every session of the account and every invite it made. With `lastAdmin`, it is
+     * refused when no other admin could get in: one statement decides, so two admins who disable each
+     * other at once leave one.
+     */
+    readonly setDisabled: (
+      userId: UserId,
+      disabled: boolean,
+      lastAdmin: WaysIn | null,
+    ) => Effect.Effect<"done" | "last-admin" | "nobody">
+
+    readonly identities: (userId: UserId) => Effect.Effect<ReadonlyArray<Identity & { readonly createdAt: number }>>
+    /**
+     * For the account of a session that is still live. One identity of a provider for each account, and
+     * one account for each identity.
+     */
+    readonly linkIdentity: (
+      userId: UserId,
+      session: Digest,
+      identity: Identity,
+    ) => Effect.Effect<"linked" | "taken" | "another" | "signed-out">
+    /**
+     * Also ends the account's other sessions that began with single sign-on. Refused when it would
+     * leave the account without a way in, or the site without an admin who has one.
+     */
+    readonly unlinkIdentity: (
+      userId: UserId,
+      identity: Identity,
+      keep: Digest,
+      ways: { readonly own: WaysIn; readonly admin: WaysIn },
+    ) => Effect.Effect<"unlinked" | "none" | "last-way-in" | "last-admin">
+
+    /** In the order of their names, after `after`. */
+    readonly listUsers: (
+      page: { readonly after: string | null; readonly limit: number },
+      provider: string | null,
+    ) => Effect.Effect<ReadonlyArray<UserListed>>
+    /** The ones that can still be used, newest first. */
+    readonly listInvites: (limit: number) => Effect.Effect<ReadonlyArray<InviteListed>>
+    /** False when there is no such invite any more. */
+    readonly revokeInvite: (tokenHash: Digest) => Effect.Effect<boolean>
     /** Disabled ones count, so disabling the last admin does not open the setup. */
     readonly hasAdmin: Effect.Effect<boolean>
   }
 >()("app/AccountStore") {}
+
+/** What the browser and the provider each have to bring back. */
+export interface SignOnProof {
+  readonly state: string
+  readonly nonce: string
+  /** PKCE. */
+  readonly verifier: Redacted.Redacted<string>
+}
+
+/** The provider said no, or what it sent did not pass every check. `cancelled`: whoever was asked said no. */
+export class SignOnRefused extends Schema.TaggedError<SignOnRefused>()("SignOnRefused", {
+  cancelled: Schema.Boolean,
+}) {}
+/** The provider cannot be reached, or does not know this app. */
+export class SignOnUnavailable extends Schema.TaggedError<SignOnUnavailable>()("SignOnUnavailable", {}) {}
+
+/** One OpenID Connect issuer. */
+export class IdentityProvider extends Context.Service<
+  IdentityProvider,
+  {
+    /** The issuer: the `provider` of every identity from here. */
+    readonly id: string
+    /** Where to send the browser. */
+    readonly begin: (proof: SignOnProof) => Effect.Effect<URL, SignOnUnavailable>
+    /**
+     * Exchanges the code in the query the browser came back with, and checks the ID token: signature,
+     * issuer, audience, times and nonce.
+     */
+    readonly finish: (
+      query: Redacted.Redacted<string>,
+      proof: SignOnProof,
+    ) => Effect.Effect<Identity, SignOnRefused | SignOnUnavailable>
+  }
+>()("app/IdentityProvider") {}
 
 /**
  * The development learner's row, which progress, drafts and settings point at. All that mode needs
@@ -174,6 +284,8 @@ export class LearnerDirectory extends Context.Service<
 
 /** Only a person holding a link that works is ever told this. */
 export class UsernameTaken extends Schema.TaggedError<UsernameTaken>()("UsernameTaken", {}) {}
+/** Another account is linked to it. */
+export class IdentityTaken extends Schema.TaggedError<IdentityTaken>()("IdentityTaken", {}) {}
 /** Never made, used, expired or for something else: all the same. */
 export class LinkInvalid extends Schema.TaggedError<LinkInvalid>()("LinkInvalid", {}) {}
 
@@ -344,6 +456,7 @@ export type AuditAction =
   | "identity-unlinked"
   | "invite-created"
   | "invite-accepted"
+  | "invite-revoked"
   | "reset-created"
   | "user-disabled"
   | "user-enabled"
@@ -354,10 +467,21 @@ export interface AuditDetail {
   readonly role?: Role
   readonly method?: SessionMethod
   /** What was wrong with a sign-in. `changed`: the account changed while it was being checked. */
-  readonly reason?: "password" | "code" | "changed"
+  readonly reason?: "password" | "code" | "changed" | "identity"
   /** `owner`: at the server's command line. */
   readonly by?: "owner"
   readonly sessions?: "others" | "all"
+}
+
+/** An entry with the names the accounts have now. */
+export interface AuditListed {
+  readonly id: number
+  readonly at: number
+  readonly action: AuditAction
+  readonly actor: string | null
+  readonly subject: string | null
+  readonly network: string
+  readonly detail: AuditDetail
 }
 
 export class AuditLog extends Context.Service<
@@ -371,6 +495,11 @@ export class AuditLog extends Context.Service<
       readonly network: string
       readonly detail: AuditDetail
     }) => Effect.Effect<void>
+    /** Newest first, before the entry with id `before`. */
+    readonly page: (page: {
+      readonly before: number | null
+      readonly limit: number
+    }) => Effect.Effect<ReadonlyArray<AuditListed>>
   }
 >()("app/AuditLog") {}
 
@@ -402,7 +531,7 @@ export class RateLimits extends Context.Service<
   {
     /** Fails when the key is over budget, saying how long to wait. */
     readonly take: (
-      table: "compile-user" | "sign-in-network",
+      table: "compile-user" | "sign-in-network" | "sign-on-network",
       key: string,
       policy: TokenBucket,
     ) => Effect.Effect<void, RateLimited>

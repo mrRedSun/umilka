@@ -20,6 +20,9 @@ import { Button } from "./ui/button.tsx"
 /** What is wrong, in words, by the name of the field. `form` is about all of it. */
 export type Problems = Readonly<Record<string, string>>
 
+/** The last resort: a call and going to the next page have shorter limits and better words of their own. */
+const sendWithinMs = 60_000
+
 const ProblemsContext = createContext<Problems>({})
 
 export const Form = ({
@@ -55,9 +58,22 @@ export const Form = ({
     if (busy) return
     const data = new FormData(event.currentTarget)
     setBusy(true)
-    const found = await send((name) => String(data.get(name) ?? ""))
-    setBusy(false)
-    setProblems(found ?? {})
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<Problems>((resolve) => {
+      timer = setTimeout(resolve, sendWithinMs, {
+        form: "This is taking too long. Reload the page to see whether it worked, then try again.",
+      })
+    })
+    try {
+      setProblems((await Promise.race([send((name) => String(data.get(name) ?? "")), late])) ?? {})
+    } catch (cause) {
+      setProblems({ form: "Something went wrong on this page. Reload it and try again." })
+      // For the browser's console: nothing expected throws here.
+      reportError(cause)
+    } finally {
+      clearTimeout(timer)
+      setBusy(false)
+    }
   }
 
   return (

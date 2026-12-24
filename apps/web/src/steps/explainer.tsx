@@ -10,13 +10,11 @@ export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status
   const [problem, setProblem] = useState<string | null>(null)
 
   const proceed = async () => {
-    if (status._tag !== "Completed") {
-      setBusy(true)
-      const sent = await send({ _tag: "Continue" })
-      setBusy(false)
-      if (!sent.ok) return setProblem(sent.message)
-    }
-    next.go()
+    if (status._tag === "Completed") return next.go()
+    setBusy(true)
+    const sent = await next.goAfter(send({ _tag: "Continue" }))
+    setBusy(false)
+    if (!sent.ok) setProblem(sent.message)
   }
   return (
     <>

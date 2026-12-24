@@ -1,0 +1,294 @@
+# Operating umilka
+
+How to install the app on its own host, and how to look after it: settings behind a reverse proxy,
+backups, restore, upgrade, going back. Addresses here are placeholders. The compile service runs on
+another machine and is `deploy/compiler`; its runbook is
+[#18](https://github.com/mrRedSun/umilka/issues/18).
+
+Every command runs in the directory that holds `compose.yaml` and `.env`. The examples use
+`/opt/umilka`, which only root can read, so run them as root (`sudo -i`).
+
+## What you need
+
+- A host with Docker 28 or later and Compose v2, about 1 GB of free memory, and a few GB of disk: the artifact
+  cache alone may grow to 1 GiB (`ARTIFACT_CACHE_BYTES`). Before 28, other machines on the same network can
+  reach a port that is published on `127.0.0.1`, go around the proxy and claim any address.
+- A reverse proxy that ends https for the app's address.
+- An OpenID Connect provider. The app does not start in production without one, because an admin needs
+  single sign-on. [DESIGN.md](DESIGN.md#registering-the-app-at-a-provider) says how to register it.
+- A running compile service with the nsjail jail, reachable over https, its token, and the certificate
+  of the CA that signed its certificate.
+- Access to the app's image. The packages are private, so sign in once, as root, with a GitHub token that
+  may do nothing but read packages (a classic token with `read:packages`):
+
+  ```sh
+  docker login ghcr.io --username <your GitHub name>
+  ```
+
+  Docker keeps the token in `/root/.docker/config.json`, readable for root. The images and their digests
+  are in the notes of each release ([RELEASES.md](RELEASES.md)).
+
+## Install
+
+1. Copy the files. `.env` holds secrets, so only its owner may read it. Whoever may use Docker on this
+   host can read them too.
+
+   ```sh
+   sudo install -d -m 0750 /opt/umilka
+   sudo cp deploy/app/compose.yaml /opt/umilka/
+   sudo install -m 0600 deploy/app/.env.example /opt/umilka/.env
+   sudo install -m 0644 <the compile service's CA certificate> /opt/umilka/compiler-ca.pem
+   ```
+
+2. Fill in `.env`. Its comments say what each line is, and
+   [DESIGN.md](DESIGN.md#configuration) lists the other settings. `APP_IMAGE` is the line from the release
+   notes, version and digest. Docker goes by the digest, so nobody can put another image in its place:
+
+   ```sh
+   APP_IMAGE=ghcr.io/mrredsun/umilka-app:0.1.0@sha256:<digest>
+   ```
+
+   The compile service takes `COMPILER_IMAGE` from the same notes.
+3. Store a copy of `SECRET_KEY` where the backups are not.
+4. Set up the [reverse proxy](#reverse-proxy).
+5. Start the app. The command returns once the app is healthy.
+
+   ```sh
+   docker compose up --detach --wait
+   ```
+
+6. Make the first account, an admin. The log has a link that works once, for a day; a restart makes a
+   new one.
+
+   ```sh
+   docker compose logs --no-log-prefix app | grep setupUrl
+   ```
+
+7. Turn on the [nightly backup](#backups).
+
+When the app does not start, `docker compose logs app` has a line that begins with `cannot start:` or
+names the setting that is wrong. It refuses to start with a compile service whose jail is not nsjail.
+A compile service that does not answer does not stop it: lessons can be read, and it is asked again at
+the first compile.
+
+An identity provider whose certificate comes from a private CA needs one more file. Put the CA next to
+`compose.yaml` as `issuer-ca.pem`, and this next to it as `compose.override.yaml`:
+
+```yaml
+services:
+  app:
+    environment: { NODE_EXTRA_CA_CERTS: /run/issuer-ca.pem }
+    configs:
+      - { source: issuer-ca, target: /run/issuer-ca.pem }
+configs:
+  issuer-ca: { file: ./issuer-ca.pem }
+```
+
+### The owner's command
+
+It makes invites and password resets, and lets somebody back in who has lost their authenticator app:
+
+```sh
+docker compose exec app /nodejs/bin/node commands/accounts.mjs
+```
+
+Without more words it lists what it can do.
+
+## Reverse proxy
+
+The proxy ends https and passes everything on to `127.0.0.1:3000` over http. It has to
+
+- keep the `Host` header, with its port if it has one: the app refuses requests for any host but the one in `PUBLIC_ORIGIN`;
+- add the visitor's address to `X-Forwarded-For`, or set that header to it;
+- wait 60 seconds for an answer, as nginx does by itself: a compile may queue and then run;
+- take bodies of 1 MiB.
+
+With nginx, for example:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    client_max_body_size 1m;
+}
+```
+
+`TRUSTED_PROXIES` says whose `X-Forwarded-For` counts.
+
+- **Proxy on the same host.** The app sees it at the gateway of a Docker network, so the value in
+  `.env.example` is Docker's own address ranges. If `default-address-pools` in Docker's `daemon.json`
+  names others, use those. Leave `APP_LISTEN` at `127.0.0.1`: nothing but this host can then connect
+  and claim an address.
+- **Proxy on another machine.** Set `APP_LISTEN` to this host's address and port, and `TRUSTED_PROXIES`
+  to the proxy's address alone. The traffic between them is plain http, so it belongs on a network you
+  trust. Docker opens the port past `ufw`; limit it to the proxy in the network's firewall.
+- **Two proxies in a row.** List both, and set `TRUSTED_PROXY_HOPS=2`.
+
+To check it, sign in and open the audit log at `/admin/audit`. The network in the new line has to be
+yours. When it is the proxy's, all visitors share one sign-in budget.
+
+## Backups
+
+`docker compose run --rm backup` copies the database while the app runs. The copy appears under its
+name, `app-<UTC time>.sqlite`, only after SQLite has checked every page of it. Then the oldest copies
+go, until `BACKUP_KEEP` are left: 14 unless you change it. A backup that fails removes nothing.
+
+Systemd runs it every night. The unit expects `/opt/umilka`; change `WorkingDirectory` for another
+directory.
+
+```sh
+sudo cp deploy/app/umilka-backup.service deploy/app/umilka-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now umilka-backup.timer
+sudo systemctl start umilka-backup.service      # the first one, now
+journalctl -u umilka-backup.service -n 5
+docker compose run --rm backup copies           # what there is, the newest first
+```
+
+A backup that fails leaves the unit in `systemctl --failed`. Nothing else tells you, so watch that.
+
+What the copies do not cover:
+
+- **This host.** They are in the volume `umilka-app_backups`, on the same disk. Take them off the host
+  every day. The easiest way is a directory that your host's own backup already covers: make one that
+  user 10001 owns, as under [Restore](#restore), and set `BACKUP_DIR` to its path.
+- **`SECRET_KEY`.** Without it nobody with an authenticator app can sign in to a restored database. With
+  it, a stolen copy gives those secrets away. So keep it, and keep it somewhere else.
+- **`.env` and `compiler-ca.pem`.** The artifact cache is left out on purpose: it fills again by itself.
+
+A copy holds password hashes, names, and what learners wrote. Treat it like the database.
+
+## Restore
+
+What happened after the copy was made is undone. That includes accounts you disabled, sessions that
+were signed out and passwords that were changed since then.
+
+1. Stop the app. The restore refuses to replace a database that is in use.
+
+   ```sh
+   docker compose stop app
+   ```
+
+2. Pick a copy, or use `latest`.
+
+   ```sh
+   docker compose run --rm backup copies
+   docker compose run --rm backup restore latest --replace
+   ```
+
+   `--replace` moves the current database to `app.sqlite.replaced-<UTC time>` in the same volume. On a
+   new host the volume is empty, and the word is not needed.
+
+3. Start the app, and look at a learner's progress.
+
+   ```sh
+   docker compose up --detach --wait
+   ```
+
+On a new host, do steps 1 to 4 of [Install](#install) with the old `.env`. Put the copy into a directory
+that user 10001 owns, set `BACKUP_DIR` to that directory, and go on with step 2 here:
+
+```sh
+sudo install -d -o 10001 -g 10001 -m 0700 /srv/umilka-backups
+sudo install -o 10001 -g 10001 -m 0600 <copy> /srv/umilka-backups/
+```
+
+The replaced database stays until you delete it. Once you are sure:
+
+```sh
+docker compose exec app /nodejs/bin/node -e 'fs.rmSync("/data/app.sqlite.replaced-<UTC time>")'
+```
+
+## Upgrade
+
+Upgrade the compile service first when the release needs a newer one. An older app works with it,
+because compile profiles are only added.
+
+1. Copy the database, and write down the image that runs now.
+
+   ```sh
+   docker compose run --rm backup
+   grep APP_IMAGE .env
+   ```
+
+2. Compare `compose.yaml` and `.env.example` with those of the new release, and take over what changed.
+3. Change `APP_IMAGE` in `.env` to the line in the release notes, then start it.
+
+   ```sh
+   docker compose pull app
+   docker compose up --detach --wait
+   ```
+
+The app is away for a few seconds. It changes the database's schema when it starts, in one transaction.
+
+## Go back
+
+Set `APP_IMAGE` to the image you wrote down, put back `compose.yaml` if it changed, and start it:
+
+```sh
+docker compose up --detach --wait
+```
+
+Nothing is lost: the previous version works on the newer schema, and what learners did in the meantime
+stays. This holds for one version back. For more than one, or when the new version damaged data, stop
+the app and [restore](#restore) the copy from before the upgrade as well.
+
+### Migrations
+
+Going back works because of a rule for whoever writes a migration: **it only adds, and only what the
+previous version need not know.** `packages/infra/test/migration-rule.test.ts` fails when one does not.
+The oldest schema that was ever live is the one after `0003_single_sign_on`.
+
+| Allowed | Not allowed |
+| --- | --- |
+| a new table | removing or renaming a table, a column or an index |
+| a new column that is nullable or has a default; its `CHECK` accepts the default | changing a column or a constraint, which SQLite does by building the table again |
+| an index that is not unique | a unique index on a table that exists |
+| a foreign key with `ON DELETE CASCADE` or `SET NULL` | any other foreign key to a table that exists, or a trigger on one |
+| writing to new tables and new columns | changing or deleting rows in the columns that exist |
+
+A released migration never changes. To remove something, stop using it in one release and remove it in a
+later one, when no version that uses it is one step back. The test has no exception for that yet: the
+first removal adds one, with the release that stopped using it.
+
+The same goes for what is inside a column. A new shape of a step's `state_json` has to be one that the
+previous version can read, and no test holds that.
+
+## Health and logs
+
+`docker compose ps` shows whether the app is healthy. The check asks `/healthz`, which reads from the
+database. A container that is unhealthy is not restarted by Docker; one that exits is. The compile
+service has a health check of its own and does not count here.
+
+The app writes one JSON object per line to its log, and Docker keeps the last 50 MB of it. For
+example, everything that is not routine:
+
+```sh
+docker compose logs --no-log-prefix app | jq -c 'select(.level != "INFO" and .level != null)'
+```
+
+These lines are the app's metrics. No line names a learner. The values are under `annotations`.
+
+| `message` | One line for each | Values |
+| --- | --- | --- |
+| `request` | request | `method`, `route`, `status`, `ms` |
+| `compile` | program that was asked for and answered | `purpose`, `cached`, `outcome` |
+| `sandbox` | program that went to the compile service | `queued` (how many waited, this one included), `waitMs`, `compileMs`, `outcome` |
+| `compile-refused` | Run or Check that was refused | `purpose`, `reason` |
+| `evidence-rejected` | result of a step that the app did not accept | `kind`, `reason` |
+
+```sh
+log() { docker compose logs --no-log-prefix --since 24h app; }
+# Programs that came from the cache (true) and that did not (false).
+log | jq -r 'select(.message == "compile") | .annotations.cached' | sort | uniq -c
+# The slowest compiles, and how long they waited.
+log | jq -c 'select(.message == "sandbox") | .annotations' | jq -s 'sort_by(-.waitMs - .compileMs) | .[:5]'
+# Refusals by reason. The same works for evidence-rejected.
+log | jq -r 'select(.message == "compile-refused") | .annotations.reason' | sort | uniq -c
+```
+
+Many `busy` refusals or a growing `queued` mean that the compile service needs more slots.
+`sandbox-unavailable` means that it is away. Many `stale-content` rejections after an upgrade are
+learners who still had the old lesson open.

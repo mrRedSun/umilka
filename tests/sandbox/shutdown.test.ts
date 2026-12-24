@@ -1,7 +1,7 @@
 /** Stopping in the middle of a compile leaves nothing behind. */
 import { Effect } from "effect"
 import { afterEach, describe, expect, it } from "vitest"
-import { compileSource, programUnit, type Sandbox, startSandbox } from "../support/sandbox.ts"
+import { compileSource, jail, programUnit, type Sandbox, startSandbox } from "../support/sandbox.ts"
 
 let sandbox: Sandbox | undefined
 afterEach(() => sandbox?.stop())
@@ -10,7 +10,7 @@ const spin = `#![allow(long_running_const_eval)]
 const X: u64 = { let mut i = 0u64; while i < u64::MAX { i += 1; } i };
 fn main() { println!("{X}"); }`
 
-/** What the jail holds: job directories, and compiler processes. */
+/** What the jail holds: job directories, compiler processes, and under nsjail the jobs' cgroups. */
 const jobs = async (running: Sandbox) => {
   const report = await running.inside(
     "jail",
@@ -19,15 +19,20 @@ const jobs = async (running: Sandbox) => {
     const compilers = readdirSync("/proc").filter((pid) => /^[0-9]+$/.test(pid)).filter((pid) => {
       try { return readFileSync("/proc/" + pid + "/cmdline", "latin1").startsWith("/opt/rust/bin/rustc") } catch { return false }
     })
-    process.stdout.write(JSON.stringify({ directories: readdirSync("/job").length, compilers: compilers.length }))`,
+    const cgroups = ${jail === "dev" ? "[]" : `readdirSync("/sys/fs/cgroup/jail").filter((name) => /^[0-9a-f]{16}$/.test(name))`}
+    process.stdout.write(JSON.stringify({
+      directories: readdirSync("/job").length, compilers: compilers.length, cgroups: cgroups.length,
+    }))`,
   )
-  return JSON.parse(report) as { directories: number; compilers: number }
+  return JSON.parse(report) as { directories: number; compilers: number; cgroups: number }
 }
+const none = { directories: 0, compilers: 0, cgroups: 0 }
+const one = { directories: 1, compilers: 1, cgroups: jail === "dev" ? 0 : 1 }
 
 /** Returns while the compiler is running. `ended` is wrapped, or awaiting this would await the job. */
 const startSlowCompile = async (running: Sandbox) => {
   const ended = Effect.runPromise(Effect.result(running.compile(programUnit(spin))))
-  await expect.poll(() => jobs(running), { timeout: 5_000 }).toEqual({ directories: 1, compilers: 1 })
+  await expect.poll(() => jobs(running), { timeout: 5_000 }).toEqual(one)
   return { ended }
 }
 const exitCode = async (running: Sandbox, service: string) => {
@@ -47,7 +52,7 @@ describe("shutdown during a compile", () => {
     expect((await ended)._tag).toBe("Failure")
     // The jail ends the job after the service is gone. Each look is a docker exec, so the usual second is one or
     // two looks on a busy machine. The stop itself is timed above.
-    await expect.poll(() => jobs(sandbox as Sandbox), { timeout: 5_000 }).toEqual({ directories: 0, compilers: 0 })
+    await expect.poll(() => jobs(sandbox as Sandbox), { timeout: 5_000 }).toEqual(none)
     expect(await sandbox.compose("logs", "compiler")).toContain('"outcome":"Interrupted"')
   })
 
@@ -64,6 +69,8 @@ describe("shutdown during a compile", () => {
     })
     // It comes back without the service being restarted: the stale socket is no obstacle.
     await sandbox.compose("up", "--detach", "--wait", "--no-build", "jail")
+    // It may be testing itself again (escape-bombs.test.ts).
+    await expect.poll(() => jobs(sandbox as Sandbox), { timeout: 15_000 }).toEqual(none)
     expect(await compileSource(sandbox, "fn main() {}")).toMatchObject({ _tag: "Compiled" })
   })
 })

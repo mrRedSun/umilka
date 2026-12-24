@@ -3,6 +3,7 @@
  * step is complete is the server's answer, never worked out here.
  */
 import { FilePath, type SourceFiles, type ViewOf } from "@workspace/domain"
+import { Effect } from "effect"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
@@ -14,11 +15,12 @@ import { VimTrouble } from "../editor/vim-trouble.tsx"
 import { CodeBlockView } from "../lesson/code-block.tsx"
 import { FileTabs } from "../lesson/file-tabs.tsx"
 import { diagnosticsOf, OutputPanel } from "../lesson/output.tsx"
+import { saveWords } from "../lesson/save-problem.ts"
 import { Passed, StepBar } from "../lesson/step-bar.tsx"
 import { useTechnology } from "../lesson/technology.tsx"
 import { useExecution } from "../lesson/use-execution.ts"
 import { useWorkspace } from "../lesson/use-workspace.ts"
-import type { SaveState } from "../lesson/workspace.ts"
+import { sameFiles } from "../lesson/workspace.ts"
 import { cn } from "../lib/cn.ts"
 import { keepsEditorFocus } from "../lib/keep-focus.ts"
 import { plural } from "../lib/plural.ts"
@@ -34,19 +36,6 @@ const orderedPaths = (view: View): readonly [FilePath, ...Array<FilePath>] => {
   const [first, ...rest] = [...paths.filter((path) => !locked(path)), ...paths.filter(locked)]
   if (first === undefined) throw new Error("an exercise has at least one file")
   return [first, ...rest]
-}
-
-const saveWords = (save: SaveState): string => {
-  switch (save._tag) {
-    case "Saved":
-      return "Saved"
-    case "Unsaved":
-      return "Saving"
-    case "Retrying":
-      return "Not saved yet. Trying again."
-    case "Refused":
-      return `Not saved: ${save.detail}`
-  }
 }
 
 export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
@@ -76,7 +65,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const startRun = () => {
     if (desk === null || busy) return
     setProblem(null)
-    void desk.workspace.flush()
+    Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
     showOutput()
     void run((runtime, onEvent) => runtime.run({ files, mode: view.mode }, onEvent))
@@ -86,7 +75,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     if (desk === null || busy) return
     setProblem(null)
     setJustPassed(false)
-    void desk.workspace.flush()
+    Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
     showOutput()
     const report = await check((runtime, onEvent) => runtime.check({ courseId, stepId: view.id, files }, onEvent))
@@ -163,7 +152,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
         <div className="space-y-10 px-4 pb-10 sm:px-6 lg:pb-16">
           <div>
             {heading}
-            <DocView doc={view.instructions} />
+            <DocView doc={[...view.instructions.background, ...view.instructions.task]} />
           </div>
           <Help
             {...props}
@@ -184,7 +173,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
           <div className="flex min-h-10 flex-wrap items-center gap-x-5 px-4 text-sm">
             {paths.length === 1 && <span className="font-mono text-muted-foreground">{active}</span>}
             <p aria-live="polite" className="text-muted-foreground">
-              {saveWords(snapshot.save)}
+              {saveWords(snapshot)}
             </p>
             <div className="ml-auto flex flex-wrap justify-end gap-x-5">
               {snapshot.backup !== null && (
@@ -272,9 +261,6 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     </>
   )
 }
-
-const sameFiles = (a: SourceFiles, b: SourceFiles): boolean =>
-  Object.entries(b).every(([path, text]) => Object.entries(a).some(([p, t]) => p === path && t === text))
 
 /** What will be tested. A visible check can be read; of a hidden one, only that it exists. */
 const ChecksList = ({ checks }: { readonly checks: Checks }) => {
