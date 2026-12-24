@@ -300,7 +300,7 @@ describe("the look", () => {
     await page.waitForTimeout(250)
     expect(await accessibilityProblems(page)).toEqual([])
     expect(
-      await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
+      await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.offsetWidth),
     ).toBeLessThanOrEqual(0)
   })
 

@@ -126,7 +126,7 @@ describe("who sees what", () => {
 const cutOff = (page: Page) =>
   page.evaluate(() => {
     const wide =
-      document.documentElement.scrollWidth > document.documentElement.clientWidth ? ["the page scrolls sideways"] : []
+      document.documentElement.scrollWidth > document.documentElement.offsetWidth ? ["the page scrolls sideways"] : []
     const parts = document.querySelectorAll(
       "header.site-header, header.site-header *:not(svg, svg *, .sr-only, .sr-only *)",
     )
@@ -137,7 +137,7 @@ const cutOff = (page: Page) =>
         // Only for a screen reader.
         if (width <= 1) return []
         const outside =
-          left < 0 || right > document.documentElement.clientWidth || top < 0 || bottom > window.innerHeight
+          left < 0 || right > document.documentElement.offsetWidth || top < 0 || bottom > window.innerHeight
         const clipped = part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).overflowX !== "visible"
         return outside || clipped ? [`${part.tagName} ${part.textContent?.slice(0, 40)}`] : []
       }),

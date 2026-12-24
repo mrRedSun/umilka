@@ -23,7 +23,7 @@ export const boxesOf = async (page: Page) => {
 }
 
 export const overflow = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.offsetWidth)
 
 /** An exercise with its editor in place and nothing on its way. */
 export const whenQuiet = async (visit: Visit): Promise<Visit> => {

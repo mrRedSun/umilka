@@ -100,7 +100,7 @@ describe("the whole course", () => {
       phone,
     )
     const overflow = () =>
-      page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+      page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.offsetWidth)
     const { run, output, status, editor } = exercise(page)
     await editor.waitFor()
     expect(await overflow()).toBe(0)
