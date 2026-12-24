@@ -27,6 +27,7 @@ import { sameFiles } from "../lesson/workspace.ts"
 import { cn } from "../lib/cn.ts"
 import { keepsEditorFocus } from "../lib/keep-focus.ts"
 import { plural } from "../lib/plural.ts"
+import { usePageActions } from "../palette/page-actions.ts"
 import { isDone, type StepRenderer, type StepRendererProps } from "./types.ts"
 
 type View = ViewOf<"exercise">
@@ -146,6 +147,22 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     (activity.report._tag !== "Graded" || activity.report.results.some(({ grade }) => grade !== "passed"))
   const goOn = isDone(status) && !failing && !busy
 
+  const changed = !sameFiles(snapshot.files, view.starter)
+  const startOver = () => replace(view.starter, "You start over. Your code is kept.")
+  usePageActions([
+    ...(working
+      ? [{ title: "Stop", run: stop }]
+      : ready && !sending
+        ? [
+            { title: "Run", shortcut: "run", run: startRun } as const,
+            { title: "Check", shortcut: "check", run: () => void startCheck() } as const,
+          ]
+        : []),
+    ...(goOn ? [{ title: next.label, run: next.go }] : []),
+    ...(changed ? [{ title: "Start over", run: startOver }] : []),
+    ...(snapshot.backup === null ? [] : [{ title: "Restore my code", run: restore }]),
+  ])
+
   const message =
     problem !== null ? (
       <Problem>{problem}</Problem>
@@ -197,12 +214,8 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
                     Restore my code
                   </Button>
                 )}
-                {!sameFiles(snapshot.files, view.starter) && (
-                  <Button
-                    variant="quiet"
-                    size="inline"
-                    onClick={() => replace(view.starter, "You start over. Your code is kept.")}
-                  >
+                {changed && (
+                  <Button variant="quiet" size="inline" onClick={startOver}>
                     Start over
                   </Button>
                 )}
@@ -337,6 +350,14 @@ const Help = ({
     setGiven((before) => [...before, sent.feedback])
   }
 
+  const moreHints = hints.length < view.hintCount
+  const hintWords = `${hints.length === 0 ? "Show a hint" : "Show the next hint"} (${hints.length + 1} of ${view.hintCount})`
+  const showHint = () => void reveal({ _tag: "RevealHint", index: hints.length })
+  usePageActions([
+    ...(moreHints ? [{ title: hintWords, run: showHint }] : []),
+    ...(solution === undefined ? [{ title: "Show the solution", run: () => setAsking(true) }] : []),
+  ])
+
   return (
     <section aria-labelledby="help-title">
       <h2 id="help-title">Stuck?</h2>
@@ -349,14 +370,9 @@ const Help = ({
         ))}
       </div>
       <div className="mt-2 flex flex-wrap gap-x-6">
-        {hints.length < view.hintCount && (
-          <Button
-            variant="quiet"
-            size="inline"
-            inactive={busy}
-            onClick={() => void reveal({ _tag: "RevealHint", index: hints.length })}
-          >
-            {hints.length === 0 ? "Show a hint" : "Show the next hint"} ({hints.length + 1} of {view.hintCount})
+        {moreHints && (
+          <Button variant="quiet" size="inline" inactive={busy} onClick={showHint}>
+            {hintWords}
           </Button>
         )}
         {solution === undefined && (
