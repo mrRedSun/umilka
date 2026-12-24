@@ -87,6 +87,52 @@ describe("as the development learner", () => {
     await page.getByText("4 left").waitFor()
   })
 
+  it("leaves the learner on the step they opened while Continue was on its way, and records it", async () => {
+    const { page } = await app.visit(step("values", "hello-world"))
+    const held = await hold(page, "evidence")
+    await page.getByRole("button", { name: "Continue" }).click()
+    await expect.poll(() => held.length).toBe(1)
+    await page
+      .getByRole("link", { name: /^Variables/ })
+      .last()
+      .click()
+    const variables = page.getByRole("heading", { level: 1, name: "Variables" })
+    await variables.waitFor()
+    const chosen = page.url()
+    const answered = page.waitForResponse(serverCalls)
+    await held[0]?.continue()
+    await answered
+    await page.waitForTimeout(500)
+    expect(page.url()).toBe(chosen)
+    expect(await variables.count()).toBe(1)
+    await page.reload()
+    await page.getByText("5 left").waitFor()
+  })
+
+  it("does not pull the learner back from a page that is still loading when Continue is answered", async () => {
+    const { page } = await app.visit(step("values", "hello-world"))
+    const evidence: Array<Route> = []
+    const others: Array<Route> = []
+    let open = false
+    await page.route(serverCalls, async (route) => {
+      if (open) return route.continue()
+      const held = route.request().postData()?.includes("evidence") ? evidence : others
+      held.push(route)
+    })
+    await page.getByRole("button", { name: "Continue" }).click()
+    await expect.poll(() => evidence.length).toBe(1)
+    await page.getByRole("link", { name: "Rust fundamentals" }).click()
+    await expect.poll(() => others.length).toBeGreaterThan(0)
+    const answered = page.waitForResponse(serverCalls)
+    await evidence[0]?.continue()
+    await answered
+    await page.waitForTimeout(500)
+    open = true
+    for (const route of others) await route.continue()
+    await page.getByRole("heading", { level: 1, name: "Rust fundamentals" }).waitFor()
+    expect(new URL(page.url()).pathname).toBe("/courses/rust-fundamentals")
+  })
+
   // That the server stops working on a call that was ended is in bridge.test.ts, and below for a compile.
   it.each([
     ["a lesson", "/courses/rust-fundamentals", 'a[href^="/learn/rust-fundamentals/"]', 'a[href="/"]'],

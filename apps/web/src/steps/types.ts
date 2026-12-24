@@ -20,7 +20,15 @@ export interface StepRendererProps<K extends StepKindTag> {
   /** The one way to report what the learner did (server function recordEvidence), typed per kind. */
   readonly send: (evidence: EvidenceOf<K>) => Promise<Sent<K>>
   /** Where the learner goes from here, and what the button says. */
-  readonly next: { readonly label: string; readonly go: () => void }
+  readonly next: {
+    readonly label: string
+    readonly go: () => void
+    /**
+     * Goes there once what was sent is recorded. A learner who has opened another page meanwhile stays
+     * on it. Never `await` and then `go()`: that pulls them back.
+     */
+    readonly goAfter: (sent: Promise<Sent<K>>) => Promise<Sent<K>>
+  }
 }
 
 export type StepRenderer<K extends StepKindTag> = (props: StepRendererProps<K>) => ReactNode
