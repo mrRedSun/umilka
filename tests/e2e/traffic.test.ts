@@ -159,8 +159,8 @@ describe("secrets", () => {
 
     await page.goto(`${app.server().origin}${step("arithmetic", "fibonacci-overflow")}`)
     await page.getByRole("radio", { name: /wrapping_add/ }).check()
-    await page.getByRole("button", { name: "Check" }).click()
-    await page.getByText("Not quite").waitFor()
+    await page.getByRole("button", { name: "Check answer" }).click()
+    await page.getByText("Not right", { exact: true }).waitFor()
     expect((await kinds()).sort()).toEqual(["fibonacci-overflow: feedback fix-the-overflow b", "fibonacci: hint 1"])
   })
 })
@@ -197,7 +197,7 @@ describe("requests", () => {
 
   it("without a session reach the course page, the credits and the licences", async () => {
     for (const path of ["/courses/rust-fundamentals", "/credits"]) expect((await raw(app, path)).status).toBe(200)
-    for (const name of ["Apache-2.0", "CC-BY-4.0", "OFL-1.1"]) {
+    for (const name of ["Apache-2.0", "CC-BY-4.0", "OFL-1.1-Mona-Sans", "OFL-1.1-Handjet", "shadcn-ui"]) {
       const { status, body, headers } = await raw(app, `/licenses/${name}.txt`)
       expect([status, headers["content-type"]]).toEqual([200, "text/plain; charset=utf-8"])
       expect(body).toBe(readFileSync(join(import.meta.dirname, "../../LICENSES", `${name}.txt`), "utf8"))

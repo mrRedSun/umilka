@@ -2,7 +2,7 @@
 import type { PartCredit } from "../server/contracts.ts"
 
 const Row = ({ part: { name, version, licence, url } }: { readonly part: PartCredit }) => (
-  <div className="flex justify-between gap-4 py-1.5">
+  <div className="flex justify-between gap-4 py-2">
     <span className="min-w-0 [overflow-wrap:anywhere]">
       {name} <span className="text-muted-foreground">{version}</span>
     </span>
@@ -22,18 +22,18 @@ export const PartList = ({ parts }: { readonly parts: ReadonlyArray<PartCredit> 
   const outer = parts.filter(({ within }) => within === undefined)
   const inside = (name: string) => parts.filter(({ within }) => within === name)
   return (
-    <ul className="mt-4 text-sm">
+    <ul className="grid items-start gap-x-14 2xl:grid-cols-2">
       {outer.map((part) => {
         const more = inside(part.name)
         return (
           <li key={key(part)} className="border-border border-b">
             <Row part={part} />
             {more.length > 0 && (
-              <details className="pb-2">
+              <details className="fold pb-1">
                 <summary className="text-muted-foreground">
                   {more.length} more in {part.name}
                 </summary>
-                <ul className="mt-1 ml-4">
+                <ul className="mb-2 ml-5">
                   {more.map((inner) => (
                     <li key={key(inner)} className="border-border border-t">
                       <Row part={inner} />

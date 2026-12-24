@@ -15,8 +15,8 @@ const Row = ({
   readonly children: ReactNode
 }) => (
   <>
-    <dt className="whitespace-nowrap font-mono">
-      {typed !== undefined && <kbd className="font-mono">{typed}</kbd>}
+    <dt className="sm:whitespace-nowrap">
+      {typed !== undefined && <kbd>{typed}</kbd>}
       {typed !== undefined && press !== undefined && ", "}
       {press !== undefined && <Keys of={press} />}
     </dt>
@@ -27,9 +27,10 @@ const Row = ({
 export const EditorKeys = ({ vim }: { readonly vim: boolean }) => {
   const mac = useVisitor().keyboard === "mac"
   return (
-    <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-5 gap-y-2 text-sm">
+    <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3 leading-snug">
       <Row press="run">Run{vim && ", in every mode"}</Row>
       <Row press="check">Check, in an exercise</Row>
+      <Row press="palette">Search lessons and actions{vim && !mac && ", in normal mode"}</Row>
       {vim ? (
         <>
           <Row typed="Esc Esc Tab">Leave the editor, from insert mode</Row>

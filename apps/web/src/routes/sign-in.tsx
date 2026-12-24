@@ -7,12 +7,12 @@ import type { SignOnProblem } from "@workspace/app"
 import { Redacted } from "effect"
 import { useState } from "react"
 import { enter } from "../account/enter.ts"
+import { Entrance } from "../account/entrance.tsx"
 import { SignOn } from "../account/sign-on.tsx"
 import { needAccounts } from "../account/visitor.ts"
 import { generalWords, signOnProblem, signOnWords, wrongCode } from "../account/words.ts"
 import { Field, Form, type Problems } from "../components/form.tsx"
 import { Notice } from "../components/notice.tsx"
-import { Page } from "../components/shell.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { pageTitle } from "../lib/page-title.ts"
 import { returnPath } from "../lib/return-path.ts"
@@ -21,11 +21,22 @@ import { signIn } from "../server/account-functions.ts"
 import { call } from "../server/call.ts"
 import { SignIn } from "../server/contracts.ts"
 
+interface SignInSearch {
+  readonly to?: string
+  readonly problem?: SignOnProblem
+  /** Somebody has just signed out here (account/sign-out.ts). */
+  readonly left?: true
+}
+
 export const Route = createFileRoute("/sign-in")({
-  validateSearch: ({ to, problem }: Record<string, unknown>): { to?: string; problem?: SignOnProblem } => {
+  validateSearch: ({ to, problem, left }: Record<string, unknown>): SignInSearch => {
     const path = returnPath(to)
     const known = signOnProblem(problem)
-    return { ...(path === "/" ? {} : { to: path }), ...(known === undefined ? {} : { problem: known }) }
+    return {
+      ...(path === "/" ? {} : { to: path }),
+      ...(known === undefined ? {} : { problem: known }),
+      ...(left === true ? { left } : {}),
+    }
   },
   loaderDeps: ({ search }) => search,
   loader: async ({ deps, abortController }) => {
@@ -47,7 +58,7 @@ interface Given {
 }
 
 function SignInPage() {
-  const { to, problem } = Route.useSearch()
+  const { to, problem, left } = Route.useSearch()
   const { passwords, signOn } = useVisitor()
   /** What was right, while the code is asked for. In memory only. */
   const [given, setGiven] = useState<Given | null>(null)
@@ -64,32 +75,34 @@ function SignInPage() {
 
   if (given !== null) {
     return (
-      <Page>
-        <h1 className="font-semibold text-3xl">Enter your code</h1>
-        <p className="mt-3 max-w-prose">Your authenticator app shows it, with six digits.</p>
-        <Form
-          key="code"
-          submit="Sign in"
-          send={(value) => attempt(given, value("code"), { code: wrongCode })}
-          more={
-            <Button variant="quiet" onClick={() => setGiven(null)}>
-              Back
-            </Button>
-          }
-        >
-          <Field name="code" label="Code" autoComplete="one-time-code" inputMode="numeric" autoFocus />
-        </Form>
-      </Page>
+      <Entrance>
+        <div key="code" className="settle">
+          <h1>Enter your code</h1>
+          <p className="mt-3">Your authenticator app shows it, with six digits.</p>
+          <Form
+            submit="Sign in"
+            send={(value) => attempt(given, value("code"), { code: wrongCode })}
+            more={
+              <Button variant="quiet" onClick={() => setGiven(null)}>
+                Back
+              </Button>
+            }
+          >
+            <Field name="code" label="Code" autoComplete="one-time-code" inputMode="numeric" autoFocus />
+          </Form>
+        </div>
+      </Entrance>
     )
   }
   return (
-    <Page>
-      <h1 className="font-semibold text-3xl">Sign in</h1>
+    <Entrance>
+      <h1>Sign in</h1>
       {problem !== undefined && (
-        <Notice tone="problem" className="mt-6 max-w-md">
+        <Notice tone="problem" className="mt-6">
           {signOnWords(problem)}
         </Notice>
       )}
+      {left && problem === undefined && <Notice className="mt-6">You are signed out.</Notice>}
       {passwords && (
         <Form
           key="password"
@@ -106,11 +119,18 @@ function SignInPage() {
           <Field name="password" label="Password" type="password" autoComplete="current-password" />
         </Form>
       )}
-      {signOn !== null && <SignOn label={signOn} to={returnPath(to)} />}
-      <p className="mt-8 max-w-prose text-muted-foreground text-sm">
+      {passwords && signOn !== null && <Or />}
+      {signOn !== null && <SignOn label={signOn} to={returnPath(to)} variant={passwords ? "outline" : "primary"} />}
+      <p className="mt-8 text-muted-foreground">
         {passwords ? "Forgot your password, or have no account?" : "Have no account?"} Ask whoever runs this site for a
         link.
       </p>
-    </Page>
+    </Entrance>
   )
 }
+
+const Or = () => (
+  <p className="my-6 flex items-center gap-4 text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+    or
+  </p>
+)

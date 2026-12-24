@@ -8,7 +8,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { composeFile, docker, jail, projectPrefix } from "../support/sandbox.ts"
+import { docker, installNsjail, jail, projectPrefix } from "../support/sandbox.ts"
 
 const source = (name: string) => fileURLToPath(new URL(`../../apps/compiler/jail/${name}`, import.meta.url))
 
@@ -16,21 +16,21 @@ const hasAppArmor = (await docker(["info", "--format", "{{.SecurityOptions}}"]))
 
 describe.runIf(jail === "nsjail")("a jail that does not isolate refuses to start", () => {
   let directory = ""
+  let installed = ""
   beforeAll(async () => {
     directory = await mkdtemp(join(tmpdir(), "broken-jail-"))
+    installed = await installNsjail("0".repeat(32))
   })
-  afterAll(() => rm(directory, { recursive: true }))
+  afterAll(async () => {
+    for (const made of [directory, installed].filter(Boolean)) await rm(made, { recursive: true })
+  })
 
   /** How the container ends, and what it said. Twenty seconds without an end is one that started. */
   const startJail = async (files: ReadonlyArray<string>, service = "jail", env: ReadonlyArray<string> = []) => {
     // A project of its own: a socket left by another case would be answered by that case's jail.
     const project = `${projectPrefix}${randomBytes(4).toString("hex")}`
     const compose = (args: ReadonlyArray<string>, timeout?: number) =>
-      docker(
-        ["compose", "-f", composeFile, ...files, "-p", project, ...args],
-        { COMPILER_TOKEN: "0".repeat(32) },
-        timeout,
-      )
+      docker(["compose", "-f", join(installed, "compose.yaml"), ...files, "-p", project, ...args], {}, timeout)
     try {
       return await compose(["run", "--rm", "--no-deps", "--no-TTY", ...env, service], 20_000).then(
         () => "it ended without an error",
@@ -149,5 +149,9 @@ describe.runIf(jail === "nsjail")("a jail that does not isolate refuses to start
   it.concurrent("production refuses the dev jail, and the jail refuses the token", async () => {
     expect(await startJail([], "compiler", ["--env", "JAIL=dev"])).toContain("refused with APP_ENV=production")
     expect(await startJail([], "jail", ["--env", "COMPILER_TOKEN=x"])).toContain("where compiled code can read it")
+  })
+
+  it.concurrent.each(["COMPILER_TOKEN_FILE", "TLS_CERT_FILE", "TLS_KEY_FILE"])("production needs %s", async (name) => {
+    expect(await startJail([], "compiler", ["--env", `${name}=`])).toContain(`${name} is required`)
   })
 })

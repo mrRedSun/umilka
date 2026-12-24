@@ -19,6 +19,7 @@ export type Move =
   | { readonly do: "confirm TOTP"; readonly session: string; readonly code: string }
   | { readonly do: "disable"; readonly username: string }
   | { readonly do: "disable as admin"; readonly session: string; readonly userId: string }
+  | { readonly do: "demote as admin"; readonly session: string; readonly userId: string }
   | { readonly do: "link"; readonly session: string; readonly subject: string }
   | { readonly do: "unlink"; readonly session: string; readonly subject: string }
 
@@ -81,6 +82,13 @@ const run = (
         Effect.gen(function* () {
           const auth = yield* Auth.use((a) => a.authorize(Option.some(secret(move.session)), "admin"))
           yield* Administration.use((a) => a.setDisabled(auth, UserId.make(move.userId), true, client))
+        }),
+      )
+    case "demote as admin":
+      return outcome(
+        Effect.gen(function* () {
+          const auth = yield* Auth.use((a) => a.authorize(Option.some(secret(move.session)), "admin"))
+          yield* Administration.use((a) => a.setRole(auth, UserId.make(move.userId), "user", client))
         }),
       )
     case "link":

@@ -2,6 +2,13 @@ import type { Draft } from "@workspace/app"
 import type { CourseId, EvidenceOf, FeedbackOf, StepKindTag, StepStatus, StepView, ViewOf } from "@workspace/domain"
 import type { ReactNode } from "react"
 
+/** What a step kind is called where steps are listed. */
+export const kindWords: Readonly<Record<StepKindTag, string>> = {
+  explainer: "Read",
+  exercise: "Exercise",
+  quiz: "Quiz",
+}
+
 /** What came of sending evidence. `message` is for the learner: what went wrong and what to do. */
 export type Sent<K extends StepKindTag> =
   | { readonly ok: true; readonly status: StepStatus; readonly feedback: FeedbackOf<K> }
@@ -13,6 +20,10 @@ export interface StepRendererProps<K extends StepKindTag> {
   readonly view: ViewOf<K>
   /** The step's title and status. Each kind puts it where its layout wants it. */
   readonly heading: ReactNode
+  /** Where the lesson comes from. It stands after everything else there is to read. */
+  readonly credits: ReactNode
+  /** The way back and which step this is, for the bottom bar (lesson/step-bar.tsx). */
+  readonly place: ReactNode
   readonly status: StepStatus
   /** Feedback the learner was given on earlier visits, oldest first. */
   readonly recall: ReadonlyArray<FeedbackOf<K>>

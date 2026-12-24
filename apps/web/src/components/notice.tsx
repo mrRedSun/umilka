@@ -1,6 +1,7 @@
 /** One thing the page has to say, outside any form: good news, bad news, or just news. */
 import type { ReactNode } from "react"
 import { cn } from "../lib/cn.ts"
+import { StateIcon } from "./state.tsx"
 
 export const Notice = ({
   tone = "plain",
@@ -15,11 +16,12 @@ export const Notice = ({
     // A problem interrupts a screen reader; news waits for it to finish.
     role={tone === "problem" ? "alert" : "status"}
     className={cn(
-      "rounded border px-4 py-3",
-      tone === "problem" ? "border-destructive bg-destructive-quiet" : "border-border bg-surface",
+      "flex gap-3 rounded-lg px-4 py-3.5",
+      tone === "problem" ? "on-failed" : "border-[1.5px] border-border bg-muted",
       className,
     )}
   >
-    {children}
+    {tone === "problem" && <StateIcon is="failed" className="mt-[0.25em]" />}
+    <div className="min-w-0 flex-1">{children}</div>
   </div>
 )

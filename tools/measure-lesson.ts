@@ -1,16 +1,42 @@
 /**
- * How much script the browser downloads. Build first (`pnpm build`), then:
+ * How much the browser downloads. Build first (`pnpm build`), then:
  *
  *   node tools/measure-lesson.ts [checkout]
+ *   node tools/measure-lesson.ts --check     # fails when a size is over its budget, as CI does
  *
- * "In total" is every script of the browser build. "Lesson route" is what a lesson page loads before
- * anything lazy: the scripts its route needs by static imports, from the build itself.
+ * "total" is every script of the browser build. "lesson" is what a lesson page loads before anything
+ * lazy: the scripts its route needs by static imports, from the build itself. "styles" is the
+ * stylesheet, "fonts" the files that every page asks for at once.
  */
 import { readdirSync, readFileSync } from "node:fs"
 import { basename, join, resolve } from "node:path"
 import { brotliCompressSync, constants, gzipSync } from "node:zlib"
 
-const checkout = resolve(process.argv[2] ?? ".")
+/**
+ * In bytes as they are sent: gzip, and fonts as they are. About five percent above the sizes of the day
+ * they were set. A change that needs more says why, and raises them here.
+ *
+ * Raised for the header (issue #62): the account menu is on every page and brings Base UI's menu, 17 kB
+ * in a lesson with the header and the key of the palette. The palette's list is in "total" only.
+ *
+ * "styles" raised for Home and the course page (issue #63): the card, the rows, modules that open and
+ * close, and the layout for high windows, 1.3 kB together. Every page has the one stylesheet.
+ *
+ * "styles" raised for the lesson's layout (issue #64): the frame at four widths, panels that are resized
+ * and the motion of the checks are CSS, so that they need no script and no library.
+ *
+ * "styles" raised once more for the account and admin pages (issue #66): lists that are cards on a phone
+ * and tables in a window, the way in, and pages of sections, 0.7 kB together.
+ *
+ * "lesson" and "styles" raised for the other steps in the frame of a lesson (issue #65): examples beside
+ * their text, the thread and finding its code again after a change, answers with their states, and the end
+ * of a lesson with the mark that is sewn. 6.3 kB of scripts and 1.2 kB of styles. "total" raised because the
+ * account and admin pages (issue #66) and these came together: 17 kB more than with issue #64.
+ */
+const budgets = { total: 582_000, lesson: 296_000, styles: 15_500, fonts: 88_000 }
+
+const isCheck = process.argv.includes("--check")
+const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
 const assets = join(checkout, "apps/web/dist/client/assets")
 const scripts = readdirSync(assets).filter((name) => name.endsWith(".js"))
 
@@ -53,6 +79,33 @@ const sizes = (names: ReadonlyArray<string>) => {
     brotli: sum((file) => brotliCompressSync(file, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length),
   }
 }
-process.stdout.write(
-  `${JSON.stringify({ total: sizes(scripts), lesson: sizes(closure([...new Set(roots)])) }, null, 1)}\n`,
+const named = (pattern: RegExp) => readdirSync(assets).filter((name) => pattern.test(name))
+const preloaded = [
+  ...readFileSync(join(checkout, "apps/web/src/routes/__root.tsx"), "utf8").matchAll(/(\w[\w-]*)\.woff2/g),
+]
+const fonts = [...new Set(preloaded.map(([, name]) => name))].flatMap((name) =>
+  named(new RegExp(`^${name}-[\\w-]{8}\\.woff2$`)),
 )
+const measured = {
+  total: sizes(scripts),
+  lesson: sizes(closure([...new Set(roots)])),
+  styles: sizes(named(/\.css$/)),
+  fonts: sizes(fonts),
+}
+process.stdout.write(`${JSON.stringify(measured, null, 1)}\n`)
+
+if (isCheck) {
+  const sent = {
+    total: measured.total.gzip,
+    lesson: measured.lesson.gzip,
+    styles: measured.styles.gzip,
+    fonts: measured.fonts.raw,
+  }
+  for (const [name, budget] of Object.entries(budgets)) {
+    const size = sent[name as keyof typeof budgets]
+    // Nothing found is a broken measurement and not a small page.
+    const isWithin = size > 0 && size <= budget
+    process.stdout.write(`${isWithin ? "ok  " : "OVER"} ${name}: ${size} of ${budget} bytes\n`)
+    if (!isWithin) process.exitCode = 1
+  }
+}

@@ -10,6 +10,7 @@ const Json = Schema.fromJsonString(Schema.Unknown)
 
 const records = decodeRows(
   Schema.Struct({
+    course_id: CourseId,
     step_id: StepId,
     kind: Schema.String,
     state_json: Json,
@@ -17,6 +18,18 @@ const records = decodeRows(
     updated_at: Schema.Int,
   }),
 )
+
+const recordOf = (row: Effect.Success<ReturnType<typeof records>>[number]): [StepId, ProgressRecord] => [
+  row.step_id,
+  {
+    kind: row.kind,
+    stateJson: row.state_json,
+    firstCompletedAt: row.first_completed_at,
+    updatedAt: row.updated_at,
+  },
+]
+
+const draftTimes = decodeRows(Schema.Struct({ course_id: CourseId, last: Schema.Int }))
 
 const drafts = decodeRows(
   Schema.Struct({ step_id: StepId, files_json: Schema.fromJsonString(SourceFiles), updated_at: Schema.Int }),
@@ -41,23 +54,13 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
       const sql = yield* SqlClient.SqlClient
       const random = yield* SecureRandom.SecureRandom
 
-      const readRecords = (userId: string, courseId: CourseId, steps?: ReadonlyArray<StepId>) =>
+      const readRecords = (userId: string, courseId: CourseId, stepId?: StepId) =>
         Effect.gen(function* () {
           const rows = yield* sql`
-          SELECT step_id, kind, state_json, first_completed_at, updated_at FROM step_progress
+          SELECT course_id, step_id, kind, state_json, first_completed_at, updated_at FROM step_progress
           WHERE user_id = ${userId} AND course_id = ${courseId}
-          ${steps === undefined ? sql`` : sql`AND ${sql.in("step_id", steps)}`}`
-          return new Map(
-            (yield* records(rows)).map((row): [StepId, ProgressRecord] => [
-              row.step_id,
-              {
-                kind: row.kind,
-                stateJson: row.state_json,
-                firstCompletedAt: row.first_completed_at,
-                updatedAt: row.updated_at,
-              },
-            ]),
-          )
+          ${stepId === undefined ? sql`` : sql`AND step_id = ${stepId}`}`
+          return new Map((yield* records(rows)).map(recordOf))
         })
 
       const write = ({ userId, courseId, stepId }: ProgressKey, next: ProgressRecord) => sql`
@@ -69,13 +72,37 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
         first_completed_at = excluded.first_completed_at, updated_at = excluded.updated_at`
 
       return LearningStore.of({
-        records: (userId, courseId, steps) => Effect.orDie(readRecords(userId, courseId, steps)),
+        records: (userId, courseId) => Effect.orDie(readRecords(userId, courseId)),
+
+        allRecords: (userId) =>
+          Effect.gen(function* () {
+            const rows = yield* records(
+              yield* sql`
+            SELECT course_id, step_id, kind, state_json, first_completed_at, updated_at FROM step_progress
+            WHERE user_id = ${userId}`,
+            )
+            const courses = new Map<CourseId, Map<StepId, ProgressRecord>>()
+            for (const row of rows) {
+              const course = courses.get(row.course_id) ?? new Map<StepId, ProgressRecord>()
+              courses.set(row.course_id, course.set(...recordOf(row)))
+            }
+            return courses
+          }).pipe(Effect.orDie),
+
+        draftTimes: (userId) =>
+          Effect.gen(function* () {
+            const rows = yield* draftTimes(
+              yield* sql`
+            SELECT course_id, MAX(updated_at) AS last FROM drafts WHERE user_id = ${userId} GROUP BY course_id`,
+            )
+            return new Map(rows.map(({ course_id, last }) => [course_id, last]))
+          }).pipe(Effect.orDie),
 
         modify: (key, f) =>
           sql
             .withTransaction(
               Effect.gen(function* () {
-                const current = yield* Effect.orDie(readRecords(key.userId, key.courseId, [key.stepId]))
+                const current = yield* Effect.orDie(readRecords(key.userId, key.courseId, key.stepId))
                 const [next, result] = yield* f(current.get(key.stepId))
                 yield* Effect.orDie(write(key, next))
                 return result
