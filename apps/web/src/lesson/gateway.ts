@@ -2,7 +2,7 @@
 import { ExecutionRefused } from "@workspace/domain"
 import type { ServerGateway } from "@workspace/runner"
 import { Effect } from "effect"
-import { callFailedWords, inputRefusedWords } from "../lib/call-failed.ts"
+import { callFailedWords, inputRefusedWords, stepChangedWords } from "../lib/call-failed.ts"
 import { type CallFailed, call, type InputRefused } from "../server/call.ts"
 import { CompileRun, PrepareCheck } from "../server/contracts.ts"
 import { compileRun, prepareCheck } from "../server/functions.ts"
@@ -22,7 +22,7 @@ const refusal = (
     case "InputRefused":
       return new ExecutionRefused({ reason: "source-policy", detail: inputRefusedWords, retryAfterMs: null })
     case "NotFound":
-      return unreachable("This step has changed. Reload the page.")
+      return unreachable(stepChangedWords)
     case "Forbidden":
     case "Unauthenticated":
       return unreachable("You are signed out. Sign in, then try again.")

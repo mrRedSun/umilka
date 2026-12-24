@@ -13,7 +13,8 @@ const draft = (main: string, savedAt: number): Draft => ({ files: files(main), s
 
 type Answer = Effect.Effect<{ readonly savedAt: number }, SaveProblem>
 const saved = (savedAt: number): Answer => Effect.succeed({ savedAt })
-const lost: Answer = Effect.fail({ _tag: "Lost" })
+const lost: Answer = Effect.fail({ _tag: "Retrying", signedOut: false })
+const stopped: Answer = Effect.fail({ _tag: "Stopped", words: "gone" })
 const refused: Answer = Effect.fail({ _tag: "Refused", detail: "too big" })
 
 /** One browser: its storage outlives its pages. */
@@ -195,6 +196,68 @@ describe("saving", () => {
       workspace.edit(files("small"))
       yield* TestClock.adjust("1 second")
       expect(save(workspace)).toBe("Saved")
+    }),
+  )
+})
+
+describe("a save after which no other is wanted", () => {
+  it.effect("ends the tries, also when the learner types on, runs or writes, and keeps every change here", () =>
+    Effect.gen(function* () {
+      const browser = makeBrowser()
+      browser.answerWith(() => stopped)
+      const workspace = yield* browser.open(null)
+      workspace.edit(files("a"))
+      yield* TestClock.adjust("1 hour")
+      expect([browser.sent, workspace.snapshot().save]).toEqual([["a"], { _tag: "Stopped", words: "gone" }])
+      workspace.edit(files("ab"))
+      // At once and not "Saving": nothing is.
+      expect(save(workspace)).toBe("Stopped")
+      yield* workspace.flush
+      yield* TestClock.adjust("1 hour")
+      expect([browser.sent, save(workspace), workspace.unsaved()]).toEqual([["a"], "Stopped", true])
+
+      // Another page: it has the last change, asks once, and saves if the answer is another one now.
+      browser.answerWith(() => saved(9_000))
+      const reopened = yield* browser.open(null)
+      expect(text(reopened)).toBe("ab")
+      yield* TestClock.adjust(0)
+      expect([browser.sent, save(reopened)]).toEqual([["a", "ab"], "Saved"])
+    }),
+  )
+
+  it.effect("counts for what was typed while it was under way", () =>
+    Effect.gen(function* () {
+      const browser = makeBrowser()
+      const answer = yield* Deferred.make<void>()
+      browser.answerWith(() => Effect.andThen(Deferred.await(answer), stopped))
+      const workspace = yield* browser.open(null)
+      workspace.edit(files("a"))
+      yield* TestClock.adjust("1 second")
+      workspace.edit(files("ab"))
+      const flushed = yield* Effect.forkChild(workspace.flush, { startImmediately: true })
+      yield* Deferred.succeed(answer, undefined)
+      yield* Fiber.join(flushed)
+      yield* TestClock.adjust("1 hour")
+      expect([browser.sent, save(workspace)]).toEqual([["a"], "Stopped"])
+    }),
+  )
+
+  it.effect("is asked for once more each time the exercise is opened again", () =>
+    Effect.gen(function* () {
+      const browser = makeBrowser()
+      browser.answerWith((count) => (count < 3 ? stopped : saved(1)))
+      const workspace = yield* browser.open(null)
+      workspace.resume()
+      yield* TestClock.adjust("1 minute")
+      expect(browser.sent).toEqual([])
+      workspace.edit(files("a"))
+      yield* TestClock.adjust("1 minute")
+      workspace.resume()
+      yield* TestClock.adjust("1 minute")
+      expect([browser.sent, save(workspace)]).toEqual([["a", "a"], "Stopped"])
+      workspace.resume()
+      yield* TestClock.adjust(0)
+      expect([browser.sent.length, save(workspace)]).toEqual([3, "Saved"])
     }),
   )
 })

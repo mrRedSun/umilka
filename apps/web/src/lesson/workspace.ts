@@ -33,17 +33,16 @@ export interface BufferStore {
   readonly write: (text: string) => boolean
 }
 
+/** What to do after a save that failed. save-problem.ts decides which it is. */
 export type SaveProblem =
-  /** The server will not take these files, whatever we do. `detail` says why. */
+  /** No answer, or one that may be another next time: the same files are sent again by themselves. */
+  | { readonly _tag: "Retrying"; readonly signedOut: boolean }
+  /** The server will not take these files, whatever we do. `detail` says why. Others are sent. */
   | { readonly _tag: "Refused"; readonly detail: string }
-  /** No answer, or one that may be another next time. */
-  | { readonly _tag: "Lost" }
+  /** The server takes no files here, whatever they are. Nothing is sent until the exercise is opened again. */
+  | { readonly _tag: "Stopped"; readonly words: string }
 
-export type SaveState =
-  | { readonly _tag: "Saved" }
-  | { readonly _tag: "Unsaved" }
-  | { readonly _tag: "Retrying" }
-  | { readonly _tag: "Refused"; readonly detail: string }
+export type SaveState = { readonly _tag: "Saved" } | { readonly _tag: "Unsaved" } | SaveProblem
 
 export interface WorkspaceOptions {
   readonly starter: SourceFiles
@@ -87,6 +86,8 @@ export interface Workspace {
   readonly restore: () => void
   /** The server's draft was loaded again. It counts when another tab or device saved it after this page did. */
   readonly offer: (draft: Draft) => Effect.Effect<void>
+  /** The exercise was opened again. If saving had stopped, it is tried once more. */
+  readonly resume: () => void
   /** Saves now when there is something to save. Ends when these files, or newer ones, have an answer. */
   readonly flush: Effect.Effect<void>
   /** Whether closing the page now would leave work that only this browser has. */
@@ -130,7 +131,9 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
   let savedVersion = 0
   /** Asking again with files that were refused would change nothing. */
   let refusedVersion: number | null = null
-  /** What was sent and never answered. The server may have it all the same. */
+  /** Nor would any other files. */
+  let stopped: SaveProblem | null = null
+  /** What was sent and may be sent again. The server may have it all the same. */
   let unanswered: SourceFiles | null = null
 
   let closed = false
@@ -164,7 +167,7 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
   // It reads the files when its turn has come, so what waited is never old.
   const saveOnce = Effect.suspend(() => {
     const sent = version
-    if (sent === savedVersion || sent === refusedVersion) return Effect.sync(() => answer(sent))
+    if (stopped !== null || sent === savedVersion || sent === refusedVersion) return Effect.sync(() => answer(sent))
     const { files } = state
     return Effect.matchEffect(save(files), {
       onSuccess: ({ savedAt }) =>
@@ -178,14 +181,21 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
         }),
       onFailure: (problem) =>
         Effect.suspend(() => {
-          if (problem._tag === "Refused") {
-            refusedVersion = sent
-            settle(sent, problem)
-            return Effect.void
+          switch (problem._tag) {
+            case "Retrying":
+              unanswered = files
+              settle(sent, problem)
+              return Effect.fail(problem)
+            case "Refused":
+              refusedVersion = sent
+              settle(sent, problem)
+              return Effect.void
+            case "Stopped":
+              stopped = problem
+              // For what was typed meanwhile too.
+              settle(version, problem)
+              return Effect.void
           }
-          unanswered = files
-          settle(sent, { _tag: "Retrying" })
-          return Effect.fail(problem)
         }),
     })
     // A save that is under way ends, or a later one could overtake it. The wait for its turn can be cut short.
@@ -197,7 +207,7 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
   const change = (next: Partial<Snapshot>) => {
     version += 1
     changedAt = clock.currentTimeMillisUnsafe()
-    set({ ...next, save: { _tag: "Unsaved" } })
+    set({ ...next, save: stopped ?? { _tag: "Unsaved" } })
     remember()
     // Whoever waits for an answer does not wait for the learner to stop typing.
     saveAfter(waiting.length > 0 ? Duration.zero : untilTypingStops)
@@ -254,6 +264,13 @@ export const makeWorkspace = Effect.fnUntraced(function* ({
     },
     // After a save that is under way: its answer says whether the draft is our own.
     offer: (draft) => oneAtATime.withPermits(1)(Effect.sync(() => take(draft))),
+    resume: () => {
+      if (stopped === null) return
+      stopped = null
+      if (version === savedVersion) return
+      set({ save: { _tag: "Unsaved" } })
+      saveAfter(Duration.zero)
+    },
     flush: Effect.suspend(() => {
       if (closed || version === savedVersion) return Effect.void
       const answered = Deferred.makeUnsafe<void>()
