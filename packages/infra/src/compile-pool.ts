@@ -52,7 +52,7 @@ const patienceMs = 10_000
  * A worker has no queue, and needs a moment to end the processes of a job that somebody stopped. The app
  * knows of the free slot before the worker does, so its next job may come too early.
  */
-const tooEarly = { pauseMs: 50, times: 40 }
+const tooEarly = { pauseMs: 50, forMs: 2_000 }
 
 interface Member {
   /** From 1, as an operator counts the addresses in the settings. */
@@ -205,8 +205,7 @@ export const makeCompilePool = (
         Effect.timeoutOrElse({ duration: timeoutMs, orElse: () => Effect.fail(new CompilerTooSlow()) }),
         Effect.retry({
           while: ({ _tag }) => _tag === "SandboxBusy",
-          schedule: Schedule.spaced(tooEarly.pauseMs),
-          times: tooEarly.times,
+          schedule: Schedule.spaced(tooEarly.pauseMs).pipe(Schedule.upTo({ duration: tooEarly.forMs })),
         }),
         Effect.mapError((error) => (error._tag === "SandboxBusy" ? new CompilerBusy() : error)),
         Effect.tapError(() => doubt(member)),

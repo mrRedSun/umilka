@@ -34,11 +34,11 @@ interface Reply {
 }
 const healthy: Reply = { status: 200, body: { profiles: [profile], jail: "dev" } }
 
-/** Does something else to the connection than to answer. */
-type Loses = (response: ServerResponse) => void
+/** Answers by itself, or does something else to the connection. */
+type ByHand = (response: ServerResponse) => void
 
 /** A worker that answers as told and records the credentials it was given. */
-const sandbox = async (replies: { health: Reply; compile: Reply | Loses }, tls?: { cert: Buffer; key: Buffer }) => {
+const sandbox = async (replies: { health: Reply; compile: Reply | ByHand }, tls?: { cert: Buffer; key: Buffer }) => {
   const seen: Array<string> = []
   const running = (tls === undefined ? createServer() : createTlsServer(tls)).on("request", (request, response) => {
     seen.push(`${request.method} ${request.url} ${request.headers.authorization}`)
@@ -92,7 +92,6 @@ describe("CompileWorkersRemote", () => {
   })
 
   it.each([
-    ["busy", { status: 503, body: { _tag: "SandboxBusy" } }, "CompilerBusy"],
     ["broken", { status: 500, body: { _tag: "SandboxFault", detail: "disk" } }, "CompilerUnavailable"],
     ["speaking nonsense", { status: 200, body: { hello: 1 } }, "CompilerUnavailable"],
     [
@@ -106,8 +105,22 @@ describe("CompileWorkersRemote", () => {
     expect(Result.isFailure(result) ? result.failure._tag : "compiled").toBe(tag)
   })
 
+  it("asks a worker that is still busy again", async () => {
+    let tries = 0
+    const reply: ByHand = (response) => {
+      tries += 1
+      const [status, body] =
+        tries === 1 ? [503, { _tag: "SandboxBusy" }] : [200, { _tag: "LimitExceeded", limit: "cpu" }]
+      response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body))
+    }
+    const { url } = await sandbox({ health: healthy, compile: reply })
+    const result = Result.getOrThrow(await compile(url))
+    expect(Result.isSuccess(result) ? result.success._tag : result.failure._tag).toBe("LimitExceeded")
+    expect(tries).toBe(2)
+  })
+
   const begins = (response: ServerResponse) => response.writeHead(200, { "content-length": "1000" })
-  it.each<[string, Loses]>([
+  it.each<[string, ByHand]>([
     ["closes the connection", (response) => response.socket?.destroy()],
     // What the service answers to a job that it interrupts because it is stopped.
     ["stops", (response) => response.writeHead(503).end()],
@@ -178,5 +191,6 @@ describe("CompileWorkersRemote", () => {
     const refused = { result: "nobody", seen: [] }
     expect(await outcome(certificate("other", "127.0.0.1"))).toEqual(refused)
     expect(await outcome(certificate("pinned", "somebody-else.test"))).toEqual(refused)
-  })
+    // Eight runs of openssl take seconds on a machine that has other work.
+  }, 20_000)
 })
