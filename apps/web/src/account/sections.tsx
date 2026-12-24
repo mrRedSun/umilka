@@ -15,7 +15,6 @@ import {
   changePassword,
   confirmTotp,
   disableTotp,
-  signOut,
   signOutOthers,
   unlink,
 } from "../server/account-functions.ts"
@@ -26,20 +25,19 @@ import {
   ChangePassword,
   ConfirmTotp,
   DisableTotp,
-  SignOut,
   SignOutOthers,
   Unlink,
 } from "../server/contracts.ts"
-import { enter, leaveFor } from "./enter.ts"
+import { leaveFor } from "./enter.ts"
 import { NewPasswordField, passwordProblem } from "./new-password.tsx"
+import { signOutHere } from "./sign-out.ts"
 import { generalWords, wrongCode } from "./words.ts"
 
 export const Sessions = ({ others }: { readonly others: number }) => {
   const router = useRouter()
   const [said, setSaid] = useState<Said>(null)
   const leave = async () => {
-    const result = await call(signOut, SignOut, {})
-    setSaid({ tone: "problem", words: result.ok ? (await enter("/sign-in")).form : generalWords(result.error) })
+    setSaid({ tone: "problem", words: await signOutHere() })
   }
   const endOthers = async () => {
     const result = await call(signOutOthers, SignOutOthers, {})

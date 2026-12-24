@@ -25,6 +25,7 @@ import {
   LessonId,
   SourceFiles,
   StepId,
+  StepKindName,
   StepStatus,
   StepViewSchema,
   Tally,
@@ -180,6 +181,24 @@ export const CourseOverview = Schema.Struct({
 })
 export type CourseOverview = typeof CourseOverview.Type
 
+/** A course by its name, for the links of the header. */
+export const CourseName = Schema.Struct({ id: CourseId, title: Schema.String })
+export type CourseName = typeof CourseName.Type
+
+/** The names of everything in a course, for finding a place in it. In course order, without progress. */
+export const CourseContents = Schema.Struct({
+  ...CourseName.fields,
+  lessons: Schema.Array(
+    Schema.Struct({
+      id: LessonId,
+      title: Schema.String,
+      module: Schema.String,
+      steps: Schema.Array(Schema.Struct({ id: StepId, title: Schema.String, kind: StepKindName })),
+    }),
+  ),
+})
+export type CourseContents = typeof CourseContents.Type
+
 /** `feedback` is the step kind's Feedback in its encoded form; the renderer decodes it with the kind. */
 export const RecordResult = Schema.Struct({ status: StepStatus, feedback: Schema.Unknown })
 export type RecordResult = typeof RecordResult.Type
@@ -190,6 +209,10 @@ export class Learning extends Context.Service<
     readonly courses: (a: Authorized<"learn">) => Effect.Effect<ReadonlyArray<CourseSummary>>
     /** Public. With a learner, their progress too. */
     readonly course: (a: Authorized<"learn"> | null, id: CourseId) => Effect.Effect<CourseOverview, NotFound>
+    /** Public, as the course pages are. */
+    readonly names: Effect.Effect<ReadonlyArray<CourseName>>
+    /** What the palette finds. The same for every learner. */
+    readonly contents: (a: Authorized<"learn">) => Effect.Effect<ReadonlyArray<CourseContents>>
     /** Public: the works the courses adapt, for the credits page. */
     readonly credits: Effect.Effect<ReadonlyArray<SourceCredit>>
     /** A sanitized SVG by the name a `Diagram` block carries. */

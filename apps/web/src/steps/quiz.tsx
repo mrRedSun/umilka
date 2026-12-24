@@ -7,6 +7,7 @@ import { Button } from "../components/ui/button.tsx"
 import { CodeBlockView } from "../lesson/code-block.tsx"
 import { Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
 import { cn } from "../lib/cn.ts"
+import { usePageActions } from "../palette/page-actions.ts"
 import { isDone, type StepRenderer } from "./types.ts"
 
 type Question = ViewOf<"quiz">["questions"][number]
@@ -91,6 +92,8 @@ const QuestionView = ({
   /** Only an answer given just now is celebrated, not one from an earlier visit. */
   const [fresh, setFresh] = useState(false)
   const right = feedback?._tag === "Correct"
+
+  usePageActions(right ? [{ title: next.label, run: next.go }] : [])
 
   const choose = (option: OptionId, on: boolean) => {
     setProblem(null)

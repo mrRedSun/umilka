@@ -40,7 +40,7 @@ publish it. The draft holds
 | Job | What it does | May write |
 | --- | --- | --- |
 | `version` | the tag is a version and its commit is on `main` | nothing |
-| `checks` | all of [ci.yml](../.github/workflows/ci.yml). Its job `images` builds both images, fetches the source code, scans, and rehearses the push | nothing |
+| `checks` | all of [ci.yml](../.github/workflows/ci.yml), also what a pull request or `main` left out. Its job `images` builds both images, fetches the source code, scans, and rehearses the push | nothing |
 | `finished` | runs the deployment and the jail suite on the very files that `images` made | nothing |
 | `publish` | pushes those files, then checks them in the registry | packages |
 | `draft` | writes the notes | releases |
@@ -82,8 +82,9 @@ database is fetched each time, and the scan fails when that is over five days ol
 - high or critical, when a fixed version exists;
 - anything known to be exploited (CISA's list), with a fix or without.
 
-A serious finding stops a pull request, `main` and a release alike, and the Monday run finds what became known
-since. What Debian has not fixed is printed and stops nothing: there is no newer package to build with.
+A serious finding stops a release, and before that every pull request that changes what is in the images. The
+Monday run finds what became known since. What Debian has not fixed is printed and stops nothing: there is no
+newer package to build with.
 
 To fix one, take a newer base image: Dependabot proposes them each week. The two images have to share theirs.
 To live with one for a while, add it to `accepted` in that file with a reason and a last day. After that day, or once

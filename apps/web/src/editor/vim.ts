@@ -16,7 +16,7 @@ import { indentUnit } from "@codemirror/language"
 import { EditorSelection, type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { CodeMirror, type CodeMirrorV, getCM, Vim, vim } from "@replit/codemirror-vim"
-import { inWords, type Keyboard } from "../lib/keyboard.ts"
+import { inWords, isPressed, type Keyboard } from "../lib/keyboard.ts"
 import { commanding, completion } from "./editor.ts"
 import { beforeScroll, lightSelection, modeChanged } from "./motion/motion.ts"
 import { defineCommands } from "./vim/commands.ts"
@@ -122,6 +122,10 @@ class Editor {
     view.contentDOM.addEventListener("focus", this.#enter)
     view.contentDOM.addEventListener("mousedown", this.#move)
     view.contentDOM.addEventListener("mouseup", this.#ontoCharacter)
+    // For the `:` and `/` prompts, which are not in the code.
+    this.status.dom.addEventListener("keydown", (event) => {
+      if (this.#isDigraph(event)) event.preventDefault()
+    })
     if (view.hasFocus) this.#enter()
     this.sync()
   }
@@ -189,9 +193,30 @@ class Editor {
     this.#ontoCharacter()
     this.#cursor = this.#view.state.selection.main.head
     lookAtFolds(this.#view)
+    if (this.#isDigraph(event) && this.#waitsForText()) {
+      event.preventDefault()
+      const keys = inWords("palette", this.#host.keyboard)
+      this.status.say(`${keys} searches in normal mode. Press Esc first.`)
+      return
+    }
     if (!this.#changed) return
     const moves = cursorKeys.has(event.key) && completionStatus(this.#view.state) !== "active"
     if (moves || !this.#vim.insertMode) this.#finishStep()
+  }
+
+  /**
+   * Where Vim takes text, Ctrl-K begins a digraph, and the two letters after it must not end up in the
+   * search for lessons. The engine has no digraphs and would leave the key to the browser. On a Mac
+   * the search is on another key.
+   */
+  #isDigraph(event: KeyboardEvent): boolean {
+    return this.#host.keyboard === "pc" && isPressed(event, "palette", "pc")
+  }
+
+  /** Inserting, or in the middle of a command such as `f`. */
+  #waitsForText(): boolean {
+    const { insertMode, status, inputState } = this.#vim
+    return insertMode || status !== "" || inputState.registerName !== undefined
   }
 
   update(update: ViewUpdate): void {

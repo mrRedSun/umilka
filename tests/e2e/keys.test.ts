@@ -18,6 +18,7 @@ const pc = {
   vim: [
     ["Ctrl+Enter", "Run, in every mode"],
     ["Ctrl+Shift+Enter", "Check, in an exercise"],
+    ["Ctrl+K", "Search lessons and actions, in normal mode"],
     ["Esc Esc Tab", "Leave the editor, from insert mode"],
     [":w", "Save now, in an exercise. Your code is also saved as you type."],
     ["y, d", "Copy to the clipboard too"],
@@ -30,6 +31,7 @@ const pc = {
   standard: [
     ["Ctrl+Enter", "Run"],
     ["Ctrl+Shift+Enter", "Check, in an exercise"],
+    ["Ctrl+K", "Search lessons and actions"],
     ["Esc Tab", "Leave the editor"],
     ["Ctrl+F", "Search"],
     ["Ctrl+Space", "Suggest a word"],
@@ -39,6 +41,7 @@ const mac: typeof pc = {
   vim: [
     ["⌘ Enter", "Run, in every mode"],
     ["⇧ ⌘ Enter", "Check, in an exercise"],
+    ["⌘ K", "Search lessons and actions"],
     ["Esc Esc Tab", "Leave the editor, from insert mode"],
     [":w", "Save now, in an exercise. Your code is also saved as you type."],
     ["y, d", "Copy to the clipboard too"],
@@ -51,6 +54,7 @@ const mac: typeof pc = {
   standard: [
     ["⌘ Enter", "Run"],
     ["⇧ ⌘ Enter", "Check, in an exercise"],
+    ["⌘ K", "Search lessons and actions"],
     ["Esc Tab", "Leave the editor"],
     ["⌘ F", "Search"],
     [

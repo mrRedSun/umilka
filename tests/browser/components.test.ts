@@ -156,6 +156,21 @@ describe("with the keyboard", () => {
     await expect.poll(focused).toBe("Account")
   })
 
+  it("one of several in a menu is chosen by keyboard, and the menu stays open to show it", async () => {
+    const choice = (name: string) => page.getByRole("menuitemradio", { name })
+    await button("Account").focus()
+    await page.keyboard.press("Enter")
+    await page.getByRole("group", { name: "Size" }).waitFor()
+    expect(await choice("small").getAttribute("aria-checked")).toBe("true")
+    await page.keyboard.press("l")
+    await expect.poll(focused).toBe("large")
+    await page.keyboard.press("Enter")
+    await expect.poll(() => choice("large").getAttribute("aria-checked")).toBe("true")
+    expect(await choice("small").getAttribute("aria-checked")).toBe("false")
+    await page.keyboard.press("Escape")
+    await expect.poll(focused).toBe("Account")
+  })
+
   it("the arrow keys choose a tab and stay among them; a click says that it was one", async () => {
     const tab = (name: string) => page.getByRole("tab", { name })
     await tab("one.rs").focus()
@@ -233,8 +248,8 @@ describe("the look", () => {
         new Promise<ReadonlyArray<string>>((resolve) => {
           const found = new Set<string>()
           document.addEventListener("transitionrun", ({ target, propertyName }) => {
-            const inFloat = target instanceof Element && target.closest(".floats, .press") !== null
-            if (inFloat && ["scale", "translate", "rotate", "transform"].includes(propertyName)) found.add(propertyName)
+            const ours = target instanceof Element && target.closest(".floats, .press, .fold") !== null
+            if (ours && ["scale", "translate", "rotate", "transform"].includes(propertyName)) found.add(propertyName)
           })
           setTimeout(() => resolve([...found]), 1_500)
         }),
@@ -245,6 +260,9 @@ describe("the look", () => {
     await button("Account").click()
     await page.getByRole("menu").waitFor()
     await page.keyboard.press("Escape")
+    await page.getByRole("menu").waitFor({ state: "hidden" })
+    await page.getByText("More", { exact: true }).click()
+    await page.getByText("What was folded.").waitFor()
     expect(await moved).toEqual([])
   })
 })

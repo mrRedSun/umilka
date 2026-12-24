@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest"
 import { combinationsOf, type Shortcut } from "../../apps/web/src/lib/keyboard.ts"
 import { useEditor } from "../support/vim-editor.ts"
 
-const { page, open, keys, looks, calls, message } = useEditor({ platform: "MacIntel" })
+const { page, open, keys, isUsed, looks, calls, message } = useEditor({ platform: "MacIntel" })
 
 const poll = <A>(read: () => Promise<A>) => expect.poll(read, { timeout: 2_000, interval: 20 })
 
@@ -32,6 +32,29 @@ describe("in both modes", () => {
     }
     expect(await calls()).toEqual(["run", "check"])
     expect((await looks()).text).toBe("let x = 1;")
+  })
+})
+
+describe("the search for lessons and actions", () => {
+  it.each([
+    ["the standard keys", false, ""],
+    ["Vim, normal mode", true, ""],
+    ["Vim, insert mode", true, "i"],
+    ["Vim, in the middle of a command", true, "d"],
+    ["Vim, a prompt", true, ":s"],
+  ])("Command-K is left for the page: %s", async (_name, vim, before) => {
+    expect(pressesOf("palette")).toEqual(["Meta+k"])
+    await open("¦one two", { vim, keyboard: "mac" })
+    await keys(before)
+    expect(await isUsed("Meta+k")).toBe(false)
+    expect((await looks()).text).toBe("one two")
+    await keys("<Esc>")
+  })
+
+  it("Ctrl-K still deletes to the end of the line", async () => {
+    await open("one ¦two", { vim: false })
+    expect(await isUsed("Control+k")).toBe(true)
+    expect((await looks()).text).toBe("one ")
   })
 })
 

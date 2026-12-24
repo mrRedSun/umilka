@@ -13,11 +13,15 @@ export const buttonVariants = cva(
       variant: {
         /** One per screen: the next thing to do. */
         primary: "press rounded-full bg-primary text-primary-foreground [--press:var(--primary)]",
+        /** One of a row, where a line around each would be too much. */
+        ghost: "rounded-md text-foreground -outline-offset-2 transition-colors hover:bg-muted active:bg-border",
         outline: "press press-line rounded-full text-foreground",
         quiet:
           "rounded-sm text-foreground underline decoration-[1.5px] decoration-input underline-offset-4 transition-[text-decoration-color] hover:decoration-[2.5px] hover:decoration-current active:decoration-[1.5px] aria-disabled:opacity-60",
       },
       size: {
+        /** In the header: as high as a finger needs, with room for its light under the pointer. */
+        bar: "min-h-11 gap-2.5 px-3 font-semibold",
         default: "min-h-11 px-5 py-2 text-center leading-tight",
         small: "min-h-9 px-4 text-center leading-tight",
         inline: "min-h-9 text-left",

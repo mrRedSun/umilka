@@ -30,6 +30,7 @@ export const EditorKeys = ({ vim }: { readonly vim: boolean }) => {
     <dl className="mt-3 grid grid-cols-[auto_1fr] items-baseline gap-x-6 gap-y-3 leading-snug">
       <Row press="run">Run{vim && ", in every mode"}</Row>
       <Row press="check">Check, in an exercise</Row>
+      <Row press="palette">Search lessons and actions{vim && !mac && ", in normal mode"}</Row>
       {vim ? (
         <>
           <Row typed="Esc Esc Tab">Leave the editor, from insert mode</Row>

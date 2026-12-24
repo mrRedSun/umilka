@@ -13,7 +13,7 @@ import { type App, startApp } from "../../tools/dev-stack.ts"
 /** In this checkout, so two of them can be tested at once. */
 export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
 
-const freePort = () =>
+export const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const probe = createServer()
     probe.on("error", reject).listen(0, "127.0.0.1", () => {
@@ -170,6 +170,12 @@ export const setVim = async (page: Page, on: boolean): Promise<void> => {
   await vim.click()
   expect((await saved).status()).toBe(200)
   await settings.close()
+}
+
+/** Opens the account menu and chooses in it. */
+export const fromAccountMenu = async (page: Page, name: string): Promise<void> => {
+  await page.getByRole("button", { name: "Account" }).click()
+  await page.getByRole("menuitem", { name, exact: true }).click()
 }
 
 /** An exercise as a learner sees it. */
