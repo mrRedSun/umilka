@@ -1,5 +1,5 @@
 import type { Draft } from "@workspace/app"
-import type { CourseId, EvidenceOf, FeedbackOf, StepKindTag, StepStatus, ViewOf } from "@workspace/domain"
+import type { CourseId, EvidenceOf, FeedbackOf, StepKindTag, StepStatus, StepView, ViewOf } from "@workspace/domain"
 import type { ReactNode } from "react"
 
 /** What came of sending evidence. `message` is for the learner: what went wrong and what to do. */
@@ -20,9 +20,21 @@ export interface StepRendererProps<K extends StepKindTag> {
   /** The one way to report what the learner did (server function recordEvidence), typed per kind. */
   readonly send: (evidence: EvidenceOf<K>) => Promise<Sent<K>>
   /** Where the learner goes from here, and what the button says. */
-  readonly next: { readonly label: string; readonly go: () => void }
+  readonly next: {
+    readonly label: string
+    readonly go: () => void
+    /**
+     * Goes there once what was sent is recorded. A learner who has opened another page meanwhile stays
+     * on it. Never `await` and then `go()`: that pulls them back.
+     */
+    readonly goAfter: (sent: Promise<Sent<K>>) => Promise<Sent<K>>
+  }
 }
 
 export type StepRenderer<K extends StepKindTag> = (props: StepRendererProps<K>) => ReactNode
+
+/** What the server will say, where it can say only one thing. Grades are the server's alone. */
+export const foreseen = ({ _tag }: StepView): StepStatus | null =>
+  _tag === "explainer" ? { _tag: "Completed", at: Date.now(), assisted: false } : null
 
 export const isDone = (status: StepStatus): boolean => status._tag === "Completed" || status._tag === "Outdated"

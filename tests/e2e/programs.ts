@@ -223,16 +223,16 @@ export const right = {
 
 /** The right options of each quiz, question by question. */
 export const answers = {
-  "values-quiz": [["i64"], ["No"], ["i32", "char", "usize"]],
-  "fibonacci-overflow": [["48"], ["No"], ["255"]],
+  "values-quiz": [["let temperature: f64 = 20.0;"], ["No"], ["u64"]],
+  "fibonacci-overflow": [["Return a u32, and take n as a u32 too"], ["No"], ["6000000000"]],
   "rust-and-this-page-quiz": [
-    ["In your browser, as WebAssembly"],
+    ["One that works out the squares of 1 to 20 and prints them"],
     [
       "Using memory after it was freed",
       "A data race between two threads",
       "Reading a variable that was never given a value",
     ],
-    ["It is stopped after 5 seconds, or sooner if its output passes 64 KiB"],
+    ["The output limit, after about 655 lines"],
   ],
   "blocks-if-match-quiz": [["1 20"], ["No"], ["No"]],
   "loops-quiz": [["10"], ["No"], ["loop"]],

@@ -534,7 +534,7 @@ describe("sessions end", () => {
       const link = yield* owner((o) => o.reset("ada"))
       const { inspectLink, resetPassword } = yield* Accounts
       expect(yield* outcome(inspectLink(tokenOf(old), "reset"))).toBe("LinkInvalid")
-      expect(yield* inspectLink(tokenOf(link), "reset")).toEqual({ username: "ada" })
+      expect(yield* inspectLink(tokenOf(link), "reset")).toEqual({ username: "ada", password: true })
       for (let i = 0; i < 5; i++) yield* Effect.flip(signIn("ada", { password: "wrong password" }))
       const result = yield* resetPassword({ token: tokenOf(link), password: secret("a new password") }, home)
       expect(yield* state(all)).toEqual(["Unauthenticated", "Unauthenticated", "ok"])
@@ -596,6 +596,20 @@ describe("sessions end", () => {
       const { whoami } = yield* Auth
       expect(yield* whoami(Option.some(token))).toEqual(Option.none())
     }))
+
+  test("a reset link for another account ends this browser's session only when it opens one", () =>
+    Effect.gen(function* () {
+      const { resetPassword } = yield* Accounts
+      const ada = yield* join("ada")
+      yield* withTotp(yield* join("bob"))
+      yield* join("eve")
+      const use = (link: Redacted.Redacted<URL>) =>
+        resetPassword({ token: tokenOf(link), password: secret("a new password") }, from("198.51.100.7", ada))
+      expect((yield* use(yield* owner((o) => o.reset("bob"))))._tag).toBe("TotpRequired")
+      expect(yield* alive(ada)).toBe("ok")
+      expect((yield* use(yield* owner((o) => o.reset("eve"))))._tag).toBe("SignedIn")
+      expect(yield* alive(ada)).toBe("Unauthenticated")
+    }))
 })
 
 describe("secrets", () => {
@@ -642,7 +656,7 @@ describe("secrets", () => {
       const events = yield* rows("audit_events")
       expect(events.map(({ action, network, detail_json }) => `${action} ${network} ${detail_json}`)).toEqual([
         'invite-created local {"role":"user","by":"owner"}',
-        "invite-accepted 198.51.100.0/24 {}",
+        'invite-accepted 198.51.100.0/24 {"method":"password"}',
         "totp-enabled 198.51.100.0/24 {}",
         'sign-in-failed 198.51.100.0/24 {"reason":"password"}',
         'sign-in-failed 198.51.100.0/24 {"reason":"password"}',

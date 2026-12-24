@@ -1,0 +1,104 @@
+# The production compile sandbox: every job in an nsjail of its own (docs/adr/0002).
+#
+#   sudo apparmor_parser --replace deploy/compiler/apparmor.profile    # on a host with AppArmor
+#   COMPILER_IMAGE=... COMPILER_TOKEN=... docker compose -f deploy/compiler/compose.yaml up --detach --wait
+#
+# COMPILER_IMAGE is in the release notes, as ghcr.io/mrredsun/umilka-compiler:<version>@sha256:<digest>.
+# The host signs in to ghcr.io first, as docs/OPERATIONS.md says for the app.
+#
+# Two containers from one image, so nothing that handles a job shares a container with the token:
+#   compiler  user 10001, holds the token, answers HTTP, never runs rustc, has no capability
+#   jail      user 65534, runs nsjail, has no network and no secret
+# All they share is the directory with the jail's Unix socket.
+#
+# The host needs cgroup v2, Docker 28 or later (writable-cgroups) and unprivileged user namespaces.
+# No container is privileged, has CAP_SYS_ADMIN or sees the Docker socket. The jail tests itself at
+# every start: when a wall is missing, neither container becomes healthy, and the log says which.
+#
+# Still to come with the VM's runbook: TLS in front of the port, and the token as a secret.
+name: umilka-compiler
+
+x-hardened: &hardened
+  image: ${COMPILER_IMAGE:?the compiler image, by digest}
+  read_only: true
+  cap_drop: [ALL]
+  restart: unless-stopped
+  stop_grace_period: 10s
+  logging:
+    driver: json-file
+    options: { max-size: 5m, max-file: "2" }
+
+services:
+  compiler:
+    <<: *hardened
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    user: "10001:10001"
+    # The group that may open the jail's socket.
+    group_add: ["65534"]
+    depends_on:
+      jail: { condition: service_healthy }
+    environment:
+      APP_ENV: production
+      JAIL: nsjail
+      JAIL_SOCKET: /run/jail/jail.sock
+      COMPILER_TOKEN: ${COMPILER_TOKEN:?the bearer token the app sends, 32 characters or more}
+      COMPILER_SLOTS: ${COMPILER_SLOTS:-2}
+      COMPILER_QUEUE: ${COMPILER_QUEUE:-16}
+    ports: ["127.0.0.1:${COMPILER_PORT:-8787}:8080"]
+    networks: [compiler]
+    volumes: ["jail-socket:/run/jail:ro"]
+    mem_limit: 384m
+    memswap_limit: 384m
+    pids_limit: 64
+    healthcheck: &healthcheck
+      test: [CMD, /nodejs/bin/node, /app/healthcheck.mjs]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+      start_interval: 500ms
+
+  jail:
+    <<: *hardened
+    # Root for a moment: jail-init hands a cgroup to user 65534 and becomes that user without any
+    # capability before it starts anything. It is also the init that reaps processes.
+    user: "0:0"
+    entrypoint: [/opt/jail/sbin/jail-init, "65534", /nodejs/bin/node]
+    command: [/app/nsjail-main.mjs]
+    cap_add: [CHOWN, SETGID, SETUID, SETPCAP]
+    security_opt:
+      - no-new-privileges:true
+      # The container's own cgroup, so that each job can get one below it.
+      - writable-cgroups=true
+      # Docker's default profile, plus the five calls that build a namespace, minus all networks.
+      - seccomp=seccomp.json
+      - apparmor=umilka-jail
+    network_mode: none
+    environment:
+      JAIL_SOCKET: /run/jail/jail.sock
+    volumes: ["jail-socket:/run/jail"]
+    # Two jobs of 768 MiB, this container's own processes and the sources in /job. Each job has its own
+    # limit below this one. More COMPILER_SLOTS need more here.
+    mem_limit: ${JAIL_MEMORY:-1920m}
+    memswap_limit: ${JAIL_MEMORY:-1920m}
+    pids_limit: 256
+    tmpfs:
+      # The sources alone: 256 KiB per job. What a job writes is in a tmpfs of its own.
+      - /job:rw,nosuid,nodev,noexec,size=16m,mode=0700,uid=65534,gid=65534
+    healthcheck:
+      <<: *healthcheck
+      test: [CMD, /nodejs/bin/node, /app/healthcheck.mjs, nsjail]
+
+networks:
+  compiler:
+    driver_opts:
+      # No NAT, so the container cannot reach the internet. The published port still works.
+      com.docker.network.bridge.enable_ip_masquerade: "false"
+
+volumes:
+  jail-socket:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=64k,mode=0750,uid=65534,gid=65534,nosuid,nodev,noexec

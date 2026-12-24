@@ -4,7 +4,7 @@
  */
 import { readFile } from "node:fs/promises"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { compileSource, type Sandbox, startSandbox } from "../support/sandbox.ts"
+import { compileSource, jail, type Sandbox, startSandbox } from "../support/sandbox.ts"
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -36,14 +36,23 @@ describe("resource bombs", () => {
     expect(await compileSource(sandbox, "fn main() {}")).toMatchObject({ _tag: "Compiled" })
   })
 
-  it("/dev/zero as a source file ends at the memory limit", async () => {
+  // nsjail has no /dev/zero: escape-files.test.ts.
+  it.runIf(jail === "dev")("/dev/zero as a source file ends at the memory limit", async () => {
     const source = `const S: &[u8] = include_bytes!("/dev/zero");\nfn main() { println!("{}", S.len()); }`
     expect(await compileSource(sandbox, source)).toEqual(limit("memory"))
   })
 
   it("nothing is left in the job directory, and the containers never restarted", async () => {
     const script = `import { readdirSync } from "node:fs"; process.stdout.write(JSON.stringify(readdirSync("/job")))`
-    expect(await sandbox.inside("jail", script)).toBe("[]")
+    // The jail tests itself with jobs of its own every 30 seconds, and may be at it now. What a bomb left stays.
+    const patience = { timeout: 15_000 }
+    await expect.poll(() => sandbox.inside("jail", script), patience).toBe("[]")
+    if (jail === "nsjail") {
+      const cgroups = `import { readdirSync } from "node:fs"
+        const entries = readdirSync("/sys/fs/cgroup/jail", { withFileTypes: true })
+        process.stdout.write(entries.filter((entry) => entry.isDirectory()).map(({ name }) => name).join())`
+      await expect.poll(() => sandbox.inside("jail", cgroups), patience).toBe("host")
+    }
     const state = JSON.parse(`[${(await sandbox.compose("ps", "--format", "json")).split("\n").join(",")}]`)
     expect(state).toHaveLength(2)
     for (const { Health, RunningFor, Status } of state) expect(`${Health} ${RunningFor} ${Status}`).toContain("healthy")

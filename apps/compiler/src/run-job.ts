@@ -1,42 +1,45 @@
 /**
- * Runs one compile job where the compiler is: a fresh directory, the files, one process group
- * under limits, the result, and the directory gone again however it ended.
+ * Runs one compile job where the compiler is: a fresh directory, the files, a cell with its limits,
+ * the result, and all of it gone again however the job ended.
  */
 
 import { spawn } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { constants } from "node:fs"
-import { mkdir, open, readFile, rm } from "node:fs/promises"
+import { mkdir, open, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
+import type { Readable } from "node:stream"
 import { type CompileJob, type CompileLimit, SandboxFault } from "@workspace/compiler-protocol"
-import { Effect } from "effect"
-import { type JailExit, jailLimits } from "./jail.ts"
+import { Effect, type Scope } from "effect"
+import type { Refusals } from "./cgroup.ts"
+import type { JailExit } from "./jail.ts"
 import { profiles } from "./profiles.ts"
+
+export type Command = readonly [string, ...Array<string>]
+
+/** What one kind of jail does differently for one job. */
+export interface Cell {
+  /** The job directory as the compiler sees it. */
+  readonly directory: string
+  /** Wraps the compiler's argv: rlimits in dev, nsjail in production. */
+  readonly wrap: (argv: Command) => Command
+  /** Ends every process of the job at once. `pid` is the first one's, and may be gone already. */
+  readonly kill: (pid: number) => void
+  /** What the cgroup refused since the cell was opened. */
+  readonly refusals: Effect.Effect<Refusals>
+  /** Sees through the processes the jail puts around the compiler, to how the compiler itself ended. */
+  readonly compilerEnd: (end: ProcessEnd) => Effect.Effect<ProcessEnd, SandboxFault>
+  /** The finished program. Null when the compiler wrote none. */
+  readonly program: (end: ProcessEnd) => Effect.Effect<Uint8Array | null, SandboxFault>
+}
 
 export interface JobHost {
   /** A tmpfs the compile user owns. */
   readonly root: string
-  /** Wraps the compiler's argv: rlimits in dev, nsjail in production. */
-  readonly wrap: (argv: ReadonlyArray<string>) => readonly [string, ...Array<string>]
   readonly limits: { readonly wallMs: number; readonly fileBytes: number; readonly diagnosticBytes: number }
-  /** How often the cgroup has enforced each limit so far. */
-  readonly refusals: Effect.Effect<Refusals>
+  /** `jobDir` is the job directory here, outside the jail. */
+  readonly cell: (jobDir: string) => Effect.Effect<Cell, SandboxFault, Scope.Scope>
 }
-
-export interface Refusals {
-  readonly memory: number
-  readonly pids: number
-}
-
-/** cgroup v2 counters of the container this process runs in. */
-export const cgroupRefusals: Effect.Effect<Refusals> = Effect.promise(async () => {
-  const counter = async (file: string, key: string) => {
-    const text = await readFile(join("/sys/fs/cgroup", file), "utf8")
-    const line = text.split("\n").find((candidate) => candidate.startsWith(`${key} `))
-    return Number(line?.slice(key.length + 1) ?? 0)
-  }
-  return { memory: await counter("memory.events", "oom_kill"), pids: await counter("pids.events", "max") }
-})
 
 /** What ended the compiler process, before anyone decides what it means. */
 export interface ProcessEnd {
@@ -45,6 +48,9 @@ export interface ProcessEnd {
   /** Set when we killed it. */
   readonly killedFor: "wall" | "output" | null
   readonly stderr: string
+  readonly stdout: Uint8Array
+  /** What the jail itself had to say, on a pipe the compiler does not have. */
+  readonly log: string
 }
 
 /**
@@ -65,46 +71,54 @@ export const limitOf = (
   return undefined
 }
 
-const fault = (what: string) => (cause: unknown) =>
+export const fault = (what: string) => (cause: unknown) =>
   new SandboxFault({ detail: `${what}: ${cause instanceof Error && "code" in cause ? cause.code : "failed"}` })
 
-const attempt = <A>(what: string, run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: fault(what) })
+export const attempt = <A>(what: string, run: () => Promise<A>) => Effect.tryPromise({ try: run, catch: fault(what) })
 
-/** Runs the command in its own process group. Interruption kills the group and waits for its end. */
+/** Collects what a pipe says. Past the cap it calls `full` once and keeps nothing more. */
+const collect = (pipe: Readable | null, maxBytes: number, full: () => void) => {
+  const chunks: Array<Buffer> = []
+  let bytes = 0
+  pipe?.on("data", (chunk: Buffer) => {
+    bytes += chunk.length
+    if (bytes <= maxBytes) chunks.push(chunk)
+    else full()
+  })
+  return () => Buffer.concat(chunks)
+}
+
+const maxLogBytes = 16 * 1024
+
+/** Runs the command. Interruption kills everything it started and waits for its end. */
 const runProcess = (
-  [command, ...args]: readonly [string, ...Array<string>],
+  [command, ...args]: Command,
   jobDir: string,
   limits: JobHost["limits"],
+  kill: Cell["kill"],
 ): Effect.Effect<ProcessEnd, SandboxFault> =>
   Effect.callback((resume) => {
     const child = spawn(command, args, {
       cwd: jobDir,
       env: { TMPDIR: join(jobDir, "tmp") },
-      stdio: ["ignore", "ignore", "pipe"],
+      stdio: ["ignore", "pipe", "pipe", "pipe"],
       detached: true,
     })
-    const killGroup = () => {
-      try {
-        if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL")
-      } catch {
-        // The whole group is already gone.
-      }
+    const killAll = () => {
+      if (child.pid !== undefined) kill(child.pid)
     }
 
     let killedFor: ProcessEnd["killedFor"] = null
     const stop = (reason: "wall" | "output") => {
       killedFor ??= reason
-      killGroup()
+      killAll()
     }
     const wall = setTimeout(() => stop("wall"), limits.wallMs)
 
-    const chunks: Array<Buffer> = []
-    let bytes = 0
-    child.stderr.on("data", (chunk: Buffer) => {
-      bytes += chunk.length
-      if (bytes > limits.diagnosticBytes) stop("output")
-      else chunks.push(chunk)
-    })
+    const full = () => stop("output")
+    const stdout = collect(child.stdout, limits.fileBytes, full)
+    const stderr = collect(child.stderr, limits.diagnosticBytes, full)
+    const log = collect(child.stdio[3] as Readable, maxLogBytes, () => {})
 
     const closed = new Promise<void>((resolve) => {
       child.once("error", (cause) => {
@@ -113,23 +127,24 @@ const runProcess = (
         resume(Effect.fail(fault("cannot start the compiler")(cause)))
       })
       // A linker that outlived the compiler would hold stderr open and delay "close" for ever.
-      child.once("exit", killGroup)
+      child.once("exit", killAll)
       child.once("close", (code, signal) => {
         clearTimeout(wall)
         resolve()
-        resume(Effect.succeed({ code, signal, killedFor, stderr: Buffer.concat(chunks).toString("utf8") }))
+        const said = { stdout: stdout(), stderr: stderr().toString("utf8"), log: log().toString("utf8") }
+        resume(Effect.succeed({ code, signal, killedFor, ...said }))
       })
     })
 
     return Effect.promise(() => {
       clearTimeout(wall)
-      killGroup()
+      killAll()
       return closed
     })
   })
 
 /** Null when the compiler wrote nothing. Never follows a link, and never reads past the cap. */
-const readProgram = async (path: string, maxBytes: number): Promise<Uint8Array | null> => {
+export const readProgram = async (path: string, maxBytes: number): Promise<Uint8Array | null> => {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW).catch((cause: NodeJS.ErrnoException) => {
     if (cause.code === "ENOENT") return null
     throw cause
@@ -169,45 +184,42 @@ const writeFiles = async (jobDir: string, files: CompileJob["files"]) => {
   }
 }
 
+/** Runs one command the way the compiler runs: in a fresh directory and a cell of its own. */
+export const runInCell = Effect.fnUntraced(function* (
+  host: JobHost,
+  files: CompileJob["files"],
+  argv: (directory: string) => Command,
+) {
+  const jobDir = yield* jobDirectory(host.root)
+  yield* attempt("cannot write the sources", () => writeFiles(jobDir, files))
+  const cell = yield* host.cell(jobDir)
+  const ended = yield* runProcess(cell.wrap(argv(cell.directory)), jobDir, host.limits, cell.kill)
+  const refused = yield* cell.refusals
+  // Killed for a limit is the whole answer, whatever the jail's processes said while they died.
+  const limit = limitOf(ended, refused)
+  const end = limit === null ? yield* cell.compilerEnd(ended) : ended
+  return { cell, end, refused, limit: limit === null ? limitOf(end, refused) : limit }
+})
+
 export const runJob = (host: JobHost, job: CompileJob): Effect.Effect<JailExit, SandboxFault> =>
   Effect.scoped(
     Effect.gen(function* () {
       const profile = profiles.get(job.profile)
       if (profile === undefined) return yield* new SandboxFault({ detail: "the jail does not know the profile" })
-      const jobDir = yield* jobDirectory(host.root)
-      yield* attempt("cannot write the sources", () => writeFiles(jobDir, job.files))
-
-      const before = yield* host.refusals
-      const end = yield* runProcess(host.wrap(profile.argv(job, jobDir)), jobDir, host.limits)
-      const after = yield* host.refusals
-      const refused = { memory: after.memory - before.memory, pids: after.pids - before.pids }
-
-      const limit = limitOf(end, refused)
+      const { cell, end, refused, limit } = yield* runInCell(host, job.files, (directory) =>
+        profile.argv(job, directory),
+      )
       if (limit === undefined) return yield* new SandboxFault({ detail: `the compiler died of ${end.signal}` })
       if (limit !== null) return { _tag: "Killed" as const, limit }
 
       const code = end.code ?? -1
-      const wasm =
-        code === 0
-          ? yield* attempt("cannot read the program", () =>
-              readProgram(join(jobDir, "out/main.wasm"), host.limits.fileBytes),
-            )
-          : null
       return {
         _tag: "Exited" as const,
         code,
         // Help texts can name a path under the job directory, which --remap-path-prefix leaves alone.
-        diagnostics: end.stderr.replaceAll(`${jobDir}/src/`, ""),
-        wasm,
+        diagnostics: end.stderr.replaceAll(`${cell.directory}/src/`, ""),
+        wasm: code === 0 ? yield* cell.program(end) : null,
         refused: (["memory", "pids"] as const).filter((kind) => refused[kind] > 0),
       }
     }),
   )
-
-/** The dev jail's host: rlimits through `limited`, and counters of the container all jobs share. */
-export const devJobHost = (root: string): JobHost => ({
-  root,
-  wrap: (argv) => ["/opt/limited", String(jailLimits.cpuSeconds), String(jailLimits.fileBytes), ...argv],
-  limits: jailLimits,
-  refusals: cgroupRefusals,
-})

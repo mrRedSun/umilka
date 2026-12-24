@@ -30,9 +30,9 @@ describe("serviceConfig", () => {
     expect(refusal(serviceConfig, { ...service, APP_ENV: undefined })).toContain("refused with APP_ENV=production")
   })
 
-  it("does not pretend to have nsjail", () => {
-    for (const APP_ENV of ["development", "production"]) {
-      expect(refusal(serviceConfig, { ...service, APP_ENV, JAIL: "nsjail" })).toContain("not built yet")
+  it("takes nsjail, in production too", () => {
+    for (const APP_ENV of ["development", "production", undefined]) {
+      expect(Result.getOrThrow(load(serviceConfig, { ...service, APP_ENV, JAIL: "nsjail" })).jail).toBe("nsjail")
     }
   })
 
@@ -56,11 +56,15 @@ describe("serviceConfig", () => {
 describe("jailHostConfig", () => {
   const jail = { APP_ENV: "development", JAIL_SOCKET: "/run/jail/jail.sock" }
 
-  it("starts only in development and only without the token", () => {
-    expect(refusal(jailHostConfig, jail)).toBe("accepted")
-    expect(refusal(jailHostConfig, { ...jail, APP_ENV: undefined })).toContain("refused with APP_ENV=production")
-    expect(refusal(jailHostConfig, { ...jail, COMPILER_TOKEN: service.COMPILER_TOKEN })).toContain(
+  it.each(["dev", "nsjail"] as const)("%s starts only without the token", (kind) => {
+    expect(refusal(jailHostConfig(kind), jail)).toBe("accepted")
+    expect(refusal(jailHostConfig(kind), { ...jail, COMPILER_TOKEN: service.COMPILER_TOKEN })).toContain(
       "where compiled code can read it",
     )
+  })
+
+  it("only nsjail starts as production, which is the default", () => {
+    expect(refusal(jailHostConfig("dev"), { ...jail, APP_ENV: undefined })).toContain("refused with APP_ENV=production")
+    expect(refusal(jailHostConfig("nsjail"), { ...jail, APP_ENV: undefined })).toBe("accepted")
   })
 })

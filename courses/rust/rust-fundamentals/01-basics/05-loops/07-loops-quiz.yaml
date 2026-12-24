@@ -16,14 +16,14 @@ questions:
       }
     options:
       - id: a
-        text: "10"
-      - id: b
         text: "15"
         feedback: "`1..5` stops before 5. `1..=5` would include it."
+      - id: b
+        text: "10"
       - id: c
         text: "14"
         feedback: The range starts at 1 and includes it.
-    answer: a
+    answer: b
     explanation: "`1..5` is 1, 2, 3 and 4, which add up to 10."
   - id: while-with-value
     type: does-it-compile

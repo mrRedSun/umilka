@@ -38,12 +38,17 @@ export interface Visit {
   readonly complaints: Array<string>
 }
 
+export interface VisitOptions extends BrowserContextOptions {
+  /** What `navigator.platform` says. The headers follow `userAgent`. */
+  readonly platform?: string
+}
+
 export interface TestApp {
   readonly server: () => App
   readonly logs: ReadonlyArray<string>
   readonly dataDir: string
   /** A new browser profile: no storage, no cache. */
-  readonly visit: (path: string, options?: BrowserContextOptions) => Promise<Visit>
+  readonly visit: (path: string, options?: VisitOptions) => Promise<Visit>
 }
 
 /**
@@ -53,9 +58,12 @@ export interface TestApp {
 export const useApp = ({
   catalog = catalogDir,
   authMode = "dev-learner",
+  settings = {},
 }: {
   readonly catalog?: string
   readonly authMode?: "dev-learner" | "accounts"
+  /** More variables for the app. */
+  readonly settings?: Readonly<Record<string, string>>
 } = {}): TestApp => {
   let server: App | undefined
   let browser: Browser | undefined
@@ -79,6 +87,7 @@ export const useApp = ({
           dataDir,
           catalogDir: catalog,
           authMode,
+          settings,
         },
         compiler: inject("compiler"),
         onLog: (line) => logs.push(line),
@@ -108,13 +117,18 @@ export const useApp = ({
     server: running,
     logs,
     dataDir,
-    visit: async (path, options = {}) => {
+    visit: async (path, { platform, ...options } = {}) => {
       if (browser === undefined) throw new Error("the browser is not running")
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options })
       const page = await context.newPage()
       page.setDefaultTimeout(15_000)
       const complaints: Array<string> = []
       const exchanges: Array<Promise<Exchange>> = []
+      if (platform !== undefined) {
+        await page.addInitScript((platform) => {
+          Object.defineProperty(Navigator.prototype, "platform", { get: () => platform })
+        }, platform)
+      }
       await page.addInitScript(() => {
         document.addEventListener("securitypolicyviolation", (event) => {
           const at = event.target instanceof Element ? event.target.outerHTML.slice(0, 200) : ""

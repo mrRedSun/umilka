@@ -1,15 +1,18 @@
 /** Every account page and its problems: what assistive technology is told, and the automated rules. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { carry, forms, linkFrom, password, seed, setupLink, withDatabase } from "./accounts.ts"
+import { carry, forms, linkFrom, local, password, seed, setupLink, withDatabase } from "./accounts.ts"
 import { useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
 
-const app = useApp({ authMode: "accounts" })
-const local = (link: string) => {
-  const { pathname, hash } = new URL(link)
-  return `${pathname}${hash}`
-}
+/** With every way in, so each page shows all it can. Nothing answers at the issuer's address. */
+const app = useApp({
+  authMode: "accounts",
+  settings: {
+    ...{ OIDC_ISSUER: "http://127.0.0.1:9", OIDC_CLIENT_ID: "umilka", OIDC_CLIENT_SECRET: "unused" },
+    ADMIN_REQUIRE_SSO: "false",
+  },
+})
 const signedIn = async () => {
   const token = seed(app, "ada")
   seed(app, "bob")
@@ -35,6 +38,16 @@ const states: ReadonlyArray<readonly [name: string, open: () => Promise<{ page: 
       const visit = await app.visit("/sign-in")
       await forms(visit.page).signIn("ada")
       await visit.page.getByRole("heading", { name: "Enter your code" }).waitFor()
+      return visit
+    },
+  ],
+  [
+    "sign in, back from an identity provider that does not answer",
+    async () => {
+      const visit = await app.visit("/sign-in?problem=refused")
+      await visit.page.getByText("No account here is linked to it").waitFor()
+      await forms(visit.page).press("Sign in with SSO")
+      await visit.page.getByText("Single sign-on does not answer.").waitFor()
       return visit
     },
   ],

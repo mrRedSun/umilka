@@ -107,11 +107,27 @@ Fonts
 The app serves IBM Plex Sans and IBM Plex Mono, copyright (c) 2017 IBM Corp. with Reserved Font
 Name "Plex", unmodified, under the SIL Open Font License 1.1 (LICENSES/OFL-1.1.txt).
 
+Compile sandbox
+---------------
+
+The compiler image contains nsjail (Copyright Google LLC, Apache-2.0) with Kafel (Copyright Google
+LLC, Apache-2.0) and Protocol Buffers (Copyright Google Inc., BSD-3-Clause), built unmodified.
+deploy/compiler/seccomp.json is adapted from Docker's default profile (github.com/moby/profiles, commit
+9ee3204f, Apache-2.0): it allows five more calls and fewer sockets. Apache-2.0 is in
+LICENSES/Apache-2.0.txt.
+
 Software
 --------
 
 Open-source software distributed with the application (npm packages in the browser bundle, the
 Rust standard library compiled into learners' programs, and the contents of the published
-images) is listed on the app's /credits page, generated at build time. The repository's own
-licence is not chosen yet; when it is, it will exclude content under courses/ that carries its
-own licence.
+images) is listed on the app's /credits page, generated at build time. The same lists, with every
+licence text, are in the images: /app/notices/app.json and /app/notices/compiler.json in the app's,
+/opt/notices/compiler.json in the compiler's.
+
+The images contain packages of Debian, unmodified, some of them under the GNU GPL, the GNU LGPL or
+the Mozilla Public License. The source code of all of them is in the same registry, in the same
+packages as the images, under the image's tag with "-sources" at its end.
+
+The repository's own licence is not chosen yet; when it is, it will exclude content under courses/
+that carries its own licence.

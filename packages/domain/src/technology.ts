@@ -21,6 +21,7 @@ import {
   type SourceFiles,
   sourceBytes,
 } from "./code.ts"
+import { ExecutionRefused } from "./execution.ts"
 import type { CheckId, CompileProfileId, TechnologyId } from "./ids.ts"
 
 export interface SourcePolicy {
@@ -46,6 +47,17 @@ export const sourcePolicyProblems = (
     problems.push(`the files are larger than ${policy.maxTotalBytes / 1024} KiB in total`)
   }
   return problems
+}
+
+/** Why a learner's files are not taken, or null. The browser asks before it sends them, the server always. */
+export const refuseSource = (
+  policy: SourcePolicy,
+  files: Readonly<Record<string, string>>,
+): ExecutionRefused | null => {
+  const problems = sourcePolicyProblems(policy, files)
+  return problems.length === 0
+    ? null
+    : new ExecutionRefused({ reason: "source-policy", detail: problems.join("; "), retryAfterMs: null })
 }
 
 /** One parsed fence. Consecutive fences with the same group form one program with several files. */

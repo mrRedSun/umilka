@@ -1,0 +1,41 @@
+// The system calls of rustc, rust-lld and jail-job, as a Kafel policy. Any other call kills the
+// process that made it. The list was traced with strace on every course file and every probe of
+// tests/sandbox, as programs and as tests, with rustc 1.100.1. A new toolchain can need another call:
+// the job then fails as "the compiler died of SIGSYS", never as an answer about the source.
+
+#define CLONE_NAMESPACES 0x7E020000
+#define PR_SET_NAME 15
+#define TCGETS 0x5401
+#define TIOCGWINSZ 0x5413
+#define FIONBIO 0x5421
+#define FIOCLEX 0x5451
+#define AF_UNIX 1
+
+POLICY rustc {
+  ALLOW {
+    // Files. What there is to open is decided by the mounts. writev is how the loader reports an error.
+    read, write, writev, pread64, lseek, open, openat, close, fcntl, dup2, pipe2, poll,
+    newstat, newlstat, newfstat, newfstatat, statx, access, faccessat2, readlink, readlinkat, getdents64, getcwd,
+    mkdir, rename, unlink, unlinkat, ftruncate,
+    // Memory. mremap is what glibc's realloc uses for large blocks.
+    brk, mmap, munmap, mprotect, madvise, mremap,
+    // Processes and threads.
+    clone { (clone_flags & CLONE_NAMESPACES) == 0 },
+    execve, exit, exit_group, wait4, getpid, gettid, tgkill, futex, sched_yield, sched_getaffinity,
+    set_tid_address, set_robust_list, rseq, arch_prctl, prlimit64,
+    prctl { option == PR_SET_NAME },
+    // Signals. The kernel itself enters restart_syscall when a stopped process goes on.
+    rt_sigaction, rt_sigprocmask, rt_sigreturn, sigaltstack, restart_syscall,
+    // std starts the linker with a socket pair to hear whether that worked. No other socket exists.
+    socketpair { family == AF_UNIX }, recvfrom,
+    // Terminal questions and flags. Not TIOCSTI, which types into a terminal.
+    ioctl { cmd == TCGETS || cmd == TIOCGWINSZ || cmd == FIONBIO || cmd == FIOCLEX },
+    getrandom,
+    // Answered without a system call on most machines, but not under every virtual clock.
+    clock_gettime, gettimeofday, getcpu
+  },
+  // Its flags are behind a pointer, where a filter cannot look. glibc falls back to clone.
+  ERRNO(38) { clone3 }
+}
+
+USE rustc DEFAULT KILL_PROCESS

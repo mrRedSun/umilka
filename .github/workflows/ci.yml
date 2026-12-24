@@ -7,6 +7,13 @@ on:
   schedule:
     # New advisories appear without a commit: check the main branch every Monday.
     - cron: "23 5 * * 1"
+  # Everything here has to pass before release.yml publishes.
+  workflow_call:
+    inputs:
+      version:
+        description: The version of a release. The job "images" then hands its images on.
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -67,6 +74,36 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:sandbox
 
+  # The same suite against the jail production uses, and its own probes. The containers get exactly
+  # what deploy/compiler/compose.yaml gives them: nothing is privileged.
+  nsjail:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # Side by side, because each takes minutes. jail:cost only prints, and needs a quiet machine.
+        run: ["check:nsjail --project bombs --project sandbox", "check:nsjail --project broken-jail", "jail:cost"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Load the jail's AppArmor profile, as the VM does
+        run: |
+          uname -r; docker version --format 'Docker {{.Server.Version}}'; docker info --format '{{.SecurityOptions}} cgroup v{{.CgroupVersion}}'
+          sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces
+          sudo apparmor_parser --replace deploy/compiler/apparmor.profile
+      - run: pnpm ${{ matrix.run }}
+      - name: What the kernel refused
+        if: failure()
+        run: sudo dmesg | grep -E 'apparmor="DENIED"|seccomp|oom-kill|Memory cgroup' | tail -60
+
   # The browser executor and the Vim keys in real Chromium.
   browser:
     runs-on: ubuntu-24.04
@@ -101,3 +138,67 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm check:e2e
+
+  # The app's image as deploy/app/compose.yaml starts it, behind TLS and with an nsjail compiler: a
+  # lesson, backup and restore, an upgrade and the way back. Nothing is published.
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Load the jail's AppArmor profile, as the VM does
+        run: sudo apparmor_parser --replace deploy/compiler/apparmor.profile
+      - run: pnpm check:deploy
+
+  # The images as a release publishes them: built with the licence notices of everything in them, their
+  # source code fetched, scanned, and pushed to a registry that lives in this job. A release publishes the
+  # files this job made. Nothing here may write to a package.
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version || '0.0.0' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        run: |
+          REVISION="$(git rev-parse HEAD)"
+          export REVISION
+          echo "REVISION=$REVISION" >> "$GITHUB_ENV"
+          docker buildx create --name release --driver docker-container --driver-opt "image=$BUILDKIT"
+          docker buildx bake --builder release --progress plain release
+          # The scan's database needs the room that the layers of the build take.
+          docker buildx rm release
+          ls -l images; df -h .
+        env:
+          BUILDKIT: docker.io/moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
+      - name: Scan
+        run: node tools/release/scan.ts images/app.tar images/compiler.tar && df -h .
+      - name: Rehearse the push
+        run: RELEASE_IMAGES="$PWD/images" pnpm check:release
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: inputs.version != ''
+        with:
+          name: images
+          path: images/*.tar
+          if-no-files-found: error
+          retention-days: 1
+          # The layers are compressed already.
+          compression-level: 0

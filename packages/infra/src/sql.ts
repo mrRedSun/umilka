@@ -1,12 +1,14 @@
 /** SQLite under DATA_DIR: the connection, its pragmas and the migrations that run at boot. */
+import { join } from "node:path"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { Effect, Layer, Schema } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 import init from "./migrations/0001_init.ts"
 import accounts from "./migrations/0002_accounts.ts"
+import singleSignOn from "./migrations/0003_single_sign_on.ts"
 
 /** Numbered in order. A released migration never changes; the next change is the next number. */
-export const migrations = { "0001_init": init, "0002_accounts": accounts }
+export const migrations = { "0001_init": init, "0002_accounts": accounts, "0003_single_sign_on": singleSignOn }
 
 const Migrated = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })
 
@@ -18,6 +20,9 @@ const Pragmas = Layer.effectDiscard(
     yield* sql`PRAGMA synchronous = NORMAL`
   }),
 )
+
+/** Where the app, the owner's command and the backup find it. */
+export const databaseFile = (dataDir: string): string => join(dataDir, "app.sqlite")
 
 /** `filename` is a path, or ":memory:" in tests. */
 export const sqlLayer = (filename: string) =>

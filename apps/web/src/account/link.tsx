@@ -11,7 +11,12 @@ import { generalWords } from "./words.ts"
 
 type State =
   | { readonly _tag: "Checking" }
-  | { readonly _tag: "Works"; readonly token: Redacted.Redacted<string>; readonly username: string | null }
+  | {
+      readonly _tag: "Works"
+      readonly token: Redacted.Redacted<string>
+      readonly username: string | null
+      readonly password: boolean
+    }
   | { readonly _tag: "Invalid" }
   | { readonly _tag: "Failed"; readonly words: string }
 
@@ -19,6 +24,8 @@ export interface WorkingLink {
   readonly token: Redacted.Redacted<string>
   /** Whose password a reset link sets. */
   readonly username: string | null
+  /** False: the account has to begin with single sign-on. */
+  readonly password: boolean
   /** Somebody used it since. */
   readonly onInvalid: () => void
 }
@@ -47,7 +54,7 @@ export const WithLink = ({
     const length = Redacted.value(token).length
     if (length === 0 || length > 64) return onInvalid()
     const result = await call(inspectLink, InspectLink, { token, purpose })
-    if (result.ok) return setState({ _tag: "Works", token, username: result.value.username })
+    if (result.ok) return setState({ _tag: "Works", token, ...result.value })
     if (result.error._tag === "LinkInvalid") return onInvalid()
     setState({ _tag: "Failed", words: generalWords(result.error) })
   }, [hash, purpose, onInvalid])

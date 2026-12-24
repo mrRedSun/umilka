@@ -6,14 +6,15 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
-Status: phases 1 to 6 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
-a developer's machine, for one development learner or with accounts. Single sign-on and the admin
-pages come in phase 7, and nothing is deployed before that.
+Status: phases 1 to 7 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
+a developer's machine, for one development learner or with accounts, single sign-on and admin pages.
+Nothing is deployed yet.
 
 ## Documents
 
 - [Design](docs/DESIGN.md): architecture, extension points, request flows, sandbox threat
   model, auth, persistence, testing and deployment.
+- [Operations](docs/OPERATIONS.md): install, reverse proxy, backups, restore, upgrade, going back.
 - [Course format](docs/COURSE-FORMAT.md): the author's spec.
 - [Plan](docs/PLAN.md): implementation phases and the Rust lesson map.
 - [Glossary](GLOSSARY.md) and [decisions](docs/adr/).
@@ -58,16 +59,21 @@ pnpm routes    # regenerate the route tree after adding routes
 pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, upstream, build, new
 
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
+pnpm check:nsjail    # the same against the production jail; needs Docker 28 and cgroup v2
 pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
+pnpm check:deploy    # both images as production starts them; needs Docker, nsjail's needs, openssl, Chromium
+pnpm check:release   # the push of a release, to a registry on this machine; needs Docker
 pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
 pnpm fixtures        # rebuild the runner's probe program after editing probes.rs
+pnpm jail:cost       # what a compile job costs in each jail
 pnpm timings         # Run and Check, from the page to the graded result
+node tools/measure-lesson.ts   # after pnpm build: size of the browser's scripts, all and for a lesson
 ```
 
-On one machine, run `check:sandbox` and `check:e2e` one after the other. Each file of `check:sandbox`
-adds and removes a Docker network, and Chromium drops its open requests whenever that happens
-(`net::ERR_NETWORK_CHANGED`). At its end it also looks for containers left behind, and would find
-those of `check:e2e`. CI gives each suite a machine of its own.
+On one machine, run `check:sandbox`, `check:e2e` and `check:deploy` one after the other. The first and
+the last add and remove Docker networks, and Chromium drops its open requests whenever that happens
+(`net::ERR_NETWORK_CHANGED`). At its end `check:sandbox` also looks for containers left behind, and
+would find those of the others. CI gives each suite a machine of its own.
 
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it
@@ -78,6 +84,11 @@ needs the network, so CI runs it as its own job.
 ```sh
 AUTH_MODE=accounts pnpm dev:stack    # prints a link that makes the first account, an admin
 ```
+
+The first account manages the others at `/admin`. To try single sign-on, set `OIDC_ISSUER`,
+`OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` as well;
+[docs/DESIGN.md](docs/DESIGN.md#registering-the-app-at-a-provider) says what the provider needs. An
+admin then needs single sign-on, unless you also set `ADMIN_REQUIRE_SSO=false`.
 
 Open it on `localhost`. At any other address accounts need https, because browsers keep the session
 cookie nowhere else. In a second terminal, while the app runs:
@@ -131,8 +142,10 @@ commit and run `up --build` again.
 dependencies between packages, and `tools/licences.ts` the allowed licences with each accepted
 exception and its reason.
 
-Deployment is Docker Compose: the app on one host and the compile service in its own VM.
-Images are built and published only by CI. See docs/DESIGN.md, "Deployment".
+Deployment is Docker Compose: the app on one host (`deploy/app`) and the compile service in its own VM
+(`deploy/compiler`). [docs/OPERATIONS.md](docs/OPERATIONS.md) is the way to install and run the app.
+CI alone publishes the images; [docs/RELEASES.md](docs/RELEASES.md) says how a release is made. To build
+both here: `docker buildx bake`.
 
 ## Content licences
 

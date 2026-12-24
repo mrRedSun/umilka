@@ -13,6 +13,7 @@
     "@workspace/brand": "workspace:*",
     "@workspace/compiler-protocol": "workspace:*",
     "@workspace/domain": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "4.2.1",
+    "openid-client": "6.9.1"
   }
 }

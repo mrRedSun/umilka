@@ -14,10 +14,10 @@ import { GetCourse } from "../../server/contracts.ts"
 import { getCourse } from "../../server/functions.ts"
 
 export const Route = createFileRoute("/courses/$courseId")({
-  loader: async ({ params }) => {
+  loader: async ({ params, abortController: { signal } }) => {
     const courseId = Schema.decodeUnknownOption(CourseId)(params.courseId)
     if (Option.isNone(courseId)) throw notFound()
-    const result = await call(getCourse, GetCourse, { courseId: courseId.value })
+    const result = await call(getCourse, GetCourse, { courseId: courseId.value }, { signal })
     if (result.ok) return result.value
     if (result.error._tag === "NotFound") throw notFound()
     throw new Error("the course could not be loaded")

@@ -84,18 +84,22 @@ export const handle = <R, C extends Capability, I, II, A, AE, E, EE>(
     signal,
   )
 
-/** For public contracts: the learner when there is one, and no refusal when there is not. */
+/**
+ * For public contracts: the learner when there is one, and no refusal when there is not. A page made
+ * for one learner is answered as nobody's once another has signed in.
+ */
 export const handlePublic = <R, I, II, A, AE, E, EE>(
   runtime: ManagedRuntime.ManagedRuntime<R | Auth, unknown>,
   contract: Contract<"public", I, II, A, AE, E, EE>,
   run: (input: I, auth: Authorized<"learn"> | null) => Effect.Effect<A, E, R | Auth>,
   input: I,
-  { session, signal }: CallRequest,
+  { session, learner, signal }: CallRequest,
 ): Promise<WireEnvelope> =>
   respond(
     runtime,
     contract,
     Auth.use((auth) => auth.authorize(session, "learn")).pipe(
+      Effect.map((auth) => (learner === null || learner === auth.principal.username ? auth : null)),
       Effect.catchTags({ Unauthenticated: () => Effect.succeed(null), Forbidden: () => Effect.succeed(null) }),
       Effect.flatMap((auth) => run(input, auth)),
     ),
