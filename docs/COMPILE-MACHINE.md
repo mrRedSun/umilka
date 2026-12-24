@@ -405,15 +405,23 @@ Docker is Ubuntu's own package, `docker.io`. So there is one source for everythi
 commands. The workflow [compile-machine.yml](../.github/workflows/compile-machine.yml) runs it on GitHub, by
 hand or when a pull request changes `deploy/compiler`.
 
+On 2026-12-24 it ran on a computer without KVM, so QEMU emulated the CPU. Ubuntu's updates alone take half an hour
+that way. So the run that went through every part began with an image that had them, and Docker, already. Earlier
+runs did steps 1 to 6 on the image as Ubuntu ships it. Linux was 6.8, Docker 29.1.3 and Compose 2.40.3.
+
 | Part | Tried |
 | --- | --- |
 | Steps 1, 5 and 6, with an image by digest from a registry on the same host | yes |
 | Step 4. The key from the console is trusted, and an unknown one refused | yes, without the question that ssh asks |
-| A restart of the machine | yes |
+| A restart of the machine: healthy again with no hand on it | yes |
 | Step 7 and a new token | yes, with a small stand-in for the app |
+| Step 8 and the call to a monitor | yes, with the units' own files. The timer was started, and not waited for until 04:30 |
 | A certificate that ends in 20 days: the check fails, the nightly run renews it | yes |
 | A new CA, with a new certificate | yes |
 | Upgrade, going back, and the machine again from nothing | yes |
-| Pulling from ghcr.io | not yet: there is no published release |
-| Step 8 and the call to a monitor | yes, with the units' own files. The timer was started, and not waited for until 04:30 |
-| Steps 2 and 3: `create-vm.sh`, Proxmox's firewall, who gets in | not yet ([#18](https://github.com/mrRedSun/umilka/issues/18)) |
+
+Not tried yet, and waiting for the real machine ([#18](https://github.com/mrRedSun/umilka/issues/18)):
+
+- steps 2 and 3: `create-vm.sh`, Proxmox's firewall, and who gets in;
+- pulling from ghcr.io, because there is no published release;
+- how long anything takes. An emulated CPU is many times slower, and says nothing about a real one.
