@@ -157,8 +157,9 @@ describe("a long course", () => {
     await module.locator("summary").click()
     expect(await running()).toBeGreaterThan(0)
     await module.locator("summary").click()
+    // The animation may not have begun yet, so its absence says nothing.
+    await page.getByRole("link", { name: "Panics" }).waitFor({ state: "hidden" })
     await expect.poll(running).toBe(0)
-    expect(await page.getByRole("link", { name: "Panics" }).isVisible()).toBe(false)
 
     await page.emulateMedia({ reducedMotion: "reduce" })
     await module.locator("summary").click()
