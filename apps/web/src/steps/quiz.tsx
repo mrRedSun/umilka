@@ -3,7 +3,7 @@
  * other. What is said about an answer is said in it. Wrong answers cost nothing and can be tried again.
  */
 import type { FeedbackOf, OptionId, QuestionId, ViewOf } from "@workspace/domain"
-import { CornerDownLeft } from "lucide-react"
+import { ArrowRight, CornerDownLeft } from "lucide-react"
 import { type FormEvent, useEffect, useId, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { State, StateIcon } from "../components/state.tsx"
@@ -237,7 +237,7 @@ const QuestionView = ({
                     <DocView doc={option.text} className="min-w-0 flex-1 font-semibold" />
                     {/* The input says that it is chosen, and the text below how it went. */}
                     {chosen && (
-                      <span aria-hidden="true" className="ml-auto shrink-0 font-bold max-sm:[&_span]:sr-only">
+                      <span aria-hidden="true" className="ml-auto shrink-0 font-bold max-sm:[&_span>span]:sr-only">
                         <State is={right ? "done" : says ? "failed" : "current"}>
                           {right ? "Right" : says ? "Not right" : "Chosen"}
                         </State>
@@ -265,7 +265,8 @@ const QuestionView = ({
               inactive={busy || isLastRight}
               aria-busy={busy || undefined}
             >
-              {isLastRight ? "Answered" : right ? <Onward>Next question</Onward> : "Check answer"}
+              {isLastRight ? "Answered" : right ? "Next question" : "Check answer"}
+              {right && !isLastRight && <ArrowRight aria-hidden="true" className="size-4.5" />}
               {!right && <CornerDownLeft aria-hidden="true" className="key-hint size-4.5" />}
             </Button>
             {problem !== null ? (

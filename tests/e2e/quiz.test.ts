@@ -107,8 +107,10 @@ describe("every type of question", () => {
     await keyboard.press("Enter")
     await expect.poll(focused).toBe("Question 2 of 4")
 
-    // One right answer: one stop, and the arrows choose.
+    // One right answer: one stop, and the arrows choose. Before it comes the line between the two sides.
     await page.getByText("Choose one answer").waitFor()
+    await keyboard.press("Tab")
+    expect(await page.getByRole("separator").evaluate((line) => line === document.activeElement)).toBe(true)
     await keyboard.press("Tab")
     await keyboard.press("ArrowDown")
     await keyboard.press("ArrowDown")
@@ -284,6 +286,23 @@ describe("the page of a question", () => {
     }
     await page.setViewportSize({ width: 820, height: 1180 })
     expect(await overflow(page)).toBe(0)
+  })
+
+  it("shows on a phone how it went without the colour, and tells the next question from the next step", async () => {
+    const { page, answer, check, onward } = await open(four, { viewport: { width: 390, height: 844 } })
+    const icon = (choice: string | RegExp) => page.locator(".choice", { has: answer(choice) }).locator("label svg")
+    await answer("let temperature = 20.0;").check()
+    expect(await icon("let temperature = 20.0;").isVisible()).toBe(true)
+    await answer("let temperature = 20_f64;").check()
+    await check.click()
+    await onward.waitFor()
+    expect(await icon("let temperature = 20.0;").isVisible()).toBe(true)
+    expect((await onward.innerText()).trim()).toBe("Next question")
+    await onward.click()
+    await answer(/wrapping_add/).check()
+    await check.click()
+    await page.getByText("Choose another answer.").waitFor()
+    expect(await icon(/wrapping_add/).isVisible()).toBe(true)
   })
 
   it("does not wait for what moves, and does not move for those who want less of it", async () => {
