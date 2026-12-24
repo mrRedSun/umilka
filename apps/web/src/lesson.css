@@ -255,6 +255,13 @@ body:has(> .lesson) {
     grid-template-columns: var(--reading) 1px minmax(0, 1fr);
     min-height: 0;
   }
+  /*
+   * The page can be painted before all of it has come. The room for the bottom bar is there from the start.
+   * No element is :last-child as long as its parent is still coming.
+   */
+  .desk:not(:has(+ .step-bar)) {
+    margin-bottom: var(--bar);
+  }
   .reading,
   .sheet,
   .answers {

@@ -68,6 +68,16 @@ describe("an exercise", () => {
     expect(await exercise(page).output.evaluate((element) => element === document.activeElement)).toBe(true)
   })
 
+  it("has its place before the bottom bar has come, so nothing moves on a slow connection", async () => {
+    for (const path of [fibonacci, step("values", "hello-world"), step("values", "values-quiz")]) {
+      const { page } = await app.visit(path, { javaScriptEnabled: false })
+      const height = () => page.locator(".desk").evaluate((desk) => desk.getBoundingClientRect().height)
+      const whole = await height()
+      await page.locator(".step-bar").evaluate((bar) => bar.remove())
+      expect(await height(), path).toBeCloseTo(whole, 0)
+    }
+  })
+
   it("keeps the whole of its small program in view on a laptop", async () => {
     const { page } = await open(fibonacci)
     const last = exercise(page).editor.locator(".cm-line").last()
