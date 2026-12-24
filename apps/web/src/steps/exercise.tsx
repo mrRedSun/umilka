@@ -4,10 +4,13 @@
  */
 import { FilePath, type SourceFiles, type ViewOf } from "@workspace/domain"
 import { Effect } from "effect"
+import { Play, Square } from "lucide-react"
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
+import { Spinner, State } from "../components/state.tsx"
+import { ConfirmDialog } from "../components/ui/alert-dialog.tsx"
 import { Button } from "../components/ui/button.tsx"
-import { ConfirmDialog } from "../components/ui/confirm-dialog.tsx"
+import { toast } from "../components/ui/toast.tsx"
 import { CodeEditor, type CodeEditorHandle } from "../editor/code-editor.tsx"
 import { EditorSession } from "../editor/session.ts"
 import { useVimMode } from "../editor/vim-mode.tsx"
@@ -16,7 +19,7 @@ import { CodeBlockView } from "../lesson/code-block.tsx"
 import { FileTabs } from "../lesson/file-tabs.tsx"
 import { diagnosticsOf, OutputPanel } from "../lesson/output.tsx"
 import { saveWords } from "../lesson/save-problem.ts"
-import { Passed, StepBar } from "../lesson/step-bar.tsx"
+import { Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
 import { useTechnology } from "../lesson/technology.tsx"
 import { useExecution } from "../lesson/use-execution.ts"
 import { useWorkspace } from "../lesson/use-workspace.ts"
@@ -116,6 +119,15 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     if (session !== undefined) session.takesFocus = vim !== null && clicked && path !== active
     setActive(path)
   }
+  const restore = () => {
+    desk?.workspace.restore()
+    backToCode()
+  }
+  const replace = (files: SourceFiles, said: string) => {
+    desk?.workspace.replace(files)
+    backToCode()
+    toast(said, { label: "Undo", go: restore })
+  }
   /** The button that did this is gone or about to be, and the learner goes on with the code. */
   const backToCode = () => {
     if (window.matchMedia("(pointer: fine)").matches) editor.current?.focus()
@@ -135,7 +147,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
 
   const message =
     problem !== null ? (
-      <p role="alert">{problem}</p>
+      <Problem>{problem}</Problem>
     ) : goOn ? (
       <Passed moving={justPassed}>
         {status._tag === "Completed" && status.assisted
@@ -144,12 +156,17 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
             ? "All checks passed. Well done."
             : "Done"}
       </Passed>
-    ) : null
+    ) : (
+      // On a phone the line above the title says it, and the room is for the code.
+      <State is="current" className="font-semibold max-sm:hidden">
+        Not done yet
+      </State>
+    )
 
   return (
     <>
       <div className="lesson-content lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="space-y-10 px-4 pb-10 sm:px-6 lg:pb-16">
+        <div className="space-y-12 px-4 pb-12 sm:px-8 lg:pb-16">
           <div>
             {heading}
             <DocView doc={view.instructions} />
@@ -157,63 +174,52 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
           <Help
             {...props}
             files={snapshot.files}
-            takeSolution={(files) => {
-              desk?.workspace.replace(files)
-              backToCode()
-            }}
+            takeSolution={(files) => replace(files, "The solution is in the editor. Your code is kept.")}
           />
           <ChecksList checks={view.checks} />
         </div>
 
         <section
           aria-label="Your code"
-          className="flex flex-col border-border border-t lg:sticky lg:top-(--header) lg:h-[calc(100dvh-var(--header)-var(--bar))] lg:border-t-0 lg:border-l"
+          className="flex flex-col lg:sticky lg:top-(--header) lg:h-[calc(100dvh-var(--header)-var(--bar))] lg:border-border lg:border-l"
         >
-          <FileTabs files={paths} active={active} onSelect={select} readonly={view.readonly} />
-          <div className="flex min-h-10 flex-wrap items-center gap-x-5 px-4 text-sm">
-            {paths.length === 1 && <span className="font-mono text-muted-foreground">{active}</span>}
-            <p aria-live="polite" className="text-muted-foreground">
-              {saveWords(snapshot)}
-            </p>
-            <div className="ml-auto flex flex-wrap justify-end gap-x-5">
-              {snapshot.backup !== null && (
-                <Button
-                  variant="quiet"
-                  size="inline"
-                  onClick={() => {
-                    desk?.workspace.restore()
-                    backToCode()
-                  }}
-                >
-                  Restore my code
-                </Button>
-              )}
-              {!sameFiles(snapshot.files, view.starter) && (
-                <Button
-                  variant="quiet"
-                  size="inline"
-                  onClick={() => {
-                    desk?.workspace.replace(view.starter)
-                    backToCode()
-                  }}
-                >
-                  Start over
-                </Button>
-              )}
-              <VimTrouble />
+          <div className="on-code flex min-h-0 flex-col lg:flex-[3_1_0%]">
+            <FileTabs files={paths} active={active} onSelect={select} readonly={view.readonly} />
+            <div className="flex min-h-12 flex-wrap items-center gap-x-5 px-4 py-1.5 sm:px-6">
+              {paths.length === 1 && <span className="font-mono font-semibold text-mono">{active}</span>}
+              <p aria-live="polite" className="text-muted-foreground">
+                {saveWords(snapshot)}
+              </p>
+              <div className="ml-auto flex flex-wrap justify-end gap-x-5">
+                {snapshot.backup !== null && (
+                  <Button variant="quiet" size="inline" onClick={restore}>
+                    Restore my code
+                  </Button>
+                )}
+                {!sameFiles(snapshot.files, view.starter) && (
+                  <Button
+                    variant="quiet"
+                    size="inline"
+                    onClick={() => replace(view.starter, "You start over. Your code is kept.")}
+                  >
+                    Start over
+                  </Button>
+                )}
+                <VimTrouble />
+              </div>
             </div>
+            <CodeEditor
+              key={active}
+              file={{ path: active, source: snapshot.files[active] ?? "", hidden: [] }}
+              session={desk?.session ?? placeholder}
+              readOnly={view.readonly.includes(active)}
+              label={active}
+              diagnostics={diagnostics}
+              revision={snapshot.replaced}
+              handle={editor}
+              className="h-80 lg:h-auto lg:flex-1"
+            />
           </div>
-          <CodeEditor
-            key={active}
-            file={{ path: active, source: snapshot.files[active] ?? "", hidden: [] }}
-            session={desk?.session ?? placeholder}
-            readOnly={view.readonly.includes(active)}
-            label={active}
-            diagnostics={diagnostics}
-            revision={snapshot.replaced}
-            handle={editor}
-            className="h-80 border-border border-y lg:h-auto lg:flex-[3_1_0%]"
-          />
           <OutputPanel
             activity={activity}
             idle="Press Run to see what your program prints, or Check to test it."
@@ -226,19 +232,21 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
         </section>
       </div>
 
-      <StepBar wide message={message}>
+      <StepBar wide message={message} tone={goOn ? "done" : "current"} justDone={goOn && justPassed}>
         {working ? (
-          <Button className="min-w-20" onMouseDown={keepsEditorFocus} onClick={stop}>
+          <Button className="min-w-24" onMouseDown={keepsEditorFocus} onClick={stop}>
+            <Square aria-hidden="true" className="size-3.5 fill-current" />
             Stop
           </Button>
         ) : (
           <Button
-            className="min-w-20"
+            className="min-w-24"
             inactive={!ready || sending}
             onMouseDown={keepsEditorFocus}
             onClick={startRun}
             aria-keyshortcuts="Control+Enter Meta+Enter"
           >
+            <Play aria-hidden="true" className="size-3.5 fill-current" />
             Run
           </Button>
         )}
@@ -250,7 +258,8 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
           onClick={() => void startCheck()}
           aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
         >
-          {working || sending ? "Checking" : "Check"}
+          {busy && <Spinner />}
+          {busy ? "Checking" : "Check"}
         </Button>
         {goOn && (
           <Button variant="primary" onClick={next.go}>
@@ -266,28 +275,31 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
 const ChecksList = ({ checks }: { readonly checks: Checks }) => {
   const visible = checks.filter(({ visibility }) => visibility === "visible")
   const hidden = checks.length - visible.length
+  /** Then every title begins where those with a chevron do. */
+  const foldable = visible.some(({ source }) => source !== null)
   return (
     <section aria-labelledby="checks-title">
-      <h2 id="checks-title" className="font-semibold">
-        What gets checked
-      </h2>
-      {/* The titles line up; the triangles hang to their left. */}
-      <ul className={cn("mt-2 space-y-2", visible.some(({ source }) => source !== null) && "pl-[17px]")}>
+      <h2 id="checks-title">What gets checked</h2>
+      <ul className="mt-3 divide-y divide-border border-border border-y">
         {visible.map(({ id, title, source }) => (
           <li key={id}>
             {source === null ? (
-              title
+              <p className={cn("py-2.5", foldable && "pl-6")}>{title}</p>
             ) : (
-              <details>
-                <summary className="-ml-[17px] marker:text-muted-foreground">{title}</summary>
-                <pre className="mt-2 overflow-x-auto rounded bg-code px-4 py-3 font-mono text-sm leading-6">
+              <details className="fold">
+                <summary>{title}</summary>
+                <pre className="on-code mt-1 mb-4 overflow-x-auto rounded-lg px-5 py-4 font-mono text-mono">
                   {withoutHeader(source)}
                 </pre>
               </details>
             )}
           </li>
         ))}
-        {hidden > 0 && <li className="text-muted-foreground">And {plural(hidden, "hidden check")}.</li>}
+        {hidden > 0 && (
+          <li className={cn("py-2.5 text-muted-foreground", foldable && "pl-6")}>
+            And {plural(hidden, "hidden check")}.
+          </li>
+        )}
       </ul>
     </section>
   )
@@ -326,18 +338,16 @@ const Help = ({
 
   return (
     <section aria-labelledby="help-title">
-      <h2 id="help-title" className="font-semibold">
-        Stuck?
-      </h2>
+      <h2 id="help-title">Stuck?</h2>
       <div aria-live="polite" className="space-y-4">
         {hints.map(({ index, hint }) => (
-          <div key={index} className="mt-3">
-            <p className="text-muted-foreground text-sm">Hint {index + 1}</p>
+          <div key={index} className="settle mt-3 rounded-lg bg-muted px-5 py-4 [&_code]:bg-background">
+            <p className="font-bold">Hint {index + 1}</p>
             <DocView doc={hint} />
           </div>
         ))}
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-6">
+      <div className="mt-2 flex flex-wrap gap-x-6">
         {hints.length < view.hintCount && (
           <Button
             variant="quiet"
@@ -354,7 +364,7 @@ const Help = ({
           </Button>
         )}
       </div>
-      {problem !== null && <p role="alert">{problem}</p>}
+      {problem !== null && <Problem>{problem}</Problem>}
 
       <ConfirmDialog
         open={asking}
@@ -401,7 +411,7 @@ const Solution = ({
   if (first === undefined) return null
   return (
     <div className="mt-6 space-y-4">
-      <h3 className="font-semibold">Solution</h3>
+      <h3>Solution</h3>
       <CodeBlockView block={{ files: [first, ...rest] }} />
       {children}
       {!same && (
@@ -409,7 +419,7 @@ const Solution = ({
           <Button size="small" onClick={() => takeSolution(files)}>
             Put it in the editor
           </Button>
-          <p className="text-muted-foreground text-sm">Your code is kept. "Restore my code" brings it back.</p>
+          <p className="text-muted-foreground">Your code is kept. "Restore my code" brings it back.</p>
         </div>
       )}
     </div>

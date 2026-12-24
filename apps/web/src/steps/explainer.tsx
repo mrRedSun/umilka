@@ -2,8 +2,8 @@
 import { useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
-import { StepBar } from "../lesson/step-bar.tsx"
-import type { StepRenderer } from "./types.ts"
+import { Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
+import { isDone, type StepRenderer } from "./types.ts"
 
 export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status, send, next }) => {
   const [busy, setBusy] = useState(false)
@@ -22,8 +22,13 @@ export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status
         {heading}
         <DocView doc={view.body} />
       </div>
-      <StepBar message={<p role="alert">{problem}</p>}>
-        <Button variant="primary" inactive={busy} onClick={proceed}>
+      <StepBar
+        tone={isDone(status) ? "done" : "plain"}
+        message={
+          problem !== null ? <Problem>{problem}</Problem> : isDone(status) && <Passed moving={false}>Done</Passed>
+        }
+      >
+        <Button variant="primary" inactive={busy} aria-busy={busy || undefined} onClick={proceed}>
           {next.label === "Next step" ? "Continue" : next.label}
         </Button>
       </StepBar>

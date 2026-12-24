@@ -7,8 +7,8 @@ import { signOnProblem, signOnWords } from "../account/words.ts"
 import { Notice } from "../components/notice.tsx"
 import { Section } from "../components/section.tsx"
 import { Page } from "../components/shell.tsx"
-import { Switch } from "../components/switch.tsx"
 import { Button } from "../components/ui/button.tsx"
+import { Switch } from "../components/ui/switch.tsx"
 import { EditorKeys } from "../editor/editor-keys.tsx"
 import { useVimSetting } from "../editor/vim-setting.ts"
 import { pageTitle } from "../lib/page-title.ts"
@@ -49,7 +49,7 @@ function Settings() {
   const { signOn } = useVisitor()
   return (
     <Page>
-      <h1 className="font-semibold text-3xl">Settings</h1>
+      <h1>Settings</h1>
       {problem !== undefined && (
         <Notice tone="problem" className="mt-6 max-w-md">
           {signOnWords(problem)}
@@ -57,7 +57,7 @@ function Settings() {
       )}
       {account !== null && (
         <p className="mt-3">
-          {account.displayName}, signed in as <strong className="font-semibold">{account.username}</strong>.
+          {account.displayName}, signed in as <strong>{account.username}</strong>.
         </p>
       )}
       <Editor vimMode={editor.vimMode} />
@@ -95,7 +95,7 @@ const Editor = ({ vimMode }: { readonly vimMode: boolean }) => {
           </Button>
         </Notice>
       )}
-      <h3 className="mt-6 font-semibold">{wanted ? "Keys in Vim mode" : "Keys in the editor"}</h3>
+      <h3 className="mt-6">{wanted ? "Keys in Vim mode" : "Keys in the editor"}</h3>
       <EditorKeys vim={wanted} />
     </Section>
   )

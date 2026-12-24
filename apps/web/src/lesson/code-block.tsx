@@ -1,12 +1,14 @@
 /** A program inside prose: to read, to run, or to change and run. */
 import type { CodeBlock, SourceFiles } from "@workspace/domain"
 import { SourceFiles as SourceFilesSchema } from "@workspace/domain"
+import { Play, Square } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Button } from "../components/ui/button.tsx"
 import { CodeEditor } from "../editor/code-editor.tsx"
 import { EditorSession } from "../editor/session.ts"
 import { useVimMode } from "../editor/vim-mode.tsx"
 import { VimTrouble } from "../editor/vim-trouble.tsx"
+import { cn } from "../lib/cn.ts"
 import { keepsEditorFocus } from "../lib/keep-focus.ts"
 import { FileTabs } from "./file-tabs.tsx"
 import { diagnosticsOf, OutputPanel } from "./output.tsx"
@@ -59,36 +61,40 @@ export const CodeBlockView = ({ block }: { readonly block: Pick<CodeBlock, "file
   const diagnostics = useMemo(() => diagnosticsOf(activity, showWarnings), [activity, showWarnings])
   const purpose = expect === undefined ? null : expectations[expect._tag]
   return (
-    <div className="not-prose overflow-hidden rounded border border-border">
-      <FileTabs files={files.map((each) => each.path)} active={file.path} onSelect={select} readonly={[]} />
-      <CodeEditor
-        key={file.path}
-        file={file}
-        session={session}
-        readOnly={!editable}
-        example={!editable}
-        label={files.length === 1 ? "Code" : file.path}
-        diagnostics={diagnostics}
-      />
+    <div className={cn("not-prose overflow-hidden rounded-lg", runnable && "border-[1.5px] border-input")}>
+      <div className="on-code">
+        <FileTabs files={files.map((each) => each.path)} active={file.path} onSelect={select} readonly={[]} />
+        <CodeEditor
+          key={file.path}
+          file={file}
+          session={session}
+          readOnly={!editable}
+          example={!editable}
+          label={files.length === 1 ? "Code" : file.path}
+          diagnostics={diagnostics}
+        />
+      </div>
       {runnable && (
         <>
-          <div className="flex min-h-12 flex-wrap items-center gap-3 border-border border-t px-3 py-2">
+          <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
             {working ? (
-              <Button size="small" className="min-w-16" onMouseDown={keepsEditorFocus} onClick={stop}>
+              <Button size="small" className="min-w-24" onMouseDown={keepsEditorFocus} onClick={stop}>
+                <Square aria-hidden="true" className="size-3.5 fill-current" />
                 Stop
               </Button>
             ) : (
               <Button
                 size="small"
-                className="min-w-16"
+                className="min-w-24"
                 inactive={kit === null}
                 onMouseDown={keepsEditorFocus}
                 onClick={start}
               >
+                <Play aria-hidden="true" className="size-3.5 fill-current" />
                 Run
               </Button>
             )}
-            <p className="text-muted-foreground text-sm max-sm:order-last max-sm:basis-full">
+            <p className="text-muted-foreground leading-snug max-sm:order-last max-sm:basis-full">
               {purpose ?? (editable ? "You can change this program and run it again." : "")}
             </p>
             {editable && <VimTrouble />}
