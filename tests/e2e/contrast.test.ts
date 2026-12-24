@@ -114,7 +114,7 @@ const states: ReadonlyArray<readonly [name: string, prepare: (page: Page) => Pro
       const { write, run, editor } = exercise(page)
       await write('// a comment\nfn main() {\n    let count: i64 = 1.5;\n    count = "two";\n}\n')
       await run.click()
-      await page.getByText("does not compile:").waitFor()
+      await page.getByRole("button", { name: /^Go to line/ }).waitFor()
       await editor.click()
       await page.keyboard.press("ControlOrMeta+a")
       await page.locator(".cm-lintRange-error").first().hover()

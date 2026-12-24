@@ -59,7 +59,7 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
     step("values", "make-it-mutable"),
     async (page) => {
       await exercise(page).run.click()
-      await page.getByText("does not compile:").waitFor()
+      await page.getByRole("button", { name: /^Go to line/ }).waitFor()
     },
   ],
   [
@@ -143,8 +143,8 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
     step("values", "values-quiz"),
     async (page) => {
       await page.getByRole("radio", { name: "let temperature = 20;" }).check()
-      await page.getByRole("button", { name: "Check" }).click()
-      await page.getByText("Not quite").waitFor()
+      await page.getByRole("button", { name: "Check answer" }).click()
+      await page.getByText("Not right", { exact: true }).waitFor()
     },
   ],
 ]
