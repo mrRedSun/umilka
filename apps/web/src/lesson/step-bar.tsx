@@ -1,49 +1,62 @@
 /**
- * The bottom bar of every step: what just happened on the left, what to do next on the right. It
- * is always in the same place, so the next action never has to be looked for. Its colour is the state
- * of the step: gold while there is work to do, green once it is done.
+ * The bottom bar of every step: back, which step of how many, and on. It is always in the same place, so the
+ * next thing to do never has to be looked for, and it is green once the step is done.
  */
-import type { ReactNode } from "react"
+import { ArrowRight } from "lucide-react"
+import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react"
 import { StateIcon } from "../components/state.tsx"
 import { cn } from "../lib/cn.ts"
 
-const tones = {
-  plain: "border-border bg-background",
-  current: "on-current border-transparent",
-  done: "on-done border-transparent",
-}
-
 export const StepBar = ({
-  message,
-  tone = "plain",
-  justDone = false,
-  wide = false,
+  place,
+  problem = null,
+  done,
+  spreadsFrom,
   children,
 }: {
-  readonly message?: ReactNode
-  readonly tone?: keyof typeof tones
-  /** The gold is drawn away from the green, once. */
-  readonly justDone?: boolean
-  /** As wide as the page, for a step in two columns. Otherwise as wide as the text above it. */
-  readonly wide?: boolean
+  /** The left and the middle of the bar: <LessonPlace>. */
+  readonly place: ReactNode
+  readonly problem?: string | null
+  readonly done: boolean
+  /** The button that has just finished the step. The green comes from there, once. */
+  readonly spreadsFrom?: RefObject<HTMLElement | null> | null
+  /** The way on. */
   readonly children: ReactNode
-}) => (
-  <div className={cn("sticky bottom-0 z-10 border-t", tones[tone], justDone && "turns-done")}>
-    <div
-      className={cn(
-        "relative mx-auto flex min-h-(--bar) flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3",
-        wide ? "sm:px-8" : "max-w-2xl",
+}) => {
+  const bar = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const from = spreadsFrom?.current?.getBoundingClientRect()
+    if (from === undefined || bar.current === null) return
+    bar.current.style.setProperty("--spread-from", `${from.left + from.width / 2}px`)
+  }, [spreadsFrom])
+  return (
+    <div ref={bar} className={cn("step-bar", done && "on-done", done && spreadsFrom != null && "turns-done")}>
+      {problem !== null && (
+        <div className="col-span-full pt-3">
+          <Problem>{problem}</Problem>
+        </div>
       )}
-    >
-      <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">{message}</div>
-      <div className="flex w-full gap-3 *:whitespace-nowrap max-sm:gap-2 max-sm:*:px-4 *:last:flex-1 sm:w-auto sm:*:last:flex-none">
-        {children}
-      </div>
+      {place}
+      <div className="justify-self-end">{children}</div>
     </div>
-  </div>
-)
+  )
+}
 
-/** What went wrong, in the bar. */
+/** What a button that leads on says. On a phone there is no room for all of it, and it keeps its whole name. */
+export const Onward = ({ children }: { readonly children: string }) => {
+  const [first = "", ...rest] = children.split(" ")
+  return (
+    <>
+      <span>
+        {first}
+        {rest.length > 0 && <span className="max-sm:sr-only"> {rest.join(" ")}</span>}
+      </span>
+      <ArrowRight aria-hidden="true" className="size-4.5" />
+    </>
+  )
+}
+
+/** What went wrong. */
 export const Problem = ({ children }: { readonly children: string }) => (
   <p role="alert" className="flex items-center gap-2 font-semibold leading-snug">
     <StateIcon is="failed" className="text-current" />

@@ -62,6 +62,34 @@ describe("LearningStore", () => {
     }).pipe(Effect.provide(Store)),
   )
 
+  it.effect("reads all courses of one learner at once, and when they last saved a draft in each", () =>
+    Effect.gen(function* () {
+      const [ada, bob] = [yield* learner("ada"), yield* learner("bob")]
+      const python = CourseId.make("python")
+      for (const key of [
+        { userId: ada, courseId, stepId },
+        { userId: ada, courseId, stepId: other },
+        { userId: ada, courseId: python, stepId },
+      ]) {
+        yield* store((s) => s.modify(key, increment))
+      }
+      const all = yield* store((s) => s.allRecords(ada))
+      expect([...all].map(([id, records]) => [id, [...records.keys()].sort()])).toEqual([
+        ["python", ["fib"]],
+        ["rust", ["fib", "loops"]],
+      ])
+      expect(all.get(courseId)).toEqual(yield* store((s) => s.records(ada, courseId)))
+
+      yield* TestClock.setTime(1_000)
+      yield* store((s) => s.saveDraft({ userId: ada, courseId, stepId }, files))
+      yield* TestClock.setTime(2_000)
+      yield* store((s) => s.saveDraft({ userId: ada, courseId, stepId: other }, files))
+      expect(yield* store((s) => s.draftTimes(ada))).toEqual(new Map([[courseId, 2_000]]))
+      expect((yield* store((s) => s.allRecords(bob))).size).toBe(0)
+      expect((yield* store((s) => s.draftTimes(bob))).size).toBe(0)
+    }).pipe(Effect.provide(Store)),
+  )
+
   it.effect("runs concurrent changes one after the other", () =>
     Effect.gen(function* () {
       const key = { userId: yield* learner("ada"), courseId, stepId }

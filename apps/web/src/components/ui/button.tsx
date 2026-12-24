@@ -23,6 +23,8 @@ export const buttonVariants = cva(
         /** In the header: as high as a finger needs, with room for its light under the pointer. */
         bar: "min-h-11 gap-2.5 px-3 font-semibold",
         default: "min-h-11 px-5 py-2 text-center leading-tight",
+        /** The one thing to do on Home and on a course page. */
+        large: "min-h-13 px-8 py-2 text-center leading-tight",
         small: "min-h-9 px-4 text-center leading-tight",
         inline: "min-h-9 text-left",
       },
@@ -31,7 +33,7 @@ export const buttonVariants = cva(
   },
 )
 
-type ButtonProps = Omit<ComponentProps<"button">, "disabled" | "ref"> &
+type ButtonProps = Omit<ComponentProps<"button">, "disabled"> &
   VariantProps<typeof buttonVariants> & {
     /** Stays focusable, so the keyboard does not lose its place and screen readers can say why. */
     readonly inactive?: boolean
