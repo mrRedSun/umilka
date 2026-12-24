@@ -340,6 +340,8 @@ const scrollToCursor = (cm: CodeMirrorV, args: { position?: string }): void => {
     const at = view.state.doc.lineAt(view.state.selection.main.head).from
     view.dispatch({ effects: EditorView.scrollIntoView(at, { y, yMargin: 0 }) })
   })
+}
+
 /**
  * `:y`, as the engine has it, and lit up like `yy`. The engine's own yanks what it has not selected,
  * so the light could not tell which lines it took.
