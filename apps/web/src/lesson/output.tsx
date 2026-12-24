@@ -109,26 +109,31 @@ const workingWords = ({ task, phase, index, of }: Working): string => {
 
 const errorCount = (list: ReadonlyArray<Diagnostic>) => list.filter(({ severity }) => severity === "error").length
 
+export interface OutputPanelProps {
+  readonly activity: Activity
+  readonly idle: string
+  readonly showWarnings: boolean
+  readonly goTo?: GoTo
+  /** Its name, where a page has several of them. */
+  readonly label?: string
+  readonly className?: string
+  readonly panel?: Ref<HTMLElement>
+  readonly id?: string
+  /** Under a heading of its own, as one of the panels of a step. */
+  readonly titled?: boolean
+}
+
 export const OutputPanel = ({
   activity,
   idle,
   showWarnings,
   goTo,
+  label = "Output",
   className,
   panel,
   id,
   titled = false,
-}: {
-  readonly activity: Activity
-  readonly idle: string
-  readonly showWarnings: boolean
-  readonly goTo?: GoTo
-  readonly className?: string
-  readonly panel?: Ref<HTMLElement>
-  readonly id?: string
-  /** Under a heading of its own, as one of the panels of an exercise. */
-  readonly titled?: boolean
-}) => {
+}: OutputPanelProps) => {
   const ending = useEnding()
   const diagnostics = diagnosticsOf(activity, showWarnings)
 
@@ -220,7 +225,7 @@ export const OutputPanel = ({
     <section
       ref={panel}
       id={id}
-      aria-label="Output"
+      aria-label={label}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
       tabIndex={0}
       className={cn("space-y-3 overflow-y-auto px-4 py-3.5 -outline-offset-3 sm:px-6", className)}

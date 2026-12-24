@@ -42,7 +42,7 @@ describe("an explainer", () => {
 describe("text with links to its code, and with a task", () => {
   it("reads as plain sentences, and offers no link that leads nowhere", async () => {
     const { page } = await app.visit(step("values", "hello-world"))
-    const list = page.locator(".prose li")
+    const list = page.locator(".prose li > span")
     expect(await list.allInnerTexts()).toEqual([
       "Functions are introduced with fn.",
       "The main function is the entry point of the program.",
@@ -52,7 +52,7 @@ describe("text with links to its code, and with a task", () => {
       "Rust strings are UTF-8 encoded and can contain any Unicode character.",
     ])
     expect(await list.locator("code").allInnerTexts()).toEqual(["fn", "main", ";", "println", "!"])
-    expect(await page.locator(".prose a").count()).toBe(0)
+    expect(await page.locator(".prose a:not(.code-link)").count()).toBe(0)
 
     await page.goto(new URL(step("arithmetic", "arithmetic"), page.url()).href)
     await page.getByText("Here is the same program with i16, which is too small for the result:").waitFor()
@@ -267,17 +267,17 @@ describe("a draft", () => {
 describe("a quiz", () => {
   it("answers a wrong choice with its hint, then a right one with the reason", async () => {
     const { page } = await app.visit(step("values", "values-quiz"))
-    const check = page.getByRole("button", { name: "Check" })
+    const check = page.getByRole("button", { name: "Check answer" })
     await check.click()
     await page.getByText("Choose an answer first.").waitFor()
 
     await page.getByRole("radio", { name: "let temperature = 20;" }).check()
     await check.click()
-    await page.getByText("Not quite").waitFor()
+    await page.getByText("Not right", { exact: true }).waitFor()
     await page.getByText("is still an integer").waitFor()
 
     await page.getByRole("radio", { name: "let temperature: f64 = 20.0;" }).check()
-    expect(await page.getByText("Not quite").count()).toBe(0)
+    expect(await page.getByText("Not right", { exact: true }).count()).toBe(0)
     await check.click()
     await page.getByText("does not turn an integer into a float").waitFor()
     await page.getByRole("button", { name: "Next question" }).click()
@@ -347,7 +347,7 @@ describe("a slow connection", () => {
     })
     for (const [path, name] of [
       [step("arithmetic", "fibonacci"), "Show a hint (1 of 2)"],
-      [step("values", "values-quiz"), "Check"],
+      [step("values", "values-quiz"), "Check answer"],
       [step("values", "hello-world"), "Continue"],
     ] as const) {
       await page.goto(`${app.server().origin}${path}`, { waitUntil: "commit" })
@@ -363,10 +363,16 @@ describe("a slow connection", () => {
 })
 
 describe("the lesson footer", () => {
-  it("credits adapted steps to their pages and original ones to nobody", async () => {
+  it("names the work, its authors, the licences and that it was changed, and has the rest one click away", async () => {
     const { page } = await app.visit(step("values", "two-lines"))
+    const short = await textOf(page, "Where this lesson comes from")
+    expect(short).toContain(
+      "Adapted, with changes, from Comprehensive Rust by Google LLC and the Comprehensive Rust contributors. " +
+        "Text: CC-BY-4.0, code: Apache-2.0.",
+    )
+    expect(short).not.toContain("not affiliated")
+    await page.getByText("What changed", { exact: true }).click()
     const text = await textOf(page, "Where this lesson comes from")
-    expect(text).toContain("Google LLC and the Comprehensive Rust contributors")
     expect(text).toMatch(
       /Variables, Fix the assignment: src\/types-and-values\/variables\.md\. Copyright 2023 Google LLC/,
     )

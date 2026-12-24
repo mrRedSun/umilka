@@ -1,6 +1,6 @@
 /** Renders the Doc tree. Everything is an element: there is no HTML string anywhere. */
-import type { Block, Doc, Inline } from "@workspace/domain"
-import { Fragment, type ReactNode } from "react"
+import type { Block, CodeBlock, Doc, Inline } from "@workspace/domain"
+import { createContext, Fragment, type ReactNode, useContext } from "react"
 import { CodeBlockView } from "../lesson/code-block.tsx"
 import { cn } from "../lib/cn.ts"
 
@@ -11,7 +11,27 @@ const each = <A,>(items: ReadonlyArray<A>, render: (item: A) => ReactNode): Reac
     <Fragment key={index}>{render(item)}</Fragment>
   ))
 
+export type CodeLink = Extract<Inline, { _tag: "CodeLink" }>
+export type List = Extract<Block, { _tag: "List" }>
+
+/**
+ * How the parts of a text that have to do with code are shown. By itself a program stands in the text, and
+ * a link to code is words like any others.
+ */
+export interface CodeInText {
+  readonly program: (block: CodeBlock) => ReactNode
+  readonly link: (link: CodeLink, words: ReactNode) => ReactNode
+  /** Null for a list like any other. */
+  readonly list: (list: List) => ReactNode
+}
+export const CodeInText = createContext<CodeInText>({
+  program: (block) => <CodeBlockView block={block} />,
+  link: (_link, words) => words,
+  list: () => null,
+})
+
 const InlineView = ({ inline }: { readonly inline: Inline }): ReactNode => {
+  const { link } = useContext(CodeInText)
   switch (inline._tag) {
     case "Text":
       return inline.text
@@ -28,14 +48,19 @@ const InlineView = ({ inline }: { readonly inline: Inline }): ReactNode => {
         </a>
       )
     case "CodeLink":
-      return inlines(inline.children)
+      return link(inline, inlines(inline.children))
   }
 }
 const inlines = (children: ReadonlyArray<Inline>) => each(children, (inline) => <InlineView inline={inline} />)
 
 const tones = { note: "Note", tip: "Tip", warning: "Warning" } as const
 
+/** What stands behind one bullet or number. */
+export const itemView = (item: Doc): ReactNode =>
+  each(item, (child) => (child._tag === "Paragraph" ? inlines(child.children) : <BlockView block={child} />))
+
 const BlockView = ({ block }: { readonly block: Block }): ReactNode => {
+  const { program, list } = useContext(CodeInText)
   switch (block._tag) {
     case "Heading": {
       const Tag = `h${block.level}` as const
@@ -46,15 +71,13 @@ const BlockView = ({ block }: { readonly block: Block }): ReactNode => {
     case "List": {
       const Tag = block.ordered ? "ol" : "ul"
       return (
-        <Tag>
-          {each(block.items, (item) => (
-            <li>
-              {each(item, (child) =>
-                child._tag === "Paragraph" ? inlines(child.children) : <BlockView block={child} />,
-              )}
-            </li>
-          ))}
-        </Tag>
+        list(block) ?? (
+          <Tag>
+            {each(block.items, (item) => (
+              <li>{itemView(item)}</li>
+            ))}
+          </Tag>
+        )
       )
     }
     case "Table":
@@ -79,7 +102,7 @@ const BlockView = ({ block }: { readonly block: Block }): ReactNode => {
         </section>
       )
     case "Code":
-      return <CodeBlockView block={block} />
+      return program(block)
     case "Preformatted":
       return (
         // biome-ignore lint/a11y/noNoninteractiveTabindex: long lines scroll, so the keyboard has to reach it

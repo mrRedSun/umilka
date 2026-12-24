@@ -1,7 +1,7 @@
 /** Runs in the page: the app's own editor, with and without Vim mode, for the key tests. */
 import { indentUnit } from "@codemirror/language"
 import { EditorView } from "@codemirror/view"
-import { TechnologyId } from "@workspace/domain"
+import { FilePath, TechnologyId } from "@workspace/domain"
 import * as editor from "../src/editor/editor.ts"
 import { toNormalMode, type VimMemory, vimMode } from "../src/editor/vim.ts"
 import type { Keyboard } from "../src/lib/keyboard.ts"
@@ -54,11 +54,12 @@ class TestEditor {
     if (height !== undefined) host.style.height = `${height}px`
     document.body.append(host)
     const created = editor.createFileState(
-      { source: text, hidden: hidden.map(([first, last]) => [first, last] as const) },
+      { path: FilePath.make("main.rs"), source: text, hidden: hidden.map(([first, last]) => [first, last] as const) },
       {
         ...{ language: [language, indentUnit.of("    ")], cspNonce: nonce, label: id, describedBy: "none", readOnly },
         actions: () => ({ run: () => this.calls.push("run"), check: () => this.calls.push("check") }),
         onChange: () => {},
+        onMoved: () => {},
       },
     )
     const state = cursor === undefined ? created : created.update({ selection: { anchor: cursor } }).state

@@ -200,6 +200,16 @@ describe("quiz", () => {
     }),
   )
 
+  it.effect("says which options were right once they are all chosen, then and later", () =>
+    Effect.gen(function* () {
+      const right = yield* run(quiz, [answer("widths", "b", "a")])
+      expect(right.feedbackJson).toMatchObject({ _tag: "Correct", chosen: ["b", "a"] })
+      expect(behaviorOf(quiz).recall(right.stateJson)).toMatchObject([{ questionId: "widths", chosen: ["b", "a"] }])
+      const wrong = yield* run(quiz, [answer("widths", "a")])
+      expect(Object.keys(wrong.feedbackJson as object).sort()).toEqual(["_tag", "hint", "questionId"])
+    }),
+  )
+
   it.effect("rejects questions and options that do not exist", () =>
     Effect.gen(function* () {
       expect(yield* rejection(quiz, answer("removed", "a"))).toBe("unknown-part")

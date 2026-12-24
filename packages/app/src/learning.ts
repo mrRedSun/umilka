@@ -9,11 +9,13 @@ import {
   CheckTickets,
   type CourseId,
   type CourseIndex,
+  type CourseTally,
   courseTally,
   defaultEditorSettings,
   EvidenceRejected,
   Exercise,
   exerciseWorkspace,
+  type Lesson,
   MalformedEvidence,
   type Step,
   stepProgress,
@@ -41,6 +43,22 @@ const contentsOf = ({ course }: CourseIndex): CourseContents => ({
     })),
   ),
 })
+
+/** The lesson before this one, and the one to go on with. */
+const around = ({ lessons }: CourseIndex, tally: CourseTally, ordinal: number): Pick<LessonPage, "prev" | "next"> => {
+  const all = [...lessons.values()].map(({ lesson }) => lesson)
+  const before = all[ordinal - 1]
+  const hasMore = ({ steps }: Lesson) => steps.some(({ id }) => !tally.done.has(id))
+  const later = all.slice(ordinal + 1).find(hasMore)
+  const to = later ?? all.slice(0, ordinal).find(hasMore)
+  return {
+    prev: before === undefined ? null : { lessonId: before.id, title: before.title },
+    next:
+      to === undefined
+        ? null
+        : { lessonId: to.id, title: to.title, minutes: to.minutes, wasSkipped: later === undefined },
+  }
+}
 
 export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses | LearningStore | Technologies> =
   Layer.effect(
@@ -117,7 +135,8 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
             const { course } = index
             const { lesson } = location
             const ids = lesson.steps.map(({ id }) => id)
-            const records = yield* store.records(a.userId, courseId, ids)
+            // Of the whole course: the other lessons say where to go on.
+            const records = yield* store.records(a.userId, courseId)
             const drafts = yield* store.drafts(a.userId, courseId, ids)
             const settings = yield* store.editorSettings(a.userId)
 
@@ -137,23 +156,22 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
               }),
             )
 
-            const ordered = [...index.lessons.values()]
-            const refAt = (ordinal: number) => {
-              const at = ordered[ordinal]
-              return at === undefined ? null : { lessonId: at.lesson.id, title: at.lesson.title }
-            }
+            const { prev, next } = around(index, courseTally(index, records), location.ordinal)
             const page: LessonPage = {
-              course: { id: course.id, title: course.title, technology: course.technology, version: course.version },
+              course: {
+                ...{ id: course.id, title: course.title, technology: course.technology, version: course.version },
+                ...{ lessons: index.lessons.size, steps: index.order.length },
+              },
               lesson: {
                 id: lesson.id,
+                number: location.ordinal + 1,
                 title: lesson.title,
                 minutes: lesson.minutes,
                 objectives: lesson.objectives,
               },
               steps,
               editor: Option.getOrElse(settings, () => defaultEditorSettings),
-              prev: location.ordinal === 0 ? null : refAt(location.ordinal - 1),
-              next: refAt(location.ordinal + 1),
+              ...{ prev, next },
               attribution: lessonAttribution(course, lesson),
             }
             return page

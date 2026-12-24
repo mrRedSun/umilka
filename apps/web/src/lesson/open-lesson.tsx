@@ -10,7 +10,8 @@ import { type Lesson, useLesson } from "./use-lesson.ts"
 
 export interface OpenLesson {
   readonly lesson: Lesson
-  readonly current: StepSlot
+  /** Null at the end of the lesson, when every step is done. */
+  readonly current: StepSlot | null
 }
 
 const Open = createContext<OpenLesson | null>(null)
@@ -28,13 +29,20 @@ const firstToDo = (page: LessonPage | null) => ({
 
 export const OpenLessonProvider = ({ children }: { readonly children: ReactNode }) => {
   const page = useMatch({ from, shouldThrow: false, select: ({ loaderData }) => loaderData }) ?? null
-  const step = useMatch({ from, shouldThrow: false, select: ({ search }) => search.step })
+  const search = useMatch({ from, shouldThrow: false, select: ({ search }) => search })
   const lesson = useLesson(page)
   // Decided once for each visit, so finishing this step does not move the page on by itself.
   const [resume, setResume] = useState(() => firstToDo(page))
   if (resume.lesson !== (page?.lesson.id ?? null)) setResume(firstToDo(page))
 
   const slot = (id: string | null | undefined) => page?.steps.find(({ view }) => view.id === id)
-  const current = slot(step) ?? slot(resume.step) ?? page?.steps[0]
-  return <Open value={lesson === null || current === undefined ? null : { lesson, current }}>{children}</Open>
+  const current = () => {
+    // Whoever has something left to do has not reached the end, whatever the address says.
+    if (lesson !== null && search?.end === true && lesson.page.steps.every((step) => isDone(lesson.statusOf(step)))) {
+      return null
+    }
+    return slot(search?.step) ?? slot(resume.step) ?? page?.steps[0]
+  }
+  const open = current()
+  return <Open value={lesson === null || open === undefined ? null : { lesson, current: open }}>{children}</Open>
 }

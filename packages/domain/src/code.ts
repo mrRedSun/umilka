@@ -97,25 +97,32 @@ export interface CodePlace {
 const wordCharacter = /[\p{L}\p{N}_]/u
 
 /**
- * The first place where `code` stands in the lines a learner sees, or null. It never starts or ends
- * inside a longer word: `i` is not found in `main`. The content CLI refuses a link to code that
- * this does not find, and a page can ask again after the learner changed the program.
+ * Every place where `code` stands in the lines a learner sees, in reading order. It never starts or ends
+ * inside a longer word: `i` is not found in `main`.
  */
-export const findCode = (files: ReadonlyArray<CodeFile>, code: string): CodePlace | null => {
-  if (code === "") return null
+export const codePlaces = (files: ReadonlyArray<CodeFile>, code: string): ReadonlyArray<CodePlace> => {
+  if (code === "") return []
   const splitsWord = (line: string, at: number) =>
     at > 0 && at < line.length && wordCharacter.test(line[at - 1] ?? "") && wordCharacter.test(line[at] ?? "")
+  const places: Array<CodePlace> = []
   for (const { path, source, hidden } of files) {
     for (const [index, line] of source.split("\n").entries()) {
       if (hidden.some(([first, last]) => first <= index + 1 && index + 1 <= last)) continue
       for (let at = line.indexOf(code); at >= 0; at = line.indexOf(code, at + 1)) {
         if (!splitsWord(line, at) && !splitsWord(line, at + code.length))
-          return { path, line: index + 1, column: at + 1 }
+          places.push({ path, line: index + 1, column: at + 1 })
       }
     }
   }
-  return null
+  return places
 }
+
+/**
+ * The place a link to `code` means: the first one, or null. The content CLI refuses a link to code that
+ * this does not find.
+ */
+export const findCode = (files: ReadonlyArray<CodeFile>, code: string): CodePlace | null =>
+  codePlaces(files, code)[0] ?? null
 
 export const Diagnostic = Schema.Struct({
   severity: Schema.Literals(["error", "warning", "note"]),
