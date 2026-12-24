@@ -2,13 +2,14 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
-import { exercise, setVim, step, useApp } from "./app.ts"
+import { exercise, fromAccountMenu, setVim, step, useApp } from "./app.ts"
 
 const app = useApp()
 
 const vimSwitch = (page: Page) => page.getByRole("switch", { name: "Vim mode" })
 const mode = (page: Page) => page.locator(".cm-vimMode-name").first()
-const chunk = /\/assets\/vim-[^/]*\.js$/
+/** Not the setting, which every lesson and the settings page read. */
+const chunk = /\/assets\/vim-(?!setting-)[^/]*\.js$/
 const turnOn = async (page: Page) => {
   await setVim(page, true)
   await mode(page).waitFor()
@@ -29,7 +30,9 @@ describe("an exercise with the keyboard alone", () => {
     const { page } = await app.visit(step("values", "two-lines"))
     const { editor, status, next } = exercise(page)
     await editor.waitFor()
-    await tabTo(page, "a[href='/settings']")
+    await tabTo(page, "header > [aria-haspopup=menu]")
+    await page.keyboard.press("Enter")
+    await page.getByRole("menuitem", { name: "Settings" }).waitFor()
     await page.keyboard.press("Enter")
     await vimSwitch(page).waitFor()
     await tabTo(page, "[role=switch]")
@@ -290,7 +293,7 @@ describe("the keys", () => {
     const { page } = await app.visit(step("values", "two-lines"))
     await exercise(page).editor.waitFor()
     expect(await page.getByRole("switch").count()).toBe(0)
-    await page.getByRole("link", { name: "Settings" }).click()
+    await fromAccountMenu(page, "Settings")
     await page.getByRole("heading", { name: "Keys in the editor" }).waitFor()
     await page.getByText("Leave the editor", { exact: true }).waitFor()
     await vimSwitch(page).click()

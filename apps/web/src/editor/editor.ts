@@ -27,7 +27,15 @@ import {
   completionKeymap,
 } from "@codemirror/autocomplete"
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands"
-import { bracketMatching, foldEffect, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language"
+import {
+  bracketMatching,
+  foldEffect,
+  foldedRanges,
+  foldKeymap,
+  indentOnInput,
+  indentUnit,
+  unfoldEffect,
+} from "@codemirror/language"
 import { type Diagnostic as Lint, lintGutter, lintKeymap, setDiagnostics } from "@codemirror/lint"
 import { closeSearchPanel, highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { Compartment, EditorState, type Extension, StateEffect, StateField, type Text } from "@codemirror/state"
@@ -45,6 +53,7 @@ import {
 import type { CodeFile, Diagnostic } from "@workspace/domain"
 import { hiddenLinesLabel, hiddenRanges } from "./hidden-lines.ts"
 import { motion } from "./motion/motion.ts"
+import { showsCode } from "./shown-code.ts"
 import { editorTheme, foldedLines } from "./theme.ts"
 
 /** What the keys reach. Read at the moment of the key press, so an editor never holds old ones. */
@@ -65,6 +74,8 @@ export interface EditorOptions {
   readonly readOnly: boolean
   readonly actions: () => EditorActions
   readonly onChange: (text: string) => void
+  /** The code is drawn somewhere else than before, or is other code. */
+  readonly onMoved: () => void
 }
 
 /** Vim's extension, or null for the standard keys. */
@@ -169,8 +180,22 @@ const typeOverSelection = EditorView.domEventHandlers({
   },
 })
 
+type HiddenIn = Pick<CodeFile, "source" | "hidden">
+
+/** Folds what a file hides, and only that. The cursor stands on the first line the learner sees. */
+const foldHidden = (state: EditorState, file: HiddenIn): EditorState => {
+  const { doc } = state
+  const ranges = hiddenRanges(file)
+  const open: Array<StateEffect<unknown>> = []
+  foldedRanges(state).between(0, doc.length, (from, to) => void open.push(unfoldEffect.of({ from, to })))
+  const folds = ranges.map(([first, last]) => foldEffect.of({ from: doc.line(first).from, to: doc.line(last).to }))
+  const header = ranges.find(([first]) => first === 1)?.[1] ?? 0
+  const anchor = doc.line(Math.min(header + 1, doc.lines)).from
+  return state.update({ effects: [...open, ...folds], selection: { anchor } }).state
+}
+
 /** The state of one file. Kept while the page lives, so undo survives changing steps and files. */
-export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, options: EditorOptions): EditorState => {
+export const createFileState = (file: HiddenIn & Pick<CodeFile, "path">, options: EditorOptions): EditorState => {
   const state = EditorState.create({
     doc: file.source,
     extensions: [
@@ -198,6 +223,7 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       lineNumbers(),
       foldedLines,
       lintGutter(),
+      showsCode(file),
       drawSelection(),
       motion,
       rectangularSelection(),
@@ -222,18 +248,12 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) options.onChange(update.state.doc.toString())
+        if (update.docChanged || update.geometryChanged) options.onMoved()
       }),
       editorTheme,
     ],
   })
-  const folds = hiddenRanges(file).map(([first, last]) =>
-    foldEffect.of({ from: state.doc.line(first).from, to: state.doc.line(last).to }),
-  )
-  if (folds.length === 0) return state
-  // The cursor starts on the first line the learner sees.
-  const last = hiddenRanges(file).find(([first]) => first === 1)?.[1] ?? 0
-  const anchor = state.doc.line(Math.min(last + 1, state.doc.lines)).from
-  return state.update({ effects: folds, selection: { anchor } }).state
+  return foldHidden(state, file)
 }
 
 /** Where a diagnostic points: from its column to the end of the word, or the whole line. */
@@ -265,13 +285,28 @@ export const goToLine = (view: EditorView, line: number): void => {
   view.focus()
 }
 
-/** Replaces the whole text as one change the learner can undo. */
-export const replaceText = (state: EditorState, text: string): EditorState =>
-  state.doc.toString() === text
-    ? state
-    : state.update({
-        changes: { from: 0, to: state.doc.length, insert: text },
-        annotations: isolateHistory.of("full"),
-      }).state
+/** The part in which two texts differ. What both have stays as it is, folds included. */
+const difference = (before: string, after: string) => {
+  const shorter = Math.min(before.length, after.length)
+  let from = 0
+  while (from < shorter && before[from] === after[from]) from++
+  let same = 0
+  while (same < shorter - from && before.at(-1 - same) === after.at(-1 - same)) same++
+  return { from, to: before.length - same, insert: after.slice(from, after.length - same) }
+}
 
+/** Puts another text in the editor, as one change the learner can undo, and shows it like a file just opened. */
+export const replaceText = (view: EditorView, file: HiddenIn): void => {
+  const before = view.state.doc.toString()
+  if (before === file.source) return
+  const { state } = view.state.update({
+    changes: difference(before, file.source),
+    annotations: isolateHistory.of("full"),
+  })
+  // Not dispatched: `onChange` is for what the learner types.
+  view.setState(foldHidden(state, file))
+  view.dispatch({ effects: EditorView.scrollIntoView(0, { y: "start" }) })
+}
+
+export { type Box, showCode, shownBox, shownLine } from "./shown-code.ts"
 export { hiddenLinesLabel }

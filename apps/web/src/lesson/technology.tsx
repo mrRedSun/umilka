@@ -60,7 +60,7 @@ export const TechnologyProvider = ({ id, children }: { readonly id: TechnologyId
     <Id value={id}>
       <Kit value={kit}>
         {failed && (
-          <p role="alert" className="bg-destructive-quiet px-4 py-3 text-center">
+          <p role="alert" className="on-failed px-4 py-3 text-center font-semibold">
             The code editor did not load. Check your connection and reload the page.
           </p>
         )}

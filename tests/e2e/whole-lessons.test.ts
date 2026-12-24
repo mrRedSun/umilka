@@ -1,10 +1,15 @@
 /** The whole course from the first step to the last: by keyboard alone, on a phone, and unwatched layout. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { exercise, useApp } from "./app.ts"
+import { exercise, fullCatalogDir, useApp } from "./app.ts"
+import { stepsOf } from "./courses.ts"
 import { answers, right } from "./programs.ts"
 
-const app = useApp()
+const app = useApp({ catalog: fullCatalogDir })
+/** Every step of the course, in order; the walk grows with it. */
+const steps = stepsOf(fullCatalogDir, "rust-fundamentals").length
+/** About 7 seconds a step in CI; the slowest are the exercises. */
+const walkTime = 30_000 + steps * 8_000
 
 const isExercise = (id: string): id is keyof typeof right => id in right
 const isQuiz = (id: string): id is keyof typeof answers => id in answers
@@ -30,59 +35,75 @@ const tabTo = async (page: Page, name: RegExp, key = "Tab") => {
 const on = (name: string) => new RegExp(`^\\|${name}$`)
 
 describe("the whole course", () => {
-  it("can be done with the keyboard alone", async () => {
-    const { page } = await app.visit("/")
-    await page.keyboard.press("Tab")
-    expect(await focused(page)).toBe("|Skip to the content")
-    await page.keyboard.press("Enter")
-    await tabTo(page, on("Start"))
-    await page.keyboard.press("Enter")
-
-    const done: Array<string> = []
-    for (let i = 0; i < 71; i++) {
-      await expect.poll(() => currentStep(page)).not.toBe(done.at(-1) ?? "")
-      const id = await currentStep(page)
-      // The address changes first, the page a moment later.
-      await page.locator(`[aria-current][href*="step=${id}"]`).first().waitFor()
-      done.push(id)
-      if (isExercise(id)) {
-        await page.locator(".cm-content").first().waitFor()
-        await tabTo(page, /^main\.rs\|/)
-        await page.keyboard.press("ControlOrMeta+a")
-        await page.keyboard.press("Delete")
-        await page.keyboard.insertText(right[id])
-        const { next, status, patiently } = exercise(page)
-        await patiently(() => page.keyboard.press("ControlOrMeta+Shift+Enter"))
-        await expect.poll(() => status.innerText()).toBe("All checks passed.")
-        await page.getByText("Well done.").waitFor()
-        // Tab indents in the editor; Escape first lets it out.
-        await page.keyboard.press("Escape")
-        await page.keyboard.press("Tab")
-        expect((await next.count()) + (await page.getByRole("button", { name: /lesson|Finish/ }).count())).toBe(1)
-        await tabTo(page, on("(Next step|Next lesson|Finish)"))
-      } else if (isQuiz(id)) {
-        for (const options of answers[id]) {
-          await page.getByRole("button", { name: "Check" }).waitFor()
-          for (const option of options) {
-            const input = page.getByLabel(option, { exact: true })
-            await input.focus()
-            await page.keyboard.press("Space")
-          }
-          await page.keyboard.press("Enter")
-          await page.getByText("Correct", { exact: true }).waitFor()
-          await tabTo(page, on("(Next question|Next step|Next lesson|Finish)"))
-          if (options !== answers[id].at(-1)) await page.keyboard.press("Enter")
-        }
-      } else {
-        await tabTo(page, on("Continue"))
-      }
+  it(
+    "can be done with the keyboard alone",
+    async () => {
+      const { page } = await app.visit("/")
+      await page.keyboard.press("Tab")
+      expect(await focused(page)).toBe("|Skip to the content")
       await page.keyboard.press("Enter")
-    }
-    await page.getByText("All 71 steps done.").waitFor()
-    // The twelve lessons after the first open on their first step without naming it in the address,
-    // so those twelve count as one: 59 named steps and "".
-    expect(new Set(done).size).toBe(60)
-  }, 480_000)
+      await tabTo(page, on("Start"))
+      await page.keyboard.press("Enter")
+
+      const done: Array<string> = []
+      for (let i = 0; i < steps; i++) {
+        await expect.poll(() => currentStep(page)).not.toBe(done.at(-1) ?? "")
+        const id = await currentStep(page)
+        // The address changes first, the page a moment later.
+        await page.locator(`[aria-current][href*="step=${id}"]`).first().waitFor()
+        done.push(id)
+        if (isExercise(id)) {
+          await page.locator(".cm-content").first().waitFor()
+          await tabTo(page, /^main\.rs\|/)
+          await page.keyboard.press("ControlOrMeta+a")
+          await page.keyboard.press("Delete")
+          await page.keyboard.insertText(right[id])
+          const { next, status, patiently } = exercise(page)
+          await patiently(() => page.keyboard.press("ControlOrMeta+Shift+Enter"))
+          await expect.poll(() => status.innerText()).toBe("All checks passed.")
+          await page.getByText("Well done.").waitFor()
+          // Tab indents in the editor; Escape first lets it out.
+          await page.keyboard.press("Escape")
+          await page.keyboard.press("Tab")
+          expect((await next.count()) + (await page.getByRole("button", { name: "Finish lesson" }).count())).toBe(1)
+          await tabTo(page, on("(Next step|Finish lesson)"))
+        } else if (isQuiz(id)) {
+          for (const options of answers[id]) {
+            await page.getByRole("button", { name: "Check answer" }).waitFor()
+            for (const option of options) {
+              // A question with one right answer has radio buttons, one with several has checkboxes.
+              const input = page
+                .getByRole("radio", { name: option, exact: true })
+                .or(page.getByRole("checkbox", { name: option, exact: true }))
+              await input.focus()
+              await page.keyboard.press("Space")
+            }
+            await page.keyboard.press("Enter")
+            await page.getByText("Right", { exact: true }).waitFor()
+            await tabTo(page, on("(Next question|Next step|Finish lesson)"))
+            if (options !== answers[id].at(-1)) await page.keyboard.press("Enter")
+          }
+        } else {
+          await tabTo(page, on("Continue"))
+        }
+        const isLast = /Finish/.test(await focused(page))
+        await page.keyboard.press("Enter")
+        if (isLast && done.length < steps) {
+          await page.getByRole("heading", { level: 1, name: "Lesson finished" }).waitFor()
+          await tabTo(page, on("Start next lesson"))
+          await page.keyboard.press("Enter")
+          await page.locator('[aria-current][href*="step="]').first().waitFor()
+        }
+      }
+      await page.getByRole("heading", { level: 1, name: "Course finished" }).waitFor()
+      await page.getByText(`You have done all ${steps} steps of Rust fundamentals.`).waitFor()
+      await tabTo(page, on("Back to the course"))
+      await page.keyboard.press("Enter")
+      await page.getByText(`All ${steps} steps done.`).waitFor()
+      expect(new Set(done).size).toBe(steps)
+    },
+    walkTime,
+  )
 
   it("fits a phone, and shows what a button did", async () => {
     const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
@@ -96,7 +117,10 @@ describe("the whole course", () => {
     expect(await overflow()).toBe(0)
     await run.tap()
     await expect.poll(() => status.innerText()).toMatch(/does not compile/)
-    const [panel, bar] = [await output.boundingBox(), await run.boundingBox()]
+    const progress = page.getByRole("navigation", { name: "Lesson progress" })
+    // The page may still be on its way there.
+    await expect.poll(async () => ((await output.boundingBox())?.y ?? 844) < 744).toBe(true)
+    const [panel, bar] = [await output.boundingBox(), await progress.boundingBox()]
     expect(panel?.y).toBeGreaterThan(0)
     expect(panel?.y).toBeLessThan((bar?.y ?? 0) - 100)
     expect(await overflow()).toBe(0)

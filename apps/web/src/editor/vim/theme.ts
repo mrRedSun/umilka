@@ -2,44 +2,50 @@
 import { Prec } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 
+/** The editor without the app around it, as in the tests, has only the page's own colour. */
+const cursor = "var(--code-cursor, var(--foreground))"
+
 const underline = {
   background: "transparent",
-  boxShadow: "inset 0 -3px 0 var(--foreground)",
+  boxShadow: `inset 0 -3px 0 ${cursor}`,
 }
 
 // The highest there is, because the library's own colours claim the same.
 export const vimTheme = Prec.highest(
   EditorView.theme({
     ".cm-cursorLayer": { animation: "none !important" },
-    // The block takes the text's colour and the character on it the page's.
-    "&.cm-focused .cm-fat-cursor": { background: "var(--foreground)", color: "var(--code) !important" },
+    // Gold, and the character on it in the colour of the surface.
+    "&.cm-focused .cm-fat-cursor": { background: cursor, color: "var(--code) !important" },
     // Shorter than a line: a command is pending, or Replace mode.
     '&.cm-focused .cm-fat-cursor[style*="color: transparent"]': { ...underline, color: "transparent !important" },
     "&.cm-focused.cm-onFold .cm-fat-cursor": { ...underline, color: "transparent !important" },
     "&:not(.cm-focused) .cm-fat-cursor": {
       background: "none",
-      outline: "1px solid var(--muted-foreground)",
+      outline: "1px solid var(--code-muted)",
       outlineOffset: "-1px",
     },
-    ".cm-lineNumbers .cm-activeLineGutter": { color: "var(--foreground)" },
+    ".cm-lineNumbers .cm-activeLineGutter": { color: "var(--code-foreground)" },
 
-    ".cm-panels-bottom": { borderTop: "1px solid var(--border)" },
+    ".cm-panels.cm-panels-bottom": {
+      backgroundColor: "var(--code)",
+      borderTop: "1px solid var(--code-border)",
+    },
     ".cm-vimStatus": {
       display: "flex",
       alignItems: "flex-start",
       gap: "1rem",
-      minHeight: "2rem",
-      padding: "0.25rem 1rem",
+      minHeight: "2.375rem",
+      padding: "0.375rem 1.5rem",
       fontFamily: "var(--font-mono)",
-      fontSize: "0.875rem",
-      lineHeight: "1.5rem",
+      fontSize: "0.9375rem",
+      lineHeight: "1.625rem",
     },
     ".cm-vimSaid": { display: "flex", flex: "1", minWidth: "0", gap: "0 1rem", flexWrap: "wrap" },
-    ".cm-vimMode-name": { whiteSpace: "nowrap", fontWeight: "600" },
-    '.cm-vimMode-name[data-mode="NORMAL"]': { fontWeight: "400" },
+    ".cm-vimMode-name": { whiteSpace: "nowrap", fontWeight: "700", color: "var(--code-cursor)" },
+    '.cm-vimMode-name[data-mode="NORMAL"]': { fontWeight: "450", color: "var(--code-muted)" },
     ".cm-vimRecording": { whiteSpace: "nowrap" },
     ".cm-vimRecording:empty, .cm-vimMessage:empty": { display: "none" },
-    ".cm-vimMessage": { color: "var(--muted-foreground)", overflowWrap: "anywhere" },
+    ".cm-vimMessage": { color: "var(--code-foreground)", overflowWrap: "anywhere" },
     ".cm-vimMessage-long": { flexBasis: "100%", maxHeight: "9rem", overflow: "auto", whiteSpace: "pre" },
     ".cm-vimPending": { flexShrink: "0", minWidth: "3rem", textAlign: "right" },
 

@@ -1,12 +1,13 @@
 /** What the setup, invite and reset pages share: the token in the address, and links that do not work. */
-import { useLocation } from "@tanstack/react-router"
+import { Link, useLocation } from "@tanstack/react-router"
 import { Redacted } from "effect"
 import { type ReactNode, useCallback, useEffect, useState } from "react"
-import { Message, Page } from "../components/shell.tsx"
+import { Spinner } from "../components/state.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { inspectLink } from "../server/account-functions.ts"
 import { call } from "../server/call.ts"
 import { InspectLink } from "../server/contracts.ts"
+import { Entrance } from "./entrance.tsx"
 import { generalWords } from "./words.ts"
 
 type State =
@@ -60,33 +61,40 @@ export const WithLink = ({
   }, [hash, purpose, onInvalid])
   useEffect(() => void check(), [check])
 
-  switch (state._tag) {
-    case "Checking":
-      return (
-        <Page>
-          <p role="status">Checking your link.</p>
-        </Page>
-      )
-    case "Works":
-      return <Page>{children({ ...state, onInvalid })}</Page>
-    case "Invalid":
-      return (
-        <Message title="This link does not work" action={null}>
-          <p role="alert">It may have been used already, or be too old, or be incomplete. {newLink}</p>
-        </Message>
-      )
-    case "Failed":
-      return (
-        <Message
-          title="The link could not be checked"
-          action={
-            <Button variant="primary" onClick={() => void check()}>
-              Try again
-            </Button>
-          }
-        >
-          <p role="alert">{state.words}</p>
-        </Message>
-      )
-  }
+  return (
+    <Entrance>
+      {state._tag === "Checking" && (
+        <p role="status" className="flex items-center gap-3 font-semibold">
+          <Spinner />
+          Checking your link
+        </p>
+      )}
+      {state._tag === "Works" && children({ ...state, onInvalid })}
+      {state._tag === "Invalid" && (
+        <>
+          <h1>This link does not work</h1>
+          <p role="alert" className="mt-3">
+            It may have been used already, or be too old, or be incomplete. {newLink}
+          </p>
+          <p className="mt-6">
+            Have an account?{" "}
+            <Link to="/sign-in" className="link">
+              Sign in with it
+            </Link>
+          </p>
+        </>
+      )}
+      {state._tag === "Failed" && (
+        <>
+          <h1>The link could not be checked</h1>
+          <p role="alert" className="mt-3">
+            {state.words}
+          </p>
+          <Button variant="primary" className="mt-6" onClick={() => void check()}>
+            Try again
+          </Button>
+        </>
+      )}
+    </Entrance>
+  )
 }

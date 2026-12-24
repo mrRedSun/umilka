@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { exercise, step, useApp } from "./app.ts"
+import { exercise, openStep, step, useApp } from "./app.ts"
 import { fib, right } from "./programs.ts"
 
 const app = useApp()
@@ -42,7 +42,7 @@ describe("an explainer", () => {
 describe("text with links to its code, and with a task", () => {
   it("reads as plain sentences, and offers no link that leads nowhere", async () => {
     const { page } = await app.visit(step("values", "hello-world"))
-    const list = page.locator(".prose li")
+    const list = page.locator(".prose li > span")
     expect(await list.allInnerTexts()).toEqual([
       "Functions are introduced with fn.",
       "The main function is the entry point of the program.",
@@ -52,20 +52,24 @@ describe("text with links to its code, and with a task", () => {
       "Rust strings are UTF-8 encoded and can contain any Unicode character.",
     ])
     expect(await list.locator("code").allInnerTexts()).toEqual(["fn", "main", ";", "println", "!"])
-    expect(await page.locator(".prose a").count()).toBe(0)
+    expect(await page.locator(".prose a:not(.code-link)").count()).toBe(0)
 
     await page.goto(new URL(step("arithmetic", "arithmetic"), page.url()).href)
     await page.getByText("Here is the same program with i16, which is too small for the result:").waitFor()
     expect(await page.locator(".prose").first().innerText()).not.toMatch(/code:|block:|overflow>/)
   })
 
-  it("shows the background and the task in one piece", async () => {
+  it("shows the background, then the task under a heading of its own", async () => {
     const { page } = await app.visit(step("arithmetic", "fibonacci"))
-    const instructions = page.locator(".prose").first()
-    expect(await instructions.innerText()).toMatch(
-      /^The Fibonacci sequence begins with \[0, 1\]\.[^#]+previous two\.\s+Write a function fib\(n\)/,
+    const instructions = page.getByRole("region", { name: "Instructions" })
+    expect(await instructions.locator(".prose").first().innerText()).toMatch(
+      /^The Fibonacci sequence begins with \[0, 1\]\.[^#]+previous two\.$/,
     )
-    expect(await instructions.getByRole("heading").count()).toBe(0)
+    expect(await instructions.getByRole("region", { name: "Task" }).innerText()).toMatch(
+      /^Task\s+Write a function fib\(n\)/,
+    )
+    // The title says what kind of step it is, so nothing else does.
+    expect(await page.getByText("Exercise", { exact: true }).count()).toBe(0)
   })
 })
 
@@ -97,14 +101,15 @@ describe("an exercise", () => {
 
   it("fails a check with what was expected and what came, then passes", async () => {
     const { page } = await app.visit(step("arithmetic", "fibonacci"))
-    const { write, check, output, status, next } = exercise(page)
+    const { write, check, checks, status, next } = exercise(page)
     await write(fib("n"))
     await check.click()
     await expect.poll(() => status.innerText()).toBe("1 of 4 checks passed.")
-    const text = await output.innerText()
-    expect(text).toMatch(/Passed: fib\(0\) is 0 and fib\(1\) is 1/)
+    const text = await checks.innerText()
+    expect(text).toMatch(/fib\(0\) is 0 and fib\(1\) is 1\s+Passed/)
+    expect(text).toMatch(/1 of 4 passed/)
     expect(text).toMatch(/Expected\s+fib\(20\) = 6765\s+Your code gave\s+fib\(20\) = 20/)
-    expect(text).toMatch(/Failed: a hidden check/)
+    expect(text).toMatch(/A hidden check\s+Failed/)
     expect(await next.count()).toBe(0)
 
     await write(right.fibonacci)
@@ -116,11 +121,11 @@ describe("an exercise", () => {
 
   it("says what a failed comparison wanted and got", async () => {
     const { page } = await app.visit(step("arithmetic", "fibonacci"))
-    const { write, check, output, status } = exercise(page)
+    const { write, check, checks, status } = exercise(page)
     await write(fib("n + 1"))
     await check.click()
     await expect.poll(() => status.innerText()).toBe("0 of 4 checks passed.")
-    expect(await output.innerText()).toMatch(/fib\(0\)\s+Expected\s+0\s+Your code gave\s+1/)
+    expect(await checks.innerText()).toMatch(/fib\(0\)\s+Expected\s+0\s+Your code gave\s+1/)
   })
 
   it("gives hints one at a time and keeps them", async () => {
@@ -132,7 +137,7 @@ describe("an exercise", () => {
     await page.getByText("Hint 2").waitFor()
     expect(await page.getByRole("button", { name: /hint/ }).count()).toBe(0)
     // Still there after a look at another step, and after a reload.
-    await page.getByRole("link", { name: "Arithmetic", exact: true }).click()
+    await openStep(page, "Arithmetic")
     await page.getByRole("heading", { level: 1, name: "Arithmetic" }).waitFor()
     await page.goBack()
     await page.getByText("Hint 2").waitFor()
@@ -155,12 +160,38 @@ describe("an exercise", () => {
     await expect.poll(() => editor.innerText()).toContain("u32")
     await page.getByRole("button", { name: "Restore my code" }).click()
     await expect.poll(() => editor.innerText()).toContain("// mine")
+    // Nothing is left to undo.
+    await expect.poll(() => page.getByRole("button", { name: "Undo" }).count()).toBe(0)
 
     await page.getByRole("button", { name: "Put it in the editor" }).click()
     await expect.poll(() => editor.innerText()).toContain("u32")
     await check.click()
     await next.waitFor()
     await page.getByText("Done, with the solution.").waitFor()
+  })
+
+  it("starts over and takes that back, with a message that covers nothing of the bar on a phone", async () => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const { editor, write, check, next } = exercise(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await write(`${right["two-lines"]}// mine\n`)
+    await check.click()
+    await next.waitFor()
+    await page.getByRole("button", { name: "Start over" }).click()
+    await expect.poll(() => editor.innerText()).not.toContain("// mine")
+    const undo = page.getByRole("button", { name: "Undo" })
+    await expect
+      .poll(async () => {
+        const [message, bar] = await Promise.all([
+          undo.boundingBox(),
+          page.getByRole("navigation", { name: "Lesson progress" }).boundingBox(),
+        ])
+        return message !== null && bar !== null && message.y + message.height < bar.y
+      })
+      .toBe(true)
+    await undo.click()
+    await expect.poll(() => editor.innerText()).toContain("// mine")
+    expect(await page.getByRole("button", { name: "Restore my code" }).count()).toBe(0)
   })
 
   it("stops an endless loop when asked, keeps what it printed, and runs the next program", async () => {
@@ -236,24 +267,24 @@ describe("a draft", () => {
 describe("a quiz", () => {
   it("answers a wrong choice with its hint, then a right one with the reason", async () => {
     const { page } = await app.visit(step("values", "values-quiz"))
-    const check = page.getByRole("button", { name: "Check" })
+    const check = page.getByRole("button", { name: "Check answer" })
     await check.click()
     await page.getByText("Choose an answer first.").waitFor()
 
     await page.getByRole("radio", { name: "let temperature = 20;" }).check()
     await check.click()
-    await page.getByText("Not quite").waitFor()
+    await page.getByText("Not right", { exact: true }).waitFor()
     await page.getByText("is still an integer").waitFor()
 
     await page.getByRole("radio", { name: "let temperature: f64 = 20.0;" }).check()
-    expect(await page.getByText("Not quite").count()).toBe(0)
+    expect(await page.getByText("Not right", { exact: true }).count()).toBe(0)
     await check.click()
     await page.getByText("does not turn an integer into a float").waitFor()
     await page.getByRole("button", { name: "Next question" }).click()
     await page.getByText("Question 2 of 3").waitFor()
 
     // Coming back goes on with the first open question, with and without a reload.
-    await page.getByRole("link", { name: "Values", exact: true }).click()
+    await openStep(page, "Values")
     await page.getByRole("heading", { level: 1, name: "Values" }).waitFor()
     await page.goBack()
     await page.getByText("Question 2 of 3").waitFor()
@@ -272,12 +303,17 @@ describe("progress", () => {
 
     await app.server().restart()
     await page.goto(app.server().origin)
-    // The course goes on with its first open step, in the lesson before this one.
-    await page.getByText("2 of 71 steps done. Next: How code runs here, in Hello, Rust.").waitFor()
-    await page.getByRole("link", { name: "Rust fundamentals" }).click()
-    await page.getByText("18 minutes, 2 exercises, 2 of 6 steps done").waitFor()
+    const card = page.getByRole("region", { name: "Pick up where you left off" })
+    await card.getByRole("heading", { name: "Print two lines" }).waitFor()
+    await card.getByText("In the lesson Types and values, part of Rust fundamentals.").waitFor()
+    await page.getByText("2 of 12 steps done.").waitFor()
+    // The header has a link of the same name.
+    await page.getByRole("main").getByRole("link", { name: "Rust fundamentals" }).click()
+    const lesson = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Types and values" }) })
+    for (const words of ["18 min", "3 to read, 2 exercises, 1 quiz", "2 of 6 steps"])
+      await lesson.getByText(words, { exact: true }).waitFor()
     await page.getByRole("link", { name: "Continue" }).click()
-    await page.getByRole("heading", { level: 1, name: "How code runs here" }).waitFor()
+    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
 
     // The lesson without a step opens the same one.
     await page.goto(`${app.server().origin}/learn/rust-fundamentals/types-and-values`)
@@ -311,7 +347,7 @@ describe("a slow connection", () => {
     })
     for (const [path, name] of [
       [step("arithmetic", "fibonacci"), "Show a hint (1 of 2)"],
-      [step("values", "values-quiz"), "Check"],
+      [step("values", "values-quiz"), "Check answer"],
       [step("values", "hello-world"), "Continue"],
     ] as const) {
       await page.goto(`${app.server().origin}${path}`, { waitUntil: "commit" })
@@ -327,10 +363,16 @@ describe("a slow connection", () => {
 })
 
 describe("the lesson footer", () => {
-  it("credits adapted steps to their pages and original ones to nobody", async () => {
+  it("names the work, its authors, the licences and that it was changed, and has the rest one click away", async () => {
     const { page } = await app.visit(step("values", "two-lines"))
+    const short = await textOf(page, "Where this lesson comes from")
+    expect(short).toContain(
+      "Adapted, with changes, from Comprehensive Rust by Google LLC and the Comprehensive Rust contributors. " +
+        "Text: CC-BY-4.0, code: Apache-2.0.",
+    )
+    expect(short).not.toContain("not affiliated")
+    await page.getByText("What changed", { exact: true }).click()
     const text = await textOf(page, "Where this lesson comes from")
-    expect(text).toContain("Google LLC and the Comprehensive Rust contributors")
     expect(text).toMatch(
       /Variables, Fix the assignment: src\/types-and-values\/variables\.md\. Copyright 2023 Google LLC/,
     )
@@ -347,18 +389,19 @@ describe("the lesson footer", () => {
 })
 
 describe("the logo", () => {
-  it("is named, follows the theme switch, and is the mark alone where a phone's header is full", async () => {
+  it("is named, follows the theme choice, and is as large on a phone", async () => {
     const { page } = await app.visit(step("values", "two-lines"), { colorScheme: "light" })
     const home = page.getByRole("banner").getByRole("link", { name: "umilka" })
     const width = async () => (await home.boundingBox())?.width ?? 0
     const colours = () =>
       home.evaluate((link) => [...link.querySelectorAll("path")].map((path) => getComputedStyle(path).fill).slice(0, 2))
     expect(Math.round(await width())).toBe(139)
-    expect(await colours()).toEqual(["rgb(26, 32, 36)", "rgb(11, 107, 87)"])
-    await page.getByRole("combobox", { name: "Theme" }).selectOption("dark")
-    expect(await colours()).toEqual(["rgb(228, 232, 234)", "rgb(94, 203, 176)"])
+    expect(await colours()).toEqual(["rgb(26, 23, 64)", "rgb(11, 138, 104)"])
+    await page.getByRole("button", { name: "Account" }).click()
+    await page.getByRole("menuitemradio", { name: "Dark" }).click()
+    expect(await colours()).toEqual(["rgb(243, 240, 255)", "rgb(79, 214, 166)"])
     await page.setViewportSize({ width: 390, height: 844 })
-    expect(await width()).toBeLessThan(33)
+    expect(Math.round(await width())).toBe(139)
     expect(await home.count()).toBe(1)
   })
 
@@ -376,13 +419,13 @@ describe("the logo", () => {
       })
     await page.emulateMedia({ colorScheme: "light" })
     expect(await drawn()).toEqual([
-      [26, 32, 36],
-      [11, 107, 87],
+      [26, 23, 64],
+      [11, 138, 104],
     ])
     await page.emulateMedia({ colorScheme: "dark" })
     expect(await drawn()).toEqual([
-      [228, 232, 234],
-      [94, 203, 176],
+      [243, 240, 255],
+      [79, 214, 166],
     ])
   })
 })

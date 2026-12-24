@@ -15,6 +15,7 @@ import {
   EvidenceRejected,
   Exercise,
   exerciseWorkspace,
+  type Lesson,
   MalformedEvidence,
   type Step,
   stepProgress,
@@ -24,196 +25,223 @@ import { lessonAttribution, sourceCredit } from "./attribution.ts"
 import type { Authorized } from "./authorized.ts"
 import { admitSource, locateExercise, locateStep } from "./locate.ts"
 import { measure } from "./metrics.ts"
-import { Courses, LearningStore, type ProgressKey, Technologies } from "./ports.ts"
-import { type CourseOverview, type CourseSummary, Learning, type LessonPage, NotFound } from "./services.ts"
+import { byLastWork, lessonAt, modulesOf, resumeOf, stepCodeOf, summaryOf, upNextOf } from "./overview.ts"
+import { CodePictures, Courses, LearningStore, type ProgressKey, Technologies } from "./ports.ts"
+import { type CourseContents, type CourseOverview, Learning, type LessonPage, NotFound } from "./services.ts"
 
 const decodeExerciseEvidence = Schema.decodeUnknownOption(Exercise.evidence)
 
-const resumeOf = (index: CourseIndex, { resume }: CourseTally): CourseSummary["resume"] => {
-  const at = resume === null ? undefined : index.steps.get(resume)
-  return at === undefined
-    ? null
-    : {
-        lessonId: at.lesson.id,
-        lessonTitle: at.lesson.title,
-        stepId: at.step.id,
-        stepTitle: at.step.title,
-        stepMinutes: behaviorOf(at.step).minutes(),
-      }
+const contentsOf = ({ course }: CourseIndex): CourseContents => ({
+  id: course.id,
+  title: course.title,
+  lessons: course.modules.flatMap((module) =>
+    module.lessons.map((lesson) => ({
+      id: lesson.id,
+      title: lesson.title,
+      module: module.title,
+      steps: lesson.steps.map(({ id, title, _tag }) => ({ id, title, kind: _tag })),
+    })),
+  ),
+})
+
+/** The lesson before this one, and the one to go on with. */
+const around = ({ lessons }: CourseIndex, tally: CourseTally, ordinal: number): Pick<LessonPage, "prev" | "next"> => {
+  const all = [...lessons.values()].map(({ lesson }) => lesson)
+  const before = all[ordinal - 1]
+  const hasMore = ({ steps }: Lesson) => steps.some(({ id }) => !tally.done.has(id))
+  const later = all.slice(ordinal + 1).find(hasMore)
+  const to = later ?? all.slice(0, ordinal).find(hasMore)
+  return {
+    prev: before === undefined ? null : { lessonId: before.id, title: before.title },
+    next:
+      to === undefined
+        ? null
+        : { lessonId: to.id, title: to.title, minutes: to.minutes, wasSkipped: later === undefined },
+  }
 }
 
-export const LearningLive: Layer.Layer<Learning, never, Courses | LearningStore | Technologies> = Layer.effect(
-  Learning,
-  Effect.gen(function* () {
-    const { catalog, diagrams } = yield* Courses
-    const store = yield* LearningStore
-    const technologies = yield* Technologies
+export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses | LearningStore | Technologies> =
+  Layer.effect(
+    Learning,
+    Effect.gen(function* () {
+      const { catalog, diagrams } = yield* Courses
+      const store = yield* LearningStore
+      const technologies = yield* Technologies
+      const pictures = yield* CodePictures
 
-    const courseIndex = (id: CourseId) =>
-      Effect.fromNullishOr(catalog.get(id)).pipe(Effect.mapError(() => new NotFound({ what: "course" })))
+      /** The catalog does not change while the app runs. */
+      const contents = [...catalog.values()].map(contentsOf)
 
-    /** Tickets of this learner in this course: any other reads as none (step ids repeat across courses). */
-    const ticketsFor = (a: Authorized<"learn">, courseId: CourseId) =>
-      CheckTickets.of({
-        lookup: (id) =>
-          store.ticket(a.userId, id).pipe(Effect.map(Option.filter((ticket) => ticket.courseId === courseId))),
-      })
+      const courseIndex = (id: CourseId) =>
+        Effect.fromNullishOr(catalog.get(id)).pipe(Effect.mapError(() => new NotFound({ what: "course" })))
 
-    /** Runs only after the evidence was accepted, in the same transaction. */
-    const recordAttempt = (key: ProgressKey, step: Step, evidence: unknown) => {
-      const run = step._tag === "exercise" ? decodeExerciseEvidence(evidence) : Option.none()
-      if (Option.isNone(run) || run.value._tag !== "ChecksRun") return Effect.void
-      const { ticket, results } = run.value
-      return store.recordAttempt(key, ticket, results.filter(({ grade }) => grade === "passed").length, results.length)
-    }
+      /** Tickets of this learner in this course: any other reads as none (step ids repeat across courses). */
+      const ticketsFor = (a: Authorized<"learn">, courseId: CourseId) =>
+        CheckTickets.of({
+          lookup: (id) =>
+            store.ticket(a.userId, id).pipe(Effect.map(Option.filter((ticket) => ticket.courseId === courseId))),
+        })
 
-    const measureRejection = (step: Step) => (error: { readonly _tag: string }) =>
-      error instanceof EvidenceRejected || error instanceof MalformedEvidence
-        ? measure({
-            event: "evidence-rejected",
-            kind: step._tag,
-            reason: "reason" in error ? error.reason : "malformed",
-          })
-        : Effect.void
+      /** Runs only after the evidence was accepted, in the same transaction. */
+      const recordAttempt = (key: ProgressKey, step: Step, evidence: unknown) => {
+        const run = step._tag === "exercise" ? decodeExerciseEvidence(evidence) : Option.none()
+        if (Option.isNone(run) || run.value._tag !== "ChecksRun") return Effect.void
+        const { ticket, results } = run.value
+        return store.recordAttempt(
+          key,
+          ticket,
+          results.filter(({ grade }) => grade === "passed").length,
+          results.length,
+        )
+      }
 
-    const tallyFor = (a: Authorized<"learn">, index: CourseIndex) =>
-      Effect.map(store.records(a.userId, index.course.id), (records) => courseTally(index, records))
+      const measureRejection = (step: Step) => (error: { readonly _tag: string }) =>
+        error instanceof EvidenceRejected || error instanceof MalformedEvidence
+          ? measure({
+              event: "evidence-rejected",
+              kind: step._tag,
+              reason: "reason" in error ? error.reason : "malformed",
+            })
+          : Effect.void
 
-    return Learning.of({
-      record: (a, { courseId, stepId, evidence }) =>
-        Effect.gen(function* () {
-          const { step } = yield* locateStep(catalog, courseId, stepId)
-          const key = { userId: a.userId, courseId, stepId }
-          // One short BEGIN IMMEDIATE transaction: read record, pure transition, write.
-          return yield* store
-            .modify(key, (current) =>
+      const tallyFor = (a: Authorized<"learn">, index: CourseIndex) =>
+        Effect.map(store.records(a.userId, index.course.id), (records) => courseTally(index, records))
+
+      return Learning.of({
+        record: (a, { courseId, stepId, evidence }) =>
+          Effect.gen(function* () {
+            const { step } = yield* locateStep(catalog, courseId, stepId)
+            const key = { userId: a.userId, courseId, stepId }
+            // One short BEGIN IMMEDIATE transaction: read record, pure transition, write.
+            return yield* store
+              .modify(key, (current) =>
+                Effect.gen(function* () {
+                  const now = yield* Clock.currentTimeMillis
+                  const r = yield* applyEvidence(step, current, evidence, now)
+                  if (r.stateCorrupt)
+                    yield* Effect.logWarning("unreadable progress state replaced", { courseId, stepId })
+                  yield* recordAttempt(key, step, evidence)
+                  return [r.record, { status: r.status, feedback: r.feedbackJson }] as const
+                }),
+              )
+              .pipe(Effect.tapError(measureRejection(step)))
+          }).pipe(Effect.provideService(CheckTickets, ticketsFor(a, courseId))),
+
+        lesson: (a, courseId, lessonId) =>
+          Effect.gen(function* () {
+            const index = yield* courseIndex(courseId)
+            const location = index.lessons.get(lessonId)
+            if (location === undefined) return yield* new NotFound({ what: "lesson" })
+            const { course } = index
+            const { lesson } = location
+            const ids = lesson.steps.map(({ id }) => id)
+            // Of the whole course: the other lessons say where to go on.
+            const records = yield* store.records(a.userId, courseId)
+            const drafts = yield* store.drafts(a.userId, courseId, ids)
+            const settings = yield* store.editorSettings(a.userId)
+
+            const steps = yield* Effect.forEach(lesson.steps, (step) =>
               Effect.gen(function* () {
-                const now = yield* Clock.currentTimeMillis
-                const r = yield* applyEvidence(step, current, evidence, now)
-                if (r.stateCorrupt) yield* Effect.logWarning("unreadable progress state replaced", { courseId, stepId })
-                yield* recordAttempt(key, step, evidence)
-                return [r.record, { status: r.status, feedback: r.feedbackJson }] as const
+                const record = records.get(step.id)
+                const { status, stateCorrupt } = stepProgress(step, record)
+                if (stateCorrupt) yield* Effect.logWarning("unreadable progress state", { courseId, stepId: step.id })
+                const behavior = behaviorOf(step)
+                return {
+                  view: behavior.view(),
+                  minutes: behavior.minutes(),
+                  status,
+                  recall: record?.kind === step._tag ? behavior.recall(record.stateJson) : [],
+                  draft: drafts.get(step.id) ?? null,
+                }
               }),
             )
-            .pipe(Effect.tapError(measureRejection(step)))
-        }).pipe(Effect.provideService(CheckTickets, ticketsFor(a, courseId))),
 
-      lesson: (a, courseId, lessonId) =>
-        Effect.gen(function* () {
-          const index = yield* courseIndex(courseId)
-          const location = index.lessons.get(lessonId)
-          if (location === undefined) return yield* new NotFound({ what: "lesson" })
-          const { course } = index
-          const { lesson } = location
-          const ids = lesson.steps.map(({ id }) => id)
-          const records = yield* store.records(a.userId, courseId, ids)
-          const drafts = yield* store.drafts(a.userId, courseId, ids)
-          const settings = yield* store.editorSettings(a.userId)
-
-          const steps = yield* Effect.forEach(lesson.steps, (step) =>
-            Effect.gen(function* () {
-              const record = records.get(step.id)
-              const { status, stateCorrupt } = stepProgress(step, record)
-              if (stateCorrupt) yield* Effect.logWarning("unreadable progress state", { courseId, stepId: step.id })
-              const behavior = behaviorOf(step)
-              return {
-                view: behavior.view(),
-                minutes: behavior.minutes(),
-                status,
-                recall: record?.kind === step._tag ? behavior.recall(record.stateJson) : [],
-                draft: drafts.get(step.id) ?? null,
-              }
-            }),
-          )
-
-          const ordered = [...index.lessons.values()]
-          const refAt = (ordinal: number) => {
-            const at = ordered[ordinal]
-            return at === undefined ? null : { lessonId: at.lesson.id, title: at.lesson.title }
-          }
-          const page: LessonPage = {
-            course: { id: course.id, title: course.title, technology: course.technology, version: course.version },
-            lesson: {
-              id: lesson.id,
-              title: lesson.title,
-              minutes: lesson.minutes,
-              objectives: lesson.objectives,
-            },
-            steps,
-            editor: Option.getOrElse(settings, () => defaultEditorSettings),
-            prev: location.ordinal === 0 ? null : refAt(location.ordinal - 1),
-            next: refAt(location.ordinal + 1),
-            attribution: lessonAttribution(course, lesson),
-          }
-          return page
-        }),
-
-      course: (a, id) =>
-        Effect.gen(function* () {
-          const index = yield* courseIndex(id)
-          const { course } = index
-          const tally = a === null ? null : yield* tallyFor(a, index)
-          const overview: CourseOverview = {
-            id: course.id,
-            title: course.title,
-            version: course.version,
-            technology: Option.match(technologies.get(course.technology), {
-              onNone: () => course.technology,
-              onSome: ({ displayName }) => displayName,
-            }),
-            summary: course.summary,
-            attribution: course.attribution === null ? null : sourceCredit(course.attribution),
-            progress: tally === null ? null : { tally: tally.course, resume: resumeOf(index, tally) },
-            modules: course.modules.map((module) => ({
-              id: module.id,
-              title: module.title,
-              summary: module.summary,
-              lessons: module.lessons.map((lesson) => ({
+            const { prev, next } = around(index, courseTally(index, records), location.ordinal)
+            const page: LessonPage = {
+              course: {
+                ...{ id: course.id, title: course.title, technology: course.technology, version: course.version },
+                ...{ lessons: index.lessons.size, steps: index.order.length },
+              },
+              lesson: {
                 id: lesson.id,
+                number: location.ordinal + 1,
                 title: lesson.title,
                 minutes: lesson.minutes,
-                steps: lesson.steps.length,
-                exercises: lesson.steps.filter(({ _tag }) => _tag === "exercise").length,
-                done: tally?.lessons.get(lesson.id)?.done ?? null,
-              })),
-            })),
-          }
-          return overview
-        }),
+                objectives: lesson.objectives,
+              },
+              steps,
+              editor: Option.getOrElse(settings, () => defaultEditorSettings),
+              ...{ prev, next },
+              attribution: lessonAttribution(course, lesson),
+            }
+            return page
+          }),
 
-      courses: (a) =>
-        Effect.forEach(catalog.values(), (index) =>
-          Effect.map(tallyFor(a, index), (tally) => ({
-            id: index.course.id,
-            title: index.course.title,
-            tally: tally.course,
-            resume: resumeOf(index, tally),
-          })),
+        course: (a, id) =>
+          Effect.gen(function* () {
+            const index = yield* courseIndex(id)
+            const { course } = index
+            const tally = a === null ? null : yield* tallyFor(a, index)
+            const overview: CourseOverview = {
+              id: course.id,
+              title: course.title,
+              version: course.version,
+              technology: Option.match(technologies.get(course.technology), {
+                onNone: () => course.technology,
+                onSome: ({ displayName }) => displayName,
+              }),
+              summary: course.summary,
+              attribution: course.attribution === null ? null : sourceCredit(course.attribution),
+              progress: tally === null ? null : { tally: tally.course, resume: resumeOf({ index, tally }) },
+              modules: modulesOf(index, tally),
+            }
+            return overview
+          }),
+
+        home: (a) =>
+          Effect.gen(function* () {
+            const [records, draftTimes] = yield* Effect.all([store.allRecords(a.userId), store.draftTimes(a.userId)])
+            const courses = byLastWork(catalog.values(), records, draftTimes)
+            const [first] = courses
+            if (first === undefined) return { courses: [], modules: [], code: null, upNext: [] }
+            const { index, tally } = first
+            const steps = lessonAt(first)?.steps.map(({ id }) => id) ?? []
+            const drafts = yield* store.drafts(a.userId, index.course.id, steps)
+            return {
+              courses: courses.map(summaryOf),
+              modules: modulesOf(index, tally),
+              code: stepCodeOf(first, drafts, pictures.draw),
+              upNext: upNextOf(first),
+            }
+          }),
+
+        names: Effect.succeed(contents.map(({ id, title }) => ({ id, title }))),
+
+        contents: () => Effect.succeed(contents),
+
+        credits: Effect.sync(() =>
+          [...catalog.values()].flatMap(({ course }) =>
+            course.attribution === null ? [] : [sourceCredit(course.attribution)],
+          ),
         ),
 
-      credits: Effect.sync(() =>
-        [...catalog.values()].flatMap(({ course }) =>
-          course.attribution === null ? [] : [sourceCredit(course.attribution)],
-        ),
-      ),
+        diagram: (_a, asset) => Effect.sync(() => Option.fromNullishOr(diagrams.get(asset))),
 
-      diagram: (_a, asset) => Effect.sync(() => Option.fromNullishOr(diagrams.get(asset))),
+        saveDraft: (a, { courseId, stepId, files }) =>
+          Effect.gen(function* () {
+            const { course, step } = yield* locateExercise(catalog, courseId, stepId)
+            const technology = technologies.get(course.technology)
+            const workspace = exerciseWorkspace(step, files)
+            if (Option.isSome(technology)) yield* admitSource(technology.value, workspace)
+            return yield* store.saveDraft({ userId: a.userId, courseId, stepId }, workspace)
+          }),
 
-      saveDraft: (a, { courseId, stepId, files }) =>
-        Effect.gen(function* () {
-          const { course, step } = yield* locateExercise(catalog, courseId, stepId)
-          const technology = technologies.get(course.technology)
-          const workspace = exerciseWorkspace(step, files)
-          if (Option.isSome(technology)) yield* admitSource(technology.value, workspace)
-          return yield* store.saveDraft({ userId: a.userId, courseId, stepId }, workspace)
-        }),
-
-      editorSettings: (a) =>
-        Effect.map(
-          store.editorSettings(a.userId),
-          Option.getOrElse(() => defaultEditorSettings),
-        ),
-      saveEditorSettings: (a, settings) => store.saveEditorSettings(a.userId, settings),
-    })
-  }),
-)
+        editorSettings: (a) =>
+          Effect.map(
+            store.editorSettings(a.userId),
+            Option.getOrElse(() => defaultEditorSettings),
+          ),
+        saveEditorSettings: (a, settings) => store.saveEditorSettings(a.userId, settings),
+      })
+    }),
+  )

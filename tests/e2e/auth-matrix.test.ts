@@ -20,7 +20,8 @@ const exercise = { ...course, stepId: "two-lines" }
 const files = { "main.rs": "fn main() {}\n" }
 /** One input for each that its contract takes. A new contract does not compile without one. */
 const inputs: Readonly<Record<ContractName, unknown>> = {
-  GetCourses: {},
+  GetHome: {},
+  GetContents: {},
   GetCourse: course,
   GetCredits: {},
   GetLesson: { ...course, lessonId: "types-and-values" },
@@ -46,14 +47,15 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   BeginAccount: { token: "t".repeat(43), purpose: "invite", username: "eve", displayName: "Eve" },
   BeginLink: {},
   Unlink: { provider: "https://sso.example.org/", subject: "nobody" },
-  GetUsers: { after: null },
+  GetUsers: { after: null, search: "a" },
   GetInvites: {},
-  GetAuditLog: { before: null },
+  GetAuditLog: { before: null, user: "admin", action: "sign-in" },
   CreateInvite: { role: "user" },
   RevokeInvite: { id: "0".repeat(64) },
   CreateReset: { userId: "0".repeat(26) },
   RemoveTotp: { userId: "0".repeat(26) },
   SetDisabled: { userId: "0".repeat(26), disabled: true },
+  SetRole: { userId: "0".repeat(26), role: "admin" },
 }
 const isContract = (name: string): name is ContractName => name in inputs
 const all = Object.values(contracts).flatMap((contract) =>
@@ -81,7 +83,7 @@ const pages: Readonly<
   "/settings": ["/settings", 307, 200],
   "/api/artifacts/$artifactId": [`/api/artifacts/${"0".repeat(64)}`, 404, 404],
   "/api/diagrams/$asset": ["/api/diagrams/none.svg", 404, 404],
-  "/licenses/$name": ["/licenses/OFL-1.1.txt", 200, 200],
+  "/licenses/$name": ["/licenses/OFL-1.1-Mona-Sans.txt", 200, 200],
   "/api/oidc/callback": ["/api/oidc/callback?code=made-up&state=made-up", 303, 303],
   "/admin": ["/admin", 307, 404, 200, 307],
   "/admin/users": ["/admin/users", 307, 404, 307, 200],
@@ -222,8 +224,12 @@ describe("with accounts", () => {
       ["CreateInvite", { role: "owner" }],
       ["RevokeInvite", { id: "0".repeat(63) }],
       ["SetDisabled", { userId: "ada", disabled: true }],
-      ["GetUsers", { after: "x".repeat(65) }],
-      ["GetAuditLog", { before: 1.5 }],
+      ["SetRole", { userId: "0".repeat(26), role: "owner" }],
+      ["GetUsers", { after: "x".repeat(65), search: null }],
+      ["GetUsers", { after: null, search: "x".repeat(65) }],
+      ["GetAuditLog", { before: 1.5, user: null, action: null }],
+      ["GetAuditLog", { before: null, user: "x".repeat(65), action: null }],
+      ["GetAuditLog", { before: null, user: null, action: "made-up" }],
     ]
     for (const [name, input] of bad) expect(await post(name, bodyOf(input))).toEqual([400, "Bad request"])
     for (const body of ["", "{", "null", "[]", '{"data":{}}']) {

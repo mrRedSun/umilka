@@ -1,45 +1,73 @@
-/** What the admin pages share. Plain on purpose: data and actions are in load.ts and use-actions.ts. */
+/** What the admin pages share: the way between them, and what came of the last thing done. */
 import { Link } from "@tanstack/react-router"
 import { Redacted } from "effect"
+import { X } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { Notice } from "../components/notice.tsx"
-import type { Said } from "../components/section.tsx"
-import { Page } from "../components/shell.tsx"
+import { FullPage } from "../components/shell.tsx"
+import { State } from "../components/state.tsx"
 import { Button } from "../components/ui/button.tsx"
-import type { FreshLink } from "./use-actions.ts"
+import type { FreshLink, Outcome } from "./use-actions.ts"
 
 export const AdminPage = ({
   title,
-  said = null,
-  link = null,
+  outcome = null,
+  onClose,
   children,
 }: {
   readonly title: string
-  readonly said?: Said
-  readonly link?: FreshLink | null
+  readonly outcome?: Outcome | null
+  /** The outcome has been read. */
+  readonly onClose?: () => void
   readonly children: ReactNode
 }) => (
-  <Page wide>
-    <nav aria-label="Admin pages" className="flex flex-wrap gap-x-6 gap-y-2">
-      <Link to="/admin/users" search={{}} className="link" activeProps={{ className: "font-semibold" }}>
-        Users
-      </Link>
-      <Link to="/admin/invites" className="link" activeProps={{ className: "font-semibold" }}>
-        Invites
-      </Link>
-      <Link to="/admin/audit" search={{}} className="link" activeProps={{ className: "font-semibold" }}>
-        Audit log
-      </Link>
+  <FullPage>
+    <nav aria-label="Admin pages" className="-mt-2 border-border border-b">
+      <ul className="-mx-3 flex flex-wrap gap-x-1">
+        <li>
+          <Link to="/admin/users" search={{}} className="page-link">
+            Users
+          </Link>
+        </li>
+        <li>
+          <Link to="/admin/invites" className="page-link">
+            Invites
+          </Link>
+        </li>
+        <li>
+          <Link to="/admin/audit" search={{}} className="page-link">
+            Audit log
+          </Link>
+        </li>
+      </ul>
     </nav>
-    <h1 className="mt-6 font-semibold text-3xl">{title}</h1>
-    {said !== null && (
-      <Notice tone={said.tone} className="mt-4">
-        {said.words}
-      </Notice>
+    <h1 className="mt-7">{title}</h1>
+    {outcome !== null && (
+      // In view wherever in a long list the button was.
+      <div className="settle sticky top-3 z-20 mt-5 max-w-4xl rounded-lg shadow-lg">
+        <Notice tone={outcome._tag === "Problem" ? "problem" : "plain"}>
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              {outcome._tag === "Link" ? (
+                <OneTimeLink key={Redacted.value(outcome.url)} {...outcome} />
+              ) : (
+                <p>{outcome.words}</p>
+              )}
+            </div>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={onClose}
+              className="-my-2 -mr-2.5 grid size-11 shrink-0 place-items-center rounded-md -outline-offset-3 hover:bg-foreground/10 active:bg-foreground/20"
+            >
+              <X aria-hidden="true" className="size-4.5" />
+            </button>
+          </div>
+        </Notice>
+      </div>
     )}
-    {link !== null && <OneTimeLink key={Redacted.value(link.url)} {...link} />}
     {children}
-  </Page>
+  </FullPage>
 )
 
 const OneTimeLink = ({ what, url }: FreshLink) => {
@@ -50,52 +78,19 @@ const OneTimeLink = ({ what, url }: FreshLink) => {
       () => setCopied("failed"),
     )
   return (
-    <Notice className="mt-4">
+    <>
       <p>{what} It is not shown again, so send it over a channel you trust.</p>
-      <p className="mt-2 break-all font-mono text-sm">{Redacted.value(url)}</p>
+      <p className="mt-2 break-all font-mono text-mono">{Redacted.value(url)}</p>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button size="small" onClick={() => void copy()}>
           Copy
         </Button>
-        {copied !== "no" && <span>{copied === "yes" ? "Copied." : "It could not be copied. Select it instead."}</span>}
+        {copied !== "no" && (
+          <State is={copied === "yes" ? "done" : "failed"}>
+            {copied === "yes" ? "Copied." : "It could not be copied. Select it instead."}
+          </State>
+        )}
       </div>
-    </Notice>
+    </>
   )
 }
-
-/**
- * As wide as the window. Where that is too narrow the table scrolls, and the page does not: `relative`
- * keeps the words for screen readers, which are positioned, inside what scrolls.
- */
-export const Table = ({
-  label,
-  columns,
-  children,
-}: {
-  readonly label: string
-  readonly columns: ReadonlyArray<string>
-  readonly children: ReactNode
-}) => (
-  // biome-ignore lint/a11y/noNoninteractiveTabindex: what scrolls has to be reachable by keyboard
-  <section aria-label={label} tabIndex={0} className="relative mt-6 overflow-x-auto">
-    <table className="w-full text-left">
-      <thead>
-        <tr className="border-border border-b">
-          {columns.map((name) => (
-            <th key={name} scope="col" className="whitespace-nowrap py-2 pr-6 font-semibold">
-              {name}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>{children}</tbody>
-    </table>
-  </section>
-)
-
-export const Row = ({ children }: { readonly children: ReactNode }) => (
-  <tr className="border-border border-b align-top">{children}</tr>
-)
-export const Cell = ({ children }: { readonly children: ReactNode }) => (
-  <td className="whitespace-nowrap py-3 pr-6">{children}</td>
-)

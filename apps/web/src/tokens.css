@@ -1,0 +1,122 @@
+/*
+ * Every colour of the app, by what it is for. `light-dark()` picks by color-scheme, which follows the
+ * system until the learner chooses. tests/e2e/contrast.test.ts measures the code, tests/e2e/accessibility.test.ts the pages.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* shadcn/ui's names. */
+  --background: light-dark(#ffffff, #14122b);
+  --foreground: light-dark(#1a1740, #f3f0ff);
+  --muted: light-dark(#f1f0f9, #1d1a3d);
+  --muted-foreground: light-dark(#57546f, #b3add6);
+  --border: light-dark(#d9d6ec, #332e63);
+  --input: light-dark(#8882b3, #7a72c0);
+  --primary: light-dark(#1a1740, #ffc83a);
+  --primary-foreground: light-dark(#ffffff, #1a1740);
+  --destructive: light-dark(#a3122c, #ff9fab);
+  --ring: light-dark(#3f6df0, #86a6ff);
+  --backdrop: rgb(16 12 40 / 0.55);
+
+  /*
+   * Colour means state: gold is being worked on, green is done, red failed. Each has an area with
+   * its text, and a mark for icons. An icon and a word always say the same.
+   */
+  --current: light-dark(#ffc21a, #332c86);
+  --current-foreground: light-dark(#1a1740, #f8f6ff);
+  --current-mark: light-dark(#f2ab00, #ffc83a);
+  --done: light-dark(#77dbb7, #0f5f4b);
+  --done-foreground: light-dark(#1a1740, #f3f0ff);
+  --done-mark: light-dark(#08765a, #7fe3bd);
+  --failed: light-dark(#ffd9dc, #55203a);
+  --failed-foreground: light-dark(#1a1740, #f3f0ff);
+
+  /* The stitches of the progress bars. They are the same on every area. */
+  --stitch-done: light-dark(#08765a, #7fe3bd);
+  --stitch-current: light-dark(#f2ab00, #ffc83a);
+  --stitch-open: light-dark(#8882b3, #7a72c0);
+
+  --logo-run: light-dark(#0b8a68, #4fd6a6);
+
+  /* The code: a deep indigo surface in both themes, and the one place on a page that is for writing. */
+  --code: light-dark(#1f1a4f, #251f61);
+  --code-raised: #322b78;
+  --code-foreground: #f3f0ff;
+  --code-muted: #bdb7e2;
+  --code-border: #3b3480;
+  --code-input: #7f77c4;
+  --code-selection: #453c90;
+  --code-cursor: #ffc83a;
+  --code-lens: color-mix(in srgb, var(--code-cursor) 18%, transparent);
+  --code-ring: #a4b9ff;
+  --code-error: #ff9fab;
+  --syntax-comment: #b8b2de;
+  --syntax-keyword: #ff9db0;
+  --syntax-type: #a4b9ff;
+  --syntax-string: #7fe3bd;
+  --syntax-number: #ffcf5a;
+  --syntax-macro: #dbadff;
+  --syntax-function: #ffffff;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-pull: cubic-bezier(0.7, 0, 0.15, 1);
+  --ease-tug: linear(0, 0.36 12%, 0.83 26%, 1.06 38%, 1.1 46%, 1.04 60%, 0.985 76%, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/*
+ * Decided here once, by the theme of the page. Without this the code's own dark scheme, below, would
+ * decide it again.
+ */
+@property --code {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #1f1a4f;
+}
+
+/* Around the code, the components of a page take the colours of the code. */
+.on-code {
+  color-scheme: dark;
+  --background: var(--code);
+  --foreground: var(--code-foreground);
+  --muted: var(--code-raised);
+  --muted-foreground: var(--code-muted);
+  --border: var(--code-border);
+  --input: var(--code-input);
+  --ring: var(--code-ring);
+  --destructive: var(--code-error);
+  background: var(--code);
+  color: var(--code-foreground);
+}
+/* On an area in the colour of a state, everything is in the colour of its text. */
+.on-current {
+  --foreground: var(--current-foreground);
+  --muted-foreground: var(--current-foreground);
+  --input: var(--current-foreground);
+  --ring: var(--current-foreground);
+  background: var(--current);
+  color: var(--current-foreground);
+}
+.on-done {
+  --foreground: var(--done-foreground);
+  --muted-foreground: var(--done-foreground);
+  --input: var(--done-foreground);
+  --ring: var(--done-foreground);
+  --done-mark: var(--done-foreground);
+  --destructive: var(--done-foreground);
+  background: var(--done);
+  color: var(--done-foreground);
+}
+.on-failed {
+  --foreground: var(--failed-foreground);
+  --muted-foreground: var(--failed-foreground);
+  --ring: var(--failed-foreground);
+  background: var(--failed);
+  color: var(--failed-foreground);
+}

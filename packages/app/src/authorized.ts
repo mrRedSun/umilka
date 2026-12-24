@@ -13,7 +13,7 @@ import type { Principal, UserId } from "@workspace/domain"
  * learn    read courses and lessons, record evidence, save drafts
  * compile  Run and Check (compile requests, artifact downloads)
  * account  own password, TOTP, linked identities
- * admin    invites, reset links, disabling users (role admin AND, when required, an SSO session)
+ * admin    invites, reset links, disabling users, roles (role admin AND, when required, an SSO session)
  */
 export type Capability = "learn" | "compile" | "account" | "admin"
 
