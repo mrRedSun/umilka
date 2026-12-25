@@ -126,11 +126,11 @@ describe("every type of question", () => {
 
     // Does it compile: the program has a heading and can be read with the keyboard.
     await expect.poll(focused).toBe("Question 3 of 4")
-    await page.getByRole("region", { name: "The program" }).getByText("let x: u8 = 256;").waitFor()
+    await page.getByRole("region", { name: "The program" }).getByText("let half: u8 = 300 / 2;").waitFor()
     expect(await page.getByRole("radio").count()).toBe(2)
     await keyboard.press("b")
     await keyboard.press("Enter")
-    await expect.poll(said).toMatch(/^Right\.\s+256 does not fit in a u8/)
+    await expect.poll(said).toMatch(/^Right\.\s+half is a u8/)
     await keyboard.press("Enter")
 
     // What it prints: the program has the heading its author gave it.
@@ -247,7 +247,7 @@ describe("an answered quiz", () => {
 
 describe("the page of a question", () => {
   const boxesNow = async (page: Page) => ({
-    prompt: await boxOf(page.getByText("The largest u8 is 255. Does this program compile?")),
+    prompt: await boxOf(page.getByText("The largest u8 is 255, and half of 300 is 150. Does this program compile?")),
     program: await boxOf(page.getByRole("region", { name: "The program" })),
     first: await boxOf(page.locator(".choice").first()),
     last: await boxOf(page.locator(".choice").last()),
