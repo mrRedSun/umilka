@@ -163,7 +163,8 @@ describe("the page of an explainer", () => {
       const side = page.locator(".lesson-side")
       const [text, beside] = [await boxOf(page.locator(".article > article")), await boxOf(side)]
       expect(beside.left).toBeCloseTo(text.right, 0)
-      expect(beside.right).toBeCloseTo(width, 0)
+      // There is always room for a scrollbar beside the page.
+      expect(beside.right).toBeCloseTo((await boxOf(page.locator("body"))).right, 0)
       expect(await steps.getByRole("link").count()).toBe(6)
       expect(await steps.locator("[aria-current=page]").innerText()).toMatch(/^5\s+Values\s+Read\s+Not started$/)
       expect((await boxOf(side.locator(".credits"))).top).toBeGreaterThan((await boxOf(steps)).bottom)
