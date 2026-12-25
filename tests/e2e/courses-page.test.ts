@@ -4,7 +4,7 @@ import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
 import { heading, seed, withDatabase } from "./accounts.ts"
 import { step, type TestApp, useApp } from "./app.ts"
-import { problems } from "./axe.ts"
+import { animationsOver, problems } from "./axe.ts"
 import { finishSteps, makeCatalog, manyCourses } from "./courses.ts"
 import { mainButtons, sizes } from "./layout.ts"
 import { own, raw, serverFunctions } from "./raw.ts"
@@ -72,7 +72,7 @@ const expectGoodLooks = async (page: Page, { fillsRows }: { readonly fillsRows: 
     await page.setViewportSize({ width, height })
     for (const colorScheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme })
-      await page.evaluate(() => Promise.allSettled(document.getAnimations().map(({ finished }) => finished)))
+      await animationsOver(page)
       const at = `${width} px, ${colorScheme}`
       expect(await badlySet(page), at).toEqual([])
       expect(await problems(page), at).toEqual([])
