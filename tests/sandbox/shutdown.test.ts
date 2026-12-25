@@ -56,7 +56,7 @@ describe("shutdown during a compile", () => {
     expect(await sandbox.compose("logs", "compiler")).toContain('"outcome":"Interrupted"')
   })
 
-  it("SIGTERM to the jail stops it cleanly, and the service says the sandbox failed", async () => {
+  it("SIGTERM to the jail stops it cleanly, and the service says that its jail is gone", async () => {
     sandbox = await startSandbox()
     const { ended } = await startSlowCompile(sandbox)
     const started = performance.now()
@@ -65,7 +65,7 @@ describe("shutdown during a compile", () => {
     expect(await exitCode(sandbox, "jail")).toBe("exited 0")
     expect(await ended).toMatchObject({
       _tag: "Failure",
-      failure: { detail: expect.stringContaining("SandboxFault") },
+      failure: { detail: expect.stringContaining("JailLost") },
     })
     // It comes back without the service being restarted: the stale socket is no obstacle.
     await sandbox.compose("up", "--detach", "--wait", "--no-build", "jail")
