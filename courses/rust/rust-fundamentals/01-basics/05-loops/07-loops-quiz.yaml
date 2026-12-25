@@ -41,28 +41,41 @@ questions:
                   break i;
               }
           };
-          println!("{found:?}");
+          dbg!(found);
       }
     answer: false
     explanation: |
       Only `loop` can `break` with a value. A `while` loop can also end because its condition
       fails, and then there would be no value, so the compiler refuses `break i` here.
-  - id: which-has-a-value
-    type: single-choice
-    prompt: Which kind of loop can give a value with `break`?
+  - id: break-in-inner-loop
+    type: predict-output
+    prompt: What does this program print?
+    codeTitle: Counting seats
+    code: |
+      # // Original to this course.
+      fn main() {
+          let mut count = 0;
+          for row in 1..=3 {
+              for seat in 1..=4 {
+                  if seat == row {
+                      break;
+                  }
+                  count += 1;
+              }
+          }
+          println!("{count}");
+      }
     options:
       - id: a
-        text: "`while`"
-        feedback: A `while` loop can end when its condition fails, with no `break` and so no value.
+        text: "0"
+        feedback: The `break` runs in row 1 already. Which of the two loops does it leave?
       - id: b
-        text: "`for`"
-        feedback: A `for` loop can end when its items run out, with no `break` and so no value.
+        text: "9"
+        feedback: That would be right for `continue`, which leaves out one seat and goes on with the next.
       - id: c
-        text: "`loop`"
-      - id: d
-        text: All three
-        feedback: Only one of them can end only through `break`.
+        text: "3"
     answer: c
     explanation: |
-      A `loop` ends only through `break`, so every way out can carry a value. That makes
-      `let x = loop { ... break value; };` possible.
+      Without a label, `break` leaves only the loop it stands in. So the inner loop counts 0 seats in
+      row 1, 1 in row 2 and 2 in row 3, and the outer loop goes on each time. To leave both loops, the
+      outer one needs a label.

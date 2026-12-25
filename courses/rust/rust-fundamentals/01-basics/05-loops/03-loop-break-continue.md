@@ -24,7 +24,8 @@ fn main() {
 }
 ```
 
-`loop` works like a `while true` loop. `i += 1` is short for `i = i + 1`.
+`loop` works like a `while true` loop. `i += 1` is short for `i = i + 1`, and the other operators have
+such a short form too: `x *= 2` is `x = x * 2`.
 
 :::warning
 A `loop` without a `break` really does run forever. Try it: replace the whole body of `main` with
@@ -32,7 +33,7 @@ A `loop` without a `break` really does run forever. Try it: replace the whole bo
 so.
 :::
 
-To start the next iteration at once, use
+To go on with the next round of a loop at once, use
 [`continue`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#continue-expressions).
 To leave any kind of loop early, use
 [`break`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#break-expressions):
@@ -56,6 +57,9 @@ fn main() {
     }
 }
 ```
+
+`%` gives the remainder of a division: `7 % 2` is 1 and `8 % 2` is 0. So `i % 2 == 0` is true when `i`
+is even, and this loop shows only the odd numbers.
 
 With `loop`, `break` can take a value, which becomes the value of the whole `loop` expression:
 
