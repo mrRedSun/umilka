@@ -430,6 +430,8 @@ describe("the logo", () => {
       [26, 23, 64],
       [11, 138, 104],
     ])
+    // Firefox draws the icon into a canvas as for a light system, whatever the system is.
+    if (engine === "firefox") return
     await page.emulateMedia({ colorScheme: "dark" })
     expect(await drawn()).toEqual([
       [243, 240, 255],
