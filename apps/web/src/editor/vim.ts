@@ -13,7 +13,7 @@ import {
   startCompletion,
 } from "@codemirror/autocomplete"
 import { indentUnit } from "@codemirror/language"
-import { EditorSelection, type Extension, Prec } from "@codemirror/state"
+import { EditorSelection, EditorState, type Extension, Prec, Transaction } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { CodeMirror, type CodeMirrorV, type ExParams, getCM, Vim, vim } from "@replit/codemirror-vim"
 import { inWords, isPressed, type Keyboard } from "../lib/keyboard.ts"
@@ -425,13 +425,34 @@ const editorPlugin = (host: VimHost) =>
     { eventObservers: { keydown: (event, view) => editors.get(view)?.key(event) } },
   )
 
-/** What the browser does with keys that Vim leaves alone, and with text that is not from a key. */
+/**
+ * What the browser does with keys that Vim leaves alone, and with text that is not from a key. The page
+ * cannot cancel what an input method composes, but its text need not get into the document: CodeMirror
+ * then draws the line again as it was.
+ */
 const commandsAreNotText: Extension = [
   EditorView.domEventHandlers({
-    beforeinput: ({ inputType }, view) =>
-      commanding.has(view) && /^(?:delete|format|history|insertParagraph|insertLineBreak)/.test(inputType),
+    beforeinput: ({ inputType }, view) => {
+      if (!commanding.has(view)) return false
+      // Chromium would write the colour of what it replaces into a style attribute, which the page's policy
+      // blocks and reports. So it gets nothing to replace. The editor's own selection stays, and is drawn again.
+      if (view.compositionStarted) view.dom.ownerDocument.getSelection()?.collapseToEnd()
+      return /^(?:delete|format|history|insertParagraph|insertLineBreak)/.test(inputType)
+    },
   }),
-  EditorView.inputHandler.of((view) => commanding.has(view) && !view.composing && !getCM(view)?.curOp?.isVimOp),
+  EditorView.inputHandler.of((view) => {
+    const cm = getCM(view)
+    if (!commanding.has(view) || cm === null || cm.curOp?.isVimOp) return false
+    // After `f` the engine lets a composed letter in, and takes it out again with the next. It never got in.
+    Object.assign(cm.state.vimPlugin, { compositionText: "" })
+    return true
+  }),
+  // CodeMirror deletes a selection of several lines as a composition begins, as "input" and nothing more.
+  EditorState.changeFilter.of((tr) => {
+    const view = current && viewOf(current.cm)
+    const isHere = view !== null && commanding.has(view) && view.state === tr.startState
+    return !isHere || tr.annotation(Transaction.userEvent) !== "input"
+  }),
 ]
 
 /** Neovim's completion keys. Chromium keeps Ctrl-N for itself, except on a Mac. */
