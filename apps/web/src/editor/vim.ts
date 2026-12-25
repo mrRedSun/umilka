@@ -13,7 +13,7 @@ import {
   startCompletion,
 } from "@codemirror/autocomplete"
 import { indentUnit } from "@codemirror/language"
-import { EditorSelection, EditorState, type Extension, Prec, Transaction } from "@codemirror/state"
+import { EditorSelection, EditorState, type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { CodeMirror, type CodeMirrorV, type ExParams, getCM, Vim, vim } from "@replit/codemirror-vim"
 import { inWords, isPressed, type Keyboard } from "../lib/keyboard.ts"
@@ -425,6 +425,9 @@ const editorPlugin = (host: VimHost) =>
     { eventObservers: { keydown: (event, view) => editors.get(view)?.key(event) } },
   )
 
+/** Only while the editor hears that a composition begins, where Vim's keys are commands. */
+let composingBegins = false
+
 /**
  * What the browser does with keys that Vim leaves alone, and with text that is not from a key. The page
  * cannot cancel what an input method composes, but its text need not get into the document: CodeMirror
@@ -447,12 +450,16 @@ const commandsAreNotText: Extension = [
     Object.assign(cm.state.vimPlugin, { compositionText: "" })
     return true
   }),
-  // CodeMirror deletes a selection of several lines as a composition begins, as "input" and nothing more.
-  EditorState.changeFilter.of((tr) => {
-    const view = current && viewOf(current.cm)
-    const isHere = view !== null && commanding.has(view) && view.state === tr.startState
-    return !isHere || tr.annotation(Transaction.userEvent) !== "input"
+  // CodeMirror deletes a selection of several lines as a composition begins, in the same event, after this.
+  EditorView.domEventObservers({
+    compositionstart: (_, view) => {
+      composingBegins = commanding.has(view)
+      queueMicrotask(() => {
+        composingBegins = false
+      })
+    },
   }),
+  EditorState.changeFilter.of(() => !composingBegins),
 ]
 
 /** Neovim's completion keys. Chromium keeps Ctrl-N for itself, except on a Mac. */
