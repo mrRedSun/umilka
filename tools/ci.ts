@@ -4,6 +4,7 @@
  *
  *   node tools/ci.ts           in CI: writes `<job>=run` or `<job>=skip` to GITHUB_OUTPUT
  *   node tools/ci.ts <file>…   prints what a pull request that changes these files starts
+ *   node tools/ci.ts --result  in CI, last: fails unless every job of NEEDS passed or was left out on purpose
  */
 import { appendFileSync } from "node:fs"
 import { main, run } from "./release/tools.ts"
@@ -130,9 +131,32 @@ export const plan = ({ event, ref, draft }: Trigger, sources: Sources): Plan => 
   }
 }
 
+/** A property of parsed JSON, and undefined for whatever has none. */
+const field = (value: unknown, name: string): unknown =>
+  typeof value === "object" && value !== null ? new Map<string, unknown>(Object.entries(value)).get(name) : undefined
+
+/**
+ * Why a run of ci.yml does not pass, from the `needs` of its last job. A job passes when it succeeded, or
+ * when it was skipped and `check` had said `skip`. An empty list says that the run passes.
+ */
+export const failures = (needs: unknown): ReadonlyArray<string> =>
+  jobs.flatMap((job) => {
+    const ended = field(field(needs, job), "result")
+    if (ended === "success") return []
+    const leftOut = job !== "check" && field(field(field(needs, "check"), "outputs"), job) === "skip"
+    if (ended === "skipped" && leftOut) return []
+    return [`${job}: ${typeof ended === "string" ? ended : "no result"}`]
+  })
+
 if (import.meta.main) {
   await main(() => {
     const files = process.argv.slice(2)
+    if (files[0] === "--result") {
+      const found = failures(JSON.parse(process.env["NEEDS"] ?? "null"))
+      if (found.length > 0) throw new Error(found.join("\n"))
+      process.stdout.write("every job passed, or was left out on purpose\n")
+      return
+    }
     const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_REPOSITORY, GITHUB_OUTPUT, DRAFT } = process.env
     const git: Sources["git"] = (...args) => run("git", args)
     const api: Sources["api"] = (path) => JSON.parse(run("gh", ["api", `repos/${GITHUB_REPOSITORY}/${path}`]))

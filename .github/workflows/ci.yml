@@ -1,7 +1,8 @@
 name: CI
 
 # The job `check` runs first and decides which of the others a change needs: tools/ci.ts has the rule. A job
-# is left out only when the rule said `skip`. When the rule or `check` fails, the others run.
+# is left out only when the rule said `skip`. When the rule or `check` fails, the others run. The job `result`
+# runs last and is the one answer for the whole run.
 on:
   pull_request:
     # A draft runs `check` alone, so the rest has to start when it is marked ready.
@@ -262,3 +263,22 @@ jobs:
           retention-days: 1
           # The layers are compressed already.
           compression-level: 0
+
+  # One answer for the run: red when a job, or one of its parts, failed, was cancelled, or was skipped and
+  # the rule had not said so (tools/ci.ts).
+  result:
+    needs: [check, sandbox, nsjail, browser, e2e, deploy, images]
+    # Also after a failure or a cancellation: GitHub counts a skipped job as passed.
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: node tools/ci.ts --result
+        env:
+          NEEDS: ${{ toJSON(needs) }}

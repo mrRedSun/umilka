@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { type Job, jobs, jobsFor, plan, type Sources } from "./ci.ts"
+import { failures, type Job, jobs, jobsFor, plan, type Sources } from "./ci.ts"
 
 const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8")
 
@@ -152,18 +152,63 @@ describe("everything runs", () => {
   })
 })
 
+/** The `needs` of the last job: every job passed, but for those named here. */
+const needs = (ended: Partial<Record<Job, string>> = {}, skip: ReadonlyArray<Job> = []) => ({
+  ...Object.fromEntries(jobs.map((job) => [job, { result: ended[job] ?? "success", outputs: {} }])),
+  check: {
+    result: ended.check ?? "success",
+    outputs: Object.fromEntries(jobs.map((job) => [job, skip.includes(job) ? "skip" : "run"])),
+  },
+})
+
+describe("the one result of a run", () => {
+  it("passes when every job passed", () => {
+    expect(failures(needs())).toEqual([])
+  })
+
+  it("passes a job that the rule left out", () => {
+    expect(failures(needs({ e2e: "skipped", deploy: "skipped" }, ["e2e", "deploy"]))).toEqual([])
+  })
+
+  it.each(jobs)("does not pass when %s failed or was cancelled, also a job that could be left out", (job) => {
+    expect(failures(needs({ [job]: "failure" }, [job]))).toEqual([`${job}: failure`])
+    expect(failures(needs({ [job]: "cancelled" }))).toEqual([`${job}: cancelled`])
+  })
+
+  it.each(jobs)("does not pass when %s was skipped and the rule did not say so", (job) => {
+    expect(failures(needs({ [job]: "skipped" }))).toEqual([`${job}: skipped`])
+  })
+
+  it("does not believe a check that was skipped itself", () => {
+    expect(failures(needs({ check: "skipped" }, ["check"]))).toEqual(["check: skipped"])
+  })
+
+  it.each([undefined, null, "success", [], {}])("passes nothing for %j, which is not what GitHub sends", (given) => {
+    expect(failures(given)).toEqual(jobs.map((job) => `${job}: no result`))
+  })
+})
+
 describe("the workflows follow the rule", () => {
   const [, text = ""] = workflow("ci.yml").split("\njobs:\n")
   const parts = text.split(/^ {2}(?=[\w-]+:$)/m).slice(1)
   const conditions = new Map(parts.map((part) => [part.split(":")[0], /^ {4}if: (.*)$/m.exec(part)?.[1]]))
 
+  const job = (name: string) => parts.find((part) => part.startsWith(`${name}:\n`)) ?? ""
+
   it("ci.yml has the jobs of the rule, and leaves one out only for the word skip", () => {
-    expect([...conditions.keys()]).toEqual([...jobs])
-    for (const [job, condition] of conditions) {
-      const expected = `\${{ !cancelled() && needs.check.outputs.${job} != 'skip' }}`
-      expect(condition, job).toBe(job === "check" ? undefined : expected)
+    expect([...conditions.keys()]).toEqual([...jobs, "result"])
+    for (const name of jobs) {
+      const expected = `\${{ !cancelled() && needs.check.outputs.${name} != 'skip' }}`
+      expect(conditions.get(name), name).toBe(name === "check" ? undefined : expected)
     }
     for (const job of jobs.slice(1)) expect(text).toContain(`      ${job}: \${{ steps.plan.outputs.${job} }}\n`)
+  })
+
+  it("the last job waits for every job of the rule, runs whatever happened, and asks ci.ts", () => {
+    expect(conditions.get("result")).toBe(`\${{ always() }}`)
+    expect(job("result")).toContain(`\n    needs: [${jobs.join(", ")}]\n`)
+    expect(job("result")).toContain(`NEEDS: \${{ toJSON(needs) }}`)
+    expect(job("result")).toContain("run: node tools/ci.ts --result\n")
   })
 
   it("release.yml gives ci.yml every permission its jobs ask for, or GitHub would not start it", () => {
