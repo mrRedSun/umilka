@@ -5,7 +5,19 @@ import { promisify } from "node:util"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
-import { catalogDir, exercise, failures, lessons, live, openStep, setVim, step, takeComplaints, useApp } from "./app.ts"
+import {
+  catalogDir,
+  exercise,
+  failures,
+  lessons,
+  live,
+  openStep,
+  savedFilesAreIn,
+  setVim,
+  step,
+  takeComplaints,
+  useApp,
+} from "./app.ts"
 import { animationsOver, problems } from "./axe.ts"
 import { boxOf, overflow } from "./boxes.ts"
 import { finishSteps } from "./courses.ts"
@@ -43,7 +55,7 @@ const isOver = (dialog: ReturnType<typeof dialogOf>["dialog"]) => dialog.waitFor
 const fromPalette = async (page: Page) => {
   await page.keyboard.press("ControlOrMeta+k")
   await page.keyboard.type("something wrong")
-  await page.getByRole("option", { name: "Something wrong? Send feedback" }).waitFor()
+  await page.getByRole("option", { name: "Send feedback: something wrong?" }).waitFor()
   await page.keyboard.press("Enter")
 }
 
@@ -113,7 +125,7 @@ describe("feedback", () => {
     await isOver(dialog)
     await page.keyboard.type("x")
     expect(await mode.innerText()).toMatch(/insert/i)
-    expect((await editor.innerText()).split("\n")[1]?.trim()).toBe('xprintln!("Hello, world!");')
+    expect(await editor.innerText()).toContain('    xprintln!("Hello, world!");')
 
     // From the palette, in normal mode. The text is still there.
     await press(page, "<Esc>j")
@@ -125,7 +137,7 @@ describe("feedback", () => {
     await isOver(dialog)
     expect(await mode.innerText()).toMatch(/normal/i)
     await press(page, "kx")
-    expect((await editor.innerText()).split("\n")[1]?.trim()).toBe('println!("Hello, world!");')
+    expect(await editor.innerText()).toContain('    println!("Hello, world!");')
     // Ctrl+Enter has sent it and run nothing.
     expect(await status.innerText()).toMatch(/passed/)
 
@@ -142,6 +154,26 @@ describe("feedback", () => {
         },
       },
     ])
+  })
+
+  it("gives the code its cursor back in the moment it closes, before the next key", async () => {
+    const { page, button, dialog, field } = await open(step("values", "two-lines"))
+    const { editor } = exercise(page)
+    await editor.waitFor()
+    await savedFilesAreIn(page)
+    await editor.click()
+    await page.keyboard.press("ControlOrMeta+Home")
+    await page.keyboard.press("ArrowDown")
+    await page.keyboard.press("End")
+    await button.click()
+    await field.waitFor()
+    // In one go with the click: a moment later the editor puts right what the browser did.
+    const line = await dialog.getByRole("button", { name: "Close" }).evaluate((close) => {
+      if (close instanceof HTMLElement) close.click()
+      const at = getSelection()?.anchorNode
+      return (at instanceof Element ? at : at?.parentElement)?.closest(".cm-line")?.textContent
+    })
+    expect(line).toBe('    println!("Hello, world!");')
   })
 
   it("on a quiz has the question and the answer, with the keyboard alone", async () => {

@@ -5,6 +5,7 @@ import type { CodeFile, Diagnostic } from "@workspace/domain"
 import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from "react"
 import { useTechnology } from "../lesson/technology.tsx"
 import { cn } from "../lib/cn.ts"
+import { takesFocusBy } from "../lib/keep-focus.ts"
 import { startInCode } from "../lib/page-start.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import type { Box } from "./editor.ts"
@@ -99,6 +100,7 @@ export const CodeEditor = ({
     const mode = latestKeymode.current(wantedKeys.current)
     const mounted = new EditorView({ state: editor.withKeymode(state, mode), parent: host.current })
     view.current = mounted
+    takesFocusBy(mounted.contentDOM, () => mounted.focus())
     if (session.takesFocus) mounted.focus()
     session.takesFocus = false
     if (isStart) startInCode()

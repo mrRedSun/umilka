@@ -40,7 +40,7 @@ export const FeedbackButton = () => {
     backToAsker.current()
     backToAsker.current = () => {}
   }, [])
-  usePageActions([{ title: "Something wrong? Send feedback", run: show }])
+  usePageActions([{ title: "Send feedback: something wrong?", run: show }])
 
   return (
     <>
