@@ -26,6 +26,28 @@ const explain = (outcome: Awaited<ReturnType<typeof exec>>["outcome"]) =>
   outcome === null ? null : rust.harness.explain(outcome).message
 
 describe("the browser executor", () => {
+  it("finds here what it needs, and says so when a part of it is missing", async () => {
+    expect(await test.page.evaluate(() => api.canExecute())).toBe(true)
+    const lacking = await test.page.evaluate(() => {
+      const { WebAssembly, Worker } = globalThis
+      try {
+        // As a browser from before module workers: it never asks how the script is to be loaded.
+        globalThis.Worker = class extends Worker {
+          constructor(url: string | URL) {
+            super(url)
+          }
+        }
+        const modules = api.canExecute()
+        globalThis.Worker = Worker
+        Reflect.deleteProperty(globalThis, "WebAssembly")
+        return [modules, api.canExecute()]
+      } finally {
+        Object.assign(globalThis, { WebAssembly, Worker })
+      }
+    })
+    expect(lacking).toEqual([false, false])
+  })
+
   it("runs programs one after the other in one worker, each fresh", async () => {
     expect((await exec("hello")).outcome).toMatchObject({ _tag: "Exited", code: 0, stdout: "hello 🌍\n" })
     for (let i = 0; i < 2; i++) expect((await exec("static")).outcome).toMatchObject({ stdout: "1\n" })

@@ -26,7 +26,8 @@ export const useProgram = ({ files, runnable = false, editable = false, showWarn
   const editor = useRef<CodeEditorHandle>(null)
   const kit = useTechnology()
   const { vim } = useVimMode()
-  const { activity, working, run, stop } = useExecution(kit?.runtime ?? null)
+  const runtime = kit?.runtime ?? null
+  const { activity, working, run, stop } = useExecution(runtime)
 
   const written = useMemo(() => Object.fromEntries(files.map(({ path, source }) => [path, source])), [files])
   const texts = useRef(written)
@@ -95,7 +96,7 @@ export const useProgram = ({ files, runnable = false, editable = false, showWarn
     },
     activity,
     working,
-    ready: kit !== null,
+    ready: runtime !== null,
     run: start,
     stop,
     diagnostics,

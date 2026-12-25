@@ -48,7 +48,8 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const { courseId, view, status, draft, send, next, heading, credits, place } = props
   const kit = useTechnology()
   const { desk, snapshot } = useWorkspace(courseId, view, draft)
-  const { activity, working, run, check, stop } = useExecution(kit?.runtime ?? null)
+  const runtime = kit?.runtime ?? null
+  const { activity, working, run, check, stop } = useExecution(runtime)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [justPassed, setJustPassed] = useState(false)
@@ -66,7 +67,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const checks = useRef<HTMLElement>(null)
   const show = (part: HTMLElement | null) => part?.scrollIntoView({ block: "nearest", behavior: behaviour() })
 
-  const ready = kit !== null && desk !== null
+  const ready = runtime !== null && desk !== null
   const busy = working || sending
   const checksRun = activity._tag === "Working" && activity.task === "check"
   const checking = checksRun || sending

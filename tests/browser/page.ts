@@ -8,7 +8,7 @@ import {
   type ServerGateway,
   serverCompiledWasi,
 } from "@workspace/runner"
-import { makeBrowserExecutor } from "@workspace/runner/browser"
+import { canExecute, makeBrowserExecutor } from "@workspace/runner/browser"
 import { rust } from "@workspace/tech-rust"
 import { Effect, Fiber } from "effect"
 
@@ -92,6 +92,7 @@ export interface PageApi {
   readonly check: (files: Record<string, string>) => Promise<{ readonly report: CheckReport; readonly ms: number }>
   readonly compileInPage: () => Promise<string>
   readonly fetchInWorker: () => Promise<string>
+  readonly canExecute: typeof canExecute
 }
 
 const timed = async <A>(work: Effect.Effect<A, ExecutionRefused>) => {
@@ -103,6 +104,7 @@ const runtime = () => serverCompiledWasi(rust, executor)(gateway)
 
 const api: PageApi = {
   exec,
+  canExecute,
   fresh: () => {
     executor = newExecutor()
     spawned.length = 0

@@ -122,8 +122,8 @@ export interface ServerGateway {
 export interface TechnologyClient {
   readonly id: TechnologyId
   readonly editorLanguage: () => Promise<Extension>
-  /** Called once per page, after hydration. Never at import time. */
-  readonly makeRuntime: (gateway: ServerGateway) => ExecutionRuntime
+  /** Called once per page, after hydration. Never at import time. Null if this browser cannot run programs. */
+  readonly makeRuntime: (gateway: ServerGateway) => ExecutionRuntime | null
 }
 
 // ---------------------------------------------------------------------------------------------
