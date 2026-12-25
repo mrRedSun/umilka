@@ -164,11 +164,10 @@ describe("the screen of an explainer", () => {
 
 describe("the screen of a quiz", () => {
   it("has the question, what was chosen and what was said about it", () => {
-    const part = {
-      ...{ _tag: "question", question: QuestionId.make("one"), number: 2 },
-      ...{ chosen: [OptionId.make("a")], verdict: "wrong" },
-    } as const
-    expect(screen("quiz", [part])).toEqual({ ...part, _tag: "quiz" })
+    const said = { question: QuestionId.make("one"), number: 2, chosen: [OptionId.make("a")] }
+    expect(screen("quiz", [{ _tag: "question", ...said, verdict: "wrong" }])).toEqual({
+      ...{ _tag: "quiz", ...said, verdict: "wrong" },
+    })
   })
 })
 
