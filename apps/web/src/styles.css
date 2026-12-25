@@ -429,6 +429,10 @@
   outline: 3px solid var(--ring);
   outline-offset: 3px;
 }
+/* Lines of 80 characters at most, however wide the card is. */
+.course-card .prose {
+  max-width: 34em;
+}
 .course-card .prose a {
   position: relative;
   z-index: 1;

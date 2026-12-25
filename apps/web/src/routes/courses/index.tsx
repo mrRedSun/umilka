@@ -152,7 +152,8 @@ const Choices = ({
             search={{ show, q }}
             resetScroll={false}
             preload={false}
-            activeProps={{}}
+            // "All" is a part of every other address, and only the one that is chosen may say so.
+            activeOptions={{ exact: true, includeSearch: true }}
             aria-current={show === chosen ? "page" : undefined}
             className="page-link"
           >
