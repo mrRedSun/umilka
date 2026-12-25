@@ -11,8 +11,8 @@ keeps all messages, whatever their verbosity.
 
 ## Task
 
-Write a `VerbosityFilter` that implements `Logger` too, and passes a message on to its `inner`
-logger only when its verbosity is at most `max_verbosity`.
+`VerbosityFilter` is there as a struct, but it is no `Logger` yet. Implement the trait for it, so that
+it passes a message on to its `inner` logger only when the verbosity is at most `max_verbosity`.
 
 This is a common pattern: a struct wraps an implementation of a trait, implements the same trait,
 and adds behaviour. A later lesson makes the wrapper work with any inner logger.
