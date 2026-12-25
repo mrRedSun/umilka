@@ -1,25 +1,7 @@
 id: rust-and-this-page-quiz
 kind: quiz
-title: Rust, and running it here
+title: What the compiler checks
 questions:
-  - id: what-works-here
-    type: single-choice
-    prompt: >-
-      Programs here run in your browser, and cannot read the keyboard, files or the network. Which
-      of these programs shows all of its output when you press **Run**?
-    options:
-      - id: a
-        text: One that reads its numbers from a file, `data.txt`, and adds them up
-        feedback: A program here cannot open a file, so it has no numbers to add.
-      - id: b
-        text: One that works out the squares of 1 to 20 and prints them
-      - id: c
-        text: One that asks for your name and then greets you
-        feedback: A program here cannot read the keyboard, so it never gets a name.
-    answer: b
-    explanation: |
-      A program here gets nothing from outside: everything it prints has to come from its own
-      code. One that computes and prints works; one that waits for a file or for you does not.
   - id: mistake-on-the-last-line
     type: single-choice
     prompt: |

@@ -387,11 +387,7 @@ export const right = {
 export const answers = {
   "values-quiz": [["let temperature: f64 = 20.0;"], ["No"], ["u64"]],
   "fibonacci-overflow": [["Return a u32, and take n as a u32 too"], ["No"], ["6000000000"]],
-  "rust-and-this-page-quiz": [
-    ["One that works out the squares of 1 to 20 and prints them"],
-    ["The compiler's error, and no output"],
-    ["The program prints 25"],
-  ],
+  "rust-and-this-page-quiz": [["The compiler's error, and no output"], ["The program prints 25"]],
   "blocks-if-match-quiz": [["1 20"], ["No"], ["No"]],
   "loops-quiz": [["1..=12"], ["No"], ["3"]],
   "arrays-and-tuples-quiz": [["No"], ["[0, 7, 0, 0]"], ["2 3"]],

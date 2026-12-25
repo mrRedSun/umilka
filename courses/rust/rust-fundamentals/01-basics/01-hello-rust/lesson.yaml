@@ -3,7 +3,6 @@ title: Hello, Rust
 minutes: 16
 objectives:
   - Run a program on this page and read its output and its error output
-  - Know the limits that programs here run within
   - Say which mistakes the compiler finds for you, and which it cannot
   - Call a macro, and tell it from a function
 adaptedFrom:
