@@ -8,7 +8,7 @@ import { tuning } from "./tuning.ts"
 
 /** The copy says nothing, takes no room and cannot be reached. */
 const fade = (element: HTMLElement, className: string, parent: HTMLElement, style: Partial<CSSStyleDeclaration>) => {
-  const ghost = element.cloneNode(true) as HTMLElement
+  const ghost = document.importNode(element, true)
   for (const each of [ghost, ...ghost.querySelectorAll("*")]) {
     for (const name of ["id", "role", "aria-label"]) each.removeAttribute(name)
   }
@@ -29,8 +29,9 @@ export const leave = (element: HTMLElement, place = element): (() => void) => {
   const parent = place.offsetParent
   if (!(parent instanceof HTMLElement) || place.offsetHeight === 0 || document.hidden) return () => {}
   const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = place
-  const [left, top, width, height] = [offsetLeft, offsetTop, offsetWidth, offsetHeight].map((x) => `${x}px`)
-  return fade(element, "cm-motionGone", parent, { left, top, width, height } as Partial<CSSStyleDeclaration>)
+  const px = (length: number) => `${length}px`
+  const box = { left: px(offsetLeft), top: px(offsetTop), width: px(offsetWidth), height: px(offsetHeight) }
+  return fade(element, "cm-motionGone", parent, box)
 }
 
 const isPopup = (node: Node): node is HTMLElement =>

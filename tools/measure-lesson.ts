@@ -119,14 +119,14 @@ const measured = {
 process.stdout.write(`${JSON.stringify(measured, null, 1)}\n`)
 
 if (isCheck) {
-  const sent = {
+  const sent: Readonly<Record<string, number>> = {
     total: measured.total.gzip,
     lesson: measured.lesson.gzip,
     styles: measured.styles.gzip,
     fonts: measured.fonts.raw,
   }
   for (const [name, budget] of Object.entries(budgets)) {
-    const size = sent[name as keyof typeof budgets]
+    const size = sent[name] ?? 0
     // Nothing found is a broken measurement and not a small page.
     const isWithin = size > 0 && size <= budget
     process.stdout.write(`${isWithin ? "ok  " : "OVER"} ${name}: ${size} of ${budget} bytes\n`)

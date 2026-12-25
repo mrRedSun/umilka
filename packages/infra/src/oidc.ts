@@ -23,7 +23,7 @@ const timeoutSeconds = 10
 
 /** What went wrong, for the log: the library's codes, never what was sent. */
 const about = (cause: unknown): Readonly<Record<string, string>> => {
-  const { name, code, error, status } = Object(cause) as Readonly<Record<string, unknown>>
+  const { name, code, error, status }: Readonly<Record<string, unknown>> = Object(cause)
   return Object.fromEntries(
     Object.entries({ name, code, error, status }).flatMap(([key, value]) =>
       typeof value === "string" || typeof value === "number" ? [[key, String(value)]] : [],

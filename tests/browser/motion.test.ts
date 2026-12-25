@@ -114,7 +114,8 @@ const watch = (id = "main.rs") =>
           (element) => element.getBoundingClientRect().height > 0,
         )
         const [first] = root.querySelectorAll(".cm-motionCursor")
-        const last = (first?.getAnimations()[0]?.effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)
+        const effect = first?.getAnimations()[0]?.effect
+        const last = effect instanceof KeyframeEffect ? effect.getKeyframes().at(-1) : undefined
         const slide = Number(getComputedStyle(view.contentDOM).translate.split(" ")[1]?.replace("px", "") ?? 0)
         const line = root.querySelector(".cm-lineNumbers .cm-activeLineGutter")
         window.seen.push({

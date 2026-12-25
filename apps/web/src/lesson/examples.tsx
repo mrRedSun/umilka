@@ -118,7 +118,10 @@ export const useExamplesOf = (body: Doc) => {
   }
 
   const parts: CodeInText = useMemo(() => {
-    const indexOf = (block: number) => shown.indexOf(blocks[block] as CodeBlock)
+    const indexOf = (block: number) => {
+      const wanted = blocks[block]
+      return wanted === undefined ? -1 : shown.indexOf(wanted)
+    }
     const keyOf = ({ block, code }: CodeLink): string | null => {
       const index = indexOf(block)
       return index < 0 ? null : threadKey(index, code)

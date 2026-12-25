@@ -64,7 +64,7 @@ const rowAt = (rows: ReadonlyArray<number>, line: number): number => rows.findLa
 /** `j`, `k`, `+`, `-`, `_` and Enter. */
 const defineLineMotion = () =>
   Vim.defineMotion("moveByLines", function (this: Record<string, unknown>, cm, head, args, vim) {
-    const { state } = cm.cm6 as EditorView
+    const { state }: EditorView = cm.cm6
     const keepsColumn = ["moveByLines", "moveByDisplayLines", "moveByScroll", "moveToColumn", "moveToEol"]
     if (!keepsColumn.some((name) => vim.lastMotion === this[name])) vim.lastHPos = head.ch
 

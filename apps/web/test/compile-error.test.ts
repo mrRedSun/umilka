@@ -3,11 +3,16 @@ import { expect, it } from "vitest"
 import { errorIn } from "../src/lesson/compile-error.tsx"
 
 const files = [FilePath.make("main.rs")]
-const said = (message: string, file?: string, line?: number, severity: Diagnostic["severity"] = "error") =>
-  ({
-    ...{ severity, message, rendered: message },
-    ...(file === undefined ? {} : { file: FilePath.make(file), line }),
-  }) as Diagnostic
+const said = (
+  message: string,
+  file?: string,
+  line?: number,
+  severity: Diagnostic["severity"] = "error",
+): Diagnostic => ({
+  ...{ severity, message, rendered: message },
+  ...(file === undefined ? {} : { file: FilePath.make(file) }),
+  ...(line === undefined ? {} : { line }),
+})
 
 it("the sentence under the editor is about the first error the learner can go to", () => {
   const hidden = said("cannot find function `fib` in this scope", "checks/small.rs", 3)

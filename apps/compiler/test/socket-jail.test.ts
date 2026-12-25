@@ -25,7 +25,7 @@ const job = {
 const ask = async <A, E>(
   answer: Effect.Effect<JailExit, SandboxFault>,
   use: Effect.Effect<A, E, Jail>,
-  { wanted, there } = { wanted: "nsjail", there: "nsjail" } as Record<"wanted" | "there", "nsjail" | "dev">,
+  { wanted, there }: Record<"wanted" | "there", "nsjail" | "dev"> = { wanted: "nsjail", there: "nsjail" },
 ) => {
   const api = jailApi(there)
   const directory = await mkdtemp(join(tmpdir(), "socket-jail-"))

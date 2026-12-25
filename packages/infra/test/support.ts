@@ -217,17 +217,17 @@ export const mainOf = (unit: BuildUnit): string => unit.files[entry] ?? ""
 /** A compile worker without a machine: it can be stopped in the middle of its jobs, and started again. */
 export const fakeWorker = ({ slots = 1, compile = compiled }: { slots?: number; compile?: Compile } = {}) => {
   let gone = Deferred.makeUnsafe<never, WorkerLost>()
-  const state = {
-    slots,
-    isThere: true,
-    refusal: null as CompilerRefused | null,
-    asked: 0,
+  const state: {
+    slots: number
+    isThere: boolean
+    refusal: CompilerRefused | null
+    asked: number
     /** The program of every job it was given, in order. */
-    jobs: [] as Array<string>,
-    running: 0,
+    jobs: Array<string>
+    running: number
     /** The most it ever had at once. */
-    most: 0,
-  }
+    most: number
+  } = { slots, isThere: true, refusal: null, asked: 0, jobs: [], running: 0, most: 0 }
   const worker: CompileWorker = {
     ask: Effect.suspend((): CompileWorker["ask"] => {
       state.asked += 1

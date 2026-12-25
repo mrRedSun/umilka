@@ -43,7 +43,8 @@ export const actionIn = (name: unknown): AuditAction | undefined =>
 /** For a list to choose from. */
 export const allActions = Object.entries(actions)
 
-export const actionWords = (action: string): string => (actions as Readonly<Record<string, string>>)[action] ?? action
+const wordsOf: Readonly<Record<string, string>> = actions
+export const actionWords = (action: string): string => wordsOf[action] ?? action
 export const detailWords = ({ action, detail }: AuditSummary): string =>
   Object.entries(detail)
     .map(([key, value]) => `${key} ${value}`)

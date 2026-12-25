@@ -102,7 +102,7 @@ class Editor {
       }
       Object.assign(cm, { replaceRange: refuse, replaceSelection: refuse, replaceSelections: refuse })
       // Asked only when a command is about to insert.
-      const option = cm.getOption.bind(cm) as (name: string) => unknown
+      const option: (name: string) => unknown = cm.getOption.bind(cm)
       cm.getOption = ((name: string) => {
         if (name === "readOnly") refuse()
         return option(name)
@@ -334,7 +334,7 @@ const writes = {
 }
 
 /** Where `zt`, `zz` and `zb` put the cursor's line, as CodeMirror names it. */
-const placings = { top: "start", center: "center", bottom: "end" } as const
+const placings: Readonly<Record<string, "start" | "center" | "end">> = { top: "start", center: "center", bottom: "end" }
 
 /**
  * `zz`, `zt`, `zb` and their kin. The engine sets the scroll at once, from where the line is drawn
@@ -342,7 +342,7 @@ const placings = { top: "start", center: "center", bottom: "end" } as const
  * wins, so one of the two was lost. CodeMirror scrolls once, to the last place it was asked for.
  */
 const scrollToCursor = (cm: CodeMirrorV, args: { position?: string }): void => {
-  const y = placings[args.position as keyof typeof placings] ?? "center"
+  const y = placings[args.position ?? "center"] ?? "center"
   // After the scroll to the cursor that the engine asks for at the end of `z.`, which has a motion.
   queueMicrotask(() => {
     const view = cm.cm6
