@@ -123,32 +123,74 @@ describe("the page of an explainer", () => {
     [2560, 1440],
   ])("without code is an article at %i px: one column, read from top to bottom", async (width, height) => {
     const { page } = await app.visit(none, { viewport: { width, height } })
-    const parts = await page.locator(".article > :is(header, .credits), .article > .prose > *").all()
+    const parts = await page.locator(".article > article > header, .article > article > .prose > *").all()
     const boxes = await Promise.all(parts.map(boxOf))
     expect(boxes.length).toBeGreaterThan(3)
     for (const [index, box] of boxes.entries()) {
       expect(box.top).toBeGreaterThanOrEqual(boxes[index - 1]?.bottom ?? 0)
       expect(box.left).toBeCloseTo(boxes[0]?.left ?? 0, 0)
     }
-    const { left, right } = await boxOf(page.locator(".article > header"))
-    expect(Math.abs(left - (width - right))).toBeLessThanOrEqual(1)
-    // About 80 characters to a line are the most one reads well.
-    const longest = await page.locator(".article :is(p, li)").evaluateAll((texts) =>
-      Math.max(
-        ...texts.map((text) => {
-          const ruler = document.createElement("span")
-          ruler.textContent = "The quick brown fox jumps over the lazy dog and runs. ".repeat(2)
-          ruler.className = "fixed whitespace-pre"
-          text.append(ruler)
-          const character = ruler.getBoundingClientRect().width / ruler.textContent.length
-          ruler.remove()
-          return text.getBoundingClientRect().width / character
-        }),
-      ),
+    expect(boxes[0]?.left).toBeLessThan(40)
+    // In characters. More than about 80 to a line are hard to read, and so are few in a wide window.
+    const lines = await page.locator(".article > article > .prose > p").evaluateAll((texts) =>
+      texts.map((text) => {
+        const ruler = document.createElement("span")
+        ruler.textContent = "The quick brown fox jumps over the lazy dog and runs. ".repeat(2)
+        ruler.className = "fixed whitespace-pre"
+        text.append(ruler)
+        const character = ruler.getBoundingClientRect().width / ruler.textContent.length
+        ruler.remove()
+        return text.getBoundingClientRect().width / character
+      }),
     )
-    expect(longest).toBeLessThan(85)
+    expect(Math.max(...lines)).toBeLessThan(82)
+    if (width >= 820) expect(Math.min(...lines)).toBeGreaterThan(62)
+    expect(await overflow(page)).toBe(0)
     expect(await page.getByRole("separator").count()).toBe(0)
     expect(await page.getByRole("button", { name: "Run" }).count()).toBe(0)
+  })
+
+  it.each([
+    [1100, 800],
+    [1440, 900],
+    [1920, 1080],
+    [2560, 1440],
+  ])(
+    "without code has the steps of the lesson beside it at %i px, to the edge of the window",
+    async (width, height) => {
+      const { page } = await app.visit(none, { viewport: { width, height } })
+      const steps = page.getByRole("navigation", { name: "In this lesson" })
+      const side = page.locator(".lesson-side")
+      const [text, beside] = [await boxOf(page.locator(".article > article")), await boxOf(side)]
+      expect(beside.left).toBeCloseTo(text.right, 0)
+      expect(beside.right).toBeCloseTo(width, 0)
+      expect(await steps.getByRole("link").count()).toBe(6)
+      expect(await steps.locator("[aria-current=page]").innerText()).toMatch(/^5\s+Values\s+Read\s+Not started$/)
+      expect((await boxOf(side.locator(".credits"))).top).toBeGreaterThan((await boxOf(steps)).bottom)
+      // It stays while the text goes by.
+      const { top } = await boxOf(steps)
+      await page.mouse.move(200, 400)
+      await page.mouse.wheel(0, 300)
+      await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100)
+      expect((await boxOf(steps)).top).toBeCloseTo(top, 0)
+      // The text comes first for the keyboard too.
+      await page.locator("summary", { hasText: "More to explore" }).focus()
+      await page.keyboard.press("Tab")
+      expect(await page.evaluate(() => document.activeElement?.textContent)).toMatch(/^1Hello, World/)
+      await page.keyboard.press("Enter")
+      await page.getByRole("heading", { level: 1, name: "Hello, World" }).waitFor()
+    },
+  )
+
+  it.each([
+    [390, 844],
+    [820, 1180],
+  ])("without code ends with the credits at %i px, and has no list of steps", async (width, height) => {
+    const { page } = await app.visit(none, { viewport: { width, height } })
+    const [text, credits] = [await boxOf(page.locator(".article > article")), await boxOf(page.locator(".credits"))]
+    expect(credits.top).toBeGreaterThanOrEqual(text.bottom)
+    expect(credits.left).toBeCloseTo(text.left, 0)
+    expect(await page.getByRole("navigation", { name: "In this lesson" }).count()).toBe(0)
   })
 
   it("without code scrolls with the keyboard at once, and begins at its top after another step", async () => {

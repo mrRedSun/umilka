@@ -8,6 +8,7 @@ import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { Desk } from "../lesson/desk.tsx"
 import { examplesIn, useExamplesOf } from "../lesson/examples.tsx"
+import { LessonSide } from "../lesson/lesson-side.tsx"
 import { Onward, StepBar } from "../lesson/step-bar.tsx"
 import { Yarn } from "../lesson/thread.tsx"
 import { usePageActions } from "../palette/page-actions.ts"
@@ -78,9 +79,11 @@ const WithExamples = ({ body, heading, credits }: TextProps) => {
 }
 
 const WithoutExamples = ({ body, heading, credits }: TextProps) => (
-  <article className="article lesson-content">
-    {heading}
-    <DocView doc={body} />
-    <div className="credits">{credits}</div>
-  </article>
+  <div className="article lesson-content">
+    <article>
+      {heading}
+      <DocView doc={body} />
+    </article>
+    <LessonSide credits={credits} />
+  </div>
 )

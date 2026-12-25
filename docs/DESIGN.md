@@ -849,10 +849,16 @@ The line between the two is in the same place in all of them. A step that is onl
   `lesson.css` puts them beside the text and shows one: the one the learner chose, pointed at or scrolled to.
   Tabs over the editor name them, and a button at each place in the text brings that one. Those in "More to
   explore" stay there.
-- **An article** is an explainer without an example: one column in the middle at every width, read from top to
-  bottom, with the credits at its end. The page itself scrolls, so `Space` and the arrow keys work at once. Its
-  type is larger than beside code, and a line has 80 characters at most. It had the desk of an exercise once,
-  with the rest of the text in columns on the right, and nobody could tell where to go on reading.
+- **An article** is an explainer without an example: one column from the left edge of the page, read from top to
+  bottom. The page itself scrolls, so `Space` and the arrow keys work at once. Its type is larger than beside
+  code and grows with the window, so a line has 65 to 80 characters wherever there is room for them. It had the
+  desk of an exercise once, with the rest of the text in columns on the right, and nobody could tell where to
+  go on reading.
+- **Beside an article** (`lesson/lesson-side.tsx`), from 1100 px, stand the steps of the lesson with their
+  state, on a ground of their own that fills the rest of the window and stays while the text scrolls. The
+  credits are below them, and at the first step what one can do after the lesson is above. In the HTML all of it
+  comes after the text. Below 1100 px only the credits are left, at the end of the text: the header's menu and
+  the bottom bar have the steps.
 - **The thread** (`lesson/thread.tsx`) goes from a link in the text (`CodeLink`) to its code, which is marked.
   The mouse, the focus and a tap bring it, and the focus also says the line to a screen reader. Below 1100 px
   there is no line to draw, and a tap scrolls to the code. A list in which every point is about one short piece

@@ -362,43 +362,126 @@ body:has(> .lesson) {
 }
 
 /*
- * A text without a program is an article: one column in the middle, read from top to bottom, and the page
- * itself scrolls. Nobody looks from it to code beside it, so its type is larger.
+ * A text without a program is an article: one column, read from top to bottom, and the page itself scrolls.
+ * Nobody looks from it to code beside it, so its type is larger, and it grows with the window. From 1100 px
+ * what is in the lesson stands beside it, on a ground of its own that fills the rest of the window.
  */
 .article {
-  --measure: 44rem;
+  --text: max(1.1875rem, 0.5rem + 0.82vw);
+  /* 65 to 80 characters. */
+  --measure: calc(var(--text) * 36);
   flex: 1;
   padding: clamp(1.5rem, 6dvh, 4rem) var(--edge) 4rem;
 }
-.article > * {
-  max-width: var(--measure);
-  margin-inline: auto;
-}
-.article h1 {
-  font-size: clamp(2.2rem, 1.6rem + 2vw, 3.25rem);
-}
+.article > article,
 .article .prose {
   max-width: var(--measure);
-  font-size: 1.1875rem;
-  line-height: 1.7;
 }
-.article > .prose > :not(:first-child) {
-  margin-top: 1.25rem;
+.article h1 {
+  font-size: clamp(2.2rem, 1.35rem + 2vw, 4.25rem);
+}
+.article .prose {
+  font-size: var(--text);
+  line-height: 1.65;
+}
+.article > article > .prose > :not(:first-child) {
+  margin-top: 1.05em;
 }
 .article .prose li + li {
-  margin-top: 0.75rem;
+  margin-top: 0.6em;
 }
-.article > .prose > p:first-child {
-  font-size: 1.3125rem;
+.article > article > .prose > p:first-child {
+  font-size: 1.1em;
   line-height: 1.6;
 }
-.article > .prose > :is(h2, h3, h4, details, section):not(:first-child) {
-  margin-top: 2.5rem;
+.article > article > .prose > :is(h2, h3, h4, details, section):not(:first-child) {
+  margin-top: 2em;
 }
-.article .credits {
+.lesson-side .credits {
   margin-top: 3.5rem;
   padding-top: 1.25rem;
   border-top: 1px solid var(--border);
+}
+@media (max-width: 68.6875rem) {
+  .lesson-steps {
+    display: none;
+  }
+}
+/* On a phone the larger type would break the code in the cells. */
+@media (max-width: 47.4375rem) {
+  .article table {
+    font-size: 1rem;
+  }
+}
+@media (min-width: 68.75rem) {
+  .article {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0;
+  }
+  .article > article {
+    box-sizing: content-box;
+    width: var(--measure);
+    padding: clamp(2rem, 6dvh, 4rem) calc(var(--edge) + 1.5vw) 4rem var(--edge);
+  }
+  /* They are beside the text. */
+  .article > article .objectives {
+    display: none;
+  }
+  .lesson-side {
+    border-left: 1px solid var(--border);
+    background: var(--muted);
+  }
+  .lesson-side-content {
+    position: sticky;
+    top: var(--header);
+    max-height: calc(100dvh - var(--header) - var(--bar));
+    padding: clamp(2rem, 6dvh, 4rem) calc(var(--edge) + 0.5vw) 2rem;
+    overflow-y: auto;
+    font-size: max(1rem, var(--text) * 0.82);
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+  .lesson-side h2 {
+    font-size: 1.3em;
+  }
+  .lesson-side .credits {
+    margin-top: 2.5em;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+.lesson-steps li a {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125em 0.875em;
+  align-items: baseline;
+  padding: 0.75em 0.875em;
+  border-top: 1px solid var(--border);
+  line-height: 1.35;
+}
+.lesson-steps li:last-child a {
+  border-bottom: 1px solid var(--border);
+}
+.lesson-steps .step-title {
+  flex: 1 1 10em;
+  font-weight: 650;
+}
+/* Under the title where there is no room beside it. */
+.lesson-steps .step-state {
+  display: grid;
+  flex: 0 1 17em;
+  grid-template-columns: 5em 1fr;
+  gap: 0.75em;
+}
+.lesson-steps a[aria-current] {
+  background: var(--background);
+  box-shadow: inset 4px 0 var(--current-mark);
+}
+@media (hover: hover) {
+  .lesson-steps a:hover {
+    background: var(--background);
+  }
 }
 .for-explainer .prose {
   max-width: none;
