@@ -1,7 +1,8 @@
 /**
  * CodeMirror's rounds of measuring. They have to see the editor as it is, so whatever is drawn
- * elsewhere steps aside for them. And when the round of a frame is over, everything is where it
- * belongs, just before the browser paints: the moment to look at what changed.
+ * elsewhere steps aside for them, and what moves around the editor stands still. And when the round of a
+ * frame is over, everything is where it belongs, just before the browser paints: the moment to look at
+ * what changed.
  */
 import type { EditorView } from "@codemirror/view"
 
@@ -16,6 +17,26 @@ export interface Around {
   readonly drop: () => void
 }
 
+/**
+ * Stops the clock of what moves the part of the page the editor is in, such as the next question of a quiz.
+ * WebKit works out where a moving box is each time it is asked. The width then differs in the last digits from
+ * question to question, CodeMirror takes that for another width and measures again, until it gives up.
+ * Returns what starts the clock again: nobody sees that it stood still.
+ */
+const holdAround = ({ dom }: EditorView): (() => void) => {
+  const held = dom.ownerDocument.getAnimations().flatMap((animation) => {
+    const { effect, playState, startTime } = animation
+    // The picture of a page that fades into the next one is a part of the root element, and moves nothing in it.
+    const isAround =
+      effect instanceof KeyframeEffect && effect.pseudoElement === null && effect.target?.contains(dom) === true
+    return isAround && playState === "running" && startTime !== null ? [{ animation, startTime }] : []
+  })
+  for (const { animation } of held) animation.startTime = null
+  return () => {
+    for (const { animation, startTime } of held) animation.startTime = startTime
+  }
+}
+
 /** Returns what ends it. */
 export const aroundMeasuring = (view: EditorView, { lift, look, drop }: Around): (() => void) => {
   const inner = view as unknown as Measuring
@@ -25,6 +46,7 @@ export const aroundMeasuring = (view: EditorView, { lift, look, drop }: Around):
   let frame = 0
   inner.measure = (flush = true) => {
     lift()
+    const goOn = holdAround(view)
     try {
       measure.call(view, flush)
       if (flush) look()
@@ -36,6 +58,7 @@ export const aroundMeasuring = (view: EditorView, { lift, look, drop }: Around):
         })
       }
     } finally {
+      goOn()
       drop()
     }
   }
