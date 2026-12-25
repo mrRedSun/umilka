@@ -14,7 +14,8 @@
     "rules": {
       "preset": "recommended",
       "suspicious": { "noExplicitAny": "error", "noConsole": "error" },
-      "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" }
+      "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" },
+      "style": { "noNonNullAssertion": "error" }
     }
   },
   "overrides": [
