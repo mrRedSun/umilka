@@ -19,6 +19,8 @@ import { Effect, Redacted, Result, Schema } from "effect"
 
 const run = promisify(execFile)
 const file = (path: string) => fileURLToPath(new URL(`../../${path}`, import.meta.url))
+/** The files of a compile machine, of this checkout. The upgrade check has those of a release too. */
+const compilerFiles = file("deploy/compiler")
 
 const { TEST_JAIL = "dev", TEST_COMPILER_IMAGE } = process.env
 /** TEST_COMPILER_IMAGE is a finished image, such as the one about to be published. It is not built again. */
@@ -57,9 +59,14 @@ export const buildImage = async (): Promise<void> => {
  * A new key and certificate for the service in `directory`, made as its operator does. The container then
  * gives the secrets to the service's user, for which these tests may not have the right themselves.
  */
-export const makeCertificate = async (directory: string, names: ReadonlyArray<string>, image = COMPILER_IMAGE) => {
+export const makeCertificate = async (
+  directory: string,
+  names: ReadonlyArray<string>,
+  image = COMPILER_IMAGE,
+  from = compilerFiles,
+) => {
   const secrets = join(directory, "secrets")
-  await run(file("deploy/compiler/certificates.sh"), ["certificate", join(directory, "ca"), secrets, ...names])
+  await run(join(from, "certificates.sh"), ["certificate", join(directory, "ca"), secrets, ...names])
   const give = `for (const file of ["/secrets/token", "/secrets/key.pem"]) {
     fs.chmodSync(file, 0o400)
     fs.chownSync(file, 10001, 10001)
@@ -78,17 +85,18 @@ interface Joins {
 
 /**
  * The directory in which deploy/compiler/compose.yaml runs, and ca/ in it, which an operator keeps elsewhere.
- * `ca` is the one of another worker, for a second one of the same app.
+ * `ca` is the one of another worker, for a second one of the same app. `from` has the files to install.
  */
 export const installNsjail = async (
   token: string,
   image = COMPILER_IMAGE,
   joins?: Joins,
   ca?: string,
+  from = compilerFiles,
 ): Promise<string> => {
   const directory = mkdtempSync(join(tmpdir(), "umilka-compiler-"))
   try {
-    for (const name of ["compose.yaml", "seccomp.json"]) cpSync(file(`deploy/compiler/${name}`), join(directory, name))
+    for (const name of ["compose.yaml", "seccomp.json"]) cpSync(join(from, name), join(directory, name))
     writeFileSync(join(directory, ".env"), "COMPILER_LISTEN=127.0.0.1:0\n")
     if (joins !== undefined) {
       const networks = { compiler: {}, [joins.network]: { aliases: [joins.as] } }
@@ -97,9 +105,9 @@ export const installNsjail = async (
     }
     mkdirSync(join(directory, "secrets"), { mode: 0o700 })
     writeFileSync(join(directory, "secrets/token"), `${token}\n`, { mode: 0o600 })
-    if (ca === undefined) await run(file("deploy/compiler/certificates.sh"), ["ca", join(directory, "ca")])
+    if (ca === undefined) await run(join(from, "certificates.sh"), ["ca", join(directory, "ca")])
     else cpSync(ca, join(directory, "ca"), { recursive: true })
-    await makeCertificate(directory, ["127.0.0.1", ...(joins === undefined ? [] : [joins.as])], image)
+    await makeCertificate(directory, ["127.0.0.1", ...(joins === undefined ? [] : [joins.as])], image, from)
     return directory
   } catch (cause) {
     rmSync(directory, { recursive: true, force: true })

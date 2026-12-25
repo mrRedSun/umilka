@@ -48,7 +48,7 @@ export const progress = async (page: Page): Promise<string> => {
 const isIn = <T extends object>(id: string, of: T): id is Extract<keyof T, string> => id in of
 
 /** Does the step on the screen and leaves it. False when it was the lesson's last. */
-const doStep = async (page: Page): Promise<boolean> => {
+export const doStep = async (page: Page): Promise<boolean> => {
   const id = new URL(page.url()).searchParams.get("step") ?? ""
   await page.locator(`[aria-current][href*="step=${id}"]`).first().waitFor()
   if (isIn(id, right)) {

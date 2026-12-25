@@ -36,7 +36,7 @@ declare module "vitest" {
 const { TEST_APP_IMAGE, TEST_COMPILER_IMAGE } = process.env
 
 /** As CI builds them for a release, from the checkout in `directory`. */
-const bake = async (directory: string, images: Readonly<Record<string, string>>) => {
+export const bake = async (directory: string, images: Readonly<Record<string, string>>) => {
   const names = Object.entries(images).flatMap(([target, tag]) => ["--set", `${target}.tags=${tag}`])
   const file = ["--file", join(directory, "docker-bake.hcl")]
   const contexts = ["--set", `*.context=${directory}`]
@@ -63,22 +63,21 @@ const buildNext = async (context: string, tag: string) => {
   await bake(context, { app: tag })
 }
 
-/** One container that is the identity provider and the TLS in front of the dev jail's service. */
-const startNeighbours = async (
+/** One container that is the identity provider and the TLS in front of the dev jail's service, if there is one. */
+export const startNeighbours = async (
   name: string,
   { image, tls, network }: { readonly image: string; readonly tls: string; readonly network: string },
-  dev: Sandbox,
+  dev?: Sandbox,
 ) => {
-  const container = `${dev.project}-compiler-1`
   const code = ["tests/deploy/neighbours.ts", "tests/deploy/tls.ts", "packages/infra/test/issuer.ts"]
   await docker([
     ...["create", "--name", name, "--read-only", "--cap-drop", "ALL", "--publish", "127.0.0.1:0:443"],
     ...["--network", network, ...[names.issuer, names.devCompiler].flatMap((alias) => ["--network-alias", alias])],
-    ...["--env", `DEV_COMPILER=${container}`],
+    ...(dev === undefined ? [] : ["--env", `DEV_COMPILER=${dev.project}-compiler-1`]),
     ...["--volume", `${tls}:/tls:ro`, ...code.flatMap((file) => ["--volume", `${join(root, file)}:/repo/${file}:ro`])],
     ...["--entrypoint", "/nodejs/bin/node", image, "/repo/tests/deploy/neighbours.ts"],
   ])
-  await docker(["network", "connect", `${dev.project}_compiler`, name])
+  if (dev !== undefined) await docker(["network", "connect", `${dev.project}_compiler`, name])
   await docker(["start", name])
   return docker(["port", name, "443"])
 }
