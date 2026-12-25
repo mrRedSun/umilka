@@ -550,7 +550,8 @@
   .admin-table :is(th, td),
   .admin-table td:is(.title-cell, .actions-cell, .is-empty) {
     display: table-cell;
-    padding: 0.625rem 1rem 0.625rem 0;
+    /* Closer together at 1024 px, which has no room to spare between the columns. */
+    padding: 0.625rem clamp(1rem, 4vw - 1.7rem, 1.5rem) 0.625rem 0;
     vertical-align: middle;
     white-space: nowrap;
   }
@@ -566,13 +567,6 @@
   }
   .column-name {
     display: none;
-  }
-}
-/* A window of 1024 px has no room to spare between the columns. */
-@media (min-width: 80rem) {
-  .admin-table :is(th, td):not(:last-child),
-  .admin-table td:is(.title-cell, .actions-cell, .is-empty):not(:last-child) {
-    padding-right: 1.5rem;
   }
 }
 @media (min-width: 64rem) and (hover: hover) {
