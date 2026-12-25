@@ -118,10 +118,9 @@ export const useExamplesOf = (body: Doc) => {
   }
 
   const parts: CodeInText = useMemo(() => {
-    const indexOf = (block: number) => {
-      const wanted = blocks[block]
-      return wanted === undefined ? -1 : shown.indexOf(wanted)
-    }
+    // A link may name a block that is not there, and then there is no place for it either.
+    const places: ReadonlyArray<CodeBlock | undefined> = shown
+    const indexOf = (block: number) => places.indexOf(blocks[block])
     const keyOf = ({ block, code }: CodeLink): string | null => {
       const index = indexOf(block)
       return index < 0 ? null : threadKey(index, code)
