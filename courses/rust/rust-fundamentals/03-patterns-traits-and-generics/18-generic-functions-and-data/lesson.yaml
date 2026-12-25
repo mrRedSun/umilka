@@ -11,7 +11,7 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [generic-functions, generic-pick]
     changes: >-
-      Instructor notes on inference, monomorphization and C++ templates became prose; the two
+      Instructor notes on inference, and on one version of the code for each type, became prose; the two
       hand-written versions of `pick` from the notes became an exercise.
   - path: src/generics/trait-bounds.md
     copyright: Copyright 2022 Google LLC
@@ -24,7 +24,9 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [generic-data-and-traits]
-    changes: Merged with generic traits into one step; instructor notes became prose.
+    changes: >-
+      Merged with generic traits into one step; instructor notes became prose; added an `impl` block
+      without a trait, with an example.
   - path: src/generics/generic-traits.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0

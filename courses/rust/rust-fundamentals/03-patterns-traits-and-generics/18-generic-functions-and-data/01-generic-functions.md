@@ -4,7 +4,7 @@ kind: explainer
 title: Generic functions
 ---
 
-Rust supports generics, which let you write an algorithm or a data structure once for many types.
+A _generic_ function is written once and works for many types:
 
 ```rust,editable
 # // Copyright 2023 Google LLC
@@ -24,10 +24,9 @@ fn main() {
 `T` is a type parameter. Rust infers it from the arguments and the return value: `i32` in the
 first call, `char` in the second. Any type works, your own structs included.
 
-The compiler turns generic code into one plain version for each type it is used with, called
-_monomorphization_. You get exactly the code you would have written by hand, so generics cost
-nothing at run time.
+The compiler turns generic code into one plain version for each type it is used with. You get exactly
+the code you would have written by hand, so a generic function is as fast as one for a single type.
 
-This looks like a C++ template, but Rust checks a generic function once, for every `T` it
+Rust checks a generic function once, for every `T` it
 allows, before anyone calls it. Try returning `left + right` when `cond` is false: the compiler
 refuses, because not every `T` can be added, even if only integers are ever passed in.

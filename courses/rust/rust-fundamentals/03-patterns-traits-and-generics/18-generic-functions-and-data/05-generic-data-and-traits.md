@@ -61,7 +61,38 @@ fn main() {
 `L` appears twice in `impl<L: Logger> Logger for VerbosityFilter<L>`: the first declares a type
 parameter for the `impl` block, and the second uses it. The block says "for any `L` that is a
 `Logger`". The bound goes on the `impl`, not on the struct, as is usual in Rust. An `impl` can
-also be for one type only, such as `impl VerbosityFilter<StderrLogger> { ... }`.
+also be for one type only, such as `impl VerbosityFilter<StderrLogger> { ... }`. (`pub` lets other files
+of a program use the trait, and changes nothing here.)
+
+A block with methods of the type's own, and no trait, is written in the same way:
+
+```rust,editable
+# // Original to this course.
+struct Labelled<T> {
+    label: String,
+    value: T,
+}
+
+impl<T: std::fmt::Debug> Labelled<T> {
+    fn show(&self) -> String {
+        format!("{}: {:?}", self.label, self.value)
+    }
+
+    fn value(&self) -> &T {
+        &self.value
+    }
+}
+
+fn main() {
+    let size = Labelled { label: String::from("size"), value: 42 };
+    println!("{}", size.show());
+    println!("{}", size.value());
+}
+```
+
+`show` and `value` exist for every `Labelled<T>` whose `T` can be printed with `{:?}`. `value` returns a
+reference, `&T`: with `&self` a method only borrows the `Labelled`, so it cannot give the field itself
+away.
 
 Traits can be generic as well. The standard `From<T>` trait, for instance, converts from `T`:
 
