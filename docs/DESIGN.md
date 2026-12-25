@@ -741,7 +741,7 @@ them, and the ones that move or change something are off while Vim's keys are co
 - **Back in the code.** What gives the focus back to the editor goes through the editor (`giveFocus` in
   `lib/keep-focus.ts`): the palette, the feedback dialog and the start of a page. When only the element gets the
   focus, the browser puts its cursor at the start of the code, and a key pressed before the editor has corrected
-  that is typed there.
+  that is typed there. In WebKit `view.focus()` leaves it so too, and `takeFocus` in `editor/editor.ts` puts it right.
 - **Leaving the editor.** `Escape` then `Tab` (or `Shift-Tab`) moves focus out, CodeMirror's
   tab-focus escape. In Vim mode `Escape` in insert mode returns to normal mode; in normal mode
   `Escape` passes through and arms the escape, so from insert mode it is `Escape`, `Escape`,

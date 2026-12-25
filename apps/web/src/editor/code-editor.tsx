@@ -100,7 +100,7 @@ export const CodeEditor = ({
     const mode = latestKeymode.current(wantedKeys.current)
     const mounted = new EditorView({ state: editor.withKeymode(state, mode), parent: host.current })
     view.current = mounted
-    takesFocusBy(mounted.contentDOM, () => mounted.focus())
+    takesFocusBy(mounted.contentDOM, () => editor.takeFocus(mounted))
     if (session.takesFocus) mounted.focus()
     session.takesFocus = false
     if (isStart) startInCode()
