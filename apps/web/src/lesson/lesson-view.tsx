@@ -17,7 +17,10 @@ import { progressOf, statusWords } from "./status.tsx"
 import { TechnologyProvider } from "./technology.tsx"
 import type { Lesson } from "./use-lesson.ts"
 
-/** The heading of what is open now: where a new step begins, for eyes, keyboards and screen readers alike. */
+/**
+ * The heading of what is open now: where a new step begins, for eyes, keyboards and screen readers alike. The
+ * code of an exercise takes over from it when it is there (lib/page-start.ts).
+ */
 const useTitle = (id: StepId | null) => {
   const title = useRef<HTMLHeadingElement>(null)
   const shown = useRef(id)

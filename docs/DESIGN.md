@@ -677,6 +677,9 @@ them, and the ones that move or change something are off while Vim's keys are co
   `Escape` passes through and arms the escape, so from insert mode it is `Escape`, `Escape`,
   `Tab`. The editor's accessible description says so, and so does the list of keys in the settings. In
   standard mode a line in the editor says it too while the focus is there.
+- **Back and Forward.** `Alt+Left` and `Alt+Right` are the browser's on Windows and Linux, also with the focus
+  in the code, where an exercise begins. CodeMirror moves over a piece of syntax with them. It keeps them in
+  Vim's insert mode only, and on a Mac, where it uses `⌃ ←` and `⌃ →` for that.
 - **Search.** With Vim on, `/` is the only search. CodeMirror's panel does not open.
 - **The palette.** `Ctrl+K`, `⌘ K` on a Mac, opens the search for lessons and actions. The editor comes
   first: the page takes the key only when nothing in the editor has used it (`palette/palette.tsx` listens
@@ -816,7 +819,7 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   cut off, so the button says "Account" and the menu has the name.
 - **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
   takes no clicks, and the new page has the focus on its heading before it has finished fading
-  (`lib/page-start.ts`). There is none between the steps of a lesson: the learner is at work there, and an
+  (`lib/page-start.ts`). An exercise goes on from there into its code, see "The lesson". There is none between the steps of a lesson: the learner is at work there, and an
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
 
 ### The lesson
@@ -839,6 +842,13 @@ The line between the two is in the same place in all of them. A step that is onl
 - **The state of the steps** is held once, by `OpenLessonProvider` in the root route, above the header and the
   page (ADR 0008). The header's menu, the bottom bar and the step read it from there with `useOpenLesson`, so
   a passed check shows in all three at the same moment.
+- **Where a step begins** is decided in `lib/page-start.ts`: at its heading, or, in an exercise, in the code, so
+  that one can type at once. That holds from step to step, from page to page, from the palette and when the page
+  is loaded, but only where the code is in view beside the instructions (from 1100 px), can be changed, and is
+  used with a mouse: on a touch screen the keyboard would cover the task. The editor often arrives later than the
+  page. It takes the focus then only if that is still on nothing or on the heading, never from the palette, a
+  menu or anything else the learner has gone to. The heading is skipped, so the editor's accessible description
+  begins with the title of the step. Explainers and quizzes begin at their heading: there the text comes first.
 - **Panels** (`lib/panels.ts`, `components/ui/splitter.tsx`) are resized by mouse, finger, arrow keys, `Home`
   and `End`. A double click gives a panel its own size back, `Escape` ends a move, and the palette resets all
   of them. The size is a share of the room there is, kept in this browser only. A script in the head sets it

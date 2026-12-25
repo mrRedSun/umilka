@@ -487,6 +487,20 @@ describe("keys that Vim leaves alone", () => {
   })
 })
 
+describe("Back and Forward of the browser", () => {
+  it.each([
+    ["the standard keys", false, "", false],
+    ["normal mode", true, "", false],
+    ["visual mode", true, "v", false],
+    ["insert mode", true, "i", true],
+  ])("in %s", async (_name, vim, before, used) => {
+    await open("foo(b¦ar, 1)", { vim })
+    await keys(before)
+    for (const arrow of ["Alt+ArrowRight", "Alt+ArrowLeft"]) expect(await isUsed(arrow), arrow).toBe(used)
+    if (!used) expect(await shown()).toBe("foo(b¦ar, 1)")
+  })
+})
+
 describe("leaving the editor by keyboard", () => {
   const focused = () => page().evaluate(() => document.activeElement?.id)
   const between = () =>
