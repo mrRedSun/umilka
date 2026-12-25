@@ -99,26 +99,31 @@ it("goes on with a learner's job on the other worker when one stops, and uses th
   const { StartedAt } = JSON.parse(await docker(["inspect", `${app.project}-app-1`]))[0].State
 
   let expected = ["1 compiled"]
-  // Stopped by hand, and then without a warning.
-  for (const how of ["stop", "kill"]) {
+  // Stopped by hand, then without a warning, and then only the container that does the work.
+  for (const [how, ...services] of [
+    ["stop", "compiler", "jail"],
+    ["kill", "compiler", "jail"],
+    ["kill", "jail"],
+  ] as const) {
+    const what = [how, ...services].join(" ")
     const answer = send(slow())
     await expect
       .poll(() => docker(["top", `${compiler.project}-jail-1`]), { interval: 100 })
       .toContain("/opt/rust/bin/rustc")
     await sleep(500)
-    await first(how, "compiler", "jail")
-    expect(await answer, how).toMatch(/^200 .*Compiled/)
-    expect(await send(slow()), how).toMatch(/^200 .*Compiled/)
+    await first(how, ...services)
+    expect(await answer, what).toMatch(/^200 .*Compiled/)
+    expect(await send(slow()), what).toMatch(/^200 .*Compiled/)
     expected = [...expected, "1 lost", "2 compiled", "2 compiled"]
-    expect(await jobs(app), how).toEqual(expected)
+    expect(await jobs(app), what).toEqual(expected)
 
     const cameBack = (log: string) => log.match(/"message":"a compile worker is up".*?"worker":1/g)?.length ?? 0
     const before = cameBack(await app.logs())
     await first("up", "--detach", "--wait")
     await expect.poll(async () => cameBack(await app.logs()), { timeout: 35_000 }).toBe(before + 1)
-    expect(await send(slow()), how).toMatch(/^200 .*Compiled/)
+    expect(await send(slow()), what).toMatch(/^200 .*Compiled/)
     expected = [...expected, "1 compiled"]
-    expect(await jobs(app), how).toEqual(expected)
+    expect(await jobs(app), what).toEqual(expected)
   }
   // The app is the same process all the time.
   expect(JSON.parse(await docker(["inspect", `${app.project}-app-1`]))[0].State.StartedAt).toBe(StartedAt)

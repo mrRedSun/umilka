@@ -1,5 +1,6 @@
 /** The service's end of the socket, against the jail's API with a scripted jail behind it. */
 import { mkdtemp, rm } from "node:fs/promises"
+import { createServer, type Socket } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { SandboxFault } from "@workspace/compiler-protocol"
@@ -55,12 +56,40 @@ describe("SocketJail", () => {
     expect(answer._tag === "Exited" ? answer.wasm?.length : 0).toBe(wasm.length)
   })
 
-  it("passes the jail's own fault on, and calls silence a fault", async () => {
+  const run = Effect.flip(Jail.use((jail) => jail.run(job)))
+
+  it("passes the jail's own fault on", async () => {
     const fault = new SandboxFault({ detail: "disk" })
-    const run = Effect.flip(Jail.use((jail) => jail.run(job)))
-    expect(await ask(Effect.fail(fault), run)).toMatchObject({ detail: "disk" })
+    expect(await ask(Effect.fail(fault), run)).toMatchObject({ _tag: "SandboxFault", detail: "disk" })
+  })
+
+  const begun = "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 1000\r\n\r\n{"
+  it.each<[string, (socket: Socket) => void]>([
+    ["closes the connection", (socket) => socket.end()],
+    ["resets the connection", (socket) => socket.destroy()],
+    ["breaks off in its answer", (socket) => socket.write(begun, () => socket.destroy())],
+    // What boundedServer answers to a job that it interrupts because it is stopped.
+    ["stops", (socket) => socket.end("HTTP/1.1 503 Service Unavailable\r\ncontent-length: 0\r\n\r\n")],
+  ])("calls a jail lost that %s", async (_name, end) => {
+    const directory = await mkdtemp(join(tmpdir(), "socket-jail-"))
+    const path = join(directory, "jail.sock")
+    const jail = createServer((socket) => socket.on("error", () => {}).once("data", () => end(socket)))
+    await new Promise<void>((resolve) => jail.listen(path, resolve))
+    try {
+      const lost = await Effect.runPromise(Effect.provide(run, SocketJail("nsjail", path)))
+      expect(lost).toMatchObject({ _tag: "JailLost", detail: "the nsjail jail did not answer" })
+    } finally {
+      jail.close()
+      await rm(directory, { recursive: true })
+    }
+  })
+
+  it("calls a jail lost that is not there", async () => {
     const nobody = Effect.provide(run, SocketJail("nsjail", "/does/not/exist.sock"))
-    expect(await Effect.runPromise(nobody)).toMatchObject({ detail: "the nsjail jail did not answer" })
+    expect(await Effect.runPromise(nobody)).toMatchObject({
+      _tag: "JailLost",
+      detail: "the nsjail jail did not answer",
+    })
   })
 
   it("finds no nsjail where a dev jail answers, for a job and for its health", async () => {
@@ -68,6 +97,7 @@ describe("SocketJail", () => {
     const kinds = { wanted: "nsjail", there: "dev" } as const
     for (const use of [Jail.use((jail) => jail.run(job)), Jail.use((jail) => jail.ready)]) {
       expect(await ask(answer, Effect.flip(use as Effect.Effect<unknown, SandboxFault, Jail>), kinds)).toMatchObject({
+        _tag: "SandboxFault",
         detail: "the nsjail jail did not answer",
       })
     }

@@ -62,7 +62,7 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | `packages/domain` | domain | Ids, code and check types, the Doc tree, the course model and bundle schema, the step-kind contract and registry, the three kinds, progress rules, the execution contract, `Principal`, the `Technology` interface. Pure: Effect and Schema only, no I/O. |
 | `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`, `AccountsOwner`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
 | `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile workers (their client, and which of them is up), rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
-| `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
+| `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health, and when a request counts as lost. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
 | `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading), its browser facet (`./client`: CodeMirror mode, runtime) and its grammar for the server (`./parser`). |
 | `packages/content` | build time | The content compiler, lock rules, NOTICE generation, the content CLI. |
@@ -92,6 +92,8 @@ lists the outside modules that brand, domain, app, compiler-protocol, runner and
 import; the domain and application layers may import `effect` and nothing else. The four files of
 the application that handle passwords, tokens and codes may also import `effect/crypto` and
 `effect/encoding`, which are interfaces and arithmetic: infra provides what runs them.
+`compiler-protocol` describes its API with `effect/http-api`, and only its `src/loss.ts` may import
+`effect/http`: the app and the service both have to tell a lost connection from an answer.
 
 ## Layering
 
@@ -266,7 +268,7 @@ reasons and the rules. What a learner and the operator see when something fails:
 | What happens | The job | The learner |
 | --- | --- | --- |
 | a worker is away before the job | goes to another one | notices nothing |
-| it is lost during the job | goes once to another one, or to the same one if that is back within 10 s | waits longer |
+| it, or only its jail, is lost during the job | goes once to another one, or to the same one if that is back within 10 s | waits longer |
 | it is lost a second time during the same job | ends | "The compiler does not answer. Your code is saved." |
 | it answers: compiled, compile error, a limit, a fault | is never repeated | gets that answer |
 | it has the job for longer than `COMPILE_TIMEOUT_MS` | is ended | "The compiler took too long to answer." |
