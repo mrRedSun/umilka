@@ -364,19 +364,20 @@
 .course-cards:not(.is-few) {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
 }
-/* Only a few: they fill the width, and a high window makes their cloth higher. */
+/* Only a few (.is-few) fill the width, and where they are the page a high window makes their cloth higher.
+   `--above` is what else stands over them. */
 @media (min-width: 48rem) {
-  .is-few {
-    --cloth: clamp(9rem, 22dvh, 16rem);
-    --card: clamp(24rem, 100dvh - 21rem, 46rem);
+  .fills-window {
+    --cloth: clamp(9rem, 22dvh - var(--above, 0rem) / 3, 16rem);
+    --card: clamp(24rem, 100dvh - 21rem - var(--above, 0rem), 46rem);
   }
-  .is-few:has(> :only-child) {
-    --cloth: clamp(9rem, 34dvh, 26rem);
+  .fills-window:has(> :only-child) {
+    --cloth: clamp(9rem, 34dvh - var(--above, 0rem) / 3, 26rem);
   }
 }
 @media (min-width: 64rem) {
-  .is-few {
-    --cloth: clamp(9rem, 100dvh - 40rem, 34rem);
+  .fills-window {
+    --cloth: clamp(9rem, 100dvh - 40rem - var(--above, 0rem), 34rem);
   }
 }
 
@@ -389,7 +390,8 @@
   border-radius: 14px;
   isolation: isolate;
 }
-.course-card-inside {
+.course-card-inside,
+.my-course {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -398,7 +400,8 @@
   border-radius: 14px;
   transition: border-color 120ms;
 }
-.course-card-cloth {
+.course-card-cloth,
+.my-course-cloth {
   position: relative;
   flex: none;
   height: var(--cloth, 7.5rem);
@@ -496,6 +499,24 @@
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+/* A course of the learner's own on Home (home/my-courses.tsx): the card above, in one row. */
+.my-course {
+  flex-direction: row;
+}
+.my-course-cloth {
+  height: 100%;
+}
+/* Its key works while the focus is in the list, and only then is it shown. */
+.my-course-key {
+  position: absolute;
+  inset: 0.5rem auto auto 0.5rem;
+  color: var(--foreground);
+  visibility: hidden;
+}
+.my-courses:has(:focus-visible) .my-course-key {
+  visibility: visible;
 }
 
 /* A row of a list with one link in it, which is as wide as the row. */

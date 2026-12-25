@@ -5,7 +5,7 @@
  */
 import { Link, useNavigate } from "@tanstack/react-router"
 import type { CourseListing } from "@workspace/app"
-import { ArrowRight, CircleDashed } from "lucide-react"
+import { CircleDashed } from "lucide-react"
 import { type ReactNode, useId, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Notice } from "../components/notice.tsx"
@@ -15,6 +15,7 @@ import { ActionButton } from "../components/ui/action-button.tsx"
 import { type ButtonVariant, buttonVariants } from "../components/ui/button.tsx"
 import { cn } from "../lib/cn.ts"
 import { plural } from "../lib/plural.ts"
+import { IntoCourse } from "./go-on-link.tsx"
 import { Ornament } from "./ornament.tsx"
 import { startCourse } from "./start-course.ts"
 import { duration, placeWords, type Standing, standingOf, standingWords, tallyWords } from "./words.ts"
@@ -22,7 +23,7 @@ import { duration, placeWords, type Standing, standingOf, standingWords, tallyWo
 type Own = NonNullable<CourseListing["progress"]>
 
 /** What the learner has joined has the colour of its state. The others are cloth nobody has sewn on yet. */
-const cloths: Readonly<Record<Standing, string>> = {
+export const cloths: Readonly<Record<Standing, string>> = {
   "not-joined": "bg-muted",
   "not-started": "on-current",
   "in-progress": "on-current",
@@ -82,7 +83,7 @@ const icons: Readonly<Record<Exclude<Standing, "not-joined">, Progress>> = {
 }
 
 /** An icon and a word, each standing with its own. */
-const StandingOf = ({ standing, tally }: { readonly standing: Standing; readonly tally: Own["tally"] }) => {
+export const StandingOf = ({ standing, tally }: { readonly standing: Standing; readonly tally: Own["tally"] }) => {
   const words = standingWords[standing](tally)
   return standing === "not-joined" ? (
     <span className="inline-flex items-center gap-2 text-muted-foreground">
@@ -146,39 +147,11 @@ const Next = ({
         {tallyWords(tally)}
       </Stitches>
       {resume === null ? (
-        <Foot
-          action={
-            <Link
-              to="/learn/$courseId/$lessonId"
-              params={{ courseId: course.id, lessonId: course.firstLesson }}
-              className={buttonVariants({ variant, className: above })}
-            >
-              <span>
-                Go over it again
-                <Of course={course} />
-              </span>
-            </Link>
-          }
-        >
+        <Foot action={<IntoCourse course={{ ...course, tally, resume }} variant={variant} className={above} />}>
           <p className="text-muted-foreground">Every lesson stays open.</p>
         </Foot>
       ) : (
-        <Foot
-          action={
-            <Link
-              to="/learn/$courseId/$lessonId"
-              params={{ courseId: course.id, lessonId: resume.lessonId }}
-              search={{ step: resume.stepId }}
-              className={buttonVariants({ variant, className: above })}
-            >
-              <span>
-                {standing === "not-started" ? "Start course" : "Continue"}
-                <Of course={course} />
-              </span>
-              <ArrowRight aria-hidden="true" className="size-[1.125em]" />
-            </Link>
-          }
-        >
+        <Foot action={<IntoCourse course={{ ...course, tally, resume }} variant={variant} className={above} />}>
           <p className="text-muted-foreground">
             {standing === "not-started" ? "First" : "Next"}: {placeWords(resume)}
           </p>
