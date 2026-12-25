@@ -3,6 +3,7 @@ import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
 import { catalogDir, exercise, lessons, setVim, step, useApp } from "./app.ts"
+import { boxOf, overflow } from "./boxes.ts"
 import { finishSteps } from "./courses.ts"
 import { answers, right } from "./programs.ts"
 
@@ -223,6 +224,44 @@ describe("a quiz with several questions", () => {
     await at(page, "types-and-values/values-quiz")
     await page.keyboard.press(next)
     await at(page, "types-and-values/hello-world")
+  })
+})
+
+describe("a step that is only text", () => {
+  it("takes both keys as soon as it has opened, and after the page was scrolled", async () => {
+    const { page } = await app.visit(step("values", "values"), { viewport: { width: 1440, height: 500 } })
+    const onward = page.getByRole("button", { name: "Continue" })
+    /** Opened, and nothing pressed or clicked in it yet. */
+    const opened = async () => {
+      await at(page, "types-and-values/values")
+      await page.locator(".article").waitFor()
+      await expect.poll(() => onward.isEnabled()).toBe(true)
+    }
+    for (const [combination, place] of [
+      [next, "values-quiz"],
+      [back, "make-it-mutable"],
+    ] as const) {
+      await opened()
+      await page.keyboard.press(combination)
+      await at(page, `types-and-values/${place}`)
+      await page.goto(`${app.server().origin}${step("values", "values")}`)
+    }
+    await opened()
+    await page.keyboard.press("End")
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0)
+    await page.keyboard.press(next)
+    await at(page, "types-and-values/values-quiz")
+  })
+
+  it("has a bottom bar that fits a phone, without the key", async () => {
+    const { page } = await app.visit(step("values", "values"), { viewport: { width: 390, height: 844 } })
+    const onward = page.getByRole("button", { name: "Continue" })
+    await expect.poll(() => onward.isEnabled()).toBe(true)
+    expect(await onward.locator("kbd").isVisible()).toBe(false)
+    expect(await overflow(page)).toBe(0)
+    const box = await boxOf(onward)
+    expect(box.right).toBeLessThanOrEqual(390)
+    expect(box.height).toBeLessThanOrEqual(48)
   })
 })
 
