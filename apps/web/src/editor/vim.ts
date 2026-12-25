@@ -115,6 +115,17 @@ class Editor {
       scrollTo(x, y)
     }
 
+    // Both read where the text is and then ask about a character. A round of measuring that is due would come
+    // between the two and play a slide again, and WebKit then answers them for different moments.
+    const measureFirst =
+      <A extends Array<unknown>, R>(read: (...args: A) => R) =>
+      (...args: A): R => {
+        view.coordsAtPos(0)
+        return read(...args)
+      }
+    cm.charCoords = measureFirst(cm.charCoords.bind(cm))
+    cm.coordsChar = measureFirst(cm.coordsChar.bind(cm))
+
     cm.on("vim-mode-change", () => modeChanged(view))
     for (const event of ["vim-mode-change", "dialog"]) cm.on(event, this.sync)
     // The second is for `:` commands, which end without a key in the editor.
