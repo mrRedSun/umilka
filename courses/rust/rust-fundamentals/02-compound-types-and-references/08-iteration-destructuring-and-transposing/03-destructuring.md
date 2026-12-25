@@ -25,9 +25,9 @@ fn main() {
 }
 ```
 
-`let (left, middle, right) = seq;` gives each part of the tuple its own variable. The pattern is
-_irrefutable_: the compiler can see that the value always has this shape. A plain variable name
-is an irrefutable pattern too, which is why `let x = 5;` is a pattern as well.
+`let (left, middle, right) = seq;` gives each part of the tuple its own variable. What stands between
+`let` and `=` is a _pattern_: it has the shape of the value, with names in the places of its parts. The
+plain name in `let x = 5;` is a pattern too, the simplest one.
 
 Change the pattern to `(left, right)` and press **Run**: the compiler says the shapes do not
 match. Patterns can also choose between values, which a later module covers.

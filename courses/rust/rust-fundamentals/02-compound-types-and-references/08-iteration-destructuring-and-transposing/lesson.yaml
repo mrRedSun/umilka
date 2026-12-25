@@ -10,17 +10,19 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [array-iteration]
-    changes: The note on the assertion macros became prose.
+    changes: The note on the assertion macros became prose; added `!=`.
   - path: src/tuples-and-arrays/destructuring.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [destructuring]
-    changes: Instructor notes on irrefutable patterns became prose.
+    changes: Instructor notes became prose that says what a pattern is, without the word irrefutable.
   - path: src/tuples-and-arrays/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [transpose]
-    changes: The diagram became a text block; added checks, including one that is not symmetric, and hints.
+    changes: >-
+      The diagram became a text block; the question about the type is answered, with the shorthand for
+      nested arrays; added checks, including one that is not symmetric, and hints.
   - path: src/tuples-and-arrays/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
