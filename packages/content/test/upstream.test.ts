@@ -1,12 +1,14 @@
 /** `content upstream`, offline, against pages recorded from the pinned commit. */
 import { readdirSync, readFileSync } from "node:fs"
+import { createServer } from "node:http"
+import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "@effect/vitest"
 import { Clock, Effect, Fiber, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { runCli } from "../src/cli.ts"
-import { UpstreamFetch, UpstreamUnreachable } from "../src/upstream.ts"
+import { UpstreamFetch, UpstreamFetchLive, UpstreamUnreachable } from "../src/upstream.ts"
 import {
   adaptedBlock,
   cli,
@@ -262,5 +264,43 @@ describe("upstream", () => {
       const result = yield* cli(repository({ [`${courseDir}/course.yaml`]: other }), ["upstream"], pages)
       expect(result.stderr).toContain("upstream can only check a source on https://github.com/<owner>/<repo>")
     }),
+  )
+})
+
+/** A server on this machine, gone again with the test. */
+const local = Effect.acquireRelease(
+  Effect.callback<{ readonly url: string; readonly close: () => void }>((resume) => {
+    const server = createServer((request, response) => {
+      if (request.url === "/moved") response.writeHead(301, { location: "/page" }).end()
+      else if (request.url === "/busy") response.writeHead(429, { "retry-after": "7" }).end()
+      else response.end(request.url === "/large" ? "x".repeat(1024 * 1024 + 1) : "the page")
+    })
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as AddressInfo // a TCP server has an address object, not a pipe name
+      resume(Effect.succeed({ url: `http://127.0.0.1:${port}`, close: () => server.close() }))
+    })
+  }),
+  (server) => Effect.sync(server.close),
+)
+
+describe("the fetch from upstream", () => {
+  it.live("gives the answer as it is, a redirect included", () =>
+    Effect.gen(function* () {
+      const { url } = yield* local
+      const { get } = yield* UpstreamFetch
+      expect(yield* get(`${url}/page`)).toEqual({ status: 200, text: "the page" })
+      expect(yield* get(`${url}/moved`)).toEqual({ status: 301, text: "" })
+      expect(yield* get(`${url}/busy`)).toEqual({ status: 429, text: "", retryAfter: "7" })
+    }).pipe(Effect.provide(UpstreamFetchLive)),
+  )
+
+  it.live("tells a page that is too large from a server that is not there", () =>
+    Effect.gen(function* () {
+      const { url } = yield* local
+      const { get } = yield* UpstreamFetch
+      expect(yield* Effect.flip(get(`${url}/large`))).toMatchObject({ reason: "too-large" })
+      // Port 1 is never listened on here.
+      expect(yield* Effect.flip(get("http://127.0.0.1:1/"))).toMatchObject({ reason: "no-answer" })
+    }).pipe(Effect.provide(UpstreamFetchLive)),
   )
 })
