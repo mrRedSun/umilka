@@ -54,11 +54,11 @@ questions:
       - id: a
         text: Change `a` through `x`
         feedback: "`&i32` is a shared reference, so it only reads. That would need `&mut i32`."
+      - id: c
+        text: Point `x` at another `i32`
       - id: b
         text: Both
         feedback: The `mut` belongs to the variable `x`, not to the reference.
-      - id: c
-        text: Point `x` at another `i32`
     answer: c
     explanation: |
       `let mut x: &i32` makes the variable `x` mutable, so `x = &b;` is allowed. The reference is

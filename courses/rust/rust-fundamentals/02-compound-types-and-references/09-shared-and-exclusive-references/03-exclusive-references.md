@@ -28,19 +28,29 @@ With an exclusive reference as its parameter, a function can change a variable o
 
 ```rust,editable
 # // Original to this course.
+fn show(score: &i32) {
+    println!("score: {score}");
+}
+
 fn start_over(score: &mut i32) {
+    show(score);
     *score = 0;
 }
 
 fn main() {
     let mut score = 70;
     start_over(&mut score);
-    println!("score: {score}");
+    show(&score);
 }
 ```
 
 If the parameter were a plain `i32`, the function would get a copy of the number, and `score` in `main`
 would stay 70. The same goes for an array of numbers.
+
+`show` takes a shared reference, and `start_over` hands it the exclusive one. That is allowed: where a
+`&i32` is expected, a `&mut i32` will do, since whoever may change a value may also read it. It does not
+work the other way round. Nor does it break the rule above, because `start_over` does not use its own
+reference until `show` is done.
 
 Mind where `mut` goes. `let mut x_coord: &i32` is a shared reference that can be pointed at
 something else, while `let x_coord: &mut i32` is an exclusive reference through which the value
