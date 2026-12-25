@@ -44,6 +44,24 @@ quiz; an explainer is not.
 Errors fail `validate` and the build. Warnings are printed; they fail CI only for courses
 that opt in with `--deny-warnings` (the Rust course does, once phase 9 starts).
 
+### Teach before you ask
+
+An exercise or a question asks only for what an earlier step has taught, or the exercise's own
+background. This goes for syntax, names from the standard library, ideas, words in the task, and
+starter code that the learner has to understand. The learner can program, and has never seen Rust, C++
+or a compiler's terms.
+
+- Teaching is a sentence that says what a thing is, and an example that shows how it is written. The
+  exercise then asks for something slightly different, so that copying the example is not enough.
+- What stands only in a hint, the solution, "More to explore" or a later step is not taught. A compiler
+  message counts only when the exercise is about reading it, and says so.
+- Say in plain words what a term means for somebody who writes programs, or leave it out.
+
+To check it, solve each exercise from its starter and answer each question with nothing but the steps
+before it. Write down all that you needed, and beside it the step that teaches it. A line without a
+step is a gap. No command finds these gaps, so do it for every practice step you add or change, and for
+the later ones when you take something out of an explainer.
+
 ### Small exercises
 
 Practice steps are small: one idea, two to five minutes. They are ordinary exercises; the
