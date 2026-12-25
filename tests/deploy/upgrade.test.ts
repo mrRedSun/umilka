@@ -2,10 +2,13 @@
 import { afterAll, beforeAll, expect, inject, it } from "vitest"
 import { docker } from "../support/sandbox.ts"
 import { begin, goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { buildNext } from "./setup.ts"
 import { makeStack } from "./stack.ts"
 
 const stack = makeStack()
 beforeAll(() => stack.up())
+// setup.ts removes it with the others.
+beforeAll(() => buildNext(inject("surroundings").images.next), 120_000)
 afterAll(() => stack.remove())
 
 const migrations = async (): Promise<ReadonlyArray<string>> =>
