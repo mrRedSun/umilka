@@ -34,7 +34,8 @@ const focused = (page: Page) =>
     const { activeElement } = document
     if (activeElement === null || activeElement === document.body) return "nothing"
     if (activeElement.closest("[data-start] .cm-content") !== null) return "code"
-    const copy = activeElement.cloneNode(true) as Element
+    const copy = activeElement.cloneNode(true)
+    if (!(copy instanceof Element)) return "nothing"
     for (const keys of copy.querySelectorAll(".key-hint, kbd")) keys.remove()
     return copy.getAttribute("aria-label") ?? copy.textContent?.trim() ?? ""
   })
