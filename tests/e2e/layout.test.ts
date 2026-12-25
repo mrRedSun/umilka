@@ -1,4 +1,5 @@
 /** An exercise in the frame of a lesson: where its parts are at every width, and what they show in every state. */
+import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { exercise, setVim, step, useApp } from "./app.ts"
 import { boxesOf, boxOf, overflow, whenQuiet } from "./boxes.ts"
@@ -184,15 +185,20 @@ describe("the licence lines", () => {
     await visit.page.waitForLoadState("networkidle")
     return visit
   }
+  /** By its name: the task of an exercise can show a program too, above the learner's own. */
+  const editorOf = (page: Page, name: string) =>
+    page.locator(".cm-editor").filter({ has: page.getByRole("textbox", { name, exact: true }) })
 
   it("are folded as Licence, N lines on exercises, examples, quizzes and solutions, and nothing else is folded", async () => {
-    for (const [path, first] of [
-      [fibonacci, "Licence, 19 lines"],
-      [step("values", "variables"), "Licence, 3 lines"],
-      [step("arithmetic", "arithmetic"), "Licence, 3 lines"],
+    for (const [path, name, first] of [
+      [fibonacci, "main.rs", "Licence, 19 lines"],
+      [step("values", "variables"), "Code", "Licence, 3 lines"],
+      [step("arithmetic", "arithmetic"), "Code of example 1", "Licence, 3 lines"],
     ] as const) {
       const { page } = await loaded(path)
-      expect(await page.locator(".cm-line").first().innerText(), path).toBe(first)
+      const editor = editorOf(page, name)
+      expect(await editor.locator(".cm-line").first().innerText(), path).toBe(first)
+      expect(await editor.locator(".cm-foldPlaceholder").count(), path).toBe(1)
       expect(await page.getByText(/\d+ lines? folded/).count(), path).toBe(0)
     }
 
@@ -205,11 +211,16 @@ describe("the licence lines", () => {
 
     // Original exercise without a licence has nothing folded.
     const { page: original } = await loaded(step("values", "two-lines"))
-    expect(await original.locator(".cm-line").first().innerText()).toBe("fn main() {")
+    expect(await editorOf(original, "main.rs").locator(".cm-line").first().innerText()).toBe("fn main() {")
     expect(await original.locator(".cm-foldPlaceholder").count()).toBe(0)
 
-    // Revealed solution folds only its licence.
+    // One-line origin note of the program in a task stays open.
     const { page: solutionPage } = await loaded(fibonacci)
+    const inTask = editorOf(solutionPage, "Code")
+    expect(await inTask.locator(".cm-line").first().innerText()).toBe("// Original to this course.")
+    expect(await inTask.locator(".cm-foldPlaceholder").count()).toBe(0)
+
+    // Revealed solution folds only its licence.
     await solutionPage.getByRole("button", { name: "Show the solution" }).click()
     await solutionPage.getByRole("alertdialog").getByRole("button", { name: "Show the solution" }).click()
     const solution = solutionPage.locator(".given").last()
@@ -255,7 +266,7 @@ describe("the licence lines", () => {
       expect(await before.getByText(/\d+ lines? folded/).count(), path).toBe(0)
 
       const { page: after } = await loaded(path)
-      const scroller = after.locator(".cm-scroller").first()
+      const scroller = editorOf(after, label).locator(".cm-scroller")
       const editorMetrics = await scroller.evaluate((element) => {
         const rows = [...element.querySelectorAll(".cm-line")].map((line) => line.textContent ?? "")
         const { height } = element.getBoundingClientRect()
