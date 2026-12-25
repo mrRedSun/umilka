@@ -10,7 +10,9 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [named-structs, add-a-field]
-    changes: Instructor notes became prose; the `Person` example became an exercise that adds a field.
+    changes: >-
+      Instructor notes became prose, with the parts of a struct in plain words; the `Person` example
+      became an exercise that adds a field.
   - path: src/user-defined-types/tuple-structs.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
@@ -25,5 +27,7 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [enums]
-    changes: Instructor notes shortened into prose.
+    changes: >-
+      Instructor notes shortened into prose; added variants with several values, and what `{:?}`
+      prints.
 # Original to this course: traffic-light.

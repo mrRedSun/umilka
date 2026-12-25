@@ -4,7 +4,7 @@ kind: explainer
 title: Named structs
 ---
 
-Like C and C++, Rust has custom structs:
+A _struct_ is a type that you make yourself. It puts several values together, and gives each a name:
 
 ```rust,editable
 # // Copyright 2023 Google LLC
@@ -37,7 +37,9 @@ fn main() {
 }
 ```
 
-A struct needs no `typedef`, as in C, and there is no inheritance between structs, as in C++.
+`struct Person { ... }` makes the type. The values in it are its _fields_, each a name, a colon and a
+type. `Person { name: ..., age: 27 }` makes one person, and has to give every field a value.
+`person.name` reads a field, also when `person` is a reference, and `peter.age = 28` changes one.
+
 When variables already have the names of the fields, `Person { name, age }` is short for
-`Person { name: name, age: age }`. Fields have no default values; a later module shows the
-`Default` trait, which provides them.
+`Person { name: name, age: age }`.

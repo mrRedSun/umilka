@@ -4,7 +4,7 @@ kind: explainer
 title: Enums
 ---
 
-The `enum` keyword makes a type with a few different variants:
+An _enum_ is a type whose values are one of a few kinds, called _variants_, which you list:
 
 ```rust,editable
 # // Copyright 2023 Google LLC
@@ -32,11 +32,13 @@ fn main() {
 ```
 
 `Direction` is a type with two values, `Direction::Left` and `Direction::Right`. `PlayerMove` has
-three variants, and two of them carry data. Along with that data, Rust stores which variant a
-value is, so that it can tell at run time. `#[derive(Debug)]` lets `{:?}` print a value.
+three variants, and two of them carry data. Like a struct, a variant can have no fields, unnamed fields
+or named fields. There can be several unnamed ones: a variant `Jump(Direction, u32)` would carry a
+direction and a number. And as `Run` shows, what a variant carries can be an enum again. Such a value is
+made from the inside out: `PlayerMove::Run(Direction::Left)`.
 
-Like structs, a variant can have no fields, unnamed fields or named fields. Several separate
-structs could hold the same data, but they would not be one type, as the variants of an enum are.
+`#[derive(Debug)]` above a type lets `{:?}` print its values. It prints the variant with what it
+carries, and leaves out the name of the enum: here, `Run(Left)`.
 
 `match` chooses by variant, as it chose by number in the first module:
 `match direction { Direction::Left => ..., Direction::Right => ... }`.
