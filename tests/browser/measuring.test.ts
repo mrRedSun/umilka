@@ -23,27 +23,30 @@ describe("in a part of the page that moves", () => {
     await open("fn main() {\n    let count = 1;\n}\n", { vim: false, height: 250 })
     const { places, startsKept, times } = await page().evaluate(async (from) => {
       const view = api.view("main.rs")
-      const host = view.dom.parentElement as HTMLElement
+      const host = view.dom.parentElement
+      if (host === null) throw new Error("the editor is not in the page")
       // Between whole pixels, as in the page.
       Object.assign(host.style, { position: "absolute", left: "24.4px", width: "454.4px" })
       const animation = host.animate([from, { opacity: 1, translate: "none", scale: "none" }], 1_000)
       await animation.ready
       const start = animation.startTime
-      const seen = { places: new Set<string>(), startsKept: true, times: [] as Array<number> }
+      const places = new Set<string>()
+      const times: Array<number> = []
+      let startsKept = true
       while (animation.playState === "running" && Number(animation.currentTime) < 800) {
-        view.dispatch({ selection: { anchor: seen.times.length % 10 }, scrollIntoView: true })
+        view.dispatch({ selection: { anchor: times.length % 10 }, scrollIntoView: true })
         view.requestMeasure({
           read: () => {
             const { left, width } = host.getBoundingClientRect()
-            seen.places.add(JSON.stringify([left, width]))
+            places.add(JSON.stringify([left, width]))
           },
         })
         await new Promise(requestAnimationFrame)
         // One that stands still has none. Firefox keeps the time in steps of 0.02 ms.
-        seen.startsKept &&= animation.startTime !== null && Math.abs(Number(animation.startTime) - Number(start)) < 1
-        seen.times.push(Number(animation.currentTime))
+        startsKept &&= animation.startTime !== null && Math.abs(Number(animation.startTime) - Number(start)) < 1
+        times.push(Number(animation.currentTime))
       }
-      return { ...seen, places: seen.places.size }
+      return { places: places.size, startsKept, times }
     }, from)
     // It went on all the while, along the same way as without an editor in it.
     expect(startsKept).toBe(true)
