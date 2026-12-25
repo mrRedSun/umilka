@@ -7,7 +7,8 @@ it ([DEPLOY.md](DEPLOY.md)) and decides what the scan may let through.
 
 ## Make a release
 
-On an up-to-date `main` whose CI has passed:
+First [try the upgrade](#try-the-upgrade) from the last release. Then, on an up-to-date `main` whose CI has
+passed:
 
 ```sh
 pnpm release 0.1.0
@@ -34,6 +35,37 @@ publish it. The draft holds
 - what an operator has to do by hand: changed files under `deploy/`, new database migrations;
 - the pull requests since the last release;
 - the vulnerabilities somebody accepted, with the reason and the last day.
+
+## Try the upgrade
+
+Before each release, on the commit that is to be released, and again whenever `main` has moved on before the
+tag. CI does not run it, because the images of the last release are in the private registry. With them on your
+machine, here for 0.4.0:
+
+```sh
+docker pull ghcr.io/mrredsun/umilka-app:0.4.0
+docker pull ghcr.io/mrredsun/umilka-compiler:0.4.0
+OLD_APP_IMAGE=ghcr.io/mrredsun/umilka-app:0.4.0 \
+OLD_COMPILER_IMAGE=ghcr.io/mrredsun/umilka-compiler:0.4.0 pnpm check:upgrade
+```
+
+It builds the new images from your checkout and removes them again. To try finished ones instead, name them in
+`NEW_APP_IMAGE` and `NEW_COMPILER_IMAGE`, both, with the checkout at their commit. It needs what
+`pnpm check:deploy` needs except systemd, and the tag of the old release (`git fetch --tags`). It takes about a
+minute, and a few more when the images are not in Docker's cache.
+
+[The check](../tests/deploy/from-release/upgrade.test.ts) starts the old release with the files under `deploy/`
+from its tag, the compile worker on a machine of its own. A learner finishes an exercise and a quiz, leaves
+four exercises typed but not checked, and turns Vim mode on. Then it makes a backup, upgrades the compile
+worker and then the app as [OPERATIONS.md](OPERATIONS.md#upgrade) says, and goes back: the app first, then the
+worker. After each change of the app and at the end, the learner is still signed in, has the same progress,
+drafts and Vim mode, and can go on. No row of the database may be gone or changed, the old release's
+migrations must begin the new list, and the upgraded schema must be that of a new installation.
+
+It does not try a restore of the copy, the compiler on the app's machine, the backup units, a course bundle
+of your own, a page that was left open during the upgrade, or a step back over more than one release. It does
+the old release's lessons with the answers of your checkout, so a change to the two sample lessons since then
+can make it fail before anything is upgraded.
 
 ## What happens after the tag
 

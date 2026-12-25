@@ -20,6 +20,7 @@
     "check:nsjail": "TEST_JAIL=nsjail vitest run --config tests/sandbox/vitest.config.ts",
     "check:e2e": "vitest run --config tests/e2e/vitest.config.ts",
     "check:deploy": "vitest run --config tests/deploy/vitest.config.ts",
+    "check:upgrade": "vitest run --config tests/deploy/from-release/vitest.config.ts",
     "check:release": "vitest run --config tests/release/vitest.config.ts",
     "release": "node tools/release/release.ts",
     "check:browser": "vitest run --config tests/browser/vitest.config.ts",
