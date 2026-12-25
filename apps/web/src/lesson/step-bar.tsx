@@ -62,7 +62,8 @@ export const OnwardButton = ({
   return (
     <Button {...button} className="max-sm:px-4" {...(keyed && { "aria-keyshortcuts": ariaKeys("next", keyboard) })}>
       <Onward>{children}</Onward>
-      {keyed && <KeyHint of="next" />}
+      {/* Narrower than this, the key would push a long lesson's steps into what stands beside them. */}
+      {keyed && <KeyHint of="next" className="max-lg:hidden" />}
     </Button>
   )
 }

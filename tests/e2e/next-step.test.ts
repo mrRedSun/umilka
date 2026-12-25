@@ -353,8 +353,11 @@ describe("the key is shown", () => {
     }
     await page.keyboard.press("Escape")
 
-    await page.setViewportSize({ width: 390, height: 844 })
-    expect(await onward.locator("kbd").isVisible()).toBe(false)
+    // In a narrow window the bar has no room for it, and on a phone no button shows a key.
+    for (const width of [900, 390]) {
+      await page.setViewportSize({ width, height: 844 })
+      expect(await onward.locator("kbd").isVisible()).toBe(false)
+    }
   })
 
   it("on the way on from the end of a lesson", async () => {
