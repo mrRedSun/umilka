@@ -28,8 +28,12 @@ const advice: Record<Engine, ReadonlyArray<string>> = {
     // The tests' identity provider sends the browser on at once, so nobody has ever used its page.
     "has been classified as a bounce tracker",
   ],
-  // The pages send Cross-Origin-Opener-Policy alone: nothing here needs isolation.
-  webkit: ["This document is not cross-origin isolated"],
+  webkit: [
+    // The pages send Cross-Origin-Opener-Policy alone: nothing here needs isolation.
+    "This document is not cross-origin isolated",
+    // A test held the page's code back, or left the page, so what was fetched ahead was never run.
+    "was preloaded using link preload but not used within a few seconds",
+  ],
 }
 export const isAdvice = (complaint: string) => advice[engine].some((sentence) => complaint.includes(sentence))
 

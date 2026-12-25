@@ -945,6 +945,8 @@ body:has(> .lesson) {
   }
   .turns-done::before {
     content: none;
+    /* WebKit would run it on what is not there. */
+    animation: none;
   }
   .slides-in :is(.question, .answers h2, .choice) {
     animation: appear 120ms linear;
