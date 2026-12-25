@@ -16,7 +16,7 @@
 // src/tuples-and-arrays/exercise.md builds from this file, written out as one plain file with the
 // mdbook include directives expanded and the hidden header lines replaced by this header; the
 // clippy attribute is removed, and `todo!` names `matrix`, which otherwise gives a warning on
-// every Run.
+// every Run; the comment about rustfmt became one about the row.
 
 fn transpose(matrix: [[i32; 3]; 3]) -> [[i32; 3]; 3] {
     todo!("Transpose {matrix:?}")
@@ -24,7 +24,7 @@ fn transpose(matrix: [[i32; 3]; 3]) -> [[i32; 3]; 3] {
 
 fn main() {
     let matrix = [
-        [101, 102, 103], // <-- the comment makes rustfmt add a newline
+        [101, 102, 103], // the first row
         [201, 202, 203],
         [301, 302, 303],
     ];
