@@ -12,7 +12,7 @@ import { heading } from "../../e2e/accounts.ts"
 import { exercise, live, savedFilesAreIn, step } from "../../e2e/app.ts"
 import { right } from "../../e2e/programs.ts"
 import { docker } from "../../support/sandbox.ts"
-import { doStep, goOn, inviteLearner, progress, setUpAdmin } from "../learner.ts"
+import { goOn, inviteLearner, progress, setUpAdmin, solveStep } from "../learner.ts"
 import { makeStack, type Stack } from "../stack.ts"
 
 const { images, compiler: machine } = inject("surroundings")
@@ -147,12 +147,16 @@ const checkDraft = async (page: Page, draft: Draft) => {
 
 /** The learner's work on the old version. */
 const work = async (page: Page) => {
-  await page.goto(step("values", "two-lines"))
-  await live(page)
-  await doStep(page)
-  await page.goto(step("values", "values-quiz"))
-  await live(page)
-  await doStep(page)
+  for (const [index, id] of ["two-lines", "values-quiz"].entries()) {
+    await page.goto(step("values", id))
+    await live(page)
+    await solveStep(page)
+    await expect
+      .poll(
+        async () => (await database(stack)).rows.step_progress?.filter((row) => row.first_completed_at !== null).length,
+      )
+      .toBe(index + 1)
+  }
   for (const draft of Object.values(drafts)) {
     await open(page, draft)
     await exercise(page).write(draft.text)

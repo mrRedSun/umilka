@@ -47,8 +47,8 @@ export const progress = async (page: Page): Promise<string> => {
 
 const isIn = <T extends object>(id: string, of: T): id is Extract<keyof T, string> => id in of
 
-/** Does the step on the screen and leaves it. False when it was the lesson's last. */
-export const doStep = async (page: Page): Promise<boolean> => {
+/** Does the step on the screen, and stays on it. Returns its id. */
+export const solveStep = async (page: Page): Promise<string> => {
   const id = new URL(page.url()).searchParams.get("step") ?? ""
   await page.locator(`[aria-current][href*="step=${id}"]`).first().waitFor()
   if (isIn(id, right)) {
@@ -64,6 +64,12 @@ export const doStep = async (page: Page): Promise<boolean> => {
       await page.getByText("Right", { exact: true }).waitFor()
     }
   }
+  return id
+}
+
+/** Does the step on the screen and leaves it. False when it was the lesson's last. */
+const doStep = async (page: Page): Promise<boolean> => {
+  const id = await solveStep(page)
   const on = page.getByRole("button", { name: /^(Continue|Next step|Finish lesson)$/ })
   const last = /Finish/.test(await on.innerText())
   await on.click()
