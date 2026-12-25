@@ -70,6 +70,9 @@ The first parameter, the _receiver_, says how a method gets the value it is call
 - No receiver makes a static method, called on the type: `CarRace::new(...)`. By custom, the function
   that makes a new value is called `new`.
 
+A method returns a value as any function does. `fn lap_count(&self) -> usize { self.laps.len() }` in
+the `impl` block would let you call `race.lap_count()`.
+
 `Self` is another name for the type of the `impl` block, and `self.laps` reads a field like any
 struct. A method can also be called like a function, with the receiver passed in:
 `CarRace::add_lap(&mut race, 20)`. Remove the `//` from the last line to see that `finish` took `race`
