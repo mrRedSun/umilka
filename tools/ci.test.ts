@@ -1,5 +1,10 @@
-import { readFileSync } from "node:fs"
+import { execFile } from "node:child_process"
+import { readdirSync, readFileSync } from "node:fs"
+import { basename } from "node:path"
+import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
 import { describe, expect, it } from "vitest"
+import { partsOf as split } from "../tests/e2e/parts.ts"
 import { failures, type Job, jobs, jobsFor, plan, type Sources } from "./ci.ts"
 
 const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8")
@@ -117,6 +122,16 @@ describe("a push to main", () => {
     expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: one })).jobs).toEqual(["nsjail"])
   })
 
+  it("believes e2e only when every one of its parts passed", () => {
+    const parts = { "e2e (chromium 1/3)": "success", "e2e (chromium 2/3)": "success", "e2e (chromium 3/3)": "success" }
+    const ended = { check: "success", browser: "success", deploy: "success", ...parts }
+    expect(plan(push, sources(web, { ended })).jobs).toEqual([])
+    for (const conclusion of ["failure", "cancelled", "skipped"]) {
+      const one = { ...ended, "e2e (chromium 2/3)": conclusion }
+      expect(plan(push, sources(web, { ended: one })).jobs, conclusion).toEqual(["e2e"])
+    }
+  })
+
   it.each([
     ["a fork", { fork: true }],
     ["another event", { run: { event: "push", path: ".github/workflows/ci.yml" } }],
@@ -209,6 +224,50 @@ describe("the workflows follow the rule", () => {
     expect(job("result")).toContain(`\n    needs: [${jobs.join(", ")}]\n`)
     expect(job("result")).toContain(`NEEDS: \${{ toJSON(needs) }}`)
     expect(job("result")).toContain("run: node tools/ci.ts --result\n")
+  })
+
+  // The step's matrix: an engine, then which of its parts.
+  const e2e = job("e2e")
+  const entries = [...e2e.matchAll(/^ {10}- engine: (\w+)\n {12}part: (\d+)\/(\d+)$/gm)].map(
+    ([, engine = "", index, count]) => ({ engine, index: Number(index), count: Number(count) }),
+  )
+  const partsOf = (engine: string) => entries.filter((entry) => entry.engine === engine)
+
+  it("e2e runs every part of each engine once, and a part that fails cancels no other", () => {
+    expect(entries).toHaveLength([...e2e.matchAll(/^ +- engine:/gm)].length)
+    for (const engine of ["chromium", "firefox", "webkit"]) {
+      const parts = partsOf(engine)
+      expect(parts.length, engine).toBeGreaterThan(0)
+      expect(parts.map(({ index, count }) => `${index}/${count}`)).toEqual(
+        parts.map((_, at) => `${at + 1}/${parts.length}`),
+      )
+    }
+    expect(e2e).toContain(`      - run: pnpm check:e2e --shard=\${{ matrix.part }} \${{ matrix.files }}\n`)
+    expect(e2e).toContain("      fail-fast: false\n")
+  })
+
+  // Asks vitest, with the configuration that CI uses.
+  it("chromium's parts together are every end-to-end test file, each once", { timeout: 30_000 }, async () => {
+    const root = fileURLToPath(new URL("..", import.meta.url))
+    const listed = await Promise.all(
+      partsOf("chromium").map(async ({ index, count }) => {
+        const { stdout } = await promisify(execFile)(
+          process.execPath,
+          [
+            ...["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--json"],
+            ...["--config", "tests/e2e/vitest.config.ts", `--shard=${index}/${count}`],
+          ],
+          { cwd: root },
+        )
+        // What vitest itself prints: anything else fails the comparison below.
+        return (JSON.parse(stdout) as ReadonlyArray<{ readonly file: string }>).map(({ file }) => basename(file))
+      }),
+    )
+    const files = readdirSync(new URL("../tests/e2e", import.meta.url)).filter((name) => name.endsWith(".test.ts"))
+    expect(listed.flat().sort()).toEqual(files.sort())
+    // And the parts are those of tests/e2e/parts.ts, which are even in time, not vitest's own.
+    const even = split(files, listed.length, (file) => file)
+    expect(listed.map((part) => part.toSorted())).toEqual(even.map((part) => part.toSorted()))
   })
 
   it("release.yml gives ci.yml every permission its jobs ask for, or GitHub would not start it", () => {
