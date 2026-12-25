@@ -869,17 +869,27 @@ in every mode and compares the editor before and after.
 
 The app has the look of prototype C2 (issue #10), with more accent on the code.
 
-- **Colours** are CSS variables in `apps/web/src/tokens.css`, each with `light-dark()`: shadcn/ui's
-  names for the page, `--current`, `--done` and `--failed` for states, `--code-*` and `--syntax-*` for the
-  editor. A component names what a colour is for and never the colour itself.
+- **Colours** are CSS variables in `apps/web/src/tokens.css`: shadcn/ui's names for the page, `--current`,
+  `--done` and `--failed` for states, each with `light-dark()`, and `--code-*` and `--syntax-*` for the code. A
+  component names what a colour is for and never the colour itself.
 - **A colour says a state**: gold in progress, green done, red failed. It never says it alone:
   `components/state.tsx` puts an icon and a word with it. Gold is also the main button of the dark theme,
   the cursor, and the thread from a text to its code.
 - **Areas** `.on-code`, `.on-current`, `.on-done` and `.on-failed` (`styles.css`) give the variables
   other values, so what stands on them needs no variant.
-- **The editor** is a deep indigo surface in both themes. `.on-code` is always dark, so there is one set of
-  syntax colours. Search matches have a gold frame and no gold ground, because Vim's gold cursor stands
-  on them.
+- **The code** is a dark surface in both themes, the same in the editor, a quiz, a text and a picture of a
+  program. On a light page it is deep indigo. On a dark page it is ink (issue #168): an indigo that is almost
+  black, darker than the page, so that the words, the line of the cursor and the selection are what shines. The
+  area below a short program stays dark and empty on purpose. There the line of the cursor has a gold number and a
+  gold edge, a fold is a small label, Vim's normal mode is bold, and a line parts the title from the code.
+- **Each theme has its set of code colours.** `.on-code` has a dark `color-scheme` on every page, so
+  `light-dark()` would give a light page the ink. The second set stands once in `tokens.css`, under the variant
+  `dark-page`. What only ink has, such as the gold edge, is a variable too, and transparent on a light page.
+- **Words on the code** have a contrast of 4.5 or more on the bare ground, the line of the cursor, a selection, a
+  match, a bracket and the gold mark (`tests/e2e/contrast.test.ts`). The line of the cursor is tinted with the
+  selection's own colour, so it adds nothing where both meet. In ink, two kinds of words of the same weight also
+  differ for eyes with a red-green weakness. A mark that is itself selected is the one place with less.
+- **Search matches** have a gold frame and no gold ground, because Vim's gold cursor stands on them.
 - **Text** has three sizes and one for code. The root size grows with the window, so everything grows
   with it. `tools/fonts/subset.py` makes the fonts from pinned official files; the OFL reserves the
   name "Mona", so the subsets are called App Sans, App Mono and App Digits.

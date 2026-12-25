@@ -42,7 +42,7 @@ export const vimTheme = Prec.highest(
     },
     ".cm-vimSaid": { display: "flex", flex: "1", minWidth: "0", gap: "0 1rem", flexWrap: "wrap" },
     ".cm-vimMode-name": { whiteSpace: "nowrap", fontWeight: "700", color: "var(--code-cursor)" },
-    '.cm-vimMode-name[data-mode="NORMAL"]': { fontWeight: "450", color: "var(--code-muted)" },
+    '.cm-vimMode-name[data-mode="NORMAL"]': { fontWeight: "var(--code-label-weight)", color: "var(--code-label)" },
     ".cm-vimRecording": { whiteSpace: "nowrap" },
     ".cm-vimRecording:empty, .cm-vimMessage:empty": { display: "none" },
     ".cm-vimMessage": { color: "var(--code-foreground)", overflowWrap: "anywhere" },

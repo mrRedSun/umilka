@@ -63,8 +63,12 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  *
  * "total" raised for an editor in a part of the page that moves (issue #160): what moves around it stands still while
  * it measures. The code comes with the editor, and is 0.16 kB more than were left.
+ *
+ * "styles" raised for the code on a dark page (issue #168): it has colours of its own now, where both themes shared
+ * one set, and they are sent twice, for the system's choice and for the learner's. 0.23 kB, where 22 bytes were left,
+ * after the look of a fold had moved here from the scripts. A look for rules that nothing uses found none.
  */
-const budgets = { total: 591_400, lesson: 298_600, styles: 16_400, fonts: 88_000 }
+const budgets = { total: 591_400, lesson: 298_600, styles: 16_650, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

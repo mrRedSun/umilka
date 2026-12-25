@@ -1,6 +1,6 @@
 /*
  * Every colour of the app, by what it is for. `light-dark()` picks by color-scheme, which follows the
- * system until the learner chooses. tests/e2e/contrast.test.ts measures the code, tests/e2e/accessibility.test.ts the pages.
+ * system until the learner chooses. The code has a set for each theme instead, see below. tests/e2e/contrast.test.ts measures the code, tests/e2e/accessibility.test.ts the pages.
  */
 :root {
   color-scheme: light dark;
@@ -38,8 +38,11 @@
 
   --logo-run: light-dark(#0b8a68, #4fd6a6);
 
-  /* The code: a deep indigo surface in both themes, and the one place on a page that is for writing. */
-  --code: light-dark(#1f1a4f, #251f61);
+  /*
+   * The code: a deep indigo surface, and the one place on a page that is for writing. These are its colours on
+   * a light page; those on a dark one are below.
+   */
+  --code: #1f1a4f;
   --code-raised: #322b78;
   --code-foreground: #f3f0ff;
   --code-muted: #bdb7e2;
@@ -50,6 +53,16 @@
   --code-lens: color-mix(in srgb, var(--code-cursor) 18%, transparent);
   --code-ring: #a4b9ff;
   --code-error: #ff9fab;
+  /* The line of the cursor: its ground, its number and its edge. */
+  --code-line: var(--code-raised);
+  --code-line-number: var(--code-foreground);
+  --code-line-edge: transparent;
+  /* The words of a fold and of Vim's normal mode, and the line under a fold. */
+  --code-label: var(--code-muted);
+  --code-label-weight: 450;
+  --code-fold-line: var(--code-input);
+  /* The ground of a fold, and the line between the title and the code. */
+  --code-trim: transparent;
   --syntax-comment: #b8b2de;
   --syntax-keyword: #ff9db0;
   --syntax-type: #a4b9ff;
@@ -71,13 +84,41 @@
 }
 
 /*
- * Decided here once, by the theme of the page. Without this the code's own dark scheme, below, would
- * decide it again.
+ * The code on a dark page is ink: almost black, so that its words, the line of the cursor and the selection are what
+ * shines. Not with `light-dark()`: what stands on the code has a dark scheme on every page, and would decide it again.
  */
-@property --code {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #1f1a4f;
+@custom-variant dark-page {
+  &[data-theme="dark"] {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:not([data-theme="light"]) {
+      @slot;
+    }
+  }
+}
+:root {
+  @variant dark-page {
+    --code: #09052c;
+    --code-muted: #a19dd5;
+    --code-selection: #332694;
+    --code-error: #ff7076;
+    /* Over a selection it is the same colour, so the words there keep their contrast. */
+    --code-line: var(--code-selection);
+    --code-line-number: var(--code-cursor);
+    --code-line-edge: var(--code-cursor);
+    --code-label: var(--code-foreground);
+    --code-label-weight: 700;
+    --code-fold-line: transparent;
+    --code-trim: var(--code-raised);
+    --syntax-comment: #a5a3b8;
+    --syntax-keyword: #ff7a9c;
+    --syntax-type: #81d3f7;
+    --syntax-string: #0cec97;
+    --syntax-number: #feaa00;
+    --syntax-macro: #ba90ff;
+    --syntax-function: #99b4fb;
+  }
 }
 
 /* Around the code, the components of a page take the colours of the code. */
