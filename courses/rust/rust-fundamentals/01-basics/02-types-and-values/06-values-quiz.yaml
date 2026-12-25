@@ -39,7 +39,7 @@ questions:
     prompt: |
       A program keeps the exact size of a file, in bytes. Files can have up to 5,000,000,000 bytes,
       and the largest `u32` is 4,294,967,295. The program has to work on a desktop, where a pointer
-      is 64 bits wide, and here, where it is 32 bits wide. Which type fits?
+      is 64 bits wide, and on an older phone, where it is 32 bits wide. Which type fits?
     options:
       - id: a
         text: "`usize`"
@@ -54,5 +54,5 @@ questions:
         feedback: An `f32` reaches numbers this large, but it rounds them. The size has to be exact.
     answer: b
     explanation: |
-      `u64` is 64 bits wide everywhere, so it holds these sizes on both platforms. `usize` has the
-      width of a pointer: the same code that works on the desktop would be too narrow here.
+      `u64` is 64 bits wide everywhere, so it holds these sizes on both machines. `usize` has the
+      width of a pointer: it would be wide enough on the desktop, and too narrow on the phone.
