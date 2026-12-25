@@ -71,6 +71,7 @@ const changed = ({ git }: Sources, from: string): ReadonlyArray<string> =>
 const passedBefore = ({ git, api }: Sources): ReadonlySet<Job> => {
   // The run of a pull request names an artifact after the tree it checks (ci.yml). GitHub itself keeps only
   // the branch's commit, which is not what was tested when `main` had moved on.
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: GitHub's documented answer; another one throws here or finds nothing, and then the jobs run
   const { artifacts } = api(`actions/artifacts?per_page=100&name=tree-${git("rev-parse", "HEAD^{tree}")}`) as {
     readonly artifacts: ReadonlyArray<{
       readonly workflow_run: {
@@ -84,8 +85,10 @@ const passedBefore = ({ git, api }: Sources): ReadonlySet<Job> => {
   for (const { workflow_run: source } of artifacts) {
     // A fork writes its own workflow.
     if (source.head_repository_id !== source.repository_id) continue
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: as above
     const { event, path } = api(`actions/runs/${source.id}`) as { readonly event: string; readonly path: string }
     if (event !== "pull_request" || path !== ".github/workflows/ci.yml") continue
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: as above
     const { jobs: ended } = api(`actions/runs/${source.id}/jobs?per_page=100`) as {
       readonly jobs: ReadonlyArray<{ readonly name: string; readonly conclusion: string | null }>
     }
@@ -105,6 +108,7 @@ const passedBefore = ({ git, api }: Sources): ReadonlySet<Job> => {
 const planForMain = (sources: Sources): Plan => {
   const { workflow_runs: runs } = sources.api(
     "actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1",
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: as above
   ) as { readonly workflow_runs: ReadonlyArray<{ readonly head_sha: string }> }
   const green = runs[0]?.head_sha
   if (green === undefined) return { jobs, why: "main has never passed" }

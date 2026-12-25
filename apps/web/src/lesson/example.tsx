@@ -62,7 +62,8 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
     const pane = () => bench.current?.querySelector(".code-pane")?.getBoundingClientRect() ?? null
     if (mine.code === null) {
       const whole = pane()
-      if (mine.taps > 0 && whole !== null) scrollPageTo({ ...whole.toJSON(), bottom: whole.top })
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: `toJSON` gives the numbers of the same box, and its type is any
+      if (mine.taps > 0 && whole !== null) scrollPageTo({ ...(whole.toJSON() as DOMRect), bottom: whole.top })
       report({
         thread: mine,
         line: undefined,

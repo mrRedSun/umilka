@@ -193,7 +193,8 @@ describe("every page has one header", () => {
 /** Counts the transitions, and says whether one was still moving when the new page had the focus. */
 const watchTransitions = (page: Page) =>
   page.evaluate(() => {
-    const seen = { started: 0, focusedWhileMoving: false, moves: [] as Array<string> }
+    const moves: Array<string> = []
+    const seen = { started: 0, focusedWhileMoving: false, moves }
     const start = document.startViewTransition.bind(document)
     let moving = false
     document.startViewTransition = (options) => {
@@ -221,6 +222,7 @@ const watchTransitions = (page: Page) =>
   })
 const seenBy = (page: Page) =>
   page.evaluate(
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `watchTransitions` has put it there
     () => (window as unknown as { seen: { started: number; focusedWhileMoving: boolean; moves: Array<string> } }).seen,
   )
 

@@ -1,7 +1,6 @@
 /** `content upstream`, offline, against pages recorded from the pinned commit. */
 import { readdirSync, readFileSync } from "node:fs"
 import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { describe, expect, it } from "@effect/vitest"
@@ -276,8 +275,9 @@ const local = Effect.acquireRelease(
       else response.end(request.url === "/large" ? "x".repeat(1024 * 1024 + 1) : "the page")
     })
     server.listen(0, "127.0.0.1", () => {
-      const { port } = server.address() as AddressInfo // a TCP server has an address object, not a pipe name
-      resume(Effect.succeed({ url: `http://127.0.0.1:${port}`, close: () => server.close() }))
+      const address = server.address()
+      if (address === null || typeof address === "string") throw new Error("no port")
+      resume(Effect.succeed({ url: `http://127.0.0.1:${address.port}`, close: () => server.close() }))
     })
   }),
   (server) => Effect.sync(server.close),

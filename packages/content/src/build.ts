@@ -13,7 +13,8 @@ export interface Bundled {
 /** The bytes of one bundle, checked to decode with the schema the server uses. */
 export const serializeBundle = ({ course, digest }: Bundled): string => {
   const encoded = Schema.encodeSync(CourseBundle)({ format: 1, course, digest })
-  const json: Schema.Json = JSON.parse(JSON.stringify(encoded))
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: whatever `JSON.parse` returns is JSON
+  const json = JSON.parse(JSON.stringify(encoded)) as Schema.Json
   const text = `${canonicalJson(json)}\n`
   Schema.decodeUnknownSync(CourseBundle, { onExcessProperty: "error" })(JSON.parse(text))
   return text

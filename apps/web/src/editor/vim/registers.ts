@@ -5,6 +5,7 @@
  */
 import { type CodeMirrorV, Vim } from "@replit/codemirror-vim"
 import { lightChanges } from "../motion/motion.ts"
+import { viewOf } from "./view.ts"
 
 type Register = ReturnType<ReturnType<typeof Vim.getRegisterController>["getRegister"]>
 
@@ -60,7 +61,7 @@ export const shareClipboard = (
     const text = await read(register)
     if (text === "") empty(cm)
     // An operation of its own, or the engine would add it to the undo step before.
-    else if (cm.cm6.dom.isConnected) cm.operation(() => use(text, register))
+    else if (viewOf(cm).dom.isConnected) cm.operation(() => use(text, register))
   }
 
   // Called by the engine as methods of its table of actions, where `continuePaste` is.
@@ -68,7 +69,7 @@ export const shareClipboard = (
     const register = registers.getRegister(args.registerName)
     const paste = (text: string, from: Register) => {
       const { visualMode } = vim
-      lightChanges(cm.cm6, () => this.continuePaste(cm, args, vim, text, from))
+      lightChanges(viewOf(cm), () => this.continuePaste(cm, args, vim, text, from))
       // `P` ends on the last character it put, not after it.
       const within = !args.after && !visualMode && !from.linewise && !from.blockwise && !text.includes("\n")
       if (within && text !== "") cm.setCursor(cm.getCursor().line, cm.getCursor().ch - 1)

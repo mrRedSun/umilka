@@ -34,7 +34,7 @@ const [dev, nsjail] = await Promise.all([startSandbox("dev"), startSandbox("nsja
 try {
   process.stdout.write(`${rounds} rounds each, ${cpus().length} CPUs (${cpus()[0]?.model})\n`)
   for (const mode of ["program", "tests"] as const) {
-    const times = { dev: [] as Array<number>, nsjail: [] as Array<number> }
+    const times: Record<"dev" | "nsjail", Array<number>> = { dev: [], nsjail: [] }
     // The first compile of a container reads the toolchain from disk.
     const first = { dev: await time(dev, mode, -1), nsjail: await time(nsjail, mode, -1) }
     for (let round = 0; round < rounds; round++) {

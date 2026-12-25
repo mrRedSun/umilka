@@ -101,6 +101,7 @@ const problem = <A, E, R>(run: Effect.Effect<A, E, R>) =>
   Effect.match(run, {
     onSuccess: () => "ok",
     onFailure: (error) => {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: every error of these services has a tag, which a type parameter cannot say
       const { _tag, problem } = error as { _tag: string; problem?: string }
       return problem ?? _tag
     },

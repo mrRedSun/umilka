@@ -29,9 +29,13 @@ beforeAll(async () => {
     const path = request.url ?? "/"
     if (path !== "/") {
       const file = gallery.files.get(path)
-      if (file === undefined) return response.writeHead(204).end()
+      if (file === undefined) {
+        response.writeHead(204).end()
+        return
+      }
       const held = path === gallery.script && !scriptComes
-      return response.setHeader("Content-Type", typeOf(path)).end(held ? "" : file)
+      response.setHeader("Content-Type", typeOf(path)).end(held ? "" : file)
+      return
     }
     const nonce = randomBytes(16).toString("base64")
     response.setHeader("Content-Security-Policy", pageCsp(nonce)).setHeader("Content-Type", "text/html; charset=utf-8")

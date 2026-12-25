@@ -34,7 +34,10 @@ export const makeProxy = (
 ) =>
   createServer(tls, (incoming, outgoing) => {
     const target = targetOf((incoming.headers.host ?? "").replace(/:\d+$/, ""))
-    if (target === undefined) return outgoing.writeHead(421).end()
+    if (target === undefined) {
+      outgoing.writeHead(421).end()
+      return
+    }
     const onward = request(
       { host: target.hostname, port: target.port, method: incoming.method, path: incoming.url },
       (answer) => {

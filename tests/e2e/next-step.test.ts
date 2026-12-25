@@ -48,6 +48,7 @@ const watchKeys = (page: Page) =>
       if (event.key === "Enter") used.push(event.defaultPrevented)
     })
   })
+// biome-ignore lint/nursery/noUnsafeTypeAssertion: `watchKeys` has put it there
 const used = (page: Page) => page.evaluate(() => (window as unknown as { used: Array<boolean> }).used.splice(0))
 
 describe("the key to the next step", () => {

@@ -85,7 +85,9 @@ const readBody = async (request: IncomingMessage): Promise<Uint8Array<ArrayBuffe
   if (request.method === "GET" || request.method === "HEAD") return null
   const chunks: Array<Buffer> = []
   let size = 0
-  for await (const chunk of request) {
+  for await (const part of request) {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a request gives Buffers unless `setEncoding` was called, and nothing here calls it
+    const chunk = part as Buffer
     size += chunk.length
     if (size > maxBodyBytes) throw new BodyTooLarge()
     chunks.push(chunk)
@@ -135,7 +137,10 @@ const send = async (from: Response, response: ServerResponse, headOnly: boolean)
 }
 
 const plain = (response: ServerResponse, status: number, text: string, more: Record<string, string> = {}) => {
-  if (response.headersSent) return response.destroy()
+  if (response.headersSent) {
+    response.destroy()
+    return
+  }
   response.writeHead(status, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...more })
   response.end(text)
 }

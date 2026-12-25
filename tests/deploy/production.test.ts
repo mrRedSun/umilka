@@ -3,7 +3,6 @@ import { execFile } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type ServerResponse } from "node:http"
-import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { promisify } from "node:util"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
@@ -122,10 +121,15 @@ describe("the app in production", () => {
     const calls: Array<string | undefined> = []
     const processes: Array<string> = []
     let answer = (response: ServerResponse) => void response.end("ok")
-    const monitor = createServer(async (request, response) => {
+    const monitor = createServer((request, response) => {
       calls.push(request.url)
-      processes.push((await run("ps", ["-eo", "args"])).stdout)
-      answer(response)
+      run("ps", ["-eo", "args"]).then(
+        ({ stdout }) => {
+          processes.push(stdout)
+          answer(response)
+        },
+        () => response.destroy(),
+      )
     })
     await new Promise<void>((resolve) => monitor.listen(0, "127.0.0.1", resolve))
     const settings = join(stack.directory, "backup-monitor.conf")
@@ -151,8 +155,9 @@ describe("the app in production", () => {
       expect(without).toMatchObject({ result: "success", calls: [], log: expect.stringMatching(good) })
       expect(without.log).not.toMatch(complaint)
 
-      const { port } = monitor.address() as AddressInfo
-      writeFileSync(settings, `url = "http://127.0.0.1:${port}/${secret}"\n`, { mode: 0o600 })
+      const address = monitor.address()
+      if (address === null || typeof address === "string") throw new Error("no port")
+      writeFileSync(settings, `url = "http://127.0.0.1:${address.port}/${secret}"\n`, { mode: 0o600 })
       const told = await night()
       expect(told).toMatchObject({ result: "success", calls: [`/${secret}`], log: expect.stringMatching(good) })
       expect(told.log).not.toMatch(complaint)

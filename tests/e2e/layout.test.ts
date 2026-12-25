@@ -165,6 +165,7 @@ describe("an exercise", () => {
       await stop.or(next).first().waitFor()
       await next.waitFor()
       await expect.poll(names).toEqual([])
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: put there above
       const seen = await page.evaluate(() => [...((window as unknown as { seen: Set<string> }).seen ?? [])])
       const moved = ["spread", "sew", "fall"].filter((name) => seen.includes(name))
       expect(moved).toEqual(reducedMotion === "reduce" ? [] : ["spread", "sew", "fall"])

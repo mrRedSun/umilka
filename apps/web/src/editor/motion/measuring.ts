@@ -18,6 +18,7 @@ export interface Around {
 
 /** Returns what ends it. */
 export const aroundMeasuring = (view: EditorView, { lift, look, drop }: Around): (() => void) => {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: `measure` is not in the public type, and is looked for below
   const inner = view as unknown as Measuring
   const { measure } = inner
   // Without it a slide would be taken for the truth. Then rather no motion at all.
