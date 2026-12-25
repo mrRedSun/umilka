@@ -13,6 +13,8 @@ import {
   GetEditorSettings,
   GetHome,
   GetLesson,
+  JoinCourse,
+  LeaveCourse,
   PrepareCheck,
   RecordEvidence,
   SaveDraft,
@@ -32,6 +34,14 @@ export const getContents = createServerFn({ method: "POST" })
 export const getCourse = createServerFn({ method: "POST" })
   .validator(decodeInput(GetCourse))
   .handler(servePublic(GetCourse, ({ courseId }, auth) => Learning.use((l) => l.course(auth, courseId))))
+
+export const joinCourse = createServerFn({ method: "POST" })
+  .validator(decodeInput(JoinCourse))
+  .handler(serve(JoinCourse, ({ courseId }, auth) => Learning.use((l) => Effect.as(l.join(auth, courseId), null))))
+
+export const leaveCourse = createServerFn({ method: "POST" })
+  .validator(decodeInput(LeaveCourse))
+  .handler(serve(LeaveCourse, ({ courseId }, auth) => Learning.use((l) => Effect.as(l.leave(auth, courseId), null))))
 
 export const getCredits = createServerFn({ method: "POST" })
   .validator(decodeInput(GetCredits))
