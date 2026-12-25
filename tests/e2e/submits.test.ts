@@ -67,6 +67,7 @@ describe("signing in ends", () => {
         constructor() {
           throw new Error("thrown by the test")
         }
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: a class that only throws is the point
       } as never
     })
     await forms(page).signIn("ada")

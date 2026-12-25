@@ -75,6 +75,7 @@ class Editor {
   readonly #holdPage = (event: BeforeUnloadEvent): void => event.preventDefault()
 
   constructor(view: EditorView, host: VimHost) {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the Vim plugin has added its state by the time its host is made
     const cm = getCM(view) as CodeMirrorV | null
     if (cm === null) throw new Error("the Vim engine is not in this editor")
     this.#view = view
@@ -103,10 +104,12 @@ class Editor {
       Object.assign(cm, { replaceRange: refuse, replaceSelection: refuse, replaceSelections: refuse })
       // Asked only when a command is about to insert.
       const option: (name: string) => unknown = cm.getOption.bind(cm)
-      cm.getOption = ((name: string) => {
+      const asked = (name: string) => {
         if (name === "readOnly") refuse()
         return option(name)
-      }) as CodeMirrorV["getOption"]
+      }
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the type has a signature for each option, and this passes all of them on
+      cm.getOption = asked as CodeMirrorV["getOption"]
     }
 
     const scrollTo = cm.scrollTo.bind(cm)
@@ -395,7 +398,9 @@ const configure = (): void => {
   }
   CodeMirror.commands.undo = history(undoStep, "Already at oldest change")
   CodeMirror.commands.redo = history(redoStep, "Already at newest change")
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the library has two types for its one adapter
   Vim.defineEx("undo", "u", (cm) => CodeMirror.commands.undo(cm as unknown as CodeMirror))
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: as above
   Vim.defineEx("redo", "red", (cm) => CodeMirror.commands.redo(cm as unknown as CodeMirror))
 
   const write = (cm: CodeMirrorV) => void editorOf(cm)?.write()

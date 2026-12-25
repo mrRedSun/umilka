@@ -52,7 +52,9 @@ const quietMs = 2_000
  * long as for a slow compile, and then not know which of the two it was. The kernels settle it between
  * them: a small worker has one core, and needs it for the job.
  */
-const watched = (socket: Socket): Socket => {
+const watched = (connection: ReturnType<HttpAgent["createConnection"]>): Socket => {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node's own agents open a socket and return it; the wider type is for agents that do not
+  const socket = connection as Socket
   const tooLate = setTimeout(
     () => socket.destroy(Object.assign(new Error("no connection in time"), { code: "ETIMEDOUT" })),
     connectMs,
@@ -67,12 +69,12 @@ const watched = (socket: Socket): Socket => {
 
 class WatchedHttp extends HttpAgent {
   override createConnection(...args: Parameters<HttpAgent["createConnection"]>) {
-    return watched(super.createConnection(...args) as Socket)
+    return watched(super.createConnection(...args))
   }
 }
 class WatchedHttps extends HttpsAgent {
   override createConnection(...args: Parameters<HttpsAgent["createConnection"]>) {
-    return watched(super.createConnection(...args) as Socket)
+    return watched(super.createConnection(...args))
   }
 }
 

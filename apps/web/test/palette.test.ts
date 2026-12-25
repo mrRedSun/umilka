@@ -34,6 +34,7 @@ const around = (more: Partial<Around> = {}): Around => ({
   contents: [course],
   here: {},
   actions: [],
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the router's type is generic over every route, and only the address is looked at
   navigate: (async (to: unknown) => void gone.push(to)) as Around["navigate"],
   chooseTheme: () => {},
   signOut: () => {},

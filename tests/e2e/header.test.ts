@@ -222,6 +222,7 @@ const watchTransitions = (page: Page) =>
   })
 const seenBy = (page: Page) =>
   page.evaluate(
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `watchTransitions` has put it there
     () => (window as unknown as { seen: { started: number; focusedWhileMoving: boolean; moves: Array<string> } }).seen,
   )
 

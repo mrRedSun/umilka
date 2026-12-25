@@ -71,6 +71,7 @@ export const containing = (text: string): string => {
 /** The database failing is a defect; the caller's own errors pass through. */
 export const dieOnSqlError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.catch(effect, (error) =>
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `instanceof` does not narrow a type parameter
     error instanceof SqlError.SqlError ? Effect.die(error) : Effect.fail(error as Exclude<E, SqlError.SqlError>),
   )
 

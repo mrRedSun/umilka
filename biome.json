@@ -20,7 +20,8 @@
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
         "useAwaitThenable": "error",
-        "noMissingThrow": "error"
+        "noMissingThrow": "error",
+        "noUnsafeTypeAssertion": "error"
       }
     }
   },

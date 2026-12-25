@@ -38,6 +38,7 @@ const { page, open, keys, looks, shown } = useEditor()
 /** On a busy machine keys wait for their turn, and motion rightly gives way. This way every key says it is new. */
 const keysAreNew = () =>
   page().evaluate(() => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: every browser has it
     window.keyTime ??= Object.getOwnPropertyDescriptor(Event.prototype, "timeStamp") as PropertyDescriptor
     Object.defineProperty(Event.prototype, "timeStamp", { configurable: true, get: () => performance.now() })
   })
@@ -597,7 +598,9 @@ describe("highlights", () => {
     await page().evaluate(() => {
       const { scrollDOM } = api.view("main.rs")
       window.seen = []
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: only the number of them counts
       new MutationObserver(() => window.seen.push({} as Frame)).observe(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: `observe` throws when it is not there
         scrollDOM.querySelector(".cm-motionFlashes") as Node,
         { childList: true },
       )
@@ -734,6 +737,7 @@ describe("folds, selection and panels", () => {
         for (const node of records.flatMap(({ addedNodes }) => [...addedNodes])) {
           if (node instanceof HTMLElement && node.classList.contains("cm-motionPopup")) {
             const named = node.querySelectorAll("[id], [role], [aria-label]").length
+            // biome-ignore lint/nursery/noUnsafeTypeAssertion: a list of its own, read below by these names
             window.seen.push({ ms: named, hidden: node.ariaHidden, inert: node.inert } as unknown as Frame)
           }
         }
@@ -797,7 +801,9 @@ describe("restraint", () => {
         }
       Object.assign(window, {
         requestAnimationFrame: count("frame", real.requestAnimationFrame.bind(window)),
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: one of its signatures is enough to pass every argument on
         setTimeout: count("timeout", real.setTimeout.bind(window) as (...args: Array<unknown>) => unknown),
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: as above
         setInterval: count("interval", real.setInterval.bind(window) as (...args: Array<unknown>) => unknown),
       })
       await new Promise((resolve) => real.setTimeout.call(window, resolve, 1_000))
@@ -831,6 +837,7 @@ describe("restraint", () => {
       const colours = () =>
         page().evaluate(() => {
           const { backgroundColor, color, boxShadow } = getComputedStyle(
+            // biome-ignore lint/nursery/noUnsafeTypeAssertion: `getComputedStyle` throws when it is not there
             document.querySelector(".cm-fat-cursor") as Element,
           )
           const page = getComputedStyle(document.body).backgroundColor

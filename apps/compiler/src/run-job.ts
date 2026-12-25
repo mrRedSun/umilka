@@ -120,6 +120,7 @@ const runProcess = (
     const full = () => stop("output")
     const stdout = collect(child.stdout, limits.fileBytes, full)
     const stderr = collect(child.stderr, limits.diagnosticBytes, full)
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `stdio` above asks for a pipe to read from
     const log = collect(child.stdio[3] as Readable, maxLogBytes, () => {})
 
     const closed = new Promise<void>((resolve) => {

@@ -77,7 +77,7 @@ export const partsOf = <File>(
   name: (file: File) => string,
   seconds: ReadonlyMap<string, number> = measured,
 ): ReadonlyArray<ReadonlyArray<File>> => {
-  const parts = Array.from({ length: count }, () => ({ total: 0, files: [] as Array<File> }))
+  const parts = Array.from({ length: count }, (): { total: number; files: Array<File> } => ({ total: 0, files: [] }))
   for (const file of longestFirst(files, name, seconds)) {
     const least = parts.reduce((best, part) => (part.total < best.total ? part : best))
     least.files.push(file)
