@@ -5,7 +5,7 @@ description: How to write questions that test understanding instead of memory. L
 
 # Write questions
 
-A question earns its place when it passes both tests:
+A question earns its place when it passes all three tests:
 
 1. **Use.** The answer changes what the learner writes, chooses, or understands from an error. A
    fact they would look up when they need it (a width, a limit, a size in bytes, the input where a
@@ -13,6 +13,10 @@ A question earns its place when it passes both tests:
 2. **Reasoning.** A learner who understood the idea can work the answer out from what the question
    shows. The question states each fact it depends on, so somebody who only memorised the page has
    no advantage.
+3. **Subject.** It is about the technology the course teaches, never about umilka: its limits, its
+   buttons, where programs run. Such facts teach nothing that the learner can use elsewhere, so an
+   explainer may state them, and no prompt, option, feedback or explanation needs them. "Press **Run**"
+   as wording is fine.
 
 This holds for every question a learner reads: in a quiz, an explainer or exercise instructions.
 The file format is in [COURSE-FORMAT.md](../../../docs/COURSE-FORMAT.md#quiz-kind-quiz).
@@ -46,7 +50,11 @@ The file format is in [COURSE-FORMAT.md](../../../docs/COURSE-FORMAT.md#quiz-kin
    - The right answer's position varies within the quiz.
    - A question whose answer changed has a new question id, in a step that keeps its id.
 
-## Example
+## Examples
+
+Bad: "Programs here cannot read the keyboard, files or the network. Which of these programs shows all
+of its output when you press **Run**?" It asks how umilka runs programs. The answer says nothing about
+Rust.
 
 Bad: "What is the smallest `n` for which `fib(n)` overflows a `u32`?" Nobody writes different code for
 knowing that it is 48, and understanding overflow does not produce the number.
