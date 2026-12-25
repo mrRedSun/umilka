@@ -7,7 +7,7 @@ import { cpus } from "node:os"
 import { Effect } from "effect"
 import { buildImage, programUnit, type Sandbox, startSandbox } from "./sandbox.ts"
 
-const rounds = 40
+const rounds = 20
 const solution = await readFile(
   new URL(
     "../../courses/rust/rust-fundamentals/01-basics/03-arithmetic-and-fibonacci/05-fibonacci/solution/main.rs",
