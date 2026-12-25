@@ -1,6 +1,7 @@
 /** Searching the users and filtering the audit log, in a browser. */
 import type { Page, Route } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { carry, seed, withDatabase } from "./accounts.ts"
 import { useApp } from "./app.ts"
 import { serverFunctions } from "./raw.ts"
@@ -160,6 +161,13 @@ describe("finding things on the admin pages", () => {
     await page.getByRole("searchbox", { name: "Username, all of it" }).focus()
     await page.keyboard.press("Tab")
     await page.keyboard.type("Account dis")
+    // WebKit's type-ahead in a list stops at the space, so from there the arrow goes on to the entry.
+    if (engine === "webkit") {
+      const list = page.locator("select:focus")
+      for (let i = 0; i < 20 && (await list.inputValue()) !== "user-disabled"; i++) {
+        await page.keyboard.press("ArrowDown")
+      }
+    }
     await says(page, '1 entry matches "bob" and "Account disabled".')
     // From the first page on: what was the second one is not that of the new filter.
     expect(await address(page)).toBe("/admin/audit?user=bob&action=user-disabled")

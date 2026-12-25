@@ -3,7 +3,7 @@ import type { Locator, Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { engine } from "../support/engine.ts"
 import { withDatabase } from "./accounts.ts"
-import { exercise, openStep, step, useApp } from "./app.ts"
+import { exercise, openStep, savedFilesAreIn, step, useApp } from "./app.ts"
 import { boxesOf, boxOf, overflow, whenQuiet } from "./boxes.ts"
 import { right } from "./programs.ts"
 
@@ -50,8 +50,7 @@ describe("the panels", () => {
 
     await page.reload()
     await exercise(page).editor.waitFor()
-    // The editor has its box, which in WebKit is a moment after it can be found.
-    await page.locator(".cm-editor").first().waitFor()
+    await savedFilesAreIn(page)
     // Only Chromium measures layout shifts.
     if (engine === "chromium") expect(await shifts(page)).toBeLessThan(0.01)
     const again = await boxesOf(page)

@@ -221,6 +221,12 @@ export const step = (lesson: keyof typeof lessons, id: string) => `${lessons[les
 /** React has taken the server's page over, and keys are heard. WebKit calls the network idle before that. */
 export const live = (page: Page) => expect.poll(() => page.locator(".arriving").count()).toBe(0)
 
+/**
+ * An exercise's editor is made anew once the learner's saved files are read, and only the new one starts
+ * in the code. What is measured before that is measured on an editor that is about to be gone.
+ */
+export const savedFilesAreIn = (page: Page) => page.locator("[data-start] .cm-content").first().waitFor()
+
 /** Goes to another step of the lesson with the bar at the bottom. */
 export const openStep = (page: Page, title: string): Promise<void> =>
   page
