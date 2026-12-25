@@ -140,21 +140,31 @@ export const stepsOf = (catalog: string, courseId: string): ReadonlyArray<string
     ({ lessons }) => lessons.flatMap(({ steps }) => steps.map(({ id }) => id)),
   )
 
-/** The one learner there is has joined a course and done its first `count` steps. They have to have been here once. */
-export const finishSteps = (app: TestApp, catalog: string, courseId: string, count = Number.POSITIVE_INFINITY) =>
+/**
+ * The one learner there is, or the one with this username, has joined a course and done its first `count`
+ * steps. Without accounts they have to have been here once.
+ */
+export const finishSteps = (
+  app: TestApp,
+  catalog: string,
+  courseId: string,
+  count = Number.POSITIVE_INFINITY,
+  username: string | null = null,
+) =>
   withDatabase(app, (database) => {
     const add = database.prepare(
       `INSERT INTO step_progress (user_id, course_id, step_id, kind, state_json, first_completed_at, updated_at)
-       SELECT id, ?, ?, ?, '{}', ?, ? FROM users`,
+       SELECT id, ?, ?, ?, '{}', ?, ? FROM users WHERE username = ifnull(?, username)`,
     )
     const { course } = Schema.decodeUnknownSync(Bundle)(readFileSync(join(catalog, `${courseId}.json`), "utf8"))
     const steps = course.modules.flatMap(({ lessons }) => lessons.flatMap(({ steps }) => steps))
     const now = Date.now()
     database
       .prepare(
-        `INSERT INTO enrolments (user_id, course_id, joined_at) SELECT id, ?, ? FROM users WHERE true
+        `INSERT INTO enrolments (user_id, course_id, joined_at)
+         SELECT id, ?, ? FROM users WHERE username = ifnull(?, username)
          ON CONFLICT DO UPDATE SET left_at = NULL`,
       )
-      .run(courseId, now)
-    for (const { id, _tag } of steps.slice(0, count)) add.run(courseId, id, _tag, now, now)
+      .run(courseId, now, username)
+    for (const { id, _tag } of steps.slice(0, count)) add.run(courseId, id, _tag, now, now, username)
   })
