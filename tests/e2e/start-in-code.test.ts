@@ -2,7 +2,7 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
-import { exercise, openStep, setVim, step, useApp, type VisitOptions } from "./app.ts"
+import { exercise, live, openStep, setVim, step, type VisitOptions, useApp } from "./app.ts"
 
 const app = useApp()
 
@@ -142,6 +142,7 @@ it.each<[string, VisitOptions]>([
 it("explainers and quizzes begin at their heading", async () => {
   const { page } = await app.visit(step("values", "two-lines"))
   await page.waitForLoadState("networkidle")
+  await live(page)
   for (const title of ["Variables", "Types and literals", "Values", "Hello, World"]) {
     await openStep(page, title)
     await heading(page, title)
