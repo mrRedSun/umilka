@@ -20,7 +20,9 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [transpose]
-    changes: The diagram became a text block; added checks, including one that is not symmetric, and hints.
+    changes: >-
+      The diagram became a text block; the upstream test became a visible check, and a hidden check
+      adds a triangular matrix and transposing twice; added hints.
   - path: src/tuples-and-arrays/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
