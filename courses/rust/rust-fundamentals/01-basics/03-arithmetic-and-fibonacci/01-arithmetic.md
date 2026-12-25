@@ -50,6 +50,10 @@ Rust notices [the overflow](<code:a * b + b * c + c * a>), and the program panic
 little time, so it is usually off in a finished program that was built to be fast. There the number
 would _wrap around_: after the largest value it goes on from the smallest.
 
+A panic comes only when the program runs, because the result depends on what the function is given. A
+number that you write down yourself is checked earlier: `let small: i8 = 200;` does not even compile,
+since an `i8` ends at 127.
+
 When one of these is what you want, ask for it: `a.wrapping_add(b)` adds and wraps around, and
 `a.saturating_add(b)` stops at the largest value. A function that is called like this, with a dot after
 a value, is a _method_ of that value's type.

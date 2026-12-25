@@ -13,7 +13,8 @@ adaptedFrom:
     steps: [arithmetic]
     changes: >-
       The overflow suggestion from the instructor notes became a second, runnable example; terms put
-      in plain words; added the parts of a function, `{}`, and the largest values of three types.
+      in plain words; added the parts of a function, `{}`, the largest values of three types, and
+      a literal that is too large.
   - path: src/types-and-values/inference.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
