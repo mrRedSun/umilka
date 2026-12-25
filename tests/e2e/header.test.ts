@@ -2,7 +2,8 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { carry, cookieOf, heading, seed, withDatabase } from "./accounts.ts"
-import { fromAccountMenu, lessons, step, useApp } from "./app.ts"
+import { failures, fromAccountMenu, lessons, step, takeComplaints, useApp } from "./app.ts"
+import { serverFunctions } from "./raw.ts"
 
 const app = useApp({ authMode: "accounts" })
 
@@ -112,12 +113,14 @@ describe("who sees what", () => {
 
   it("Sign out ends the session, and says so when it could not", async () => {
     const { page, complaints } = await signedIn("/")
-    await page.route("**/_serverFn/**", (route) => route.abort())
+    // No other call: when the menu closes, the pointer can be over a link, whose page is then fetched ahead.
+    const signOut = `**${serverFunctions().get("signOut")}*`
+    await page.route(signOut, (route) => route.abort())
     await fromAccountMenu(page, "Sign out")
     await page.getByRole("dialog").getByText("The server cannot be reached.").waitFor()
     expect(await cookieOf(page)).toBeDefined()
-    complaints.splice(0)
-    await page.unroute("**/_serverFn/**")
+    await takeComplaints(complaints, failures.lost())
+    await page.unroute(signOut)
     await fromAccountMenu(page, "Sign out")
     await heading(page, "Sign in")
     expect(await cookieOf(page)).toBeUndefined()

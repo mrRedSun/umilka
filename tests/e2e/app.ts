@@ -36,15 +36,36 @@ const lostFades = [
   "Transition was aborted because of timeout in DOM update. DOM update timed out",
 ]
 
+/** What a line is compared with, as `expect.stringContaining` makes it. */
+interface Line {
+  readonly asymmetricMatch: (said: unknown) => boolean
+}
+
 /**
  * What the console says of requests that failed, which each test that makes one fail expects. Chromium
  * reports one answered with an error and one that never arrived, WebKit only the first, Firefox neither.
  */
 export const failures = {
-  answered: (status: number, times = 1): Array<unknown> =>
+  answered: (status: number, times = 1): Array<Line> =>
     engine === "firefox" ? [] : Array(times).fill(expect.stringContaining(String(status))),
-  lost: (times = 1): Array<unknown> =>
+  lost: (times = 1): Array<Line> =>
     engine === "chromium" ? Array(times).fill(expect.stringContaining("ERR_FAILED")) : [],
+}
+
+/**
+ * Waits for the lines that a test expects, and takes them out. A line can come after the words on the page that
+ * say the same. Their order does not matter, but a line that is not expected fails the test here, and one that
+ * comes later fails it at its end.
+ */
+export const takeComplaints = async (complaints: Array<string>, expected: ReadonlyArray<Line>): Promise<void> => {
+  await expect.poll(() => complaints.length).toBeGreaterThanOrEqual(expected.length)
+  const unexpected = complaints.splice(0)
+  const missing = expected.filter((line) => {
+    const at = unexpected.findIndex((said) => line.asymmetricMatch(said))
+    if (at >= 0) unexpected.splice(at, 1)
+    return at < 0
+  })
+  expect({ unexpected, missing }).toEqual({ unexpected: [], missing: [] })
 }
 
 /** Firefox says of each module still on its way when its page is left that it failed to load. */

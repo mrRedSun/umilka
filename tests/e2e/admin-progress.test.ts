@@ -3,7 +3,7 @@ import { rmSync } from "node:fs"
 import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
 import { carry, heading, seed, withDatabase } from "./accounts.ts"
-import { exercise, failures, step, useApp } from "./app.ts"
+import { exercise, failures, step, takeComplaints, useApp } from "./app.ts"
 import { finishSteps, makeCatalog, shortCourse, stepsOf } from "./courses.ts"
 import { expectFinished, widthInUse } from "./layout.ts"
 
@@ -185,7 +185,7 @@ it("answers an address that names nobody and no course as not found", async () =
   ]) {
     expect((await page.goto(origin() + path))?.status(), path).toBe(404)
   }
-  expect(complaints.splice(0)).toEqual(failures.answered(404, 4))
+  await takeComplaints(complaints, failures.answered(404, 4))
 })
 
 it("tells a learner on their account page that admins can see how far they are", async () => {
