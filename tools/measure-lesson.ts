@@ -41,8 +41,12 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * more, which found none. The page, its patterns and "Start course" in the palette are 6.1 kB of scripts,
  * 0.9 kB of them in a lesson. By little more than is needed: the keys to the next step (issue #112) and the
  * admin pages (issue #120) had taken most of what was left.
+ *
+ * "lesson" and "total" raised for the keys that scroll the text and the output from the code (issue #137), and the
+ * ways between them in the palette: 0.8 kB, all of it in a lesson, where 0.3 kB were left. A look for what could go
+ * first found one media query that was there twice.
  */
-const budgets = { total: 588_000, lesson: 297_000, styles: 16_200, fonts: 88_000 }
+const budgets = { total: 588_300, lesson: 297_600, styles: 16_200, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
