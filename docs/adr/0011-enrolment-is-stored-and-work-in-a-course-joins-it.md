@@ -31,7 +31,7 @@ The migration enrols everybody who had progress or a draft, at the earliest time
 ## What pages can read
 
 - **The course page and Home:** `joinedAt`, in `CourseOverview.progress` and in each `CourseSummary`. Null means not joined, whether never or no longer. A visitor who is signed out gets no `progress` at all, and so no enrolment.
-- **All courses of a learner** (the page of all courses, Home): `LearningStore.enrolments` gives them in one read, however many there are. `Learning.home` lists the whole catalog and says of each course whether it is joined, so either page can divide them.
+- **All courses of a learner** (the page of all courses, Home): `LearningStore.enrolments` gives them in one read, however many there are. `Learning.home` lists the whole catalog and says of each course whether it is joined, so either page can divide them. `Learning.courses` answers the page of all courses with one such read, in `CourseListing.progress`, which is null for a visitor who is signed out.
 - **Admins:** the table itself has when somebody joined and whether and when they left, for every learner. The key begins with the learner. A page that asks by course adds an index with its own migration.
 
 ## Considered options
