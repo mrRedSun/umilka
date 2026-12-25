@@ -151,9 +151,9 @@ Before a lesson is written, check the licence header of every upstream page it u
 
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
-| 7 | Arrays and tuples | `tuples-and-arrays/{arrays,tuples}` | E X E X Q | 16 | X: fix an out-of-bounds index (panic message check) (A); return two values in a tuple. |
+| 7 | Arrays and tuples | `tuples-and-arrays/{arrays,tuples}` | E X E X Q | 16 | X: fix an out-of-bounds index by reading the panic message (A); return two values in a tuple. |
 | 8 | Iteration, destructuring and transposing | `tuples-and-arrays/{iteration,destructuring,exercise,solution}` | E X E X G | 28 | X: sum an array with `for`; destructure a tuple in `let`. G: nested arrays (transpose), with a hidden non-symmetric input. |
-| 9 | Shared and exclusive references | `references/{shared,exclusive}` | E X E X Q | 16 | X: fix a borrow error (A, `exclusive`); write `increment(&mut i32)`. |
+| 9 | Shared and exclusive references | `references/{shared,exclusive}` | E X E X Q | 16 | X: fix an assignment through a shared reference (A, `shared`), the error the first explainer can explain; write `increment(&mut i32)`. Using a value while an exclusive borrow is alive is a quiz question. |
 | 10 | Slices and strings | `references/{slices,strings}` | E X E X Q | 16 | X: slice the middle of an array (A); write `first_word(&str) -> &str` (A, `testing/unit-tests`). |
 | 11 | Reference validity and geometry | `references/{dangling,exercise,solution}` | E X G Q | 30 | X: fix a dangling reference (A). G: geometry; checks compare `f64` with a tolerance. |
 | 12 | Structs and enums | `user-defined-types/{named-structs,tuple-structs,enums}` | E X E X E X | 20 | X: add a field and print it (A); a newtype `Meters` (A, `methods-and-traits/traits/associated-types`); match on an enum. |

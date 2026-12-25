@@ -1,0 +1,31 @@
+id: iteration-destructuring-and-transposing
+title: Iteration, destructuring and transposing
+minutes: 28
+objectives:
+  - Go over the elements of an array with `for`
+  - Take a tuple apart into variables with `let`
+  - Work with an array of arrays
+adaptedFrom:
+  - path: src/tuples-and-arrays/iteration.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [array-iteration]
+    changes: The note on the assertion macros became prose.
+  - path: src/tuples-and-arrays/destructuring.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [destructuring]
+    changes: Instructor notes on irrefutable patterns became prose.
+  - path: src/tuples-and-arrays/exercise.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [transpose]
+    changes: >-
+      The diagram became a text block; the upstream test became a visible check, and a hidden check
+      adds a triangular matrix and transposing twice; added hints.
+  - path: src/tuples-and-arrays/solution.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [transpose]
+    changes: The solution discussion and its instructor notes became the notes shown with the solution.
+# Original to this course: sum-array and box-volume.

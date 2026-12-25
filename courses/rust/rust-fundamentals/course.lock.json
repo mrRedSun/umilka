@@ -1,15 +1,40 @@
 {
   "course": "rust-fundamentals",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "steps": {
     "absolute-value": {
       "kind": "exercise",
       "fingerprint": "7a8023d1887c92328bcfef9a195deffe12568aedd84a97f31d997cae1645c743",
       "status": "active"
     },
+    "add-a-field": {
+      "kind": "exercise",
+      "fingerprint": "6c1beb39268f8c6a1d1a78e733fd6a79bc15ad7dbcb74a1b0e37f13d800eb7bb",
+      "status": "active"
+    },
+    "aliases-and-const": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
     "arithmetic": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "array-iteration": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "arrays": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "arrays-and-tuples-quiz": {
+      "kind": "quiz",
+      "fingerprint": "21bdc8a6224fcb07704d5bcc9dc1a0c50340d855fac8b54ddb8f22e76869ddec",
       "status": "active"
     },
     "blocks-and-scopes": {
@@ -20,6 +45,11 @@
     "blocks-if-match-quiz": {
       "kind": "quiz",
       "fingerprint": "b95a4f2e468c7bdd70bb6cb237d1b9472084989596e7ab18fdacab5cb7363244",
+      "status": "active"
+    },
+    "box-volume": {
+      "kind": "exercise",
+      "fingerprint": "0cb254192440e7624225bea770cb3fd7afe233f3f1d0228ad84c9ee21d6c7f2a",
       "status": "active"
     },
     "call-the-macro": {
@@ -37,6 +67,26 @@
       "fingerprint": "0538e464890cb9bfbfce63353085ee419b65e778ec4ab6da34f63d329ac3ce90",
       "status": "active"
     },
+    "destructuring": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "elevator-events": {
+      "kind": "exercise",
+      "fingerprint": "5bce6033340a9b80260a0c6aa9b4f6cbfac3d5376462787330b9cf6b60f9c374",
+      "status": "active"
+    },
+    "enums": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "exclusive-references": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
     "fibonacci": {
       "kind": "exercise",
       "fingerprint": "0cebbf1a9678d650295cca114839078668ceea9e2ec5cdff92f2fa04811385a7",
@@ -47,6 +97,11 @@
       "fingerprint": "f3393430e32c1d3477f790e8c920b9afeb2eb30dccc91012d3b8e82108cd6d57",
       "status": "active"
     },
+    "first-word": {
+      "kind": "exercise",
+      "fingerprint": "4c8de9d8649e8add7961744b5b0abfa25334e512e360b81edd274c7d20a88cde",
+      "status": "active"
+    },
     "fizzbuzz": {
       "kind": "exercise",
       "fingerprint": "cb6214fa305498cc48111e896770bc9a638657e28390bef9f092df2189a1bad3",
@@ -55,6 +110,11 @@
     "functions": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "geometry": {
+      "kind": "exercise",
+      "fingerprint": "c9b672de60917339cf470cdad73d361a23347a9f16a335e344b6f9afeab0a193",
       "status": "active"
     },
     "hello-world": {
@@ -70,6 +130,11 @@
     "if-expressions": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "increment": {
+      "kind": "exercise",
+      "fingerprint": "57e220a991851e6bf09fcacc80ec2b134a26ce5ac6158430b810abdf33477dbc",
       "status": "active"
     },
     "labelled-search": {
@@ -107,6 +172,41 @@
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
+    "meters-squared": {
+      "kind": "exercise",
+      "fingerprint": "e549d3301646cc535c4a277b5f8e1f89199dd3cab70f8b4613aa279062b4a87d",
+      "status": "active"
+    },
+    "middle-slice": {
+      "kind": "exercise",
+      "fingerprint": "9da4e73b5730ac49cca7a8b5f4612445662d78845a61e903f95193fee0c0b359",
+      "status": "active"
+    },
+    "min-and-max": {
+      "kind": "exercise",
+      "fingerprint": "c57bde22a31c8c918bac001cfb76628fbd41341f0b543e8c22ccc48358886b13",
+      "status": "active"
+    },
+    "named-constants": {
+      "kind": "exercise",
+      "fingerprint": "42621fd5d37adc104b632248220b2c1688b235526c74e33cab757801980bc1c8",
+      "status": "active"
+    },
+    "named-structs": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "no-mutable-static": {
+      "kind": "exercise",
+      "fingerprint": "735d10462e9b599233f1a6b9f4c47817d1f03b650e9cac9c23d379bb35686ce2",
+      "status": "active"
+    },
+    "nth-element": {
+      "kind": "exercise",
+      "fingerprint": "e28ce575614b8fdb5fc5ff10a86fbab4e037addc40c9fd057e9cb7dff1ea365b",
+      "status": "active"
+    },
     "number-to-word": {
       "kind": "exercise",
       "fingerprint": "9bf3ca7518845e3cae1ab11a665b6470256cdfd20d39d095ac8bac3d48dbf461",
@@ -117,9 +217,24 @@
       "fingerprint": "d3911cd09defe264ba6c2f57340100e6185cab0d7daaebcae3d12a7663422ecc",
       "status": "active"
     },
+    "outlived": {
+      "kind": "exercise",
+      "fingerprint": "88e30c0e5a0765eb23a5a75aae904c6df0e1424ed36e65a097baa31f657a40eb",
+      "status": "active"
+    },
     "power-at-least": {
       "kind": "exercise",
       "fingerprint": "116d27bf431dc7ba20e8c4af5d38a870e085a39e48d25b426a48c4ea825f41d3",
+      "status": "active"
+    },
+    "reference-validity": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "references-quiz": {
+      "kind": "quiz",
+      "fingerprint": "75f57b2af69f500a34559b0e166b96862a1cbec32561439b50e746353f440c58",
       "status": "active"
     },
     "rust-and-this-page-quiz": {
@@ -137,14 +252,69 @@
       "fingerprint": "f6f909dac23faecbcb87969fe5b4af2bef9baaf381c7adde07950bea86aba7aa",
       "status": "active"
     },
+    "shared-references": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "slices": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "slices-and-strings-quiz": {
+      "kind": "quiz",
+      "fingerprint": "af458c1d29d545aef0606cb10fa4bfec1b659bef0fd355989d2600eed77e6ee9",
+      "status": "active"
+    },
     "square": {
       "kind": "exercise",
       "fingerprint": "bd82a7d86e839adc72fb07fd578b4ee9e827ca51e062d2e35d50e5cd8cd29dbc",
       "status": "active"
     },
+    "static": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "strings": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "sum-array": {
+      "kind": "exercise",
+      "fingerprint": "d1c1c7ffc5681179610723df4c7f1bd60a90bf5762698469ca87ad56acdcb1ea",
+      "status": "active"
+    },
     "sum-to-n": {
       "kind": "exercise",
       "fingerprint": "ff0225111952b83610850047fbdd6bca5907eed3b2d4ef040dc56dc36b068e82",
+      "status": "active"
+    },
+    "through-a-shared-reference": {
+      "kind": "exercise",
+      "fingerprint": "578d44df2f79c7fd883e17e3ffeb45e10e9c0aa4a0691f1dfd224c5f0a1532ef",
+      "status": "active"
+    },
+    "traffic-light": {
+      "kind": "exercise",
+      "fingerprint": "d0b307f73f91903ee738413f6b1f1ac7acd783a6870657498035104b9956edab",
+      "status": "active"
+    },
+    "transpose": {
+      "kind": "exercise",
+      "fingerprint": "170a21a35b7bf1abd978a39765dfb231b1fff04767a27a6f4898a36a0e5554b9",
+      "status": "active"
+    },
+    "tuple-structs": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "tuples": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
     "two-lines": {
@@ -155,6 +325,11 @@
     "type-inference": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "validity-quiz": {
+      "kind": "quiz",
+      "fingerprint": "20de9752b366ba7a98efe811c235583d842cb755641363dc50e2e07be28e0e8c",
       "status": "active"
     },
     "values": {

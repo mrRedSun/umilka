@@ -1,0 +1,34 @@
+id: aliases-const-static-and-elevator-events
+title: Aliases, const, static and elevator events
+minutes: 28
+objectives:
+  - Name a value with `const`, and say what a `type` alias is for
+  - Say when `static` is the right choice, and when it is not
+  - Model a small domain with enums that carry data
+adaptedFrom:
+  - path: src/user-defined-types/aliases.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [aliases-and-const]
+    changes: Merged with `const` into one step; a hidden empty `main` lets the example run.
+  - path: src/user-defined-types/const.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [aliases-and-const]
+    changes: Merged with type aliases into one step; added a sentence on reading the example.
+  - path: src/user-defined-types/static.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [static]
+    changes: Instructor notes became prose; added why a plain `static` cannot change.
+  - path: src/user-defined-types/exercise.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [elevator-events]
+    changes: The expected output names the variants; added checks that compare debug output, and hints.
+  - path: src/user-defined-types/solution.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [elevator-events]
+    changes: The solution discussion and its instructor notes became the notes shown with the solution.
+# Original to this course: named-constants and no-mutable-static.

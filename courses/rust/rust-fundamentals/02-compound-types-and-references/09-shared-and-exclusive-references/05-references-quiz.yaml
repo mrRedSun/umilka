@@ -1,0 +1,65 @@
+id: references-quiz
+kind: quiz
+title: References
+questions:
+  - id: used-while-borrowed
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Copyright 2023 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/references/exclusive.md): `point` is printed while
+      # // `x_coord` is still in use, as the instructor notes suggest trying.
+      fn main() {
+          let mut point = (1, 2);
+          let x_coord = &mut point.0;
+          println!("point: {point:?}");
+          *x_coord = 20;
+      }
+    answer: false
+    explanation: |
+      `x_coord` is used after the `println!`, so the exclusive borrow is still alive when
+      `point` is printed. Nothing else may use `point` while it is, so the compiler refuses.
+      Move the `println!` after the assignment and it compiles.
+  - id: two-increments
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn double(value: &mut i32) {
+          *value *= 2;
+      }
+
+      fn main() {
+          let mut n = 3;
+          double(&mut n);
+          double(&mut n);
+          println!("{n}");
+      }
+    options:
+      - id: a
+        text: "6"
+        feedback: Both calls change `n` itself, so the second one doubles 6.
+      - id: b
+        text: "12"
+      - id: c
+        text: "3"
+        feedback: "`double` gets an exclusive reference to `n`, so it changes `n`, not a copy."
+    answer: b
+    explanation: "Each call doubles `n` through the reference: 3, then 6, then 12."
+  - id: where-mut-goes
+    type: single-choice
+    prompt: "What can you do with `x` after `let mut x: &i32 = &a;`?"
+    options:
+      - id: a
+        text: Change `a` through `x`
+        feedback: "`&i32` is a shared reference, so it only reads. That would need `&mut i32`."
+      - id: b
+        text: Both
+        feedback: The `mut` belongs to the variable `x`, not to the reference.
+      - id: c
+        text: Point `x` at another `i32`
+    answer: c
+    explanation: |
+      `let mut x: &i32` makes the variable `x` mutable, so `x = &b;` is allowed. The reference is
+      still shared and read-only. To change `a` through it, write `let x: &mut i32 = &mut a;`.

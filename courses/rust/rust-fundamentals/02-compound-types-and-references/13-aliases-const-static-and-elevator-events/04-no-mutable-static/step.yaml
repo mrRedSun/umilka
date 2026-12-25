@@ -1,0 +1,3 @@
+id: no-mutable-static
+kind: exercise
+title: Not a global variable

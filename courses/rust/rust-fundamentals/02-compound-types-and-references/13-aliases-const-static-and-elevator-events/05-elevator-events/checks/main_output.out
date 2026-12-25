@@ -1,0 +1,10 @@
+---
+title: main prints the six events
+visibility: visible
+---
+A ground floor passenger has pressed the up button: ButtonPressed(LobbyCall(Up, 0))
+The car has arrived on the ground floor: CarArrived(0)
+The car door opened: CarDoorOpened
+A passenger has pressed the 3rd floor button: ButtonPressed(CarFloor(3))
+The car door closed: CarDoorClosed
+The car has arrived on the 3rd floor: CarArrived(3)

@@ -1,0 +1,29 @@
+id: slices-and-strings
+title: Slices and strings
+minutes: 16
+objectives:
+  - Borrow part of an array as a slice
+  - Tell `&str` from `String`, and slice a string
+adaptedFrom:
+  - path: src/references/slices.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [slices, middle-slice, slices-and-strings-quiz]
+    changes: >-
+      Instructor notes on range syntax and growing slices became prose; slicing the middle of an
+      array became an exercise and a quiz question.
+  - path: src/references/strings.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [strings, slices-and-strings-quiz]
+    changes: >-
+      Instructor notes became prose and a details block; slicing in the middle of a character
+      became a quiz question.
+  - path: src/testing/unit-tests.md
+    copyright: Copyright 2022 Google LLC
+    license: CC-BY-4.0
+    steps: [first-word]
+    changes: >-
+      `first_word` became an exercise whose `match` has two `todo!`s; its unit tests became
+      checks.
+# Original to this course: the second question of slices-and-strings-quiz.

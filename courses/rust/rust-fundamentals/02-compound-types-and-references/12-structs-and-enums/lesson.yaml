@@ -1,0 +1,29 @@
+id: structs-and-enums
+title: Structs and enums
+minutes: 20
+objectives:
+  - Define a struct with named fields, create one and read its fields
+  - Wrap a value in a tuple struct to give it a type of its own
+  - Define an enum, and choose by its variant with `match`
+adaptedFrom:
+  - path: src/user-defined-types/named-structs.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [named-structs, add-a-field]
+    changes: Instructor notes became prose; the `Person` example became an exercise that adds a field.
+  - path: src/user-defined-types/tuple-structs.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [tuple-structs]
+    changes: Instructor notes became prose.
+  - path: src/methods-and-traits/traits/associated-types.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [meters-squared]
+    changes: The `Meters` and `MetersSquared` newtypes became an exercise without a trait.
+  - path: src/user-defined-types/enums.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [enums]
+    changes: Instructor notes shortened into prose.
+# Original to this course: traffic-light.
