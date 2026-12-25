@@ -50,7 +50,7 @@ export const CourseCard = ({
         </div>
         <div className="course-card-words">
           <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
-            <p className="text-muted-foreground">{technology.name} course</p>
+            <p className="text-muted-foreground">{technology.name}</p>
             {progress !== null && <StandingOf standing={standing} tally={progress.tally} />}
           </div>
           <Title id={titleId} className="course-card-title mt-2">

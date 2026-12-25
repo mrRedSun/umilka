@@ -139,6 +139,12 @@ describe("three courses", () => {
     expect(await other?.getByText(/steps/).count()).toBe(0)
     await done?.getByText("Finished", { exact: true }).waitFor()
     await done?.getByText("All 36 steps done.").waitFor()
+    // Their titles are on one line at the width where three are narrowest.
+    await page.setViewportSize({ width: 1024, height: 768 })
+    const tops = await cards(page)
+      .getByRole("heading")
+      .evaluateAll((all) => all.map((each) => each.getBoundingClientRect().top))
+    expect(new Set(tops).size).toBe(1)
     // Few are seen at once, so there is nothing to filter, whatever an address says.
     expect(await page.getByRole("searchbox").count()).toBe(0)
     await expectGoodLooks(page, { fillsRows: true })
