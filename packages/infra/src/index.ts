@@ -12,6 +12,7 @@ export { CompilerRefused, type CompileWorker, makeCompilePool } from "./compile-
 export { CompileWorkersRemote } from "./compile-worker.ts"
 export { type AppConfigShape, appConfig, ConfigRefused, parseProxies } from "./config.ts"
 export { AccountCryptoLive, PasswordsLive, passwordAlgorithm, SecureRandomLive } from "./crypto.ts"
+export { FeedbackStoreSql } from "./feedback-store.ts"
 export { LearnerDirectorySql } from "./learner-directory.ts"
 export { LearnerReportsSql } from "./learner-reports.ts"
 export { LearningStoreSql } from "./learning-store.ts"
