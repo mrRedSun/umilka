@@ -56,21 +56,19 @@ export interface App {
 
 const composeArgs = (project: string) => ["compose", "-f", composeFile, "-p", project]
 
-/**
- * Courses, web app and compiler image. Nothing is kept from an earlier build of the first two. A `compilerImage`
- * is finished, and is not built.
- */
-export const build = async (catalogDir: string, compilerImage?: string): Promise<void> => {
+/** Courses and web app. Nothing is kept from an earlier build. */
+export const buildApp = async (catalogDir: string): Promise<void> => {
   rmSync(catalogDir, { recursive: true, force: true })
   await Promise.all([
     run("node", ["apps/web/scripts/content.ts", "build", "--out", catalogDir], { cwd: root }),
     // Vite builds React's development half when the caller, a test runner say, set another mode.
     run("pnpm", ["build"], { cwd: root, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_ENV: "production" } }),
-    compilerImage ??
-      run("docker", [...composeArgs("umilka-dev"), "build", "--quiet"], {
-        env: { ...process.env, COMPILER_TOKEN: "unused while building" },
-      }),
   ])
+}
+
+export const buildCompiler = async (): Promise<void> => {
+  const env = { ...process.env, COMPILER_TOKEN: "unused while building" }
+  await run("docker", [...composeArgs("umilka-dev"), "build", "--quiet"], { env })
 }
 
 const exited = (child: ChildProcess): Promise<number | null> =>
@@ -238,7 +236,7 @@ if (import.meta.main) {
       )
     }
     say("Building the courses, the app and the compile sandbox. The first time takes a few minutes.")
-    await build(devCatalogDir)
+    await Promise.all([buildApp(devCatalogDir), buildCompiler()])
     const sandbox = await startSandbox("umilka-dev")
     let setup: string | null = null
     const app = await startApp({

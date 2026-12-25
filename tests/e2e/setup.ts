@@ -5,7 +5,7 @@
  */
 import { randomBytes } from "node:crypto"
 import type { TestProject } from "vitest/node"
-import { build, type CompilerAddress, startSandbox } from "../../tools/dev-stack.ts"
+import { buildApp, buildCompiler, type CompilerAddress, type Sandbox, startSandbox } from "../../tools/dev-stack.ts"
 import { catalogDir } from "./app.ts"
 
 declare module "vitest" {
@@ -20,19 +20,27 @@ declare module "vitest" {
 const { TEST_COMPILER_IMAGE: image } = process.env
 
 export default async ({ provide }: TestProject) => {
-  await build(catalogDir, image)
   const project = `umilka-dev-test-${randomBytes(4).toString("hex")}`
-  // More slots than one app needs: a test that keeps a compile busy must not hold up another file.
-  const shared = await startSandbox(project, { slots: 4, queue: 16, ...(image !== undefined && { image }) })
-  const small = await startSandbox(`${project}-small`, { slots: 1, ...(image !== undefined && { image }) }).catch(
-    async (cause: unknown) => {
-      await shared.stop()
-      throw cause
-    },
-  )
-  provide("compiler", { url: shared.url, token: shared.token })
-  provide("smallCompiler", { url: small.url, token: small.token })
-  return async () => {
-    await Promise.all([shared.stop(), small.stop()])
+  const sandboxes: Array<Sandbox> = []
+  const start = async (name: string, limits: { readonly slots: number; readonly queue?: number }) => {
+    const sandbox = await startSandbox(name, { ...limits, ...(image !== undefined && { image }) })
+    sandboxes.push(sandbox)
+    return { url: sandbox.url, token: sandbox.token }
   }
+  const stop = async () => {
+    await Promise.all(sandboxes.map((sandbox) => sandbox.stop()))
+  }
+  const startBoth = async () => {
+    if (image === undefined) await buildCompiler()
+    // More slots than one app needs: a test that keeps a compile busy must not hold up another file.
+    provide("compiler", await start(project, { slots: 4, queue: 16 }))
+    provide("smallCompiler", await start(`${project}-small`, { slots: 1 }))
+  }
+  const ended = await Promise.allSettled([buildApp(catalogDir), startBoth()])
+  const failed = ended.find((each) => each.status === "rejected")
+  if (failed !== undefined) {
+    await stop()
+    throw failed.reason
+  }
+  return stop
 }
