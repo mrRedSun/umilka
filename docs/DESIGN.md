@@ -927,8 +927,21 @@ the words for a state or a duration, is in `course/words.ts`.
 - **One answer for all of Home.** `Learning.home` reads four times, however many courses there are: all progress of
   the learner, when they last saved code, which courses they have joined, and their code in one lesson. What the
   page says is worked out from that in `packages/app/src/overview.ts`, which is pure.
-- **The card** shows the course worked on last. Saving code counts as work, and a finished course comes after the
-  others. The step in it is the first one that is not done.
+- **What the answer is** says which page there is (`HomePage`): `NothingJoined` has up to six courses to begin with,
+  `Joined` has the learner's own courses and up to three others. A course that is not joined is never among
+  the joined ones, and one that has left the catalog is in neither.
+- **The card** shows the joined course worked on last. Saving code counts as work, and a finished course comes after
+  the others. Of those not begun the one joined last comes first. The step in it is the first one that is not done.
+- **"My courses"** (`home/my-courses.tsx`) has every joined course with its cloth, state, stitches, next step and a
+  button that goes on with it. Up to six stand beside the card, and more get the width of the page below it. What is
+  in the first course stays on the page: below the list, or with more than three courses in the other column.
+- **Two keys into any course.** While the focus is in that list each course shows a key, from `1` to `9` and then
+  from `a`. It brings the focus to the button of its course, and `Enter` goes in. The keys do nothing
+  elsewhere, so they take none from a screen reader or the browser. The palette finds every course too.
+- **"Find another course"** and the welcome (`home/more-courses.tsx`) are the cards of the page of all courses, and
+  start a course in one press. In a catalog of one course that is the main button.
+- **The rows** take their columns from the room of their list, by container queries, because the same list is in a
+  wide column with some courses and in a narrow one with others.
 - **The code in the card** is the learner's own, or what the exercise starts with. A step without code shows what
   they wrote last in the lesson, or else its last example. A solution is never shown.
 - **The server colours it** (`server/code-pictures.ts`, behind the port `CodePictures`) with the grammar the
@@ -960,6 +973,7 @@ answer.
   the rest of it. It takes the room its list gives it, by a container query, so any page can use it. Its cloth has the
   colour of the state, and the state is always an icon and a word too. The pattern (`course/ornament.tsx`) is cross
   stitch worked out from the id of the course, so a course needs no picture and always has the same one.
+- **The list** (`course/course-cards.tsx`) is the same on Home.
 - **Up to six courses** fill the window at every width, and a high window makes them higher. From seven on there are
   filters (`course/choice.ts`): the learner's own, each technology when there are several, and a text field. The page
   has every course already, so a filter asks the server nothing. The address has the choice: going back undoes it, a
@@ -1030,8 +1044,8 @@ What holds it: `tests/browser/components.test.ts` opens every component under th
 keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
 editor against what is painted behind it: selection, matches, current line, errors.
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
-included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
-five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it for the page
+included. `tests/e2e/home.test.ts`, `home-courses.test.ts`, `home-many-courses.test.ts` and `course.test.ts` do it for every
+state a learner can find these pages in, at five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it for the page
 of all courses with one, three and thirty of them, and joins, goes on and filters by keyboard. `enrolment.test.ts`
 joins and leaves by keyboard. `accounts-pages.test.ts`,
 `settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
