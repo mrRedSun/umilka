@@ -37,7 +37,7 @@ describe("the whole course", () => {
     await page.keyboard.press("Tab")
     expect(await focused(page)).toBe("|Skip to the content")
     await page.keyboard.press("Enter")
-    await tabTo(page, on("Start"))
+    await tabTo(page, on("Start course: Rust fundamentals"))
     await page.keyboard.press("Enter")
 
     const done: Array<string> = []
