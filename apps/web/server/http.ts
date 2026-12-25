@@ -135,7 +135,10 @@ const send = async (from: Response, response: ServerResponse, headOnly: boolean)
 }
 
 const plain = (response: ServerResponse, status: number, text: string, more: Record<string, string> = {}) => {
-  if (response.headersSent) return response.destroy()
+  if (response.headersSent) {
+    response.destroy()
+    return
+  }
   response.writeHead(status, { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", ...more })
   response.end(text)
 }
