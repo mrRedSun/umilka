@@ -2,48 +2,43 @@ id: generics-quiz
 kind: quiz
 title: Generics
 questions:
-  - id: add-in-pick
-    type: does-it-compile
-    prompt: Does this program compile?
-    code: |
-      # // Copyright 2023 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/generics/generic-functions.md): `pick` returns
-      # // `left + right` when `cond` is false, as the instructor notes suggest trying.
-      fn pick<T>(cond: bool, left: T, right: T) -> T {
-          if cond { left } else { left + right }
-      }
-
-      fn main() {
-          println!("{}", pick(false, 222, 333));
-      }
-    answer: false
-    explanation: |
-      Rust checks `pick` once, for every `T`, and not every `T` can be added. Only integers are
-      passed in here, but that does not matter. A bound such as `T: std::ops::Add<Output = T>`
-      would make it compile.
-  - id: mixed-pets
+  - id: body-without-bounds
     type: single-choice
-    prompt: >-
-      `Dog` and `Cat` both implement `Pet`, and their values have different sizes. Which type can
-      hold a `Dog` and a `Cat` in one list?
+    prompt: |
+      `fn choose<T>(a: T, b: T) -> T` has no bounds, and the program calls it only with whole numbers. With
+      which body does it compile?
     options:
       - id: a
-        text: "`Vec<impl Pet>`"
-        feedback: >-
-          `impl Pet` stands for one type that the compiler picks, and it is allowed only in a
-          function's parameters and return type. A `let` with it does not compile.
+        text: "`{ if a > b { a } else { b } }`"
+        feedback: What if somebody calls it with a type whose values have no order?
       - id: b
-        text: "`Vec<dyn Pet>`"
-        feedback: >-
-          A `Vec` keeps its elements side by side, so each needs a size known when compiling. A
-          `dyn Pet` could be either animal, so it has none.
+        text: "`{ a.clone() }`"
+        feedback: "`clone` belongs to the trait `Clone`. Does every type have that trait?"
       - id: c
-        text: "`Vec<Box<dyn Pet>>`"
+        text: "`{ let pair = (b, a); pair.0 }`"
     answer: c
     explanation: |
-      Every `Box<dyn Pet>` is the same size, a pointer to the value and one to its vtable, wherever
-      the `Dog` or `Cat` itself is. That is how one list holds both.
+      The compiler checks the body for every `T`, whatever the calls are. Any value can be put into a tuple,
+      taken out and returned. To compare two values or to clone one, the function needs a bound that says
+      so: `T: PartialOrd` or `T: Clone`.
+  - id: dog-and-cat-together
+    type: single-choice
+    prompt: >-
+      `Dog` and `Cat` both implement `Pet`. The call `greet_both(&dog, &cat)`, with a `Dog` and a `Cat`,
+      should compile. Which signature allows it?
+    options:
+      - id: a
+        text: "`fn greet_both<T: Pet>(a: &T, b: &T)`"
+        feedback: "`T` is one type in each call. Which one would it be here?"
+      - id: b
+        text: "`fn greet_both(a: &dyn Pet, b: &dyn Pet)`"
+      - id: c
+        text: "`fn greet_both(a: dyn Pet, b: dyn Pet)`"
+        feedback: A parameter needs a size that the compiler knows. How large is a `dyn Pet`?
+    answer: b
+    explanation: |
+      Each `&dyn Pet` can refer to a pet of any type, so the two may differ. With a type parameter, both
+      arguments have to be the same type. It would take two of them: `<T: Pet, U: Pet>(a: &T, b: &U)`.
   - id: either-pet
     type: does-it-compile
     prompt: "`choose` returns a `Dog` or a `Cat`, and both implement `Pet`. Does this program compile?"

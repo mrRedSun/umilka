@@ -2,29 +2,34 @@ id: loops-quiz
 kind: quiz
 title: Loops
 questions:
-  - id: half-open-range
-    type: predict-output
-    prompt: What does this program print?
-    code: |
+  - id: one-month-short
+    type: single-choice
+    prompt: |
+      The rent is 100 a month. This loop should add up the rent of a year, which is 1,200, but `total` is
+      1,100 at the end:
+
+      ```rust,ignore
       # // Original to this course.
-      fn main() {
-          let mut total = 0;
-          for x in 1..5 {
-              total += x;
-          }
-          println!("{total}");
+      let mut total = 0;
+      for month in 1..12 {
+          total += 100;
       }
+      ```
+
+      Which range makes it right?
     options:
       - id: a
-        text: "15"
-        feedback: "`1..5` stops before 5. `1..=5` would include it."
+        text: "`1..=12`"
       - id: b
-        text: "10"
+        text: "`0..=12`"
+        feedback: Both ends are in this range. How many rounds are there from 0 to 12?
       - id: c
-        text: "14"
-        feedback: The range starts at 1 and includes it.
-    answer: b
-    explanation: "`1..5` is 1, 2, 3 and 4, which add up to 10."
+        text: "`0..11`"
+        feedback: This starts one month earlier, and stops one month earlier too.
+    answer: a
+    explanation: |
+      `1..12` stops before 12, so the loop runs 11 times. `1..=12` includes its end, and `1..13` or
+      `0..12` would also give 12 rounds.
   - id: while-with-value
     type: does-it-compile
     prompt: Does this program compile?

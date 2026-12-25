@@ -16,16 +16,13 @@ adaptedFrom:
   - path: src/control-flow-basics/if.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
-    steps: [if-expressions, blocks-if-match-quiz]
-    changes: >-
-      Instructor notes became prose; the suggestion to add `;` after `"small"` became a quiz
-      question.
+    steps: [if-expressions]
+    changes: Instructor notes became prose.
   - path: src/control-flow-basics/match.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
-    steps: [match-expressions, number-to-word, blocks-if-match-quiz]
+    steps: [match-expressions, number-to-word]
     changes: >-
       Instructor notes shortened into prose; added what an arm is; the first example became an
-      exercise that returns the word from a function; exhaustiveness became a quiz question.
-# Original to this course: shadowed-total, absolute-value, and the first question of
-# blocks-if-match-quiz.
+      exercise that returns the word from a function.
+# Original to this course: shadowed-total, absolute-value and blocks-if-match-quiz.

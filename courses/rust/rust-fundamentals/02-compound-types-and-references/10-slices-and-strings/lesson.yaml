@@ -8,10 +8,10 @@ adaptedFrom:
   - path: src/references/slices.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
-    steps: [slices, middle-slice, slices-and-strings-quiz]
+    steps: [slices, middle-slice]
     changes: >-
       Instructor notes on range syntax and growing slices became prose; added ranges that are worked
-      out; slicing the middle of an array became an exercise and a quiz question.
+      out; slicing the middle of an array became an exercise.
   - path: src/references/strings.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
@@ -26,4 +26,4 @@ adaptedFrom:
     changes: >-
       `first_word` became an exercise whose `match` has two `todo!`s, after an example of `find`; its
       unit tests became checks.
-# Original to this course: the second question of slices-and-strings-quiz.
+# Original to this course: the first and second questions of slices-and-strings-quiz.

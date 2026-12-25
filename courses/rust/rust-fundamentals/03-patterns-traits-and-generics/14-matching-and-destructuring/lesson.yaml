@@ -16,8 +16,8 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [patterns-and-match, matching-quiz]
     changes: >-
-      Instructor notes on pattern syntax and guards became prose; the input example and the
-      variable that shadows instead of comparing became quiz questions.
+      Instructor notes on pattern syntax and guards became prose; the variable
+      that shadows instead of comparing became a quiz question.
   - path: src/pattern-matching/destructuring-structs.md
     copyright: Copyright 2022 Google LLC
     license: CC-BY-4.0
@@ -26,8 +26,7 @@ adaptedFrom:
   - path: src/pattern-matching/destructuring-enums.md
     copyright: Copyright 2022 Google LLC
     license: CC-BY-4.0
-    steps: [destructuring-enums, matching-quiz]
-    changes: >-
-      Instructor notes became prose; added matching through a reference; a match that misses a
-      variant became a quiz question.
-# Original to this course: sign-of-a-number, manhattan-distance and shape-area.
+    steps: [destructuring-enums]
+    changes: Instructor notes became prose; added matching through a reference.
+# Original to this course: sign-of-a-number, manhattan-distance, shape-area, and the first and
+# third questions of matching-quiz.

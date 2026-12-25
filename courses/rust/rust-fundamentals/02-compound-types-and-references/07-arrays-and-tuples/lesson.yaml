@@ -13,10 +13,11 @@ adaptedFrom:
     changes: >-
       Instructor notes became prose, with their two out-of-bounds examples; the note on the stack is
       left out, and indexes are explained; the run-time out-of-bounds panic became an exercise; the
-      length being part of the type and the `[0; N]` shorthand became quiz questions.
+      `[0; N]` shorthand became a quiz question.
   - path: src/tuples-and-arrays/tuples.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
     steps: [tuples]
     changes: Instructor notes became prose; added how a tuple is written.
-# Original to this course: min-and-max, and the third question of arrays-and-tuples-quiz.
+# Original to this course: min-and-max, and the first and third questions of
+# arrays-and-tuples-quiz.

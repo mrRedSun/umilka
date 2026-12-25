@@ -2,22 +2,23 @@ id: arrays-and-tuples-quiz
 kind: quiz
 title: Arrays and tuples
 questions:
-  - id: length-in-the-type
+  - id: one-score-too-many
     type: does-it-compile
     prompt: Does this program compile?
     code: |
-      # // Copyright 2024 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/tuples-and-arrays/arrays.md): an array of four
-      # // elements given a type of length 3.
+      # // Original to this course.
+      fn first_three(scores: [i32; 3]) -> i32 {
+          scores[0] + scores[1] + scores[2]
+      }
+
       fn main() {
-          let a: [u8; 3] = [1, 2, 3, 4];
-          println!("a: {a:?}");
+          let scores = [7, 8, 9, 10];
+          println!("{}", first_three(scores));
       }
     answer: false
     explanation: |
-      The length is part of an array's type. `[1, 2, 3, 4]` is a `[u8; 4]`, which is a different
-      type from `[u8; 3]`, so the compiler reports mismatched types.
+      The function reads only three elements, but it asks for an array of exactly three. The length is part
+      of the type, and `scores` is an `[i32; 4]`, so it is a value of another type.
   - id: repeat-shorthand
     type: predict-output
     prompt: What does this program print?
@@ -42,23 +43,29 @@ questions:
         text: "[0, 7, 0, 0]"
     answer: c
     explanation: "`[0; 4]` is `[0, 0, 0, 0]`, and `a[1] = 7` changes the second element."
-  - id: tuple-field
+  - id: quotient-and-remainder
     type: predict-output
     prompt: What does this program print?
     code: |
       # // Original to this course.
+      fn divide(a: u32, b: u32) -> (u32, u32) {
+          (a / b, a % b)
+      }
+
       fn main() {
-          let t = (7, true, 'x');
-          println!("{} {}", t.2, t.0);
+          let result = divide(17, 5);
+          println!("{} {}", result.1, result.0);
       }
     options:
       - id: a
-        text: "true 7"
-        feedback: Positions start at 0, so `t.2` is the third field.
+        text: "3 2"
+        feedback: That is the order in the tuple. Which field is printed first?
       - id: b
-        text: "x 7"
+        text: "2 3"
       - id: c
-        text: "7 x"
-        feedback: The format string prints `t.2` first.
+        text: "It does not compile: the fields are `result.1` and `result.2`"
+        feedback: The positions in a tuple are counted like the indexes of an array.
     answer: b
-    explanation: "`t.0` is 7, `t.1` is `true` and `t.2` is `'x'`."
+    explanation: |
+      17 divided by 5 is 3, with 2 left over, so the tuple is `(3, 2)`. Positions start at 0: `result.0` is
+      3 and `result.1` is 2, which is printed first.

@@ -2,30 +2,29 @@ id: slices-and-strings-quiz
 kind: quiz
 title: Slices and strings
 questions:
-  - id: slice-range
+  - id: index-in-a-slice
     type: predict-output
     prompt: What does this program print?
     code: |
-      # // Copyright 2024 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/references/slices.md): a slice that starts at index
-      # // 3 and goes to the end.
+      # // Original to this course.
       fn main() {
-          let a: [i32; 6] = [10, 20, 30, 40, 50, 60];
-          let s: &[i32] = &a[3..];
-          println!("{s:?}");
+          let degrees = [12, 15, 19, 17, 14];
+          let later = &degrees[2..];
+          println!("{}", later[1]);
       }
     options:
       - id: a
-        text: "[30, 40, 50, 60]"
-        feedback: Index 3 is the fourth element, 40.
+        text: "15"
+        feedback: That is `degrees[1]`. Which elements does `later` have?
       - id: b
-        text: "[10, 20, 30]"
-        feedback: "`3..` starts at 3 and goes to the end. `..3` would be the first three."
+        text: "19"
+        feedback: This is the first element of `later`. Which index does it have there?
       - id: c
-        text: "[40, 50, 60]"
+        text: "17"
     answer: c
-    explanation: "`&a[3..]` starts at index 3, the fourth element, and goes to the end."
+    explanation: |
+      `later` is `[19, 17, 14]`. A slice has indexes of its own, which start at 0 again, so `later[1]` is
+      its second element, 17.
   - id: string-is-not-str
     type: does-it-compile
     prompt: Does this program compile?

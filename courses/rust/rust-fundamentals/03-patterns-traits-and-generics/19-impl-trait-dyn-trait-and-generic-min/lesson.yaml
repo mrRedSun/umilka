@@ -10,7 +10,9 @@ adaptedFrom:
     copyright: Copyright 2022 Google LLC
     license: CC-BY-4.0
     steps: [impl-trait]
-    changes: Instructor notes on the two positions of `impl Trait` became prose; added what `Into` is.
+    changes: >-
+      Instructor notes on the two positions of `impl Trait` became prose; added what `Into` and an
+      opaque type are.
   - path: src/generics/dyn-trait.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
@@ -32,9 +34,5 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [generic-min]
     changes: Added notes shown with the solution.
-  - path: src/generics/generic-functions.md
-    copyright: Copyright 2023 Google LLC
-    license: CC-BY-4.0
-    steps: [generics-quiz]
-    changes: Returning `left + right` from `pick`, from the instructor notes, became a quiz question.
-# Original to this course: evens-iterator, total-area, and the second question of generics-quiz.
+# Original to this course: evens-iterator, total-area, and the first and second questions of
+# generics-quiz.
