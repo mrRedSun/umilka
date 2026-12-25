@@ -47,19 +47,22 @@ questions:
         feedback: "`*item *= 10` changes each element in place; nothing adds them up."
     answer: b
     explanation: "Over `&mut v`, the loop gives a `&mut` to each element, and `*item *= 10` changes it."
-  - id: no-null
+  - id: parameter-for-clear
     type: single-choice
-    prompt: Why does Rust code need no `null` check before using a reference?
+    prompt: |
+      A program has the array `let mut scores = [7, 8, 9];`. A function `clear` should set all of its
+      numbers to 0, so that `scores` is `[0, 0, 0]` after the call. Which parameter does `clear` need?
     options:
       - id: a
-        text: Rust checks every reference for `null` at run time
-        feedback: There is nothing to check. The compiler makes sure a reference always has a value behind it.
+        text: "`numbers: &mut [i32; 3]`"
       - id: b
-        text: A `null` reference makes the program panic
-        feedback: Safe Rust cannot make a `null` reference at all.
+        text: "`numbers: &[i32; 3]`"
+        feedback: This refers to the caller's array, but what may one do through a shared reference?
       - id: c
-        text: A reference always points at a value that is still alive
-    answer: c
+        text: "`mut numbers: [i32; 3]`"
+        feedback: The function can change `numbers` then. Whose array is it, the caller's or a copy?
+    answer: a
     explanation: |
-      A reference can never be `null`, and the compiler makes sure it never outlives its value.
-      For "maybe no value", Rust uses `Option`.
+      The function has to reach the caller's array and change it, which takes an exclusive reference:
+      `clear(&mut scores)`. A function that only reads takes `&[i32; 3]`, and everybody who reads its
+      first line then knows that the array stays as it is.

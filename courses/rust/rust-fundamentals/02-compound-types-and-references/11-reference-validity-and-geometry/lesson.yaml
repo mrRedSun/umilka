@@ -17,7 +17,9 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [geometry]
-    changes: Added checks that compare with a tolerance, and hints.
+    changes: >-
+      Added checks that compare with a tolerance, hints, and an example of a loop over an exclusive
+      reference.
   - path: src/references/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
@@ -25,3 +27,4 @@ adaptedFrom:
     changes: >-
       The instructor notes became the notes shown with the solution; changing elements through
       `&mut` in a `for` loop became a quiz question.
+# Original to this course: the third question of validity-quiz.
