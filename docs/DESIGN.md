@@ -686,6 +686,27 @@ them, and the ones that move or change something are off while Vim's keys are co
   - Others would not do. `Ctrl+N`, `Ctrl+Tab` and `Ctrl+PageDown` never reach a page, `Alt+Left` and `Alt+Right`
     are Back and Forward, `Ctrl+Alt` with an arrow changes the workspace on some Linux desktops, and Option with
     a letter types a character on a Mac.
+- **What is beside the code.** `Alt+PageDown` and `Alt+PageUp` scroll the instructions, with `Shift` too the
+  output, `⌥` and `⌥ ⇧` on a Mac. `PageDown` scrolls the code, and with `Alt` what is beside it. The focus stays
+  where it is, so there is no way back to take (`lesson/scroll-keys.ts`).
+  - They go by seven eighths of the height that is seen, and glide. Held down, and with `prefers-reduced-motion`,
+    they jump. They work wherever the focus is, in every mode of the editor, but not behind a dialog.
+  - In an explainer they scroll the text and the output of the example beside it, in a quiz the question. In an
+    article, where the page itself scrolls, the keys of the text scroll the page.
+  - **Below 1100 px** text and code are one page, so the keys of the text scroll that page. From the code nothing
+    else would: `PageDown` scrolls the code there. It matters most to whoever has zoomed in, which makes a window
+    this narrow. The output still scrolls by itself, but can be out of sight. Then the first press brings it, and
+    the next ones scroll it. In a text with several examples the one with the focus is meant, and without one the
+    keys of the output do nothing, as with Run.
+  - The page takes them before the editor sees them, as it does the keys to another step. Tried in Chromium with
+    the standard keys and in every Vim mode, also with CodeMirror's bindings for a Mac: nothing in the editor uses
+    them. The lists of keys of NVDA, JAWS, Chrome and macOS do not have them either. On real Windows and Mac
+    computers, and with a screen reader running, they are not tried yet
+    ([#21](https://github.com/mrRedSun/umilka/issues/21)).
+  - Scrolling helps the eyes only. For a screen reader, and to select text, the palette has "Go to the
+    instructions", "Go to the output" and "Go to the code", which move the focus.
+  - Others would not do. `F6` is the browser's way between its own areas and leads to a message at the bottom,
+    `Ctrl+PageDown` changes the tab, and `Ctrl+D` and the like are Vim's.
 - **Completion.** The popup's keys (arrows, `Enter`, `Tab`) act only while it is open. In Vim mode
   nothing is chosen until the learner chooses, so `Enter` stays a new line; `Tab` takes the first
   word, and `<C-p>` works, as does `<C-n>` where the browser lets go of it. One `Escape` leaves
@@ -738,6 +759,8 @@ them, and the ones that move or change something are off while Vim's keys are co
   | --- | --- | --- |
   | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
   | Next step or question, step before | `Alt+Enter`, `Alt+Shift+Enter` | `⌥ Enter`, `⌥ ⇧ Enter` |
+  | Scroll the text beside the code | `Alt+PageDown`, `Alt+PageUp` | `⌥ PageDown`, `⌥ PageUp`; `fn ↓` is PageDown on a laptop |
+  | Scroll the output | `Alt+Shift+PageDown`, `Alt+Shift+PageUp` | `⌥ ⇧ PageDown`, `⌥ ⇧ PageUp` |
   | Search lessons and actions | `Ctrl+K` | `⌘ K` |
   | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
   | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
@@ -815,7 +838,8 @@ up to the same place as without motion, nothing runs when nothing moves.
 Rows 19 to 21 and 23 also run in the whole app (`tests/e2e/vim.test.ts`), with an exercise solved by
 keyboard alone, a failed download, the setting in a second browser, and the accessibility rules with
 Vim on. `tests/e2e/keys.test.ts` reads the lists of keys as a Mac, Windows and Linux get them, in the
-HTML from the server and after hydration.
+HTML from the server and after hydration. `tests/e2e/scroll-keys.test.ts` scrolls what is beside the code
+in every mode and compares the editor before and after.
 
 ## Look
 
@@ -1039,7 +1063,8 @@ signing out, and what the open page can do.
   opens, again after a course was joined or left, and not at all for somebody who is signed out. The
   admin pages are listed for admins only; the pages themselves check again.
 - **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step. An exercise with
-  several files has "Open greet.rs" for each that is not open, which goes into its code.
+  several files has "Open greet.rs" for each that is not open, which goes into its code. Every step with work in it
+  has the ways to its text, its code and its output.
 - **"Start course"** is there for every course that is not joined, on every page, once something is typed.
 - **Nothing is listed until all of it is there**, so `Enter` never means something else a moment later. If
   the lessons do not load, the rest is listed and the palette says what is missing.

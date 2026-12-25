@@ -4,7 +4,9 @@
  */
 import { type ReactNode, type Ref, type RefObject, useId, useRef } from "react"
 import { Splitter } from "../components/ui/splitter.tsx"
+import { areBeside } from "../lib/beside.ts"
 import { cn } from "../lib/cn.ts"
+import { usePageActions } from "../palette/page-actions.ts"
 import { OutputPanel, type OutputPanelProps } from "./output.tsx"
 
 export const Desk = ({
@@ -26,6 +28,14 @@ export const Desk = ({
   const id = useId()
   const own = useRef<HTMLElement>(null)
   const side = readingSide ?? own
+  const name = label.toLowerCase()
+  usePageActions([
+    {
+      title: `Go to the ${name}`,
+      // Below that width the side has no box of its own, and what is read begins at its heading.
+      run: () => (areBeside() ? side.current : side.current?.querySelector("h1"))?.focus(),
+    },
+  ])
   return (
     <div className={cn("desk lesson-content", className)}>
       <section
@@ -38,13 +48,7 @@ export const Desk = ({
       >
         {reading}
       </section>
-      <Splitter
-        panel="reading"
-        controls={id}
-        target={side}
-        toward="right"
-        label={`Width of the ${label.toLowerCase()}`}
-      />
+      <Splitter panel="reading" controls={id} target={side} toward="right" label={`Width of the ${name}`} />
       {children}
     </div>
   )
@@ -56,6 +60,8 @@ export const Bench = ({
   code,
   strip,
   isTurn = false,
+  isShown = true,
+  which = "",
   output,
   outputPanel,
   className,
@@ -67,6 +73,10 @@ export const Bench = ({
   readonly strip: ReactNode | null
   /** What to do next is in the strip, and it says so in gold. */
   readonly isTurn?: boolean
+  /** Not when another example is in its place. */
+  readonly isShown?: boolean
+  /** Of several, for the palette: " of example 2" is said after its parts. */
+  readonly which?: string
   /** Null for code that is only read. */
   readonly output: Pick<OutputPanelProps, "activity" | "idle" | "showWarnings" | "goTo" | "label"> | null
   readonly outputPanel?: RefObject<HTMLElement | null>
@@ -77,9 +87,23 @@ export const Bench = ({
   const id = useId()
   const own = useRef<HTMLElement>(null)
   const panel = outputPanel ?? own
+  const pane = useRef<HTMLDivElement>(null)
+  usePageActions(
+    isShown
+      ? [
+          {
+            title: `Go to the code${which}`,
+            run: () => pane.current?.querySelector<HTMLElement>(".cm-content")?.focus(),
+          },
+          ...(output === null ? [] : [{ title: `Go to the output${which}`, run: () => panel.current?.focus() }]),
+        ]
+      : [],
+  )
   return (
     <section {...rest} aria-label={label} className={cn("work", output === null && "no-output", className)}>
-      <div className="code-pane on-code">{code}</div>
+      <div ref={pane} className="code-pane on-code">
+        {code}
+      </div>
       {strip !== null && <div className={cn("strip", isTurn && "on-current")}>{strip}</div>}
       {output !== null && (
         <>

@@ -58,6 +58,30 @@ describe("the search for lessons and actions", () => {
   })
 })
 
+describe("Option with PageDown and PageUp, which scroll what is beside the code", () => {
+  it.each([
+    ["the standard keys", false, ""],
+    ["Vim, normal mode", true, ""],
+    ["Vim, insert mode", true, "i"],
+    ["Vim, replace mode", true, "R"],
+    ["Vim, visual mode", true, "v"],
+    ["Vim, visual line mode", true, "V"],
+    ["Vim, visual block mode", true, "<C-v>"],
+    ["Vim, in the middle of a command", true, "d"],
+    ["Vim, a command line", true, ":s"],
+    ["Vim, a search", true, "/two"],
+  ])("mean nothing to the editor: %s", async (_name, vim, before) => {
+    await open(`¦one two\n${"three\n".repeat(100)}`, { vim, keyboard: "mac" })
+    await keys(before)
+    const { text, cursor, mode, selected } = await looks()
+    for (const press of ["Alt+PageDown", "Alt+PageUp", "Alt+Shift+PageDown", "Alt+Shift+PageUp"]) {
+      expect(await isUsed(press), press).toBe(false)
+      expect(await looks(), press).toMatchObject({ text, cursor, mode, selected })
+    }
+    await keys("<Esc>")
+  })
+})
+
 describe("the standard keys", () => {
   it.each(each("search"))("%s searches, and Ctrl-F does not", async (keys) => {
     await open("¦one two", { vim: false })

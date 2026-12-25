@@ -45,8 +45,12 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * "total" and "styles" raised for the learner's courses on Home (issue #119): their list with progress and keys, the
  * welcome, and courses to find, 0.75 kB of scripts and 0.1 kB of styles over what was left. The cards are those
  * of the page of all courses, the list shares their rules, and a look for rules that nothing uses found none.
+ *
+ * "lesson" and "total" raised for the keys that scroll the text and the output from the code (issue #137), and the
+ * ways between them in the palette: 0.8 kB, all of it in a lesson, where 0.3 kB were left. A look for what could go
+ * first found one media query that was there twice.
  */
-const budgets = { total: 589_500, lesson: 297_000, styles: 16_400, fonts: 88_000 }
+const budgets = { total: 590_300, lesson: 297_800, styles: 16_400, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
