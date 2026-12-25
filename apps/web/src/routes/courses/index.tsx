@@ -103,6 +103,9 @@ const Filtered = ({ courses }: { readonly courses: ReadonlyArray<CourseListing> 
   const chosen = chosenOf(courses, { show: choice?.show, q })
   const address = JSON.stringify([choice?.show, q])
   const [first] = useState(address)
+  // Also back at the first address: what comes again then has not been in sight.
+  const [isChanged, setChanged] = useState(false)
+  if (!isChanged && address !== first) setChanged(true)
   return (
     <>
       <Filters
@@ -124,7 +127,7 @@ const Filtered = ({ courses }: { readonly courses: ReadonlyArray<CourseListing> 
       </Filters>
       <div {...useFocusHome()} className="mt-7 rounded-xl">
         {chosen.length > 0 ? (
-          <Cards courses={chosen} settle={address !== first} className="course-cards" />
+          <Cards courses={chosen} settle={isChanged} className="course-cards" />
         ) : (
           <NoneChosen show={choice?.show} q={q} />
         )}

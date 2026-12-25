@@ -370,6 +370,9 @@
     --cloth: clamp(9rem, 22dvh, 16rem);
     --card: clamp(24rem, 100dvh - 21rem, 46rem);
   }
+  .is-few:has(> :only-child) {
+    --cloth: clamp(9rem, 34dvh, 26rem);
+  }
 }
 @media (min-width: 64rem) {
   .is-few {
