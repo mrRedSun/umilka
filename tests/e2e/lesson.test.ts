@@ -63,7 +63,7 @@ describe("text with links to its code, and with a task", () => {
     const { page } = await app.visit(step("arithmetic", "fibonacci"))
     const instructions = page.getByRole("region", { name: "Instructions" })
     expect(await instructions.locator(".prose").first().innerText()).toMatch(
-      /^The Fibonacci sequence begins with \[0, 1\]\.[^#]+previous two\.$/,
+      /^The Fibonacci sequence begins with \[0, 1\]\.[^#]+without another call\.$/,
     )
     expect(await instructions.getByRole("region", { name: "Task" }).innerText()).toMatch(
       /^Task\s+Write a function fib\(n\)/,

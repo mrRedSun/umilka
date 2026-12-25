@@ -18,14 +18,18 @@ fn main() {
 }
 ```
 
-This is the first function other than `main` you have seen, but the meaning should be clear:
-it takes [three integers](<code:a: i32, b: i32, c: i32>) and returns an integer. Functions are
-covered in more detail later. Arithmetic works much like in other languages, with similar
-precedence.
+This is the first function other than `main` that takes values and gives one back. Its _parameters_ are
+[three integers](<code:a: i32, b: i32, c: i32>), each a name, a colon and a type. After `->` stands the
+type of the result, and `return` gives the result to the caller. Arithmetic works much like in other
+languages: `*` comes before `+`.
 
-What about integer overflow? In C and C++, overflow of _signed_ integers is undefined
-behaviour. In Rust, it is defined. Here is [the same program with `i16`](block:overflow), which is
-too small for the result:
+`{}` in the text of `println!` is a place for a value that comes after the text and a comma. The value
+can be anything that prints, such as the result of a call.
+
+What about integer overflow? Every integer type has a largest value: 255 for `u8`, 65,535 for `u16`,
+and 4,294,967,295 for `u32`. Signed types use half of their range for negative numbers, so an `i16`
+ends at 32,767 already. A result that is larger does not fit, and that is called _overflow_.
+Here is [the same program with `i16`](block:overflow), which is too small for the result:
 
 ```rust,editable,should_panic,name=overflow
 # // Copyright 2023 Google LLC
@@ -42,11 +46,13 @@ fn main() {
 }
 ```
 
-Programs on this platform are built like a debug build, so
-[the overflow](<code:a * b + b * c + c * a>) is checked and the program panics. A release build
-would wrap around instead. Rust also offers explicit overflowing, saturating and wrapping
-arithmetic through methods, for example
-`(a * b).saturating_add(b * c).saturating_add(c * a)`.
+Rust notices [the overflow](<code:a * b + b * c + c * a>), and the program panics. That check costs a
+little time, so it is usually off in a finished program that was built to be fast. There the number
+would _wrap around_: after the largest value it goes on from the smallest.
+
+When one of these is what you want, ask for it: `a.wrapping_add(b)` adds and wraps around, and
+`a.saturating_add(b)` stops at the largest value. A function that is called like this, with a dot after
+a value, is a _method_ of that value's type.
 
 :::details{summary="More to explore"}
 The compiler detects overflow in constant expressions at compile time. That is why the

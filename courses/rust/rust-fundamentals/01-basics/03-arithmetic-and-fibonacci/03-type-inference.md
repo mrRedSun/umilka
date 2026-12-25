@@ -29,14 +29,17 @@ fn main() {
 }
 ```
 
-Variables declared like this do not have some dynamic "any" type. The compiler works out a
-single static type for each one, and the machine code is the same as if you had written the
-type yourself. Uncomment [the last line](<code:// takes_u32(y);>) to see what happens when one
-variable would need two types.
+`x` goes to a function that takes a `u32`, so it is a `u32`, and `y` is an `i8` for the same reason. The
+two functions have no `->`, because they give nothing back.
 
-When nothing constrains an integer literal, Rust defaults to `i32`; error messages sometimes
-show this as `{integer}`. Floating-point literals default to `f64`. Rust never converts
-between them implicitly, so [this program](block:float-and-integer) does not compile:
+A variable without a written type still has exactly one. The compiler works it out, and the program is
+the same as if you had written the type yourself. Remove the `//` from
+[the last line](<code:// takes_u32(y);>) to see what happens when one variable would need two types.
+
+When nothing decides the type of an integer literal, it is an `i32`; error messages sometimes
+call it `{integer}`. A floating point literal is an `f64` then. Rust never converts one into the other
+by itself, so [this program](block:float-and-integer) does not compile. `assert_eq!` is a macro that
+compares two values, and panics when they are not equal:
 
 ```rust,compile_fail=E0277,name=float-and-integer
 # // Copyright 2023 Google LLC

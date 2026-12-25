@@ -36,9 +36,8 @@ questions:
       }
     answer: false
     explanation: |
-      `256` does not fit in a `u8` (0 to 255). The compiler rejects an out-of-range literal
-      outright, through the deny-by-default `overflowing_literals` lint. Overflow you can see
-      at compile time is a compile error; overflow at run time is a panic.
+      The compiler sees that `256` does not fit in a `u8`, so it refuses the program. A number that
+      grows too large only while the program runs is a panic instead.
   - id: inferred-from-call
     type: predict-output
     prompt: The largest `i32` is 2,147,483,647. What does this program print?
