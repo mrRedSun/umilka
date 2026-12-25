@@ -142,8 +142,10 @@ const seeBeforeDeleting = EditorState.transactionFilter.of((tr) => {
  * The empty line after a final newline gets the `~` of a line that is not there.
  */
 class LineNumber extends GutterMarker {
-  constructor(readonly text: string) {
+  readonly text: string
+  constructor(text: string) {
     super()
+    this.text = text
   }
   override eq(other: LineNumber): boolean {
     return other.text === this.text
