@@ -34,6 +34,22 @@ const states: ReadonlyArray<State> = [
       await page.getByText("Nothing has “zebra” in its name").waitFor()
     },
   ],
+  [
+    "the steps in the header",
+    step("arithmetic", "fibonacci"),
+    async (page) => {
+      await page.getByRole("button", { name: /^Steps in / }).click()
+      await page.getByRole("menu").waitFor()
+    },
+  ],
+  [
+    "the question before the solution",
+    step("arithmetic", "seconds-in-days"),
+    async (page) => {
+      await page.getByRole("button", { name: "Show the solution" }).click()
+      await page.getByRole("alertdialog").waitFor()
+    },
+  ],
   ["explainer with a table", step("values", "values"), nothing],
   [
     "explainer after a run",
@@ -67,6 +83,15 @@ const states: ReadonlyArray<State> = [
     async (page) => {
       await page.getByText("More to explore", { exact: true }).click()
       await page.getByText("What changed", { exact: true }).click()
+    },
+  ],
+  [
+    "a wrong answer",
+    step("values", "values-quiz"),
+    async (page) => {
+      await page.getByRole("radio", { name: "let temperature = 20;" }).check()
+      await page.getByRole("button", { name: "Check answer" }).click()
+      await page.getByText("Not right", { exact: true }).waitFor()
     },
   ],
 ]

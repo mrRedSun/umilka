@@ -1,4 +1,4 @@
-/** The same rules as in accessibility.test.ts, in every state of a step that a learner works on. */
+/** The same rules as in accessibility.test.ts, in the states of an exercise and of Vim mode. */
 import type { Page } from "playwright"
 import { press } from "../support/vim-keys.ts"
 import { withDatabase } from "./accounts.ts"
@@ -34,14 +34,6 @@ const states: ReadonlyArray<State> = [
     },
   ],
   [
-    "the question before the solution",
-    step("arithmetic", "seconds-in-days"),
-    async (page) => {
-      await page.getByRole("button", { name: "Show the solution" }).click()
-      await page.getByRole("alertdialog").waitFor()
-    },
-  ],
-  [
     "passed",
     step("values", "two-lines"),
     async (page) => {
@@ -50,14 +42,6 @@ const states: ReadonlyArray<State> = [
       await check.click()
       await next.waitFor()
       await page.waitForTimeout(500)
-    },
-  ],
-  [
-    "the steps in the header",
-    step("arithmetic", "fibonacci"),
-    async (page) => {
-      await page.getByRole("button", { name: /^Steps in / }).click()
-      await page.getByRole("menu").waitFor()
     },
   ],
   [
@@ -99,15 +83,6 @@ const states: ReadonlyArray<State> = [
   ["Vim with a selection", step("arithmetic", "fibonacci"), vim("ggVG")],
   ["Vim with its command line open", step("arithmetic", "fibonacci"), vim(":registers")],
   ["the keys of Vim mode", step("arithmetic", "fibonacci"), vim(":nope<CR>:help<CR>")],
-  [
-    "a wrong answer",
-    step("values", "values-quiz"),
-    async (page) => {
-      await page.getByRole("radio", { name: "let temperature = 20;" }).check()
-      await page.getByRole("button", { name: "Check answer" }).click()
-      await page.getByText("Not right", { exact: true }).waitFor()
-    },
-  ],
 ]
 
 followTheRules(app, states)
