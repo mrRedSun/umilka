@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the VM of the compile machine and its firewall rules. Runs as root on the Proxmox host.
-# NOT TRIED YET on a Proxmox host: docs/COMPILE-MACHINE.md says what was tried.
+# Tried on Proxmox VE 9.3. docs/DEPLOY.md is the way to use it.
 #
 #   create-vm.sh <id> <address/prefix> <gateway> <address of the app's host> <public ssh key file> [storage] [bridge]
 #   create-vm.sh 120 192.0.2.20/24 192.0.2.1 192.0.2.10 compile-machine.pub
@@ -22,7 +22,7 @@ id="$1" address="$2" gateway="$3" app_host="$4" key="$5" storage="${6:-local-lvm
 rules="/etc/pve/firewall/$id.fw"
 [ ! -e "$rules" ] || fail "$rules exists. Is $id the right number?"
 grep -qE '^enable: *1' /etc/pve/firewall/cluster.fw 2> /dev/null ||
-  fail "the firewall of the datacenter is off. Read \"The firewall\" in docs/COMPILE-MACHINE.md first"
+  fail "the firewall of the datacenter is off. Read \"The firewall of Proxmox\" in docs/DEPLOY.md first"
 
 # The minimal one has the same kernel and the same updates, and half the packages.
 images=https://cloud-images.ubuntu.com/minimal/releases/noble/release

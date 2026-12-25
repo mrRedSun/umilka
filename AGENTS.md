@@ -4,3 +4,5 @@
   spec. It names the sample lessons to follow and the checks to run.
 - Before you write, change or review a question for the learner, in a quiz or anywhere else in a lesson,
   load the skill [write-questions](.agents/skills/write-questions/SKILL.md).
+- Before you add or change anything one can press, open or type into, read
+  [Keyboard first](docs/DESIGN.md#keyboard-first): all of umilka has to be quick without a mouse.

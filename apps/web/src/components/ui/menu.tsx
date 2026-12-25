@@ -20,7 +20,8 @@ export const Menu = ({
     <Base.Root>
       <Base.Trigger render={trigger} />
       <span ref={setPlace} className="contents" />
-      <Base.Portal container={place}>
+      {/* No box of its own: in a row with gaps an empty one would push the button aside. */}
+      <Base.Portal container={place} className="contents">
         <Base.Positioner align={align} sideOffset={8} className="z-50 outline-none">
           <Base.Popup className="floats max-h-(--available-height) min-w-56 max-w-(--available-width) origin-(--transform-origin) overflow-y-auto rounded-lg border-[1.5px] border-foreground bg-background p-1.5 text-foreground outline-none">
             {children}

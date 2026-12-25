@@ -67,6 +67,7 @@ export const useApp = ({
   authMode = "dev-learner",
   settings = {},
   compiler = "compiler",
+  scrollbars = false,
 }: {
   readonly catalog?: string
   readonly authMode?: "dev-learner" | "accounts"
@@ -74,6 +75,8 @@ export const useApp = ({
   readonly settings?: Readonly<Record<string, string>>
   /** Which sandbox of setup.ts. */
   readonly compiler?: "compiler" | "smallCompiler"
+  /** Scrollbars that take up room, as with a mouse. Playwright hides them. */
+  readonly scrollbars?: boolean
 } = {}): TestApp => {
   let server: App | undefined
   let browser: Browser | undefined
@@ -102,7 +105,7 @@ export const useApp = ({
         compiler: inject(compiler),
         onLog: (line) => logs.push(line),
       }),
-      chromium.launch(),
+      chromium.launch(scrollbars ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
     ])
     server = started
     browser = launched

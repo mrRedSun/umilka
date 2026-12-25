@@ -43,7 +43,7 @@ export const notes = (facts: Facts): string => {
   const section = (title: string, lines: ReadonlyArray<string>, none: string) => [
     ...[`## ${title}`, "", ...(lines.length > 0 ? lines : [none]), ""],
   ]
-  const first = "The first release. Follow docs/OPERATIONS.md from the start."
+  const first = "The first release. Follow docs/DEPLOY.md from the start."
   return [
     ...["## Images", "", "In `.env` of the app, and of the compile service:", ""],
     ...["```sh", `APP_IMAGE=${pin("umilka-app")}`, `COMPILER_IMAGE=${pin("umilka-compiler")}`, "```", ""],
