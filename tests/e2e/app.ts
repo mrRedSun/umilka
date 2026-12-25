@@ -218,6 +218,9 @@ export const lessons = {
 
 export const step = (lesson: keyof typeof lessons, id: string) => `${lessons[lesson]}?step=${id}`
 
+/** React has taken the server's page over, and keys are heard. WebKit calls the network idle before that. */
+export const live = (page: Page) => expect.poll(() => page.locator(".arriving").count()).toBe(0)
+
 /** Goes to another step of the lesson with the bar at the bottom. */
 export const openStep = (page: Page, title: string): Promise<void> =>
   page

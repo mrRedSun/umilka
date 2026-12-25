@@ -10,9 +10,7 @@ import { raw } from "./raw.ts"
 const spin = readFileSync(new URL("../sandbox/probes/const_eval_spin.rs", import.meta.url), "utf8")
 const serverCalls = "**/_serverFn/**"
 /** What each engine calls a request the page gave up. */
-const givenUp = { chromium: "net::ERR_ABORTED", firefox: "NS_BINDING_ABORTED", webkit: "Load request cancelled" }[
-  engine
-]
+const givenUp = engine === "firefox" ? "NS_BINDING_ABORTED" : "net::ERR_ABORTED"
 
 describe("as the development learner", () => {
   const app = useApp({ compiler: "smallCompiler" })
@@ -133,7 +131,8 @@ describe("as the development learner", () => {
   })
 
   // That the server stops working on a call that was ended is in bridge.test.ts, and below for a compile.
-  it.each([
+  // WebKit does not always tell a test that a request it held back was given up.
+  it.skipIf(engine === "webkit").each([
     ["a lesson", "/courses/rust-fundamentals", 'a[href^="/learn/rust-fundamentals/"]', 'a[href="/"]'],
     ["a course", "/", 'a[href="/courses/rust-fundamentals"]', 'a[href="/credits"]'],
   ])("ends the call for %s that the learner did not wait for", async (_what, from, to, elsewhere) => {

@@ -3,7 +3,7 @@ import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { engine } from "../support/engine.ts"
 import { press } from "../support/vim-keys.ts"
-import { catalogDir, exercise, lessons, setVim, step, useApp } from "./app.ts"
+import { catalogDir, exercise, lessons, live, setVim, step, useApp } from "./app.ts"
 import { boxOf, overflow } from "./boxes.ts"
 import { finishSteps } from "./courses.ts"
 import { answers, right } from "./programs.ts"
@@ -24,6 +24,7 @@ const at = (page: Page, place: string) => expect.poll(() => where(page)).toBe(pl
 const shown = async (page: Page, title: string) => {
   await page.getByRole("heading", { level: 1, name: title }).waitFor()
   await page.waitForLoadState("networkidle")
+  await live(page)
 }
 const question = (page: Page) => page.getByRole("heading", { name: /^Question \d of \d$/ })
 const onHeading = (page: Page) => page.evaluate(() => document.activeElement?.tagName === "H1")

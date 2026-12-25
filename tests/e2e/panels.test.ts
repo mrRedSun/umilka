@@ -50,6 +50,8 @@ describe("the panels", () => {
 
     await page.reload()
     await exercise(page).editor.waitFor()
+    // The editor has its box, which in WebKit is a moment after it can be found.
+    await page.locator(".cm-editor").first().waitFor()
     // Only Chromium measures layout shifts.
     if (engine === "chromium") expect(await shifts(page)).toBeLessThan(0.01)
     const again = await boxesOf(page)
