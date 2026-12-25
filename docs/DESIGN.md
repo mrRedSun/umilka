@@ -266,7 +266,7 @@ reasons and the rules. What a learner and the operator see when something fails:
 | What happens | The job | The learner |
 | --- | --- | --- |
 | a worker is away before the job | goes to another one | notices nothing |
-| it is lost during the job | goes once to another one, or to the same one if that is back within 10 s | waits longer |
+| it, or only its jail, is lost during the job | goes once to another one, or to the same one if that is back within 10 s | waits longer |
 | it is lost a second time during the same job | ends | "The compiler does not answer. Your code is saved." |
 | it answers: compiled, compile error, a limit, a fault | is never repeated | gets that answer |
 | it has the job for longer than `COMPILE_TIMEOUT_MS` | is ended | "The compiler took too long to answer." |
