@@ -5,7 +5,10 @@ import {
   CreateInvite,
   CreateReset,
   GetAuditLog,
+  GetCourseLearners,
+  GetCourseReports,
   GetInvites,
+  GetLearner,
   GetUsers,
   RemoveTotp,
   RevokeInvite,
@@ -20,6 +23,22 @@ const asLink = <E, R>(made: Effect.Effect<Redacted.Redacted<URL>, E, R>) =>
 export const getUsers = createServerFn({ method: "POST" })
   .validator(decodeInput(GetUsers))
   .handler(serveAdmin(GetUsers, (page, auth, admin) => admin.users(auth, page)))
+
+export const getLearner = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetLearner))
+  .handler(serveAdmin(GetLearner, ({ userId }, auth, admin) => admin.learner(auth, userId)))
+
+export const getCourseReports = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetCourseReports))
+  .handler(serveAdmin(GetCourseReports, (_input, auth, admin) => admin.courses(auth)))
+
+export const getCourseLearners = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetCourseLearners))
+  .handler(
+    serveAdmin(GetCourseLearners, ({ courseId, after }, auth, admin) =>
+      admin.courseLearners(auth, courseId, { after }),
+    ),
+  )
 
 export const getInvites = createServerFn({ method: "POST" })
   .validator(decodeInput(GetInvites))

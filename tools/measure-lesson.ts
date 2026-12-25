@@ -32,8 +32,11 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * their text, the thread and finding its code again after a change, answers with their states, and the end
  * of a lesson with the mark that is sewn. 6.3 kB of scripts and 1.2 kB of styles. "total" raised because the
  * account and admin pages (issue #66) and these came together: 17 kB more than with issue #64.
+ *
+ * "styles" raised for what admins see of who has joined what (issue #120): progress in the admin lists and
+ * their navigation on a phone, under 0.1 kB, where 12 bytes were left.
  */
-const budgets = { total: 582_000, lesson: 296_000, styles: 15_500, fonts: 88_000 }
+const budgets = { total: 582_000, lesson: 296_000, styles: 15_700, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

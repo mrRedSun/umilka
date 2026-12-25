@@ -66,6 +66,16 @@ export const modulesOf = ({ course }: CourseIndex, tally: CourseTally | null): R
     })),
   }))
 
+/** When a learner last did something in a course: a step they changed, or code they saved. Null when never. */
+export const lastWorkOf = (
+  records: ReadonlyMap<StepId, ProgressRecord> | undefined,
+  draftTime: number | undefined,
+): number | null => {
+  const times = [...(records?.values() ?? [])].map(({ updatedAt }) => updatedAt)
+  if (draftTime !== undefined) times.push(draftTime)
+  return times.length === 0 ? null : times.reduce((a, b) => Math.max(a, b))
+}
+
 /**
  * The course the learner worked on last comes first, and finished ones after the others. Courses nobody
  * has begun keep the order of the catalog.
@@ -79,12 +89,11 @@ export const byLastWork = (
   [...indexes]
     .map((index) => {
       const own = records.get(index.course.id) ?? new Map<StepId, ProgressRecord>()
-      const times = [...own.values()].map(({ updatedAt }) => updatedAt)
       return {
         index,
         tally: courseTally(index, own),
         joinedAt: enrolments.get(index.course.id) ?? null,
-        last: times.reduce((a, b) => Math.max(a, b), draftTimes.get(index.course.id) ?? 0),
+        last: lastWorkOf(own, draftTimes.get(index.course.id)) ?? 0,
       }
     })
     .sort((a, b) => Number(a.tally.resume === null) - Number(b.tally.resume === null) || b.last - a.last)
