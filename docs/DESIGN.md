@@ -674,6 +674,12 @@ The same holds for the Vim engine, which asks where characters are and compares 
 set aside while it asks (`readAsItIs`). WebKit would otherwise answer each question for the moment it is
 asked, and `<C-d>` in the middle of a slide would stop short.
 
+A part of the page can also move with an editor in it, as the next question of a quiz does when it has a
+program. Its clock stands still while the editor measures (`holdAround`) and then goes on as if nothing had been.
+WebKit would otherwise give the editor another width at each question, in the last digits only, and CodeMirror
+would measure again and again until it gives up ([#160](https://github.com/mrRedSun/umilka/issues/160)).
+`tests/browser/measuring.test.ts` has the case.
+
 ### Keys that meet
 
 CodeMirror runs all its keymaps in one handler, whatever their precedence, so Vim is put before all of
