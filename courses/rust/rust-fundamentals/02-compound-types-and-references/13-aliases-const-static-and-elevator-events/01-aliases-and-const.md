@@ -27,9 +27,9 @@ type PlayerInventory = RwLock<Vec<Arc<RefCell<Item>>>>;
 # fn main() {}
 ```
 
-The last line gives a short name to a type that is put together from several others. Those come much
-later; here it matters only that one name can stand for all of it. The lines with `use` let the
-program write the short names of things from the standard library.
+The line with `PlayerInventory` gives a short name to a type that is put together from several others.
+Those come much later; here it matters only that one name can stand for all of it. The lines with
+`use` let the program write the short names of things from the standard library.
 
 An alias is not a new type, so a newtype is often the better choice: prefer
 `struct InventoryCount(usize)` to `type InventoryCount = usize`.
