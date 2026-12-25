@@ -1,4 +1,4 @@
-/** What the keys of the editor do: in the settings, and on `:help` in Vim. */
+/** What the keys of the editor do: in the settings, from the palette of a lesson, and on `:help` in Vim. */
 import type { ReactNode } from "react"
 import { Keys } from "../components/keys.tsx"
 import type { Shortcut } from "../lib/keyboard.ts"
@@ -23,6 +23,8 @@ const Row = ({
     <dd className="text-muted-foreground">{children}</dd>
   </>
 )
+
+export const keysTitle = (vim: boolean): string => (vim ? "Keys in Vim mode" : "Keys in the editor")
 
 export const EditorKeys = ({ vim }: { readonly vim: boolean }) => {
   const mac = useVisitor().keyboard === "mac"
@@ -59,6 +61,7 @@ export const EditorKeys = ({ vim }: { readonly vim: boolean }) => {
         <>
           <Row typed="Esc Tab">Leave the editor</Row>
           <Row press="search">Search</Row>
+          <Row typed="F8">Go to the next error in this file</Row>
           <Row press="suggest">
             Suggest a word
             {mac && ". If that changes the language of the keyboard, just type: words come up by themselves."}

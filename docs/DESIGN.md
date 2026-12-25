@@ -522,7 +522,10 @@ interface is held to it:
 - A new key takes nothing from Vim, the browser or a screen reader. "Keys that meet" has the ones that are taken.
 - A test does it with real keys.
 
-What is still missing is in [#110](https://github.com/mrRedSun/umilka/issues/110).
+What each action takes, page by page, was measured for
+[#113](https://github.com/mrRedSun/umilka/issues/113). `tests/e2e/key-presses.test.ts` holds the numbers for one
+whole exercise: a change that makes a way longer has to change them there. What is still missing is in
+[#110](https://github.com/mrRedSun/umilka/issues/110).
 
 ## Editor and Vim mode
 
@@ -550,8 +553,9 @@ the engine lacks or does otherwise.
   read-only ones included, or an editable code block. A block that is only there to read has no Vim.
   If the server does not take the setting, the settings page says so and offers to save it again, and
   the open pages keep it.
-- **Keys.** The settings list the keys of the mode that is on. `:help` (`:h`) shows the same list in a
-  dialog over the exercise, and closing it goes back to the code. Both name the keys of the learner's
+- **Keys.** The settings list the keys of the mode that is on. `:help` (`:h`), and in a lesson "Keys and
+  shortcuts" in the palette, with either set of keys, show the same list in a dialog over the exercise, and
+  closing it goes back to the code. Both name the keys of the learner's
   own computer ("Keys that meet").
 - **Loading.** The Vim code is a chunk of its own, 139 kB (42 kB with Brotli), imported only when the
   setting is on (`vim-mode.tsx` has the only import). When the page opens with Vim on, the code is
@@ -711,7 +715,11 @@ them, and the ones that move or change something are off while Vim's keys are co
   - On a Mac `⌘ K` means nothing to Vim, so it opens in every mode. `⌃ K` stays what it is in every text
     field there: delete to the end of the line.
 - **Run and Check outside the editor.** Their keys work on the whole page while an exercise is open, but not
-  behind a dialog and not on a link, where the same keys open a tab.
+  behind a dialog and not on a link, where the same keys open a tab. In an explainer the key of Run runs the
+  example that is beside the text. Below 1100 px the examples stand one under the other, none of them is the
+  one that is meant, and the key works only in their code.
+- **The next error.** `F8` is CodeMirror's own key, within the open file. The list names it for the standard keys
+  only: in Vim it selects what it goes to, which leaves the editor in visual mode.
 - **Going to a line.** A click on an error's place, or new text from outside, ends in normal mode.
   Choosing a file with the mouse puts the learner in it; with the arrow keys they stay on the tabs.
 - **Keys Chromium keeps.** A normal tab cannot intercept `Ctrl-W`, `Ctrl-N`, `Ctrl-T` (and
@@ -974,7 +982,8 @@ answer.
 ### Account, settings and admin pages
 
 - **Sign-in, invites, setup and resets** share `account/entrance.tsx`: the form on the left, and what umilka is on
-  the right. On a phone the form comes first.
+  the right. On a phone the form comes first. Signing in begins in the first field, unless there is a problem to
+  read first.
 - **Settings and credits** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
   the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
   stays as wide as what one types into it, and the page is as wide as the window.
@@ -1015,7 +1024,8 @@ signing out, and what the open page can do.
   to whoever may learn, without progress but with which courses are joined. It is asked when the palette first
   opens, again after a course was joined or left, and not at all for somebody who is signed out. The
   admin pages are listed for admins only; the pages themselves check again.
-- **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step.
+- **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step. An exercise with
+  several files has "Open greet.rs" for each that is not open, which goes into its code.
 - **"Start course"** is there for every course that is not joined, on every page, once something is typed.
 - **Nothing is listed until all of it is there**, so `Enter` never means something else a moment later. If
   the lessons do not load, the rest is listed and the palette says what is missing.

@@ -38,6 +38,7 @@ const pc = {
     ["Ctrl+K", "Search lessons and actions"],
     ["Esc Tab", "Leave the editor"],
     ["Ctrl+F", "Search"],
+    ["F8", "Go to the next error in this file"],
     ["Ctrl+Space", "Suggest a word"],
   ],
 }
@@ -65,6 +66,7 @@ const mac: typeof pc = {
     ["⌘ K", "Search lessons and actions"],
     ["Esc Tab", "Leave the editor"],
     ["⌘ F", "Search"],
+    ["F8", "Go to the next error in this file"],
     [
       "⌃ Space",
       "Suggest a word. If that changes the language of the keyboard, just type: words come up by themselves.",

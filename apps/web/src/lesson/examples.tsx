@@ -15,6 +15,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react"
 import { CodeInText, type CodeLink, itemView, type List } from "../components/doc.tsx"
 import { SameRoom } from "../components/ui/same-room.tsx"
@@ -58,6 +59,20 @@ export const exampleId = (index: number): string => `example-${index + 1}`
 /** Those in "More to explore" stay there, or they would take the place of what the text is about. */
 export const examplesIn = (doc: Doc): ReadonlyArray<CodeBlock> =>
   codeBlocksIn(doc.filter(({ _tag }) => _tag !== "Details"))
+
+/** From this width the examples stand beside the text (lesson.css), and one of them is seen. */
+const wide = "(min-width: 68.75rem)"
+export const areBeside = (): boolean => window.matchMedia(wide).matches
+export const useBeside = (): boolean =>
+  useSyncExternalStore(
+    (changed) => {
+      const width = window.matchMedia(wide)
+      width.addEventListener("change", changed)
+      return () => width.removeEventListener("change", changed)
+    },
+    areBeside,
+    () => false,
+  )
 
 /** Which example the text on screen is about: from the paragraph above its place to the next one's. */
 const sectionAt = (reading: HTMLElement): number => {

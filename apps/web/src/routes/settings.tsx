@@ -9,7 +9,7 @@ import { Notice } from "../components/notice.tsx"
 import { type PageSection, SectionedPage } from "../components/sectioned-page.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { Switch } from "../components/ui/switch.tsx"
-import { EditorKeys } from "../editor/editor-keys.tsx"
+import { EditorKeys, keysTitle } from "../editor/editor-keys.tsx"
 import { useVimSetting } from "../editor/vim-setting.ts"
 import { pageTitle } from "../lib/page-title.ts"
 import { useVisitor } from "../lib/visitor.ts"
@@ -135,7 +135,7 @@ const Editor = ({ wanted, unsaved, save }: ReturnType<typeof useVimSetting>) => 
           </Button>
         </Notice>
       )}
-      <h3 className="mt-6">{wanted ? "Keys in Vim mode" : "Keys in the editor"}</h3>
+      <h3 className="mt-6">{keysTitle(wanted)}</h3>
       <EditorKeys vim={wanted} />
     </>
   )
