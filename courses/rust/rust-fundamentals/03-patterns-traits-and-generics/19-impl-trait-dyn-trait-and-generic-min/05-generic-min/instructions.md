@@ -14,7 +14,7 @@ Write a generic function `min`, which returns the smaller of two values, for eve
 `Ord`.
 
 `Ordering` lives in `std::cmp`, so write `use std::cmp::Ordering;` at the top. The variants keep their
-`Ordering::` in front. A bare `Less` in a `match` would be a new variable, which takes every value, so
-the compiler refuses it.
+`Ordering::` in front. A bare `Less` in a `match` would be a new variable, which takes every value. The
+compiler refuses that one, because it has the name of a variant.
 
 Press **Run** to see what `main` prints, and **Check** to test `min`. Some checks are hidden.
