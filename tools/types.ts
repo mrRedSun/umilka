@@ -8,14 +8,20 @@ import {
   isArrowFunction,
   isAwaitExpression,
   isBinaryExpression,
+  isBlock,
   isCallExpression,
   isCaseClause,
   isConditionalExpression,
   isExpressionStatement,
   isFunctionDeclaration,
   isFunctionExpression,
+  isFunctionLike,
   isIfStatement,
+  isNewExpression,
+  isParameterDeclaration,
   isPropertyAccessExpression,
+  isPropertyDeclaration,
+  isReturnStatement,
   isSwitchStatement,
   isVariableDeclaration,
 } from "typescript/ast/is"
@@ -49,6 +55,39 @@ const missingCases = (checker: Checker, { expression, caseBlock }: SwitchStateme
   if (!kinds.every(({ flags }) => flags & closed)) return []
   const named = new Set(cases.map((each) => checker.typeToString(checker.getTypeAtLocation(each.expression))))
   return kinds.map((kind) => checker.typeToString(kind)).filter((kind) => !named.has(kind))
+}
+
+/** What learners get. Tools and tests may say what `JSON.parse` gives them: docs/DESIGN.md, "Rules for code". */
+const ships = (path: string) => !/^(?:tools|tests)\/|\/test\//.test(path)
+
+const given = "this is `any`, and a type is claimed for it: check it with a schema, or cast it with the reason"
+
+/** The values that a written type or a parameter takes: where an `any` would pass for whatever is claimed. */
+const claimed = (file: SourceFile): ReadonlyArray<Expression> => {
+  const values: Array<Expression> = []
+  const visit = (node: Node, returnsType: boolean): void => {
+    const hasType = isVariableDeclaration(node) || isParameterDeclaration(node) || isPropertyDeclaration(node)
+    if (hasType && node.type !== undefined && node.initializer !== undefined) values.push(node.initializer)
+    if (isReturnStatement(node) && node.expression !== undefined && returnsType) values.push(node.expression)
+    if (isArrowFunction(node) && node.type !== undefined && !isBlock(node.body)) values.push(node.body)
+    if (isCallExpression(node) || isNewExpression(node)) values.push(...(node.arguments ?? []))
+    const inside = isFunctionLike(node) ? node.type !== undefined : returnsType
+    node.forEachChild((child) => visit(child, inside))
+  }
+  visit(file, false)
+  return values
+}
+
+const checkClaims = (checker: Checker, file: SourceFile, say: Say) => {
+  const values = claimed(file)
+  const types = values.length === 0 ? [] : checker.getTypeAtLocation(values)
+  for (const [index, node] of values.entries()) {
+    if (((types[index]?.flags ?? 0) & TypeFlags.Any) === 0) continue
+    const wanted = checker.getContextualType(node)
+    // A type parameter takes the `any` as it is, and claims nothing.
+    const isOpen = TypeFlags.Any | TypeFlags.Unknown | TypeFlags.TypeParameter
+    if (wanted !== undefined && (wanted.flags & isOpen) === 0) say(node, given)
+  }
 }
 
 const checkFile = (checker: Checker, file: SourceFile, say: Say) => {
@@ -145,7 +184,10 @@ export const openTypes = (
       }
       for (const name of program.getSourceFileNames()) {
         const file = name.startsWith(`${root}/`) && !name.includes("/node_modules/") && program.getSourceFile(name)
-        if (file && isWanted(name.slice(root.length + 1))) checkFile(checker, file, say(name))
+        const path = name.slice(root.length + 1)
+        if (!file || !isWanted(path)) continue
+        checkFile(checker, file, say(name))
+        if (ships(path)) checkClaims(checker, file, say(name))
       }
       for (const entry of entries) checkExports(program, checker, `${root}/${entry}`, say)
       return [...found]

@@ -28,6 +28,7 @@ import { keepMarksCleared } from "./vim/search.ts"
 import { inNeovimsWords, StatusLine } from "./vim/status.ts"
 import { vimTheme } from "./vim/theme.ts"
 import { finishStep, redoStep, undoStep, undoSteps } from "./vim/undo.ts"
+import { viewOf } from "./vim/view.ts"
 
 type VimState = CodeMirrorV["state"]["vim"]
 
@@ -327,7 +328,7 @@ class Editor {
   }
 }
 
-const editorOf = (cm: CodeMirrorV): Editor | null => editors.get(cm.cm6) ?? null
+const editorOf = (cm: CodeMirrorV): Editor | null => editors.get(viewOf(cm)) ?? null
 const editors = new WeakMap<EditorView, Editor>()
 
 /** The commands that save, with their shortest forms. Quitting saves too, and closes nothing. */
@@ -348,7 +349,7 @@ const scrollToCursor = (cm: CodeMirrorV, args: { position?: string }): void => {
   const y = placings[args.position ?? "center"] ?? "center"
   // After the scroll to the cursor that the engine asks for at the end of `z.`, which has a motion.
   queueMicrotask(() => {
-    const view = cm.cm6
+    const view = viewOf(cm)
     if (!view.dom.isConnected) return
     const at = view.state.doc.lineAt(view.state.selection.main.head).from
     view.dispatch({ effects: EditorView.scrollIntoView(at, { y, yMargin: 0 }) })
@@ -364,7 +365,7 @@ const yankLines = (cm: CodeMirrorV, params: ExParams): void => {
   const last =
     params.selectionLineEnd === undefined || Number.isNaN(params.selectionLineEnd) ? first : params.selectionLineEnd
   const [start, end] = first <= last ? [first, last] : [last, first]
-  const { doc } = cm.cm6.state
+  const { doc } = viewOf(cm).state
   // `:y [x] [count]`: a count yanks that many lines from the last line of the range, as in Vim.
   const args = params.args ?? []
   const counted = /^\d+$/.test(args.at(-1) ?? "") ? Number(args.at(-1)) : undefined
@@ -374,7 +375,7 @@ const yankLines = (cm: CodeMirrorV, params: ExParams): void => {
   const from = doc.line(top + 1).from
   const to = bottom + 1 < doc.lines ? doc.line(bottom + 2).from : doc.length
   Vim.getRegisterController().pushText(register, "yank", doc.sliceString(from, to), true, false)
-  lightRanges(cm.cm6, [{ from, to }])
+  lightRanges(viewOf(cm), [{ from, to }])
   editorOf(cm)?.status.say(inNeovimsWords(`${bottom - top + 1} lines yanked`, ""))
 }
 
@@ -391,10 +392,10 @@ const configure = (): void => {
   const history = (step: (view: EditorView) => boolean, atTheEnd: string) => (cm: CodeMirror) => {
     // The engine wants the cursor at the start of what changed.
     if (cm.curOp) delete cm.curOp.$changeStart
-    const any = step(cm.cm6)
+    const any = step(viewOf(cm))
     const start = cm.curOp?.$changeStart
-    if (start !== undefined) cm.cm6.dispatch({ selection: { anchor: start } })
-    if (!any) editors.get(cm.cm6)?.status.say(atTheEnd)
+    if (start !== undefined) viewOf(cm).dispatch({ selection: { anchor: start } })
+    if (!any) editors.get(viewOf(cm))?.status.say(atTheEnd)
   }
   CodeMirror.commands.undo = history(undoStep, "Already at oldest change")
   CodeMirror.commands.redo = history(redoStep, "Already at newest change")

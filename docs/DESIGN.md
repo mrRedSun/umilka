@@ -1392,6 +1392,7 @@ const inner = view as unknown as Measuring
 | a `switch` without a `default` that misses a case of its union | `tools/types.ts` |
 | a promise that nobody awaits or whose failure nobody handles; one used as a condition; an async function given to what drops its promise; `await` on something else | `noFloatingPromises`, `noMisusedPromises`, `useAwaitThenable`, and `tools/types.ts` |
 | a cast other than `as const` without its reason | `noUnsafeTypeAssertion` |
+| in `apps` and `packages`, a type claimed for an `any`: in a declaration, a `return` or an argument | `tools/types.ts` |
 | a non-null assertion, and `any` | `noNonNullAssertion`, `noExplicitAny` |
 | a function that a package's `exports` hand out without a return type | `tools/types.ts` |
 | an error that is wrapped without its cause, thrown without being an error, or made and not thrown | `useErrorCause`, `useThrowOnlyError`, `noMissingThrow` |
@@ -1400,8 +1401,12 @@ const inner = view as unknown as Measuring
 | syntax that is more than types, such as `enum` or a parameter property: Node runs these files as they are and cannot strip it | `erasableSyntaxOnly` |
 | an import across a layer | `tools/layers.ts` |
 
-**Casts.** There is no list of old ones to keep. Before you write one, try a type annotation, a schema, `instanceof`
-or `satisfies`. A cast that has to stay says why the compiler cannot know it.
+**Casts.** There is no list of old ones to keep. Before you write one, try a schema, `instanceof`, `satisfies`, or a type
+annotation where the compiler checks it. It does not check one on an `any`, such as what `JSON.parse` returns: that is
+a cast without the word. So in code that ships an `any` may not be declared, returned or passed on as a type. Outside
+data goes through a schema; a library's `any` gets a check, or a cast with its reason. A cast that has to stay says why
+the compiler cannot know it. Tools and tests may annotate what `JSON.parse` gives them of our own files and of the
+programs they run: a wrong shape fails the run in front of whoever started it.
 
 **`void` before a promise** says that it is left alone on purpose, because it reports its own failure. It is no way
 to silence the rule: an async event handler belongs in a function that shows what went wrong.
@@ -1424,6 +1429,7 @@ Tried on 2026-12-25 and left off. None of these findings was a mistake:
 | `useAtomicUpdates` | 9 | variables that only one function writes |
 | `noMisusedSpread`, `noMismatchedMapKey` | 8 | text is taken apart by code point on purpose; header names in another case are the same |
 | `noUnsafeMemberAccess`, `noUnsafeReturn` | 36 | `JSON.parse` in tests and tools, and types that Biome does not resolve |
+| a type claimed for an `any`, in tools and tests | 36 | `JSON.parse` of our own files and of a program's output, see Casts |
 | `noUnusedLocals`, `noUnusedParameters` | 0 | Biome's own rules have both |
 
 ## Testing

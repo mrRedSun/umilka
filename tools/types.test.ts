@@ -52,9 +52,15 @@ work().then(() => say("done"), () => say("failed")).finally(() => say("over"))`)
     "export const twice = (x: number) => x * 2\nexport function half(x: number) { return x / 2 }\n",
   "tools/example-export-fine.ts": "export const twice = (x: number): number => x * 2\nexport const two = twice(1)\n",
 }
+const any = {
+  declaration: "export const all: ReadonlyArray<string> = JSON.parse('[]')\n",
+  return: "export const all = (): ReadonlyArray<string> => {\n  return JSON.parse('[]')\n}\n",
+  body: "export const all = (): ReadonlyArray<string> => JSON.parse('[]')\n",
+  argument: "export const all = Number.parseInt(JSON.parse('1'), 10)\n",
+}
 type Example = keyof typeof examples
 
-const isExample = (path: string) => path.startsWith("tools/example-")
+const isExample = (path: string) => path.includes("/example-")
 const entries = globSync("packages/*/package.json", { cwd: root }).flatMap((manifest) => {
   const { exports }: { exports: Readonly<Record<string, string>> } = JSON.parse(
     readFileSync(`${root}/${manifest}`, "utf8"),
@@ -62,7 +68,13 @@ const entries = globSync("packages/*/package.json", { cwd: root }).flatMap((mani
   return Object.values(exports).map((path) => manifest.replace("package.json", path.replace("./", "")))
 })
 
-const { findings, close } = openTypes(root, examples)
+const { findings, close } = openTypes(root, {
+  ...examples,
+  ...Object.fromEntries(Object.entries(any).map(([name, text]) => [`packages/domain/src/example-${name}.ts`, text])),
+  "packages/domain/src/example-open.ts":
+    "export const all: unknown = JSON.parse('[]')\nexport const same = [1].concat(1)\n",
+  "tools/example-any.ts": any.declaration,
+})
 let everywhere: ReadonlyArray<string> = []
 // Nearly all of the work is here: the compiler reads the whole workspace once.
 beforeAll(() => {
@@ -71,7 +83,7 @@ beforeAll(() => {
 afterAll(close)
 
 describe("types", () => {
-  it("the workspace drops no promise, misses no case and says what its packages return", () => {
+  it("the workspace drops no promise, misses no case, claims no type for any and says what its packages return", () => {
     expect(everywhere).toEqual([])
   })
 
@@ -95,6 +107,15 @@ describe("types", () => {
       expect(findings((one) => one === path, [])).toEqual([])
     },
   )
+
+  it.each(Object.keys(any))("a type claimed for any, in a %s, is refused in what ships", (name) => {
+    const path = `packages/domain/src/example-${name}.ts`
+    expect(findings((one) => one === path, [])).toEqual([expect.stringContaining("this is `any`")])
+  })
+
+  it.each(["packages/domain/src/example-open.ts", "tools/example-any.ts"])("%s may take any", (path) => {
+    expect(findings((one) => one === path, [])).toEqual([])
+  })
 
   it("an exported function says what it returns", () => {
     const none = () => false
