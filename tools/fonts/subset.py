@@ -93,6 +93,9 @@ def make(directory: Path, name: str) -> None:
     cut = BytesIO()
     font.save(cut)
     font = instancer.instantiateVariableFont(TTFont(cut, recalcTimestamp=False), axes)
+    # It names styles with entries of the name table that go below. Firefox then drops it, and says so.
+    if "STAT" in font:
+        del font["STAT"]
     # Copyright, licence and its address stay.
     font["name"].names = [record for record in font["name"].names if record.nameID in (0, 13, 14)]
     for number, value in {1: f"App {name}", 2: "Regular", 4: f"App {name}", 6: f"App-{name}"}.items():
