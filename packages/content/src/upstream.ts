@@ -3,14 +3,16 @@
  * person still judges whether a "Modified" notice says what changed, using the printed diff.
  */
 import type { AdaptedFrom, Attribution, ContentProblem, Technology } from "@workspace/domain"
-import { Context, Effect, Layer, Result, Schema } from "effect"
+import { Clock, Context, Duration, Effect, Layer, Result, Schedule, Schema } from "effect"
 import { fromMarkdown } from "mdast-util-from-markdown"
 import { diffLines } from "./diff.ts"
 import { readHeader } from "./header.ts"
 import { error, type Location } from "./problem.ts"
 import type { CodeUnit, LessonAttribution } from "./rules/licence.ts"
 
+/** A request that got no page. Only "no-answer" can pass by itself. */
 export class UpstreamUnreachable extends Schema.TaggedError<UpstreamUnreachable>()("UpstreamUnreachable", {
+  reason: Schema.Literals(["no-answer", "too-large"]),
   detail: Schema.String,
 }) {}
 
@@ -18,9 +20,15 @@ export class UpstreamUnreachable extends Schema.TaggedError<UpstreamUnreachable>
 export class UpstreamFetch extends Context.Service<
   UpstreamFetch,
   {
-    readonly get: (
-      url: string,
-    ) => Effect.Effect<{ readonly status: number; readonly text: string }, UpstreamUnreachable>
+    readonly get: (url: string) => Effect.Effect<
+      {
+        readonly status: number
+        readonly text: string
+        /** The `Retry-After` header, when there is one. */
+        readonly retryAfter?: string
+      },
+      UpstreamUnreachable
+    >
   }
 >()("content/UpstreamFetch") {}
 
@@ -32,16 +40,118 @@ export const UpstreamFetchLive = Layer.succeed(
     get: (url) =>
       Effect.tryPromise({
         try: async (signal) => {
-          const timeout = AbortSignal.any([signal, AbortSignal.timeout(20_000)])
-          const response = await fetch(url, { redirect: "error", signal: timeout })
+          // A redirect is not followed: it is returned as its status, an answer that will not change.
+          const response = await fetch(url, { redirect: "manual", signal })
+          const retryAfter = response.headers.get("retry-after")
           const text = await response.text()
-          if (text.length > maxBytes) throw new Error("the response is larger than 1 MiB")
-          return { status: response.status, text }
+          return { status: response.status, text, ...(retryAfter === null ? {} : { retryAfter }) }
         },
-        catch: (cause) => new UpstreamUnreachable({ detail: cause instanceof Error ? cause.message : String(cause) }),
-      }),
+        catch: (cause) => {
+          const { message, cause: inner } = cause instanceof Error ? cause : new Error(String(cause))
+          const detail = inner instanceof Error ? `${message} (${inner.message})` : message
+          return new UpstreamUnreachable({ reason: "no-answer", detail })
+        },
+      }).pipe(
+        Effect.filterOrFail(
+          ({ text }) => text.length <= maxBytes,
+          () => new UpstreamUnreachable({ reason: "too-large", detail: "the response is larger than 1 MiB" }),
+        ),
+      ),
   }),
 )
+
+// The rule of `download` in tools/notices/files.ts, which this package may not import.
+/** Answers that can pass by themselves. */
+const passing: ReadonlySet<number> = new Set([429, 500, 502, 503, 504])
+/** For how long, from the first request that failed so, one run asks again. */
+const patience = 60_000
+const timeLimit = Duration.seconds(20)
+
+class Passing extends Schema.TaggedError<Passing>()("Passing", {
+  why: Schema.String,
+  retryAfter: Schema.optionalKey(Schema.String),
+}) {}
+
+/** The server stayed down until the patience of the run was over. */
+class UpstreamDown extends Schema.TaggedError<UpstreamDown>()("UpstreamDown", { detail: Schema.String }) {}
+
+/** A `Retry-After` header, seconds or a date, in milliseconds from `now`. */
+const asked = (header: string | undefined, now: number): number => {
+  if (header === undefined) return 0
+  const ms = /^\d+$/.test(header) ? Number(header) * 1000 : Date.parse(header) - now
+  return Number.isNaN(ms) ? 0 : ms
+}
+
+/**
+ * `UpstreamFetch` with a time limit, asking again after what can pass. Make one for each run: all its
+ * requests share the minute.
+ */
+export const patientFetch = Effect.gen(function* () {
+  const upstream = yield* UpstreamFetch
+  let deadline: number | undefined
+
+  const ask = (url: string) =>
+    upstream.get(url).pipe(
+      Effect.timeoutOrElse({
+        duration: timeLimit,
+        orElse: () =>
+          Effect.fail(
+            new UpstreamUnreachable({
+              reason: "no-answer",
+              detail: `no answer for ${Duration.toSeconds(timeLimit)} s`,
+            }),
+          ),
+      }),
+      Effect.catchTag("UpstreamUnreachable", (failure): Effect.Effect<never, Passing | UpstreamUnreachable> => {
+        switch (failure.reason) {
+          case "no-answer":
+            return Effect.fail(new Passing({ why: failure.detail }))
+          case "too-large":
+            return Effect.fail(failure)
+        }
+      }),
+      Effect.flatMap((answer) => {
+        const { status, retryAfter } = answer
+        return passing.has(status)
+          ? Effect.fail(new Passing({ why: `HTTP ${status}`, ...(retryAfter === undefined ? {} : { retryAfter }) }))
+          : Effect.succeed(answer)
+      }),
+    )
+
+  const pauses = Schedule.exponential("1 second").pipe(
+    Schedule.setInputType<Passing | UpstreamUnreachable>(),
+    Schedule.modifyDelay(({ duration, input, now }) => {
+      const own = Math.min(Duration.toMillis(duration), 15_000)
+      const wanted = input._tag === "Passing" ? asked(input.retryAfter, now) : 0
+      // A server that asks for more time than is left gets our own pauses.
+      return Effect.succeed(deadline !== undefined && now + wanted <= deadline ? Math.max(own, wanted) : own)
+    }),
+    Schedule.while(
+      ({ duration, input, now }) =>
+        input._tag === "Passing" && deadline !== undefined && now + Duration.toMillis(duration) <= deadline,
+    ),
+  )
+
+  return (url: string) =>
+    Effect.gen(function* () {
+      let tries = 0
+      return yield* Effect.gen(function* () {
+        const sent = yield* Clock.currentTimeMillis
+        tries++
+        return yield* ask(url).pipe(
+          Effect.tapErrorTag("Passing", () => Effect.sync(() => (deadline ??= sent + patience))),
+        )
+      }).pipe(
+        Effect.retry(pauses),
+        Effect.catchTag("Passing", ({ why }) => {
+          const count = `${tries} ${tries === 1 ? "try" : "tries"}`
+          return Effect.fail(new UpstreamDown({ detail: `could not fetch ${url}: ${why}, after ${count}` }))
+        }),
+      )
+    })
+})
+
+export type PatientFetch = Effect.Success<typeof patientFetch>
 
 export interface UpstreamCourse {
   /** course.yaml. */
@@ -57,6 +167,8 @@ export interface UpstreamReport {
   readonly diffs: ReadonlyArray<string>
   readonly pages: number
   readonly blocks: number
+  /** The server stayed down, so the rest is unchecked and no further course need be asked about. */
+  readonly gaveUp: boolean
 }
 
 /** `https://github.com/<owner>/<repo>` -> where the raw files of one commit are. */
@@ -96,7 +208,7 @@ interface Page {
   readonly text: string
 }
 
-export const checkUpstream = (course: UpstreamCourse): Effect.Effect<UpstreamReport, never, UpstreamFetch> =>
+export const checkUpstream = (course: UpstreamCourse, get: PatientFetch): Effect.Effect<UpstreamReport> =>
   Effect.gen(function* () {
     const { attribution, technology } = course
     const { title } = attribution.source
@@ -108,17 +220,20 @@ export const checkUpstream = (course: UpstreamCourse): Effect.Effect<UpstreamRep
     const base = rawBase(attribution.source)
     if (base === null) {
       report({ path: course.path }, "upstream can only check a source on https://github.com/<owner>/<repo>")
-      return { problems, diffs, pages: 0, blocks: 0 }
+      return { problems, diffs, pages: 0, blocks: 0, gaveUp: false }
     }
 
-    const upstream = yield* UpstreamFetch
     const cache = new Map<string, Result.Result<Page, string>>()
     const page = (path: string) =>
       Effect.gen(function* () {
         const known = cache.get(path)
         if (known !== undefined) return known
         const url = `${base}/${path}`
-        const fetched = yield* Effect.result(upstream.get(url))
+        // A server that stayed down is not a finding about this page: it ends the whole check.
+        const fetched = yield* get(url).pipe(
+          Effect.map(Result.succeed),
+          Effect.catchTag("UpstreamUnreachable", (failure) => Effect.succeed(Result.fail(failure))),
+        )
         const result: Result.Result<Page, string> = Result.isFailure(fetched)
           ? Result.fail(`could not fetch ${url}: ${fetched.failure.detail}`)
           : fetched.success.status === 404
@@ -192,14 +307,22 @@ export const checkUpstream = (course: UpstreamCourse): Effect.Effect<UpstreamRep
         if (closest !== undefined) diffs.push(`--- ${path}\n+++ ${where}\n${closest.text}`)
       })
 
-    for (const lesson of course.lessons) {
-      for (const [index, entry] of lesson.adaptedFrom.entries()) {
-        yield* checkEntry(entry, { path: lesson.path, line: lesson.entryLine(index) })
+    const gaveUp = yield* Effect.gen(function* () {
+      for (const lesson of course.lessons) {
+        for (const [index, entry] of lesson.adaptedFrom.entries()) {
+          yield* checkEntry(entry, { path: lesson.path, line: lesson.entryLine(index) })
+        }
+        const adapted = new Set<string>(lesson.adaptedFrom.flatMap((entry) => entry.steps))
+        for (const step of lesson.steps) {
+          if (adapted.has(step.id)) yield* Effect.forEach(step.code, checkCode, { discard: true })
+        }
       }
-      const adapted = new Set<string>(lesson.adaptedFrom.flatMap((entry) => entry.steps))
-      for (const step of lesson.steps) {
-        if (adapted.has(step.id)) yield* Effect.forEach(step.code, checkCode, { discard: true })
-      }
-    }
-    return { problems, diffs, pages: cache.size, blocks }
+      return false
+    }).pipe(
+      Effect.catchTag("UpstreamDown", ({ detail }) => {
+        report({ path: course.path }, `${detail}; gave up, so not everything was checked`)
+        return Effect.succeed(true)
+      }),
+    )
+    return { problems, diffs, pages: cache.size, blocks, gaveUp }
   })
