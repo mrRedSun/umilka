@@ -87,21 +87,19 @@ export default async ({ provide }: TestProject) => {
   const built = images.next === undefined ? { app: `${id}:app`, compiler: `${id}:compiler` } : undefined
   const next = images.next ?? { app: `${id}:app`, compiler: `${id}:compiler` }
 
-  let machine: { readonly project: string; readonly directory: string } | undefined
+  // How to take back what was made, registered as it is made. Docker takes no offence at a container or an image
+  // that is not there, and does at a network.
+  const undo: Array<() => unknown> = [() => rmSync(work, { recursive: true, force: true })]
   const stop = async () => {
-    // Whatever was made, in the order that lets the next one go. One that fails keeps none of the others.
+    // The last one first. One that fails keeps none of the others.
     const failed: Array<unknown> = []
-    const remove = (...args: ReadonlyArray<string>) => docker(args).catch((cause) => void failed.push(cause))
-    await remove("rm", "--force", "--volumes", id)
-    if (machine !== undefined) {
-      const { project, directory } = machine
-      await remove("compose", "--project-directory", directory, "-p", project, "down", "--volumes", "--timeout", "5")
-      rmSync(directory, { recursive: true, force: true })
+    for (const take of undo.splice(0).reverse()) {
+      try {
+        await take()
+      } catch (cause) {
+        failed.push(cause)
+      }
     }
-    await remove("network", "rm", id)
-    // Only what this run built. `--force` says nothing about an image that was never made.
-    if (built !== undefined) await remove("rmi", "--force", built.app, built.compiler)
-    rmSync(work, { recursive: true, force: true })
     if (failed.length > 0) throw new AggregateError(failed, `some of ${id} could not be removed`)
   }
 
@@ -118,17 +116,24 @@ export default async ({ provide }: TestProject) => {
     } else {
       const changes = git("status", "--porcelain") === "" ? "" : " with uncommitted changes"
       to = `this checkout at ${git("rev-parse", "--short", "HEAD")}${changes}`
+      undo.push(() => docker(["rmi", "--force", built.app, built.compiler]))
       await bake(root, built)
     }
     process.stdout.write(`upgrade check: from ${old.name} to ${to}, and back\n`)
 
     makeCertificates(tls)
     await docker(["network", "create", id])
+    undo.push(() => docker(["network", "rm", id]))
     const token = randomBytes(32).toString("hex")
     const joins = { network: id, as: names.compiler }
     const compilerFiles = join(files, "deploy/compiler")
     const directory = await installNsjail(token, images.old.compiler, joins, undefined, compilerFiles)
-    machine = { project: `${id}-machine`, directory }
+    const machine = { project: `${id}-machine`, directory }
+    undo.push(async () => {
+      const project = ["compose", "--project-directory", directory, "-p", machine.project]
+      await docker([...project, "down", "--volumes", "--timeout", "5"])
+      rmSync(directory, { recursive: true, force: true })
+    })
     await docker(
       [
         ...["compose", "--project-directory", directory, "-p", machine.project],
@@ -136,6 +141,7 @@ export default async ({ provide }: TestProject) => {
       ],
       { COMPILER_IMAGE: images.old.compiler },
     )
+    undo.push(() => docker(["rm", "--force", "--volumes", id]))
     const issuer = await startNeighbours(id, { image: images.old.app, tls, network: id })
 
     provide("surroundings", {
@@ -150,7 +156,8 @@ export default async ({ provide }: TestProject) => {
     })
     return stop
   } catch (cause) {
-    await stop()
+    // What could not be removed must not take the place of why the setup failed.
+    await stop().catch((failure) => process.stderr.write(`${failure}\n`))
     throw cause
   }
 }
