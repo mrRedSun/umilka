@@ -511,8 +511,7 @@ describe("keys that Vim leaves alone", () => {
     expect(await mode()).toBe("-- NORMAL --")
   })
 
-  // Playwright's Firefox sends such text as an input method's composition, which no browser lets a page refuse
-  // and which the editor lets through in every engine.
+  // Playwright's Firefox sends such text as an input method's composition: compose.test.ts has those.
   it.skipIf(engine === "firefox")("ignores text without a key, such as dictation, outside insert mode", async () => {
     await open("¦one two")
     await page().keyboard.insertText("spoken")

@@ -730,6 +730,11 @@ them, and the ones that move or change something are off while Vim's keys are co
   insert mode and closes the popup; in standard mode `Escape` closes the popup.
 - **Tab.** It indents the line. In Vim's insert mode it goes to the next stop of four, in normal mode
   it is `<C-i>`, and in a read-only file it moves on.
+- **Input methods.** Outside insert and Replace mode, text that an input method composes never gets into the
+  document, so text, selection, undo and registers have nothing to put back. No browser lets a page cancel a
+  composition: the editor refuses its text, as it does dictated text, and draws the line again. A single composed
+  letter is the key of that name, which is the engine's way, so `x` still deletes and `f` takes what a dead key
+  makes. The `:` and `/` lines take composed text like any text field.
 - **Escape.** The page never captures it. Dialogs close on `Escape` only when focus is in them.
 - **Leaving the editor.** `Escape` then `Tab` (or `Shift-Tab`) moves focus out, CodeMirror's
   tab-focus escape. In Vim mode `Escape` in insert mode returns to normal mode; in normal mode
@@ -820,8 +825,9 @@ them, and the ones that move or change something are off while Vim's keys are co
 (`TEST_BROWSER`). What a test cannot do in an engine is skipped there, with the reason beside it.
 `tests/browser/vim-keys.test.ts` has about 190 rows of text, keys and result, for motions, operators,
 text objects, repeating, registers, visual mode, search and `:s`; `¦` marks the cursor.
-`tests/browser/vim.test.ts` has the rest, and `tests/browser/mac-keys.test.ts` presses every key that is
-named for a Mac, in an editor that believes it runs on one. Both have the cases of `Ctrl-K`. What to expect comes from Neovim's
+`tests/browser/compose.test.ts` composes text in every mode. `tests/browser/vim.test.ts` has the rest, and
+`tests/browser/mac-keys.test.ts` presses every key that is named for a Mac, in an editor that believes it runs
+on one. Both have the cases of `Ctrl-K`. What to expect comes from Neovim's
 documentation. These rows are the contract:
 
 | # | Buffer | Keys | Expect |
