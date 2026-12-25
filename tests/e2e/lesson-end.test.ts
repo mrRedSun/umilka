@@ -3,7 +3,7 @@ import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { engine } from "../support/engine.ts"
 import { withDatabase } from "./accounts.ts"
-import { catalogDir, lessons, step, useApp } from "./app.ts"
+import { catalogDir, lessons, live, step, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
 import { boxOf, overflow } from "./boxes.ts"
 import { finishSteps } from "./courses.ts"
@@ -107,6 +107,8 @@ describe("the end of a lesson", () => {
     const { page, title, onward, mark } = await arrive(`${lessons.values}?end=true`, 6)
     expect(await title.innerText()).toBe("Lesson finished")
     expect(await mark.getAttribute("class")).not.toContain("is-new")
+    // A button that is not live yet has a motion of its own (`arriving` in styles.css).
+    await live(page)
     expect((await motion(page)).ends).toBe(0)
     await page.context().route("**/assets/*.js", (route) => route.fulfill({ contentType: "text/javascript", body: "" }))
     await page.reload()

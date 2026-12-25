@@ -62,6 +62,7 @@ describe.each([
   ])("the link that %s makes", async (path, name) => {
     const page = await signedIn(path, viewport)
     const button = page.getByRole("button", { name })
+    await live(page)
     await button.scrollIntoViewIfNeeded()
     const before = await button.boundingBox()
     await button.click()
