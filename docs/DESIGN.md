@@ -937,7 +937,7 @@ The line between the two is in the same place in all of them. A step that is onl
 - **One markup for all of it.** Below 1100 px the two sides dissolve (`display: contents`) and `order` puts
   their parts in a row.
 - **Tab and screen readers go in the order one sees**, which is the order of the document at every width
-  (`lib/beside.ts`, `tests/e2e/lesson-tab-order.test.ts`). The server does not know the width and sends the order
+  (`lib/beside.ts`, `tests/e2e/lesson-tab-order.test.ts` and `lesson-tab-order-text.test.ts`). The server does not know the width and sends the order
   of a wide window. As soon as the page is live, and whenever the window passes 1100 px, the checks with the hints
   and the credits are moved: beside the code they end the instructions, in a narrow window they come after the
   output (`useAfterWork` in `lesson/desk.tsx`). CSS alone says where they are seen, so nothing moves on the screen,
@@ -1148,7 +1148,7 @@ signing out, and what the open page can do.
 What holds it: `tests/browser/components.test.ts` opens every component under the real policy, by
 keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
 editor against what is painted behind it: selection, matches, current line, errors.
-`tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
+`tests/e2e/accessibility.test.ts` and `accessibility-steps.test.ts` do the same for the pages with axe, the open menu and the palette
 included. `tests/e2e/home.test.ts`, `home-courses.test.ts`, `home-many-courses.test.ts` and `course.test.ts` do it for every
 state a learner can find these pages in, at five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it for the page
 of all courses with one, three and thirty of them, and joins, goes on and filters by keyboard. `enrolment.test.ts`
@@ -1518,16 +1518,48 @@ Tried on 2026-12-25 and left off. None of these findings was a mistake:
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
-CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
-licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
-release does, scans them and rehearses the push. The sandbox and browser suites are
-CI jobs of their own, because they need Docker and a browser; `browser` and `e2e` have one for each
-engine, side by side. Chromium's end-to-end files take longest, so they are in three parts, each on a
-machine of its own (`pnpm check:e2e --shard=1/3`). Vitest's own split goes by a hash and leaves the parts
-far from even; `tests/e2e/parts.ts` deals the files out by how long each took, and starts the long ones
-first. `tools/ci.ts` decides which of these jobs a change needs. It leaves a job out only when it is
-certain; a release and the weekly run have all of them. A last job, `result`, is the one answer for the
-run: red when a job or a part failed, was cancelled, or was skipped without the rule having said so.
+### The pipeline
+
+`.github/workflows/ci.yml` runs all of this for a pull request, and is laid out to answer fast. GitHub runs 20 jobs
+at once for this account, so a full run has 20 jobs side by side, of about the same length.
+
+| Job | What it does | Machines |
+| --- | --- | --- |
+| `plan` | asks `tools/ci.ts` which of the others the change needs. A few seconds | 1, before all others |
+| `compiler` | builds the two stages of the compiler's image that five jobs share. Only when a file they are made from changed | 0 or 1, before those five |
+| `check` | `pnpm check`: formatting, lint, `tsc`, tests with the layer test, content, licences, advisories, the web build. Also `shellcheck` and `pnpm content upstream` | 1 |
+| `sandbox` | the escape suite, the harness and `verify` with the dev jail | 1 |
+| `nsjail` | the same with nsjail; bombs, broken jails and `jail:cost` on a machine of their own | 2 |
+| `browser` | `pnpm check:browser` in each engine, in two parts | 6 |
+| `e2e` | `pnpm check:e2e`: every file in Chromium, in four parts; what a learner does in a lesson in Firefox and in WebKit | 6 |
+| `deploy` | `pnpm check:deploy`, in three parts | 3 |
+| `images` | both images as a release builds them, the scan, and the push to a registry of its own | 1 |
+| `result` | the one answer for the run: red when a job or a part failed, was cancelled, never started, or was skipped without the rule having said so | 1, after all others |
+
+`tools/ci.ts` leaves a job out only when it is certain; a release and the weekly run have all of them. A draft runs
+`check` alone. `tools/ci.test.ts` holds the workflow to all of this.
+
+**Parts.** `tests/support/parts.ts` says how long each file of `e2e`, `browser` and `deploy` takes, and deals the files
+out so that the parts are even. `--shard=1/4` then runs one part. Vitest's own split goes by a hash and leaves the
+parts far from even.
+
+**To add a test file**, put it next to the others of its suite. It is in a part at once, and counts as half a minute.
+After its first run in CI a notice on the run says how long it took, and which other times are out of date: write
+them into `tests/support/parts.ts`. A file in `e2e` that takes over a minute makes its part long, however the others
+are dealt out, so cut it in two. Firefox and WebKit run the files whose names contain one of the words in the job's
+matrix. A new directory of tests needs a line in `tools/ci.ts`; without one its files start everything.
+
+**What is kept.** The action `.github/actions/prepare` gets three things from GitHub's cache: pnpm's packages, the
+browsers with their system packages (`tools/ci/browser.sh`), and the two stages of the compiler's image
+(`tools/kept-compiler.ts`). The name of each is made of all that it depends on, so an old one is never taken for a new
+one, and a job that finds none makes its own. The files that the stages are made from are read from the Dockerfile, not
+listed a second time. The scanner's database is not kept: `images` fetches the newest on every run, while it builds.
+A release and the weekly run build the images from nothing.
+
+**Who may write to the cache.** What a pull request writes, from a fork or not, GitHub shows to that pull request
+alone. `main` and a release read only what a run of `main` wrote, which is what `.github/workflows/keep.yml` is for:
+it fills the cache of `main` after a merge that needs it, and once a day. So no workflow here may use
+`pull_request_target` or `workflow_run`, which run with the rights and the cache of `main`.
 
 ## Deployment
 

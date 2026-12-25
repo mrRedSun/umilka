@@ -78,7 +78,8 @@ can make it fail before anything is upgraded.
 | `draft` | writes the notes | releases |
 
 A job runs only when all before it passed. Nothing is built twice: `publish` copies the scanned files, so the
-digest in the notes is the digest that was scanned and tested. It installs no dependency.
+digest in the notes is the digest that was scanned and tested. It installs no dependency. `images` builds them from
+nothing: what CI keeps between runs ([DESIGN.md](DESIGN.md#the-pipeline)) goes into no image of a release.
 
 Each package gets these tags. None ever changes.
 
@@ -113,7 +114,8 @@ are private and stay private.
 
 - **Who can start a release.** Only someone who can push a `vX.Y.Z` tag on `main`. Pull requests from forks
   run only [ci.yml](../.github/workflows/ci.yml) with `contents: read` (no package access and no secrets). A
-  run uploads a small list of what it tests, and `main` ignores that list when it comes from a fork. Because the private packages grant Actions access to this repository, review any change
+  run uploads the name of the files it tests, and `main` ignores it when it comes from a fork. What a pull request
+  writes to GitHub's cache only that pull request can read. Because the private packages grant Actions access to this repository, review any change
   under `.github/workflows/` before approving a fork pull request, as a fork workflow could ask for
   `packages: read`.
 - **Workflow logs.** All logs of `ci.yml` and `release.yml` are public for GitHub's retention period (90 days
