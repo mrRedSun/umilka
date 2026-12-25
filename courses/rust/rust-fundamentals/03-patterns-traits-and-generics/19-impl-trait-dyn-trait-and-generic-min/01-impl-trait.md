@@ -40,3 +40,5 @@ which I will not name": the function chooses the type, and the caller knows only
 is handy for types whose names are long or cannot be written at all.
 
 What is the type of `debuggable`? Write `let debuggable: () = pair_of(27);` and read the error.
+It speaks of an _opaque type_: the compiler knows which type it is, but tells you no more than
+`pair_of` promises, which is `impl Debug`.
