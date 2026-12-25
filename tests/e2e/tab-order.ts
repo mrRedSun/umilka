@@ -41,9 +41,13 @@ declare global {
 
 /** Presses the key until the focus has been everywhere, and returns the numbers of the elements it was on. */
 const walk = async (page: Page, key: "Tab" | "Shift+Tab"): Promise<ReadonlyArray<number>> => {
-  /** The number of what has the focus, or null when it has left the page. */
+  /**
+   * The number of what has the focus, or null when it has left the page. First the page is drawn: WebKit scrolls
+   * to what has the focus while it draws, and after two keys within one frame it can end at the first of the two.
+   */
   const focused = () =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
+      await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)))
       window.focusedSoFar ??= []
       const { focusedSoFar } = window
       const { activeElement } = document
