@@ -137,12 +137,19 @@ jobs:
         if: failure()
         run: sudo dmesg | grep -E 'apparmor="DENIED"|seccomp|oom-kill|Memory cgroup' | tail -60
 
-  # The browser executor and the Vim keys in real Chromium.
+  # The browser executor, the Vim keys and motion in a real browser, one job for each engine.
   browser:
+    name: browser (${{ matrix.engine }})
     needs: check
     if: ${{ !cancelled() && needs.check.outputs.browser != 'skip' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    env:
+      TEST_BROWSER: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -153,16 +160,28 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
       - run: pnpm check:browser
 
-  # The built app, the sandbox and Chromium together: both sample lessons, the raw traffic,
-  # accessibility, shutdown.
+  # The built app, the sandbox and a browser together: both sample lessons, the raw traffic,
+  # accessibility, shutdown. Chromium runs every file, the other engines what a learner does in a lesson.
   e2e:
+    name: e2e (${{ matrix.engine }})
     needs: check
     if: ${{ !cancelled() && needs.check.outputs.e2e != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - engine: chromium
+          - engine: firefox
+            files: whole-lessons lesson start-in-code next-step unsupported
+          - engine: webkit
+            files: whole-lessons lesson start-in-code next-step unsupported
+    env:
+      TEST_BROWSER: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -173,8 +192,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm check:e2e
+      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
+      - run: pnpm check:e2e ${{ matrix.files }}
 
   # The app's image as deploy/app/compose.yaml starts it, behind TLS and with an nsjail compiler: a
   # lesson, backup and restore, an upgrade and the way back. Nothing is published.
