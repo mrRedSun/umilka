@@ -4,9 +4,12 @@ import { type BrowserType, chromium, firefox, type LaunchOptions, webkit } from 
 const engines = { chromium, firefox, webkit } satisfies Record<string, BrowserType>
 export type Engine = keyof typeof engines
 
-const asked = process.env.TEST_BROWSER || "chromium"
-if (!Object.hasOwn(engines, asked)) throw new Error(`TEST_BROWSER=${asked}: it is chromium, firefox or webkit`)
+const isEngine = (name: string): name is Engine => Object.hasOwn(engines, name)
+const parse = (name: string): Engine => {
+  if (!isEngine(name)) throw new Error(`TEST_BROWSER=${name}: it is chromium, firefox or webkit`)
+  return name
+}
 
-export const engine = asked as Engine
+export const engine = parse(process.env.TEST_BROWSER || "chromium")
 
 export const launch = (options?: LaunchOptions) => engines[engine].launch(options)

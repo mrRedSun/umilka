@@ -90,17 +90,20 @@ const watch = (id = "main.rs") =>
       // there holds the clock while it is read. The others have one time for the whole frame.
       const hold = () => {
         const at = Number(document.timeline.currentTime)
-        const held = document.getAnimations().filter((animation) => !(animation instanceof CSSAnimation))
-        const starts = held.map((animation) => Number(animation.startTime))
-        held.forEach((animation, i) => {
+        const held = document
+          .getAnimations()
+          .filter((animation) => !(animation instanceof CSSAnimation))
+          .map((animation) => ({ animation, start: Number(animation.startTime) }))
+        for (const { animation, start } of held) {
           animation.pause()
-          animation.currentTime = at - (starts[i] ?? at)
-        })
-        return () =>
-          held.forEach((animation, i) => {
+          animation.currentTime = at - start
+        }
+        return () => {
+          for (const { animation, start } of held) {
             animation.play()
-            animation.startTime = starts[i] ?? at
-          })
+            animation.startTime = start
+          }
+        }
       }
       new ResizeObserver(() => {
         const release = webkit ? hold() : null
