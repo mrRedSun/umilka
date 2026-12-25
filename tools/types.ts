@@ -3,14 +3,37 @@
  * or another library for unknown. docs/DESIGN.md, "Rules for code", has the list. The compiler that checks the
  * types answers here too, so there is no second linter.
  */
-import type { Node, SourceFile, SwitchStatement } from "typescript/ast"
-import { isCaseClause, isSwitchStatement } from "typescript/ast/is"
+import type { Expression, Node, SourceFile, SwitchStatement } from "typescript/ast"
+import {
+  isArrowFunction,
+  isAwaitExpression,
+  isBinaryExpression,
+  isCallExpression,
+  isCaseClause,
+  isConditionalExpression,
+  isExpressionStatement,
+  isFunctionExpression,
+  isIfStatement,
+  isPropertyAccessExpression,
+  isSwitchStatement,
+} from "typescript/ast/is"
 import { createFileSystemLayer } from "typescript/fs"
-import { API, type Checker, type Type, TypeFlags } from "typescript/sync"
+import { API, type Checker, SignatureKind, type Type, TypeFlags } from "typescript/sync"
 
 type Say = (node: Node, words: string) => void
 
 const partsOf = (type: Type): ReadonlyArray<Type> => (type.isUnionType() ? type.getTypes() : [type])
+const isPromise = (type: Type): boolean =>
+  partsOf(type).some((part) => ["Promise", "PromiseLike"].includes(part.getSymbol()?.name ?? ""))
+
+/** `.catch(…)`, `.then(…, …)`, and either of them before `.finally(…)`. */
+const isHandled = (node: Expression): boolean => {
+  if (!isCallExpression(node) || !isPropertyAccessExpression(node.expression)) return false
+  const { name, expression } = node.expression
+  if (name.text === "finally") return isHandled(expression)
+  return node.arguments.length >= (name.text === "catch" ? 1 : name.text === "then" ? 2 : Number.POSITIVE_INFINITY)
+}
+
 const literal = TypeFlags.StringLiteral | TypeFlags.NumberLiteral | TypeFlags.BooleanLiteral | TypeFlags.Null
 const closed = literal | TypeFlags.Undefined
 
@@ -25,7 +48,12 @@ const missingCases = (checker: Checker, { expression, caseBlock }: SwitchStateme
 }
 
 const checkFile = (checker: Checker, file: SourceFile, say: Say) => {
+  const [statements, conditions, functions]: [Array<Expression>, Array<Expression>, Array<Expression>] = [[], [], []]
   const visit = (node: Node): void => {
+    if (isExpressionStatement(node)) statements.push(node.expression)
+    if (isIfStatement(node)) conditions.push(node.expression)
+    if (isConditionalExpression(node)) conditions.push(node.condition)
+    if (isArrowFunction(node) || isFunctionExpression(node)) functions.push(node)
     if (isSwitchStatement(node)) {
       const missing = missingCases(checker, node)
       if (missing.length > 0) say(node, `this switch has no case for ${missing.join(", ")}`)
@@ -33,6 +61,37 @@ const checkFile = (checker: Checker, file: SourceFile, say: Say) => {
     node.forEachChild(visit)
   }
   visit(file)
+
+  const promisesAmong = (nodes: ReadonlyArray<Expression>) => {
+    const types = nodes.length === 0 ? [] : checker.getTypeAtLocation(nodes)
+    return nodes.filter((_, index) => {
+      const type = types[index]
+      return type !== undefined && isPromise(type)
+    })
+  }
+  const returnsPromise = (type: Type) =>
+    checker
+      .getSignaturesOfType(type, SignatureKind.Call)
+      .some((one) => isPromise(checker.getReturnTypeOfSignature(one)))
+
+  for (const node of promisesAmong(statements)) {
+    if (isAwaitExpression(node) || isBinaryExpression(node) || isHandled(node)) continue
+    say(node, "nobody waits for this promise or hears that it failed: await it, or handle its failure")
+  }
+  for (const node of promisesAmong(conditions)) say(node, "a promise is always true: await it")
+
+  const types = functions.length === 0 ? [] : checker.getTypeAtLocation(functions)
+  for (const [index, node] of functions.entries()) {
+    const type = types[index]
+    if (type === undefined || !returnsPromise(type)) continue
+    const wanted = checker.getContextualType(node)
+    const returns = (wanted === undefined ? [] : partsOf(wanted))
+      .flatMap((part) => checker.getSignaturesOfType(part, SignatureKind.Call))
+      .map((signature) => checker.getReturnTypeOfSignature(signature))
+    if (returns.length > 0 && returns.every(({ flags }) => flags & TypeFlags.Void)) {
+      say(node, "whoever calls this drops its promise: handle a failure inside")
+    }
+  }
 }
 
 /**

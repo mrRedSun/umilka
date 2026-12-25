@@ -121,10 +121,15 @@ describe("the app in production", () => {
     const calls: Array<string | undefined> = []
     const processes: Array<string> = []
     let answer = (response: ServerResponse) => void response.end("ok")
-    const monitor = createServer(async (request, response) => {
+    const monitor = createServer((request, response) => {
       calls.push(request.url)
-      processes.push((await run("ps", ["-eo", "args"])).stdout)
-      answer(response)
+      run("ps", ["-eo", "args"]).then(
+        ({ stdout }) => {
+          processes.push(stdout)
+          answer(response)
+        },
+        () => response.destroy(),
+      )
     })
     await new Promise<void>((resolve) => monitor.listen(0, "127.0.0.1", resolve))
     const settings = join(stack.directory, "backup-monitor.conf")
