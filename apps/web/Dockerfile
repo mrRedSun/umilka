@@ -31,6 +31,9 @@ COPY NOTICE NOTICE
 COPY --from=build --chown=10001:10001 /empty /data
 COPY --from=build --chown=10001:10001 /empty /backups
 ENV NODE_ENV=production HOST=0.0.0.0 DATA_DIR=/data BACKUP_DIR=/backups
+# Late, so that another version makes no layer before it anew.
+ARG VERSION=""
+ENV APP_VERSION=$VERSION
 USER 10001:10001
 EXPOSE 3000
 CMD ["server/main.ts"]

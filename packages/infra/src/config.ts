@@ -22,6 +22,11 @@ const mebibyte = 1024 * 1024
 
 const Variables = Config.all({
   env: Config.Literals(["production", "development"], "APP_ENV").pipe(Config.withDefault("production" as const)),
+  /** Of this release. The image has it; without a release there is none. Only feedback names it. */
+  version: Config.String("APP_VERSION").pipe(
+    Config.withDefault(""),
+    Config.map((version) => (version === "" ? "unreleased" : version)),
+  ),
   /** The address the server listens on. Localhost unless told otherwise; the image sets 0.0.0.0. */
   host: Config.NonEmptyString("HOST").pipe(Config.withDefault("127.0.0.1")),
   port: Config.Port("PORT").pipe(Config.withDefault(3000)),

@@ -23,6 +23,7 @@ import {
   LearningLive,
   SingleSignOnLive,
 } from "@workspace/app"
+import { type Feedback, FeedbackLive } from "@workspace/app/feedback"
 import { brand } from "@workspace/brand"
 import {
   AccountCryptoLive,
@@ -35,6 +36,7 @@ import {
   CompileWorkersRemote,
   databaseAnswers,
   databaseFile,
+  FeedbackStoreSql,
   IdentityProviderOidc,
   LearnerDirectorySql,
   LearnerReportsSql,
@@ -66,6 +68,7 @@ const Ports = Layer.unwrap(
         AuditLogSql,
         LearningStoreSql,
         LearnerReportsSql,
+        FeedbackStoreSql,
         CompileLogSql,
         ArtifactStoreFs({ directory: `${settings.dataDir}/artifacts`, maxBytes: settings.artifactCacheBytes }),
         CompileWorkersRemote({
@@ -112,9 +115,17 @@ const AuthByMode = Layer.unwrap(
 
 const ExecutionBySettings = Layer.unwrap(Settings.use(({ compiler }) => Effect.succeed(ExecutionLive(compiler))))
 
+const FeedbackBySettings = Layer.unwrap(Settings.use((settings) => Effect.succeed(FeedbackLive(settings))))
+
 const SiteFilesBySettings = Layer.unwrap(Settings.use((settings) => Effect.succeed(SiteFilesFromDisk(settings))))
 
-const AppLive = Layer.mergeAll(LearningLive, ExecutionBySettings, AuthByMode, SiteFilesBySettings).pipe(
+const AppLive = Layer.mergeAll(
+  LearningLive,
+  FeedbackBySettings,
+  ExecutionBySettings,
+  AuthByMode,
+  SiteFilesBySettings,
+).pipe(
   Layer.provideMerge(Ports),
   Layer.provideMerge(SettingsLive),
   // Merged, not only provided: what runs on the runtime later logs with it too.
@@ -122,7 +133,7 @@ const AppLive = Layer.mergeAll(LearningLive, ExecutionBySettings, AuthByMode, Si
 )
 
 /** What server functions and routes may use. The runtime holds the ports too, for `health` alone. */
-export type AppServices = Learning | Execution | Auth | SiteFiles
+export type AppServices = Learning | Feedback | Execution | Auth | SiteFiles
 
 const full = ManagedRuntime.make(AppLive)
 
