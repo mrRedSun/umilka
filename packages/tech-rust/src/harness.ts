@@ -136,9 +136,15 @@ const backtraceHint = /^note: run with `RUST_BACKTRACE=1` environment variable t
 
 /**
  * Small frames exhaust the browser's own stack, large locals the program's 1 MiB; the two trap with
- * different texts. Both are Chromium's (measured). Phase 4 adds other browsers' from real runs.
+ * different texts, and each engine has its own (measured): Chromium, Firefox, then WebKit where it differs.
  */
-const stackOverflow = /Maximum call stack size exceeded|memory access out of bounds/
+const stackOverflow = new RegExp(
+  [
+    ...["Maximum call stack size exceeded", "memory access out of bounds"],
+    ...["InternalError: too much recursion", "RuntimeError: index out of bounds"],
+    "Out of bounds memory access",
+  ].join("|"),
+)
 
 const trapMessage = (error: string, stderr: string): string | null => {
   if (stackOverflow.test(error)) {

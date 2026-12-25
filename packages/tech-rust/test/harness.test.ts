@@ -162,6 +162,9 @@ describe("explain", () => {
   it.each([
     ["RangeError: Maximum call stack size exceeded", "", "Stack overflow"],
     ["RuntimeError: memory access out of bounds", "", "Stack overflow"],
+    ["InternalError: too much recursion", "", "Stack overflow"],
+    ["RuntimeError: index out of bounds", "", "Stack overflow"],
+    ["RuntimeError: Out of bounds memory access (evaluating 'instance.exports._start()')", "", "Stack overflow"],
     [
       "RuntimeError: unreachable",
       "memory allocation of 104857600 bytes failed\n",
