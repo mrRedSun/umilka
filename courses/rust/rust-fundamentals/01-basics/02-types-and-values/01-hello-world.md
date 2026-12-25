@@ -21,15 +21,13 @@ Press **Run**. What you see:
 - Functions are introduced with [`fn`](code:).
 - The [`main`](code:) function is the entry point of the program.
 - Blocks are delimited by [curly braces](code:{) like in C and C++.
-- Statements end with [`;`](code:).
-- [`println`](code:println!) is a macro, indicated by the `!` in the invocation.
-- [Rust strings](<code:"Hello 🌍!">) are UTF-8 encoded and can contain any Unicode character.
+- Statements end with [`;`](code:), and run one after the other.
+- [`println`](code:println!) is a macro, as the `!` says. Each call prints a line of its own.
+- [Text in double quotes](<code:"Hello 🌍!">) is called a string. It can contain any character.
 
 :::details{summary="More to explore"}
-Rust looks a lot like other languages in the C, C++ and Java tradition. It is imperative
-and does not reinvent things unless it has to.
+Rust looks a lot like C, C++ and Java, and does not reinvent things unless it has to.
 
-`println!` is a macro because it takes a variable number of arguments, checked against the
-format string at compile time. A regular function cannot do that: Rust has no function
-overloading and no variadic functions. Otherwise you can treat it like a function call.
+`println!` is a macro because you can give it any number of values to print, and the compiler checks
+that they fit the text. A Rust function cannot do that: it always takes the same number of values.
 :::

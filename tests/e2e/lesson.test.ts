@@ -47,9 +47,9 @@ describe("text with links to its code, and with a task", () => {
       "Functions are introduced with fn.",
       "The main function is the entry point of the program.",
       "Blocks are delimited by curly braces like in C and C++.",
-      "Statements end with ;.",
-      "println is a macro, indicated by the ! in the invocation.",
-      "Rust strings are UTF-8 encoded and can contain any Unicode character.",
+      "Statements end with ;, and run one after the other.",
+      "println is a macro, as the ! says. Each call prints a line of its own.",
+      "Text in double quotes is called a string. It can contain any character.",
     ])
     expect(await list.locator("code").allInnerTexts()).toEqual(["fn", "main", ";", "println", "!"])
     expect(await page.locator(".prose a:not(.code-link)").count()).toBe(0)
