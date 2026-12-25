@@ -1,6 +1,7 @@
 /** Alt+Enter goes on and Alt+Shift+Enter goes back, from wherever the focus is. Real key presses. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { press } from "../support/vim-keys.ts"
 import { catalogDir, exercise, lessons, setVim, step, useApp } from "./app.ts"
 import { boxOf, overflow } from "./boxes.ts"
@@ -287,9 +288,16 @@ describe("where it does nothing", () => {
     await page.locator(".cm-vimMode-name").first().waitFor()
     await editor.click()
     await press(page, ":help<CR>")
-    await page.getByRole("dialog", { name: "Keys in Vim mode" }).waitFor()
+    const dialog = page.getByRole("dialog", { name: "Keys in Vim mode" })
+    await dialog.waitFor()
     await watchKeys(page)
     for (const combination of [next, back]) {
+      // Firefox presses the button that has the focus with Alt+Enter too, which here is Close.
+      if (engine === "firefox" && !(await dialog.isVisible())) {
+        await press(page, ":help<CR>")
+        await dialog.waitFor()
+        await used(page)
+      }
       await page.keyboard.press(combination)
       expect(await used(page)).toEqual([false])
     }

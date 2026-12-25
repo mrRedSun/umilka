@@ -9,7 +9,7 @@ import { join } from "node:path"
 import type { Browser, BrowserContextOptions, Page } from "playwright"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest"
 import { type App, startApp } from "../../tools/dev-stack.ts"
-import { engine, launch } from "../support/engine.ts"
+import { engine, isAdvice, launch } from "../support/engine.ts"
 
 /** In this checkout, so two of them can be tested at once. */
 export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
@@ -34,6 +34,17 @@ const lostFades = [
   "Transition was skipped. New ViewTransition started",
   "Transition was aborted because of timeout in DOM update. DOM update timed out",
 ]
+
+/**
+ * What the console says of requests that failed, which each test that makes one fail expects. Chromium
+ * reports one answered with an error and one that never arrived, WebKit only the first, Firefox neither.
+ */
+export const failures = {
+  answered: (status: number, times = 1): Array<unknown> =>
+    engine === "firefox" ? [] : Array(times).fill(expect.stringContaining(String(status))),
+  lost: (times = 1): Array<unknown> =>
+    engine === "chromium" ? Array(times).fill(expect.stringContaining("ERR_FAILED")) : [],
+}
 
 export interface Exchange {
   readonly url: string
@@ -154,7 +165,7 @@ export const useApp = ({
         })
       })
       page.on("console", (message) => {
-        if (["error", "warning"].includes(message.type())) complaints.push(message.text())
+        if (["error", "warning"].includes(message.type()) && !isAdvice(message.text())) complaints.push(message.text())
       })
       page.on("pageerror", ({ message }) => {
         if (!lostFades.includes(message)) complaints.push(`uncaught: ${message}`)

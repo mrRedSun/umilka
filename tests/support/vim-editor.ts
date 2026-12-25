@@ -2,7 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest"
 import type { EditorApi, OpenOptions } from "../../apps/web/test/editor-page.ts"
 import { openPage, type TestPage } from "./browser.ts"
-import { engine } from "./engine.ts"
+import { engine, isAdvice } from "./engine.ts"
 import { press } from "./vim-keys.ts"
 
 declare const api: EditorApi
@@ -14,9 +14,6 @@ const clipboardPermissions = {
   webkit: ["clipboard-read"],
 }[engine]
 
-/** Said once by Firefox of any page that moves something as it scrolls, as the motion does. Nothing is wrong. */
-const firefoxAdvice = /scroll-linked positioning effect/
-
 /** `¦` in a text is the cursor: before the character it is on. */
 export const mark = "¦"
 
@@ -27,8 +24,7 @@ export const useEditor = ({ platform }: { readonly platform?: string } = {}) => 
     test = await openPage(undefined, "../../apps/web/test/editor-page.ts", platform)
     await test.page.context().grantPermissions(clipboardPermissions)
     test.page.on("console", (message) => {
-      if (engine === "firefox" && firefoxAdvice.test(message.text())) return
-      if (["error", "warning"].includes(message.type())) complaints.push(message.text())
+      if (["error", "warning"].includes(message.type()) && !isAdvice(message.text())) complaints.push(message.text())
     })
     test.page.on("pageerror", (error) => complaints.push(`uncaught: ${error.message}`))
   })

@@ -2,12 +2,15 @@
 import { readFileSync } from "node:fs"
 import type { Page, Route } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { seed, sessionCookie, withDatabase } from "./accounts.ts"
-import { exercise, lessons, openStep, step, useApp } from "./app.ts"
+import { exercise, failures, lessons, openStep, step, useApp } from "./app.ts"
 import { raw } from "./raw.ts"
 
 const spin = readFileSync(new URL("../sandbox/probes/const_eval_spin.rs", import.meta.url), "utf8")
 const serverCalls = "**/_serverFn/**"
+/** What each engine calls a request the page gave up. */
+const givenUp = { chromium: "net::ERR_ABORTED", firefox: "NS_BINDING_ABORTED", webkit: "cancelled" }[engine]
 
 describe("as the development learner", () => {
   const app = useApp({ compiler: "smallCompiler" })
@@ -61,7 +64,7 @@ describe("as the development learner", () => {
     await page.getByText("5 left").waitFor()
     // The server's answer is enough: nothing asks for the lesson again.
     expect(served("GetLesson").length).toBe(0)
-    expect(visit.complaints.splice(0)).toEqual([expect.stringContaining("ERR_FAILED")])
+    expect(visit.complaints.splice(0)).toEqual(failures.lost())
   })
 
   it("takes back only the step whose call has ended when two are on their way", async () => {
@@ -149,18 +152,21 @@ describe("as the development learner", () => {
     await page.waitForTimeout(300)
     expect(ended).toEqual([])
     await page.locator(elsewhere).first().click()
-    await expect.poll(() => ended).toContain("net::ERR_ABORTED")
+    await expect.poll(() => ended).toContain(givenUp)
   })
 
   it("does not wait out the pause between two tries when the learner goes on typing", async () => {
     const visit = await app.visit(step("values", "two-lines"))
     const { page } = visit
     const { write } = exercise(page)
+    let lost = 0
+    page.on("requestfailed", () => lost++)
     await page.route(serverCalls, (route) => route.abort())
     await write("// one\n")
     await page.getByText("Not saved yet. Trying again.").waitFor()
     // Two tries lost: the next one is 5 s away.
-    await expect.poll(() => visit.complaints.length, { timeout: 8_000 }).toBe(2)
+    await expect.poll(() => lost, { timeout: 8_000 }).toBe(2)
+    await expect.poll(() => visit.complaints.length).toBe(failures.lost(2).length)
     await page.unroute(serverCalls)
     const started = performance.now()
     await write("// two\n")

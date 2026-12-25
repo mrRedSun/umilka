@@ -12,4 +12,23 @@ const parse = (name: string): Engine => {
 
 export const engine = parse(process.env.TEST_BROWSER || "chromium")
 
+/**
+ * What another engine prints of a page with nothing wrong on it, and Chromium has no such line for. Only
+ * these sentences are let through: any other warning still fails a test.
+ */
+const advice: Record<Engine, ReadonlyArray<string>> = {
+  chromium: [],
+  firefox: [
+    // Something on the page moves as it is scrolled.
+    "This site appears to use a scroll-linked positioning effect",
+    // A page changed without a load asks for its fonts again, which it has.
+    "preloaded with link preload was not used within a few seconds",
+    // Playwright's own script measuring a page that is still loading.
+    "Layout was forced before the page was fully loaded",
+  ],
+  // The pages send Cross-Origin-Opener-Policy alone: nothing here needs isolation.
+  webkit: ["This document is not cross-origin isolated"],
+}
+export const isAdvice = (complaint: string) => advice[engine].some((sentence) => complaint.includes(sentence))
+
 export const launch = (options?: LaunchOptions) => engines[engine].launch(options)
