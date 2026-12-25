@@ -14,11 +14,12 @@ import { CodeEditor, type CodeEditorHandle } from "../editor/code-editor.tsx"
 import { EditorSession } from "../editor/session.ts"
 import { useVimMode } from "../editor/vim-mode.tsx"
 import { VimTrouble } from "../editor/vim-trouble.tsx"
+import { useOnScreen } from "../feedback/on-screen.ts"
 import { Checks, type Graded } from "../lesson/checks.tsx"
 import { CompileError, errorIn, goToWords } from "../lesson/compile-error.tsx"
 import { Bench, Desk } from "../lesson/desk.tsx"
 import { FileTabs } from "../lesson/file-tabs.tsx"
-import { diagnosticsOf } from "../lesson/output.tsx"
+import { diagnosticsOf } from "../lesson/outcome.ts"
 import { KeyHint, RunButton } from "../lesson/run-button.tsx"
 import { saveWords } from "../lesson/save-problem.ts"
 import { OnwardButton, Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
@@ -55,6 +56,8 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const [justPassed, setJustPassed] = useState(false)
   const [graded, setGraded] = useState<Graded | null>(null)
   const rounds = useRef(0)
+  /** What the last Run or Check began with. */
+  const ran = useRef<SourceFiles | null>(null)
 
   const paths = useMemo(() => orderedPaths(view), [view])
   const [active, setActive] = useState<FilePath>(paths[0])
@@ -77,6 +80,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     setProblem(null)
     Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
+    ran.current = files
     show(output.current)
     void run((runtime, onEvent) => runtime.run({ files, mode: view.mode }, onEvent))
   }
@@ -88,6 +92,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     setGraded(null)
     Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
+    ran.current = files
     show(checks.current)
     const report = await check((runtime, onEvent) => runtime.check({ courseId, stepId: view.id, files }, onEvent))
     if (report?._tag !== "Graded") return
@@ -185,6 +190,8 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     ...(snapshot.backup === null ? [] : [{ title: "Restore my code", run: restore }]),
     ...(panelsMoved ? [{ title: "Reset the panels to their own size", run: resetPanels }] : []),
   ])
+
+  useOnScreen(() => ({ _tag: "exercise", files: snapshot.files, open: active, activity, ran: ran.current }))
 
   const id = useId()
   const checkButton = useRef<HTMLButtonElement>(null)

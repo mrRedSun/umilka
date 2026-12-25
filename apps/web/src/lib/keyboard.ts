@@ -30,6 +30,8 @@ export const keyboardOf = (headers: Pick<Headers, "get">): Keyboard =>
 const shortcuts = {
   run: { pc: ["Ctrl-Enter"], mac: ["Cmd-Enter"] },
   check: { pc: ["Ctrl-Shift-Enter"], mac: ["Shift-Cmd-Enter"] },
+  /** What is written in a dialog. There Run is out of reach. */
+  send: { pc: ["Ctrl-Enter"], mac: ["Cmd-Enter"] },
   /** On to the next step or question, and back to the step before. */
   next: { pc: ["Alt-Enter"], mac: ["Alt-Enter"] },
   back: { pc: ["Alt-Shift-Enter"], mac: ["Alt-Shift-Enter"] },
