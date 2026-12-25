@@ -41,8 +41,12 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * more, which found none. The page, its patterns and "Start course" in the palette are 6.1 kB of scripts,
  * 0.9 kB of them in a lesson. By little more than is needed: the keys to the next step (issue #112) and the
  * admin pages (issue #120) had taken most of what was left.
+ *
+ * "total" and "styles" raised for the learner's courses on Home (issue #119): their list with progress and keys, the
+ * welcome, and courses to find, 0.75 kB of scripts and 0.1 kB of styles over what was left. The cards are those
+ * of the page of all courses, the list shares their rules, and a look for rules that nothing uses found none.
  */
-const budgets = { total: 588_000, lesson: 297_000, styles: 16_200, fonts: 88_000 }
+const budgets = { total: 589_500, lesson: 297_000, styles: 16_400, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
