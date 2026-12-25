@@ -1,6 +1,11 @@
-import { readFileSync } from "node:fs"
+import { execFile } from "node:child_process"
+import { readdirSync, readFileSync } from "node:fs"
+import { basename } from "node:path"
+import { fileURLToPath } from "node:url"
+import { promisify } from "node:util"
 import { describe, expect, it } from "vitest"
-import { type Job, jobs, jobsFor, plan, type Sources } from "./ci.ts"
+import { partsOf as split } from "../tests/e2e/parts.ts"
+import { failures, type Job, jobs, jobsFor, plan, type Sources } from "./ci.ts"
 
 const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8")
 
@@ -117,6 +122,16 @@ describe("a push to main", () => {
     expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: one })).jobs).toEqual(["nsjail"])
   })
 
+  it("believes e2e only when every one of its parts passed", () => {
+    const parts = { "e2e (chromium 1/3)": "success", "e2e (chromium 2/3)": "success", "e2e (chromium 3/3)": "success" }
+    const ended = { check: "success", browser: "success", deploy: "success", ...parts }
+    expect(plan(push, sources(web, { ended })).jobs).toEqual([])
+    for (const conclusion of ["failure", "cancelled", "skipped"]) {
+      const one = { ...ended, "e2e (chromium 2/3)": conclusion }
+      expect(plan(push, sources(web, { ended: one })).jobs, conclusion).toEqual(["e2e"])
+    }
+  })
+
   it.each([
     ["a fork", { fork: true }],
     ["another event", { run: { event: "push", path: ".github/workflows/ci.yml" } }],
@@ -152,18 +167,107 @@ describe("everything runs", () => {
   })
 })
 
+/** The `needs` of the last job: every job passed, but for those named here. */
+const needs = (ended: Partial<Record<Job, string>> = {}, skip: ReadonlyArray<Job> = []) => ({
+  ...Object.fromEntries(jobs.map((job) => [job, { result: ended[job] ?? "success", outputs: {} }])),
+  check: {
+    result: ended.check ?? "success",
+    outputs: Object.fromEntries(jobs.map((job) => [job, skip.includes(job) ? "skip" : "run"])),
+  },
+})
+
+describe("the one result of a run", () => {
+  it("passes when every job passed", () => {
+    expect(failures(needs())).toEqual([])
+  })
+
+  it("passes a job that the rule left out", () => {
+    expect(failures(needs({ e2e: "skipped", deploy: "skipped" }, ["e2e", "deploy"]))).toEqual([])
+  })
+
+  it.each(jobs)("does not pass when %s failed or was cancelled, also a job that could be left out", (job) => {
+    expect(failures(needs({ [job]: "failure" }, [job]))).toEqual([`${job}: failure`])
+    expect(failures(needs({ [job]: "cancelled" }))).toEqual([`${job}: cancelled`])
+  })
+
+  it.each(jobs)("does not pass when %s was skipped and the rule did not say so", (job) => {
+    expect(failures(needs({ [job]: "skipped" }))).toEqual([`${job}: skipped`])
+  })
+
+  it("does not believe a check that was skipped itself", () => {
+    expect(failures(needs({ check: "skipped" }, ["check"]))).toEqual(["check: skipped"])
+  })
+
+  it.each([undefined, null, "success", [], {}])("passes nothing for %j, which is not what GitHub sends", (given) => {
+    expect(failures(given)).toEqual(jobs.map((job) => `${job}: no result`))
+  })
+})
+
 describe("the workflows follow the rule", () => {
   const [, text = ""] = workflow("ci.yml").split("\njobs:\n")
   const parts = text.split(/^ {2}(?=[\w-]+:$)/m).slice(1)
   const conditions = new Map(parts.map((part) => [part.split(":")[0], /^ {4}if: (.*)$/m.exec(part)?.[1]]))
 
+  const job = (name: string) => parts.find((part) => part.startsWith(`${name}:\n`)) ?? ""
+
   it("ci.yml has the jobs of the rule, and leaves one out only for the word skip", () => {
-    expect([...conditions.keys()]).toEqual([...jobs])
-    for (const [job, condition] of conditions) {
-      const expected = `\${{ !cancelled() && needs.check.outputs.${job} != 'skip' }}`
-      expect(condition, job).toBe(job === "check" ? undefined : expected)
+    expect([...conditions.keys()]).toEqual([...jobs, "result"])
+    for (const name of jobs) {
+      const expected = `\${{ !cancelled() && needs.check.outputs.${name} != 'skip' }}`
+      expect(conditions.get(name), name).toBe(name === "check" ? undefined : expected)
     }
     for (const job of jobs.slice(1)) expect(text).toContain(`      ${job}: \${{ steps.plan.outputs.${job} }}\n`)
+  })
+
+  it("the last job waits for every job of the rule, runs whatever happened, and asks ci.ts", () => {
+    expect(conditions.get("result")).toBe(`\${{ always() }}`)
+    expect(job("result")).toContain(`\n    needs: [${jobs.join(", ")}]\n`)
+    expect(job("result")).toContain(`NEEDS: \${{ toJSON(needs) }}`)
+    expect(job("result")).toContain("run: node tools/ci.ts --result\n")
+  })
+
+  // The step's matrix: an engine, then which of its parts.
+  const e2e = job("e2e")
+  const entries = [...e2e.matchAll(/^ {10}- engine: (\w+)\n {12}part: (\d+)\/(\d+)$/gm)].map(
+    ([, engine = "", index, count]) => ({ engine, index: Number(index), count: Number(count) }),
+  )
+  const partsOf = (engine: string) => entries.filter((entry) => entry.engine === engine)
+
+  it("e2e runs every part of each engine once, and a part that fails cancels no other", () => {
+    expect(entries).toHaveLength([...e2e.matchAll(/^ +- engine:/gm)].length)
+    for (const engine of ["chromium", "firefox", "webkit"]) {
+      const parts = partsOf(engine)
+      expect(parts.length, engine).toBeGreaterThan(0)
+      expect(parts.map(({ index, count }) => `${index}/${count}`)).toEqual(
+        parts.map((_, at) => `${at + 1}/${parts.length}`),
+      )
+    }
+    expect(e2e).toContain(`      - run: pnpm check:e2e --shard=\${{ matrix.part }} \${{ matrix.files }}\n`)
+    expect(e2e).toContain("      fail-fast: false\n")
+  })
+
+  // Asks vitest, with the configuration that CI uses.
+  it("chromium's parts together are every end-to-end test file, each once", { timeout: 30_000 }, async () => {
+    const root = fileURLToPath(new URL("..", import.meta.url))
+    const listed = await Promise.all(
+      partsOf("chromium").map(async ({ index, count }) => {
+        const { stdout } = await promisify(execFile)(
+          process.execPath,
+          [
+            ...["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--json"],
+            ...["--config", "tests/e2e/vitest.config.ts", `--shard=${index}/${count}`],
+          ],
+          { cwd: root },
+        )
+        // What vitest itself prints: anything else fails the comparison below.
+        return (JSON.parse(stdout) as ReadonlyArray<{ readonly file: string }>).map(({ file }) => basename(file))
+      }),
+    )
+    const files = readdirSync(new URL("../tests/e2e", import.meta.url)).filter((name) => name.endsWith(".test.ts"))
+    expect(listed.flat().sort()).toEqual(files.sort())
+    // And the parts are those of tests/e2e/parts.ts, which are even in time, not vitest's own.
+    const even = split(files, listed.length, (file) => file)
+    expect(listed.map((part) => part.toSorted())).toEqual(even.map((part) => part.toSorted()))
   })
 
   it("release.yml gives ci.yml every permission its jobs ask for, or GitHub would not start it", () => {

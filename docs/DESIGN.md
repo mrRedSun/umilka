@@ -885,6 +885,11 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
   A page change asked for before React has taken over the page from the server loads at once and takes its
   place right after that (`lib/hydration.tsx`).
+- **Code that does not come** makes the router load the page anew, once in a tab, because a new deployment may
+  have removed the file. Safari and Firefox report the same when a page is left before its code has come, so
+  such a page asks again instead and stays as the server sent it (`lib/leaving.ts`). It learns that it is being
+  left from `beforeunload`, or from the Navigation API in Safari on a phone, which has no such event. What that
+  leaves open: there, a page left through the address bar, and any way out before 26.2.
 
 ### The lesson
 
@@ -1407,8 +1412,12 @@ CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the depe
 licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
 release does, scans them and rehearses the push. The sandbox and browser suites are
 CI jobs of their own, because they need Docker and a browser; `browser` and `e2e` have one for each
-engine, side by side. `tools/ci.ts` decides which of these jobs a
-change needs. It leaves a job out only when it is certain; a release and the weekly run have all of them.
+engine, side by side. Chromium's end-to-end files take longest, so they are in three parts, each on a
+machine of its own (`pnpm check:e2e --shard=1/3`). Vitest's own split goes by a hash and leaves the parts
+far from even; `tests/e2e/parts.ts` deals the files out by how long each took, and starts the long ones
+first. `tools/ci.ts` decides which of these jobs a change needs. It leaves a job out only when it is
+certain; a release and the weekly run have all of them. A last job, `result`, is the one answer for the
+run: red when a job or a part failed, was cancelled, or was skipped without the rule having said so.
 
 ## Deployment
 

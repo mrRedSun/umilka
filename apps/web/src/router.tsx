@@ -2,6 +2,7 @@
 import { createRouter } from "@tanstack/react-router"
 import { getGlobalStartContext } from "@tanstack/react-start"
 import { changeAfterHydration } from "./lib/hydration.tsx"
+import { reloadOnlyWhenStaying } from "./lib/leaving.ts"
 import { routeTree } from "./routeTree.gen.ts"
 
 /** The nonce of this response. In the browser Start reads it from the csp-nonce meta tag. */
@@ -33,7 +34,10 @@ export function getRouter() {
     defaultStaleTime: 30_000,
     ...(nonce === undefined ? {} : { ssr: { nonce } }),
   })
-  if (typeof window !== "undefined") changeAfterHydration(router)
+  if (typeof window !== "undefined") {
+    changeAfterHydration(router)
+    reloadOnlyWhenStaying(router)
+  }
   return router
 }
 
