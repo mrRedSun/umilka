@@ -330,9 +330,15 @@ export class LearningStore extends Context.Service<
     readonly allRecords: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, ReadonlyMap<StepId, ProgressRecord>>>
     /** When the learner last saved a draft in each course. */
     readonly draftTimes: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, number>>
+    /** The courses the learner has joined and not left, and since when. */
+    readonly enrolments: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, number>>
+    /** Again after leaving: the time of the first joining stays. */
+    readonly join: (userId: UserId, courseId: CourseId) => Effect.Effect<void>
+    /** Takes nothing else away. Does nothing for a course that is not joined. */
+    readonly leave: (userId: UserId, courseId: CourseId) => Effect.Effect<void>
     /**
      * Read-modify-write in ONE `BEGIN IMMEDIATE` transaction. `f` is the pure domain transition.
-     * Two tabs serialize here; kind laws make the result order-independent.
+     * Two tabs serialize here; kind laws make the result order-independent. It joins the course too.
      */
     readonly modify: <A, E, R>(
       key: ProgressKey,
@@ -343,6 +349,7 @@ export class LearningStore extends Context.Service<
       courseId: CourseId,
       steps: ReadonlyArray<StepId>,
     ) => Effect.Effect<ReadonlyMap<StepId, StoredDraft>>
+    /** Joins the course too, in the same transaction. */
     readonly saveDraft: (key: ProgressKey, files: SourceFiles) => Effect.Effect<StoredDraft>
     /** Gives the ticket its random id and time. Prunes expired tickets, so the table stays bounded. */
     readonly issueTicket: (userId: UserId, ticket: Omit<CheckTicket, "id" | "issuedAt">) => Effect.Effect<CheckTicket>
