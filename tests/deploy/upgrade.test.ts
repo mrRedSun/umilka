@@ -30,7 +30,7 @@ it("keeps every step of a learner who works before the upgrade, on it, and after
   await stack.up()
   expect(await image()).toBe(images.next)
   expect(await migrations()).toEqual([...before, "next"])
-  expect(await progress(learner)).toMatch(stepsDone(2))
+  expect(await progress(learner)).toBe(await stepsDone(stack, 2))
   await goOn(learner, 2)
 
   stack.configure({ APP_IMAGE: images.app })
@@ -38,7 +38,7 @@ it("keeps every step of a learner who works before the upgrade, on it, and after
   expect(await image()).toBe(images.app)
   // Its schema stays the newer one: nothing is undone.
   expect(await migrations()).toEqual([...before, "next"])
-  expect(await progress(learner)).toMatch(stepsDone(4))
-  const rest = await goOn(learner)
-  expect(await progress(learner)).toMatch(stepsDone(4 + rest))
+  expect(await progress(learner)).toBe(await stepsDone(stack, 4))
+  await goOn(learner)
+  expect(await progress(learner)).toBe(await stepsDone(stack, "first lesson"))
 })

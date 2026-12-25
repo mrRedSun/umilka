@@ -59,7 +59,7 @@ it("goes on compiling after the service's certificate was renewed, without a cha
   expect(after).toEqual({ ...before, fingerprint256: made.fingerprint256 })
   expect(after.fingerprint256).not.toBe(before.fingerprint256)
   await goOn(learner, 2)
-  expect(await progress(learner)).toMatch(stepsDone(4))
+  expect(await progress(learner)).toBe(await stepsDone(stack, 4))
   expect((await stack.logs()).match(/"message":"sandbox".*"outcome":"compiled"/g)?.length).toBeGreaterThan(1)
 })
 

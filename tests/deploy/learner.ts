@@ -45,8 +45,16 @@ export const progress = async (page: Page): Promise<string> => {
     .innerText()
 }
 
-/** What `progress` says after so many steps, however long the course is. */
-export const stepsDone = (count: number): RegExp => new RegExp(`^${count} of \\d+ steps done\\.`)
+/** What `progress` says after `count` steps, or after the first lesson, of the course that is in the app's image. */
+export const stepsDone = async (stack: Stack, count: number | "first lesson"): Promise<string> => {
+  const read = `
+    import { readFileSync } from "node:fs"
+    const { course } = JSON.parse(readFileSync("/app/catalog/rust-fundamentals.json", "utf8"))
+    console.log(JSON.stringify(course.modules.flatMap(({ lessons }) => lessons.map(({ steps }) => steps.length))))`
+  const lessons: ReadonlyArray<number> = JSON.parse(await stack.inside(read))
+  const total = lessons.reduce((sum, steps) => sum + steps, 0)
+  return `${count === "first lesson" ? lessons[0] : count} of ${total} steps done.`
+}
 
 const isIn = <T extends object>(id: string, of: T): id is Extract<keyof T, string> => id in of
 
@@ -74,11 +82,10 @@ const doStep = async (page: Page): Promise<boolean> => {
   return !last
 }
 
-/** `count` steps from where the learner stopped, or the rest of that lesson. Gives the number of steps done. */
-export const goOn = async (page: Page, count = Number.POSITIVE_INFINITY): Promise<number> => {
+/** `count` steps from where the learner stopped, or the rest of that lesson. */
+export const goOn = async (page: Page, count = Number.POSITIVE_INFINITY): Promise<void> => {
   await page.goto("/")
   await page.getByRole("link", { name: /^(Start|Resume|Continue)$/ }).click()
   await page.waitForURL(/step=/)
-  for (let done = 1; done <= count; done++) if (!(await doStep(page))) return done
-  return count
+  for (let done = 0; done < count; done++) if (!(await doStep(page))) return
 }
