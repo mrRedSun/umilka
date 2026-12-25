@@ -11,11 +11,14 @@ import type { FreshLink, Outcome } from "./use-actions.ts"
 
 export const AdminPage = ({
   title,
+  about,
   outcome = null,
   onClose,
   children,
 }: {
   readonly title: string
+  /** Under the title: what one has to know to read the page. */
+  readonly about?: ReactNode
   readonly outcome?: Outcome | null
   /** The outcome has been read. */
   readonly onClose?: () => void
@@ -30,6 +33,11 @@ export const AdminPage = ({
           </Link>
         </li>
         <li>
+          <Link to="/admin/courses" className="page-link">
+            Course progress
+          </Link>
+        </li>
+        <li>
           <Link to="/admin/invites" className="page-link">
             Invites
           </Link>
@@ -41,7 +49,8 @@ export const AdminPage = ({
         </li>
       </ul>
     </nav>
-    <h1 className="mt-7">{title}</h1>
+    <h1 className="mt-7 wrap-anywhere">{title}</h1>
+    {about !== undefined && <div className="mt-2 max-w-prose text-muted-foreground">{about}</div>}
     {outcome !== null && (
       // In view wherever in a long list the button was, and over the page, so that the button stays where it is.
       <div className="settle fixed inset-x-4 bottom-4 z-20 mx-auto max-w-4xl rounded-lg shadow-lg">

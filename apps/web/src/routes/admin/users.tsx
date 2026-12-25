@@ -1,9 +1,9 @@
 /** /admin/users?q=<part of a name>&after=<username>: everybody who has an account, and what can be done about it. */
 import { createFileRoute, Link } from "@tanstack/react-router"
 import type { UserSummary } from "@workspace/app"
-import { Ban } from "lucide-react"
 import type { ReactNode } from "react"
 import { needAdmin } from "../../admin/access.ts"
+import { Disabled } from "../../admin/disabled.tsx"
 import { Filters, TextFilter } from "../../admin/filters.tsx"
 import { AdminPage } from "../../admin/layout.tsx"
 import { loadUsers, type UsersSearch } from "../../admin/load.ts"
@@ -30,6 +30,9 @@ export const Route = createFileRoute("/admin/users")({
   head: () => ({ meta: [{ title: pageTitle("Users") }] }),
   component: Users,
 })
+
+const coursesWords = ({ joined, finished }: UserSummary["courses"]): string =>
+  joined === 0 ? "None joined" : `${joined} joined, ${finished} finished`
 
 const signsInWith = ({ password, totp, linked }: UserSummary, passwords: boolean): string => {
   const ways = [
@@ -62,6 +65,15 @@ function Users() {
     { name: "Name", long: true, show: (user) => `${user.displayName}${isMe(user) ? " (you)" : ""}` },
     { name: "Role", show: ({ role }) => (role === "admin" ? "Admin" : "Learner") },
     { name: "Signs in with", long: true, show: (user) => signsInWith(user, passwords) },
+    {
+      name: "Courses",
+      show: ({ id, username, courses }) => (
+        <Link to="/admin/users/$userId" params={{ userId: id }} className="link">
+          <span className="sr-only">Courses of {username}: </span>
+          {coursesWords(courses)}
+        </Link>
+      ),
+    },
     { name: "Since", show: ({ createdAt }) => utcDay(createdAt) },
     { name: "State", show: ({ disabled }) => (disabled ? <Disabled /> : "Active") },
     {
@@ -105,13 +117,6 @@ function Users() {
     </AdminPage>
   )
 }
-
-const Disabled = () => (
-  <span className="inline-flex items-center gap-2 font-semibold">
-    <Ban aria-hidden="true" className="size-4.5" />
-    Disabled
-  </span>
-)
 
 const Actions = ({
   user,
