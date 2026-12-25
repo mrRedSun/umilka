@@ -38,4 +38,4 @@ adaptedFrom:
     changes: >-
       Merged with supertraits into one step; an exercise implements a trait like `Multiply`, `Per`,
       for `Meters`.
-# Original to this course: rectangle-area.
+# Original to this course: temperature-methods.

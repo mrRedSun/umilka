@@ -4,7 +4,7 @@ minutes: 30
 objectives:
   - Explain why a reference cannot outlive the value it refers to
   - Choose between `&` and `&mut` for a function's parameters
-  - Compare floating-point results with a tolerance
+  - Read and change an array of `f64` through a reference
 adaptedFrom:
   - path: src/references/dangling.md
     copyright: Copyright 2024 Google LLC

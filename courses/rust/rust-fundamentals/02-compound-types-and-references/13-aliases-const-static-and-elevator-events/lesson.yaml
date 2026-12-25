@@ -2,7 +2,7 @@ id: aliases-const-static-and-elevator-events
 title: Aliases, const, static and elevator events
 minutes: 28
 objectives:
-  - Name a type with `type`, and a value with `const`
+  - Name a value with `const`, and say what a `type` alias is for
   - Say when `static` is the right choice, and when it is not
   - Model a small domain with enums that carry data
 adaptedFrom:

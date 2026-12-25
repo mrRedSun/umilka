@@ -43,7 +43,9 @@ fn main() {
 negative number, so it gives a `Result`, and only the second call prints a line.
 
 Unlike `match`, `if let` need not cover every case, which makes it shorter when only one case
-matters. It takes no guard, and with an `else` it becomes an expression with a value.
+matters. It has no `if` guard like a `match` arm, but `&&` can join more conditions to it, as in
+`if let Ok(d) = result && d.as_millis() > 500`. With an `else` it becomes an expression with a
+value.
 
 Like `if let`, [`while let`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#predicate-pattern-loops)
 tests a value against a pattern, again and again:

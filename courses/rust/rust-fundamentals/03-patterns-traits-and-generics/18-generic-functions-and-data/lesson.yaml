@@ -32,4 +32,4 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [generic-data-and-traits]
     changes: Merged with generic data types into one step; the definition of `From` became prose.
-# Original to this course: generic-pick and generic-pair.
+# Original to this course: generic-pick and generic-bounds.

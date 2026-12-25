@@ -24,5 +24,5 @@ tuple has a fixed length. Its fields are read with a period and their position, 
 The empty tuple `()` is the unit type, which you have already seen: it means "no value", like
 `void` in other languages.
 
-A tuple cannot be the subject of a `for` loop, because a loop needs every element to have the
-same type.
+A `for` loop works only on what can be iterated over, such as an array. A tuple cannot, even when
+all its elements have the same type.

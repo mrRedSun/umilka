@@ -44,7 +44,7 @@
     },
     "blocks-if-match-quiz": {
       "kind": "quiz",
-      "fingerprint": "72285bed85b539991feb91323a901dd8341ab164cc5309c9ad8357fc2692bc58",
+      "fingerprint": "b95a4f2e468c7bdd70bb6cb237d1b9472084989596e7ab18fdacab5cb7363244",
       "status": "active"
     },
     "box-volume": {
@@ -70,11 +70,6 @@
     "collatz": {
       "kind": "exercise",
       "fingerprint": "0538e464890cb9bfbfce63353085ee419b65e778ec4ab6da34f63d329ac3ce90",
-      "status": "active"
-    },
-    "countdown-iterator": {
-      "kind": "exercise",
-      "fingerprint": "3d1ccd6f494d5a6c5f2b84ceb881fb89eec95c0a3a00e33c59bf06905d644dc9",
       "status": "active"
     },
     "derive-to-compare": {
@@ -122,6 +117,11 @@
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
+    "evens-iterator": {
+      "kind": "exercise",
+      "fingerprint": "14b888af1e9710ae066e06cf8b45ba268af7e645cd932c2cc30f533d3ba268b5",
+      "status": "active"
+    },
     "exclusive-references": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
@@ -157,6 +157,11 @@
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
+    "generic-bounds": {
+      "kind": "exercise",
+      "fingerprint": "7ec71d47cece2d6f5d70d725320c24bee85469627cc2262618aee39d7bf49eee",
+      "status": "active"
+    },
     "generic-data-and-traits": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
@@ -169,12 +174,7 @@
     },
     "generic-min": {
       "kind": "exercise",
-      "fingerprint": "ac1223c4826c6e078e615f5570f7187d433801a4be8193d2560b61b101505ebd",
-      "status": "active"
-    },
-    "generic-pair": {
-      "kind": "exercise",
-      "fingerprint": "17d5fae0d6486d8d33cfc8a2609907a5e0109d6a5d905ba8eecf991b62a8884b",
+      "fingerprint": "04bbf337e2e45f642fd023aa762d631bc868d721e2e5a522713210188889429f",
       "status": "active"
     },
     "generic-pick": {
@@ -362,11 +362,6 @@
       "fingerprint": "116d27bf431dc7ba20e8c4af5d38a870e085a39e48d25b426a48c4ea825f41d3",
       "status": "active"
     },
-    "rectangle-area": {
-      "kind": "exercise",
-      "fingerprint": "57e47b742c59d4683479f2fb8bc23fa02960a770de5596c70461b13d020eb16a",
-      "status": "active"
-    },
     "reference-validity": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
@@ -450,6 +445,11 @@
     "supertraits-and-associated-types": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "temperature-methods": {
+      "kind": "exercise",
+      "fingerprint": "6ddf037ce8331067ad2a1601ec919bdd70d55fa9ffe2f4619b69945142a1adc0",
       "status": "active"
     },
     "through-a-shared-reference": {
