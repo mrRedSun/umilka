@@ -1,6 +1,6 @@
 {
   "course": "rust-fundamentals",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "steps": {
     "absolute-value": {
       "kind": "exercise",
@@ -184,7 +184,7 @@
     },
     "generics-quiz": {
       "kind": "quiz",
-      "fingerprint": "76502873afe848e1ca4d2fe0eb4c5dddc4ae0e3df3d6f824fe0f77dbed5641d6",
+      "fingerprint": "83b32eb3832d962c48fe93933010fb3526374776a5da3342781b8a4a947989e8",
       "status": "active"
     },
     "geometry": {
@@ -254,7 +254,7 @@
     },
     "loops-quiz": {
       "kind": "quiz",
-      "fingerprint": "36a2c57cd2de216ff68b6f44378cea042a9c7dbcf975d0d876f79fbbbad67b29",
+      "fingerprint": "8a0ac5db54125f010f8c1dda5a67f2740740c037495e30200c942cdf18844208",
       "status": "active"
     },
     "macros": {
@@ -384,7 +384,7 @@
     },
     "rust-and-this-page-quiz": {
       "kind": "quiz",
-      "fingerprint": "4da605ff14b1612251ab16cd14e4277c7697459299ab1ab5299de4f584a1c645",
+      "fingerprint": "07ab4a577b9bbb6f043ef48b754cd8f6fa14859a39884aa2a8b8e767dd6f41ff",
       "status": "active"
     },
     "seconds-in-days": {
@@ -504,7 +504,7 @@
     },
     "validity-quiz": {
       "kind": "quiz",
-      "fingerprint": "20de9752b366ba7a98efe811c235583d842cb755641363dc50e2e07be28e0e8c",
+      "fingerprint": "31157108bc6c771291c9d8402466f7590761d88f4ca90451c50da98774f1318b",
       "status": "active"
     },
     "values": {
