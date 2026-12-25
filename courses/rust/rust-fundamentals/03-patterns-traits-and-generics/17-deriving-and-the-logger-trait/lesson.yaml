@@ -10,15 +10,16 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [deriving, deriving-quiz]
     changes: >-
-      Instructor notes became prose and a details block; the derived `Debug` output became a quiz
-      question.
+      Instructor notes became prose and a details block; added the default values; the derived
+      `Debug` output became a quiz question.
   - path: src/methods-and-traits/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [logger-trait]
     changes: >-
       The inner logger keeps its messages in a `Vec<String>`, so that `main` and the checks can
-      see what was logged, and `log` takes `&mut self` for that; added checks and hints.
+      see what was logged, and `log` takes `&mut self` for that; added what verbosity means, checks and
+      hints.
   - path: src/methods-and-traits/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
