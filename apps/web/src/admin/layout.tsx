@@ -43,8 +43,8 @@ export const AdminPage = ({
     </nav>
     <h1 className="mt-7">{title}</h1>
     {outcome !== null && (
-      // In view wherever in a long list the button was.
-      <div className="settle sticky top-3 z-20 mt-5 max-w-4xl rounded-lg shadow-lg">
+      // In view wherever in a long list the button was, and over the page, so that the button stays where it is.
+      <div className="settle fixed inset-x-4 bottom-4 z-20 mx-auto max-w-4xl rounded-lg shadow-lg">
         <Notice tone={outcome._tag === "Problem" ? "problem" : "plain"}>
           <div className="flex items-start gap-4">
             <div className="min-w-0 flex-1">

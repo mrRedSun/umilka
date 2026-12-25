@@ -15,17 +15,17 @@ import {
 import { indentUnit } from "@codemirror/language"
 import { EditorSelection, type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
-import { CodeMirror, type CodeMirrorV, getCM, Vim, vim } from "@replit/codemirror-vim"
+import { CodeMirror, type CodeMirrorV, type ExParams, getCM, Vim, vim } from "@replit/codemirror-vim"
 import { inWords, isPressed, type Keyboard } from "../lib/keyboard.ts"
 import { commanding, completion } from "./editor.ts"
-import { beforeScroll, lightSelection, modeChanged } from "./motion/motion.ts"
+import { beforeScroll, lightRanges, lightSelection, modeChanged } from "./motion/motion.ts"
 import { defineCommands } from "./vim/commands.ts"
 import { defineFoldCommands, foldedCode, foldsOpened, keepOutOfFolds, lookAtFolds } from "./vim/folds.ts"
 import { jumpLists } from "./vim/jumps.ts"
 import { countLinesAsVim, lineCount } from "./vim/lines.ts"
 import { shareClipboard } from "./vim/registers.ts"
 import { keepMarksCleared } from "./vim/search.ts"
-import { StatusLine } from "./vim/status.ts"
+import { inNeovimsWords, StatusLine } from "./vim/status.ts"
 import { vimTheme } from "./vim/theme.ts"
 import { finishStep, redoStep, undoStep, undoSteps } from "./vim/undo.ts"
 
@@ -254,7 +254,7 @@ class Editor {
     }
   }
 
-  /** The engine yanks what it has selected. `:y` yanks lines without selecting them. */
+  /** The engine yanks what it has selected. `:y` selects nothing, and lights its lines itself. */
   light(yanked: string): void {
     const selected = this.cm.getSelection()
     if (selected !== "" && yanked.startsWith(selected.trimEnd())) lightSelection(this.#view)
@@ -323,6 +323,48 @@ const writes = {
   ...{ xit: "x", xall: "xa", exit: "exi", quit: "q", qall: "qa" },
 }
 
+/** Where `zt`, `zz` and `zb` put the cursor's line, as CodeMirror names it. */
+const placings = { top: "start", center: "center", bottom: "end" } as const
+
+/**
+ * `zz`, `zt`, `zb` and their kin. The engine sets the scroll at once, from where the line is drawn
+ * now. Right after `40G` it is not drawn yet, and the scroll that `40G` asked for comes later and
+ * wins, so one of the two was lost. CodeMirror scrolls once, to the last place it was asked for.
+ */
+const scrollToCursor = (cm: CodeMirrorV, args: { position?: string }): void => {
+  const y = placings[args.position as keyof typeof placings] ?? "center"
+  // After the scroll to the cursor that the engine asks for at the end of `z.`, which has a motion.
+  queueMicrotask(() => {
+    const view = cm.cm6
+    if (!view.dom.isConnected) return
+    const at = view.state.doc.lineAt(view.state.selection.main.head).from
+    view.dispatch({ effects: EditorView.scrollIntoView(at, { y, yMargin: 0 }) })
+  })
+}
+
+/**
+ * `:y`, as the engine has it, and lit up like `yy`. The engine's own yanks what it has not selected,
+ * so the light could not tell which lines it took.
+ */
+const yankLines = (cm: CodeMirrorV, params: ExParams): void => {
+  const first = params.selectionLine
+  const last =
+    params.selectionLineEnd === undefined || Number.isNaN(params.selectionLineEnd) ? first : params.selectionLineEnd
+  const [start, end] = first <= last ? [first, last] : [last, first]
+  const { doc } = cm.cm6.state
+  // `:y [x] [count]`: a count yanks that many lines from the last line of the range, as in Vim.
+  const args = params.args ?? []
+  const counted = /^\d+$/.test(args.at(-1) ?? "") ? Number(args.at(-1)) : undefined
+  const register = (counted === undefined ? args[0] : args.length > 1 ? args[0] : undefined) ?? "0"
+  const [top, bottom] =
+    counted === undefined || counted < 1 ? [start, end] : [end, Math.min(end + counted - 1, doc.lines - 1)]
+  const from = doc.line(top + 1).from
+  const to = bottom + 1 < doc.lines ? doc.line(bottom + 2).from : doc.length
+  Vim.getRegisterController().pushText(register, "yank", doc.sliceString(from, to), true, false)
+  lightRanges(cm.cm6, [{ from, to }])
+  editorOf(cm)?.status.say(inNeovimsWords(`${bottom - top + 1} lines yanked`, ""))
+}
+
 /** The engine is one for the page, so this happens once. */
 const configure = (): void => {
   defineCommands()
@@ -350,6 +392,8 @@ const configure = (): void => {
   for (const [name, short] of Object.entries(writes)) Vim.defineEx(name, short, write)
   Vim.defineAction("write", write)
   Vim.defineEx("help", "h", (cm) => editorOf(cm)?.help())
+  Vim.defineAction("scrollToCursor", scrollToCursor)
+  Vim.defineEx("yank", "y", yankLines)
   Vim.mapCommand("ZZ", "action", "write", {}, { context: "normal" })
   Vim.mapCommand("ZQ", "action", "write", {}, { context: "normal" })
 }

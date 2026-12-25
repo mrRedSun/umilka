@@ -14,7 +14,7 @@ source_image="${1:?usage: measure.sh <compiler image> [directory with other cour
 courses=("$repository" "${@:2}")
 clean_up() {
   local result=$?
-  end_machine "$result"
+  end_machines "$result"
   docker image rm umilka-compiler:0.0.1 > /dev/null 2>&1 || true
   rm -rf "$work"
   exit "$result"
@@ -49,7 +49,7 @@ part "Install"
 prepare_host
 docker tag "$source_image" umilka-compiler:0.0.1
 new_control umilka-compiler:0.0.1
-new_machine
+new_machine "$address"
 "$control/compile-machine.sh" update > "$work/update.log" 2>&1 || { tail -n 40 "$work/update.log"; exit 1; }
 "$control/compile-machine.sh" apply
 machine_ssh -n 'df -h / | tail -1; uname -r'

@@ -18,6 +18,8 @@ For example, starting at 3:
 
 The sequence 3, 10, 5, 16, 8, 4, 2, 1 has 8 numbers, so its length is 8.
 
+## Task
+
 Write `collatz_length`, which returns the length of the sequence that starts at `n`. Replace the
 `todo!`.
 

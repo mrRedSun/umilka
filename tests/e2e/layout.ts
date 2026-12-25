@@ -11,10 +11,14 @@ const sizes = [
   [2560, 1440],
 ] as const
 
+/** `offsetWidth` is without the room for a scrollbar, also where Playwright hides it. */
 export const expectToFit = async (page: Page): Promise<void> => {
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${width} px`).toBe(0)
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.offsetWidth),
+      `${width} px`,
+    ).toBe(0)
   }
 }
 

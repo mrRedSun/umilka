@@ -1,4 +1,4 @@
-# The app in production. docs/OPERATIONS.md says how to install, upgrade, roll back and restore.
+# The app in production. docs/DEPLOY.md installs it, and docs/OPERATIONS.md says how to upgrade, roll back and restore.
 #
 #   docker compose up --detach --wait            in this directory, with .env and compiler-ca.pem in it
 #   docker compose run --rm backup               one copy of the database; the timer does this every night

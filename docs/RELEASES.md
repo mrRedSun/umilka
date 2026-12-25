@@ -3,7 +3,7 @@
 A release is two container images in private packages on ghcr.io, `umilka-app` and `umilka-compiler`, with
 the source code their licences ask for and a page of notes. Only
 [release.yml](../.github/workflows/release.yml) publishes one. Whoever owns the repository makes it, installs
-it ([OPERATIONS.md](OPERATIONS.md)) and decides what the scan may let through.
+it ([DEPLOY.md](DEPLOY.md)) and decides what the scan may let through.
 
 ## Make a release
 

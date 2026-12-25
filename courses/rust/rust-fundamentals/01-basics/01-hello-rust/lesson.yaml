@@ -18,6 +18,6 @@ adaptedFrom:
     changes: >-
       The three lists became paragraphs with bold leads; the notes for programmers who know C,
       C++ or garbage-collected languages became a details block; the compile-time guarantees
-      became a quiz question.
-# Original to this course: how-code-runs-here, change-the-greeting, call-the-macro, and the first
-# and third questions of rust-and-this-page-quiz.
+      became a quiz question about one of them.
+# Original to this course: how-code-runs-here, change-the-greeting, call-the-macro, and the code
+# and wording of the three questions of rust-and-this-page-quiz.

@@ -1,4 +1,9 @@
-The `fizzbuzz` in the last step was left as `todo!()`. Complete it. For a number `n`, it returns:
+The `fizzbuzz` in the last step returned a `u32` and was left as `todo!()`. This one returns a
+`String`, so that it can give a word or a number.
+
+## Task
+
+Complete `fizzbuzz`. For a number `n`, it returns:
 
 - `"FizzBuzz"` when `n` is a multiple of both 3 and 5,
 - `"Fizz"` when it is a multiple of 3,
