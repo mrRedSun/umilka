@@ -6,7 +6,7 @@
  */
 import { cpSync } from "node:fs"
 import { join } from "node:path"
-import type { Page } from "playwright"
+import type { Locator, Page } from "playwright"
 import { afterAll, beforeAll, expect, inject, it } from "vitest"
 import { heading } from "../../e2e/accounts.ts"
 import { exercise, live, savedFilesAreIn, step } from "../../e2e/app.ts"
@@ -101,15 +101,12 @@ const open = async (page: Page, { lesson, id }: Draft) => {
 
 const code = async (page: Page) => (await exercise(page).editor.locator(".cm-line").allTextContents()).join("\n")
 
-const appears = (page: Page, selector: string) =>
-  page
-    .locator(selector)
-    .first()
-    .waitFor()
-    .then(
-      () => true,
-      () => false,
-    )
+/** False when it does not come in the time that a wait has. */
+const appears = (locator: Locator) =>
+  locator.waitFor().then(
+    () => true,
+    () => false,
+  )
 
 /** Everything the learner had is on the pages, without signing in again. All that is missing is reported. */
 const nothingLost = async (page: Page, done: number, when: string) => {
@@ -118,18 +115,12 @@ const nothingLost = async (page: Page, done: number, when: string) => {
   expect.soft(await progress(page), `${when}: progress`).toMatch(new RegExp(`^${done} of 12 steps done\\.`))
   await page.goto(step("values", "two-lines"))
   await live(page)
-  const finished = await exercise(page)
-    .next.waitFor()
-    .then(
-      () => true,
-      () => false,
-    )
-  expect.soft(finished, `${when}: the exercise that was done is still done`).toBe(true)
+  expect.soft(await appears(exercise(page).next), `${when}: the exercise that was done is still done`).toBe(true)
   for (const draft of Object.values(drafts)) {
     await open(page, draft)
     expect.soft(await code(page), `${when}: the draft of ${draft.id}`).toBe(draft.text)
   }
-  expect.soft(await appears(page, ".cm-vimStatus"), `${when}: the editor is in Vim mode`).toBe(true)
+  expect.soft(await appears(page.locator(".cm-vimStatus").first()), `${when}: the editor is in Vim mode`).toBe(true)
   await page.goto("/settings")
   await heading(page, "Settings")
   const vim = page.getByRole("switch", { name: "Vim mode" })
