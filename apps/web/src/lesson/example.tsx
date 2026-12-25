@@ -141,18 +141,20 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
         </>
       }
       strip={
-        runnable ? (
-          <>
-            <RunButton {...program} />
-            <div className="strip-words text-muted-foreground">
-              {error !== null ? (
-                <CompileError error={error} goTo={program.goTo} isMeant={block.expect._tag === "CompileFails"} />
-              ) : (
-                (program.purpose ?? (editable && "Change it and run it again."))
-              )}
-            </div>
-          </>
-        ) : null
+        runnable
+          ? {
+              buttons: <RunButton {...program} />,
+              words: (
+                <div className="strip-words text-muted-foreground">
+                  {error !== null ? (
+                    <CompileError error={error} goTo={program.goTo} isMeant={block.expect._tag === "CompileFails"} />
+                  ) : (
+                    (program.purpose ?? (editable && "Change it and run it again."))
+                  )}
+                </div>
+              ),
+            }
+          : null
       }
       output={
         runnable

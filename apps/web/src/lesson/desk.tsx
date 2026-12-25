@@ -2,16 +2,37 @@
  * The frame every step stands in: what there is to read on one side, the work on the other, and between them
  * a line that moves. lesson.css puts the parts in their places at every width.
  */
-import { type ReactNode, type Ref, type RefObject, useId, useRef } from "react"
+import { Fragment, type ReactNode, type Ref, type RefObject, useId, useLayoutEffect, useRef } from "react"
 import { Splitter } from "../components/ui/splitter.tsx"
-import { areBeside } from "../lib/beside.ts"
+import { areBeside, useWordsAbove, watchBeside } from "../lib/beside.ts"
 import { cn } from "../lib/cn.ts"
+import { moveInto } from "../lib/move-into.ts"
 import { usePageActions } from "../palette/page-actions.ts"
 import { OutputPanel, type OutputPanelProps } from "./output.tsx"
+
+/**
+ * What is read after the work, in the document as on the screen. Beside the work it ends the side that is read.
+ * Where all of it is one page it comes after the work. It is moved and not rendered twice or anew, so its folds
+ * stay as they are. React does not notice: this element is the last in its parent and stays as long as it does.
+ */
+const useAfterWork = (side: RefObject<HTMLElement | null>) => {
+  const desk = useRef<HTMLDivElement>(null)
+  const after = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const place = () => {
+      const home = areBeside() ? side.current : desk.current
+      if (home !== null && after.current !== null) moveInto(home, after.current)
+    }
+    place()
+    return watchBeside(place)
+  }, [side])
+  return { desk, after }
+}
 
 export const Desk = ({
   label,
   reading,
+  afterWork,
   readingSide,
   className,
   children,
@@ -19,6 +40,8 @@ export const Desk = ({
   /** What the left side is called. */
   readonly label: string
   readonly reading: ReactNode
+  /** The end of that side, which in a narrow window comes below the work. The same for as long as the desk is there. */
+  readonly afterWork?: ReactNode
   readonly readingSide?: RefObject<HTMLElement | null>
   /** Which kind of step it is, for lesson.css. */
   readonly className: string
@@ -29,6 +52,7 @@ export const Desk = ({
   const own = useRef<HTMLElement>(null)
   const side = readingSide ?? own
   const name = label.toLowerCase()
+  const { desk, after } = useAfterWork(side)
   usePageActions([
     {
       title: `Go to the ${name}`,
@@ -37,7 +61,7 @@ export const Desk = ({
     },
   ])
   return (
-    <div className={cn("desk lesson-content", className)}>
+    <div ref={desk} className={cn("desk lesson-content", className)}>
       <section
         ref={side}
         id={id}
@@ -47,6 +71,11 @@ export const Desk = ({
         className="reading"
       >
         {reading}
+        {afterWork !== undefined && (
+          <div ref={after} className="after-work">
+            {afterWork}
+          </div>
+        )}
       </section>
       <Splitter panel="reading" controls={id} target={side} toward="right" label={`Width of the ${name}`} />
       {children}
@@ -70,7 +99,7 @@ export const Bench = ({
   readonly label: string
   readonly code: ReactNode
   /** The buttons and what they came to. Null for code that is only read. */
-  readonly strip: ReactNode | null
+  readonly strip: { readonly buttons: ReactNode; readonly words: ReactNode } | null
   /** What to do next is in the strip, and it says so in gold. */
   readonly isTurn?: boolean
   /** Not when another example is in its place. */
@@ -88,6 +117,7 @@ export const Bench = ({
   const own = useRef<HTMLElement>(null)
   const panel = outputPanel ?? own
   const pane = useRef<HTMLDivElement>(null)
+  const wordsAbove = useWordsAbove()
   usePageActions(
     isShown
       ? [
@@ -104,7 +134,13 @@ export const Bench = ({
       <div ref={pane} className="code-pane on-code">
         {code}
       </div>
-      {strip !== null && <div className={cn("strip", isTurn && "on-current")}>{strip}</div>}
+      {strip !== null && (
+        <div className={cn("strip", isTurn && "on-current")}>
+          {(wordsAbove ? (["words", "buttons"] as const) : (["buttons", "words"] as const)).map((part) => (
+            <Fragment key={part}>{strip[part]}</Fragment>
+          ))}
+        </div>
+      )}
       {output !== null && (
         <>
           <Splitter
