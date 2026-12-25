@@ -221,6 +221,41 @@ describe("in a lesson", () => {
     expect(await focused(page)).toBe("Settings")
   })
 
+  it.each(["Account", "Steps in"])("keeps the focus when %s asks for it a frame too late", async (name) => {
+    const { page } = await open("two-lines")
+    const button = page.getByRole("button", { name })
+    await button.focus()
+    // From the moment the menu is there, no frame comes until the palette is open.
+    await page.evaluate(() => {
+      const { requestAnimationFrame } = window
+      const held: Array<FrameRequestCallback> = []
+      const menu = new MutationObserver(() => {
+        if (document.querySelector('[role="menu"]') === null) return
+        menu.disconnect()
+        window.requestAnimationFrame = (callback) => -held.push(callback)
+      })
+      menu.observe(document.body, { childList: true, subtree: true })
+      document.addEventListener(
+        "release",
+        () => {
+          window.requestAnimationFrame = requestAnimationFrame
+          for (const callback of held) callback(performance.now())
+        },
+        { once: true },
+      )
+    })
+    await page.keyboard.press("Enter")
+    await page.locator('[role="menu"]').waitFor({ state: "attached" })
+    await page.keyboard.press("Control+k")
+    await options(page).first().waitFor()
+    await page.evaluate(() => document.dispatchEvent(new Event("release")))
+    await page.keyboard.type("home")
+    expect(await field(page).inputValue()).toBe("home")
+    await page.keyboard.press("Escape")
+    await closed(page)
+    expect(await button.evaluate((element) => element === document.activeElement)).toBe(true)
+  })
+
   it("opens from the menu's place and from a button of the header, on a phone too", async () => {
     const { page } = await open("two-lines")
     await page.setViewportSize({ width: 390, height: 844 })
