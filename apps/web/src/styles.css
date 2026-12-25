@@ -654,6 +654,10 @@
 .admin-table td.is-empty {
   display: none;
 }
+.admin-table td.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
 .column-name {
   color: var(--muted-foreground);
 }
@@ -688,7 +692,8 @@
   .admin-table :is(th, td),
   .admin-table td:is(.title-cell, .actions-cell, .is-empty) {
     display: table-cell;
-    padding: 0.625rem 1.5rem 0.625rem 0;
+    /* Closer together at 1024 px, which has no room to spare between the columns. */
+    padding: 0.625rem clamp(1rem, 4vw - 1.7rem, 1.5rem) 0.625rem 0;
     vertical-align: middle;
     white-space: nowrap;
   }

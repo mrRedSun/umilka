@@ -125,6 +125,7 @@ export const groupsOf = ({
                 ? []
                 : [
                     page("Users", ShieldCheck, () => navigate({ to: "/admin/users", search: {} }), "Admin"),
+                    page("Course progress", ShieldCheck, () => navigate({ to: "/admin/courses" }), "Admin"),
                     page("Invites", ShieldCheck, () => navigate({ to: "/admin/invites" }), "Admin"),
                     page("Audit log", ShieldCheck, () => navigate({ to: "/admin/audit", search: {} }), "Admin"),
                   ]),

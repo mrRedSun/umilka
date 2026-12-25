@@ -370,6 +370,51 @@ export class LearningStore extends Context.Service<
   }
 >()("app/LearningStore") {}
 
+// ---------------------------------------------------------------------------------------------
+// What admins see of learning. Reads only, of many learners at once. Each method takes the same number
+// of queries for one learner and course as for all of them.
+
+/** Whose rows, and in which course. Null leaves nothing out. */
+export interface ReportScope {
+  readonly users: ReadonlyArray<UserId> | null
+  readonly courseId: CourseId | null
+}
+
+export interface Enrolment {
+  readonly userId: UserId
+  readonly courseId: CourseId
+  readonly joinedAt: number
+  /** Null: joined now. */
+  readonly leftAt: number | null
+}
+
+/** Somebody who has joined a course, whether or not they have left it since. */
+export interface EnrolledLearner extends Omit<Enrolment, "courseId"> {
+  readonly username: string
+  readonly displayName: string
+  readonly disabled: boolean
+}
+
+export type ByLearnerAndCourse<A> = ReadonlyMap<UserId, ReadonlyMap<CourseId, A>>
+
+export class LearnerReports extends Context.Service<
+  LearnerReports,
+  {
+    readonly enrolments: (scope: ReportScope) => Effect.Effect<ReadonlyArray<Enrolment>>
+    readonly records: (scope: ReportScope) => Effect.Effect<ByLearnerAndCourse<ReadonlyMap<StepId, ProgressRecord>>>
+    /** When each learner last saved a draft in each course. Nothing of what is in it. */
+    readonly draftTimes: (scope: ReportScope) => Effect.Effect<ByLearnerAndCourse<number>>
+    /**
+     * Of one course, in the order of their usernames, after `after`. `total` counts all of them, and
+     * `left` those among them who have left.
+     */
+    readonly enrolledIn: (
+      courseId: CourseId,
+      page: { readonly after: string | null; readonly limit: number },
+    ) => Effect.Effect<Listed<EnrolledLearner> & { readonly left: number }>
+  }
+>()("app/LearnerReports") {}
+
 /** How long a check run may take from its ticket to its results. */
 export const ticketLifetimeMs = 24 * 60 * 60 * 1000
 export const attemptsKept = 20

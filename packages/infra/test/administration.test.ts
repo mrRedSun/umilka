@@ -108,11 +108,11 @@ describe("users", () => {
       expect(items).toEqual([
         {
           ...{ id: yield* idOf("ada"), username: "ada", displayName: "ADA", role: "user", createdAt: start },
-          ...{ disabled: false, password: true, totp: true, linked: false },
+          ...{ disabled: false, password: true, totp: true, linked: false, courses: { joined: 0, finished: 0 } },
         },
         {
           ...{ id: a.userId, username: "root", displayName: "ROOT", role: "admin", createdAt: start },
-          ...{ disabled: false, password: true, totp: false, linked: true },
+          ...{ disabled: false, password: true, totp: false, linked: true, courses: { joined: 0, finished: 0 } },
         },
       ])
     }))

@@ -1,9 +1,9 @@
 /** /admin/users?q=<part of a name>&after=<username>: everybody who has an account, and what can be done about it. */
 import { createFileRoute, Link } from "@tanstack/react-router"
 import type { UserSummary } from "@workspace/app"
-import { Ban } from "lucide-react"
 import type { ReactNode } from "react"
 import { needAdmin } from "../../admin/access.ts"
+import { Disabled } from "../../admin/disabled.tsx"
 import { Filters, TextFilter } from "../../admin/filters.tsx"
 import { AdminPage } from "../../admin/layout.tsx"
 import { loadUsers, type UsersSearch } from "../../admin/load.ts"
@@ -30,6 +30,17 @@ export const Route = createFileRoute("/admin/users")({
   head: () => ({ meta: [{ title: pageTitle("Users") }] }),
   component: Users,
 })
+
+/** Where the column is narrow, it breaks between the two numbers and nowhere else. */
+const CoursesWords = ({ joined, finished }: UserSummary["courses"]) =>
+  joined === 0 ? (
+    "None joined"
+  ) : (
+    <>
+      <span className="whitespace-nowrap">{joined} joined,</span>{" "}
+      <span className="whitespace-nowrap">{finished} finished</span>
+    </>
+  )
 
 const signsInWith = ({ password, totp, linked }: UserSummary, passwords: boolean): string => {
   const ways = [
@@ -62,6 +73,16 @@ function Users() {
     { name: "Name", long: true, show: (user) => `${user.displayName}${isMe(user) ? " (you)" : ""}` },
     { name: "Role", show: ({ role }) => (role === "admin" ? "Admin" : "Learner") },
     { name: "Signs in with", long: true, show: (user) => signsInWith(user, passwords) },
+    {
+      name: "Courses",
+      long: true,
+      show: ({ id, username, courses }) => (
+        <Link to="/admin/users/$userId" params={{ userId: id }} className="link">
+          <span className="sr-only">Courses of {username}: </span>
+          <CoursesWords {...courses} />
+        </Link>
+      ),
+    },
     { name: "Since", show: ({ createdAt }) => utcDay(createdAt) },
     { name: "State", show: ({ disabled }) => (disabled ? <Disabled /> : "Active") },
     {
@@ -106,13 +127,6 @@ function Users() {
   )
 }
 
-const Disabled = () => (
-  <span className="inline-flex items-center gap-2 font-semibold">
-    <Ban aria-hidden="true" className="size-4.5" />
-    Disabled
-  </span>
-)
-
 const Actions = ({
   user,
   isMe,
@@ -129,7 +143,7 @@ const Actions = ({
 }) => {
   const { username, role, disabled, totp } = user
   return (
-    <div {...useFocusHome()} className="flex flex-wrap gap-2 rounded-md min-[90rem]:min-w-[33.5rem]">
+    <div {...useFocusHome()} className="flex flex-wrap gap-2 rounded-md min-[100rem]:min-w-[33.5rem]">
       {passwords && !disabled && (
         <ActionButton size="small" inactive={busy} act={() => resetLink(user)}>
           <Named of={`for ${username}`}>Reset link</Named>

@@ -78,16 +78,25 @@ export const modulesOf = ({ course }: CourseIndex, tally: CourseTally | null): R
     })),
   }))
 
+/** When a learner last did something in a course: a step they changed, or code they saved. Null when never. */
+export const lastWorkOf = (
+  records: ReadonlyMap<StepId, ProgressRecord> | undefined,
+  draftTime: number | undefined,
+): number | null => {
+  const times = [...(records?.values() ?? [])].map(({ updatedAt }) => updatedAt)
+  if (draftTime !== undefined) times.push(draftTime)
+  return times.length === 0 ? null : times.reduce((a, b) => Math.max(a, b))
+}
+
 const progressIn =
   ({ records, draftTimes, enrolments }: Stored) =>
   (index: CourseIndex): CourseProgress & Enrolled & Worked => {
     const own = records.get(index.course.id) ?? new Map<StepId, ProgressRecord>()
-    const times = [...own.values()].map(({ updatedAt }) => updatedAt)
     return {
       index,
       tally: courseTally(index, own),
       joinedAt: enrolments.get(index.course.id) ?? null,
-      last: times.reduce((a, b) => Math.max(a, b), draftTimes.get(index.course.id) ?? 0),
+      last: lastWorkOf(own, draftTimes.get(index.course.id)) ?? 0,
     }
   }
 
