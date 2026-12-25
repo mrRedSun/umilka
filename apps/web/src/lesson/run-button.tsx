@@ -2,6 +2,7 @@
 import { Play, Square } from "lucide-react"
 import { Keys } from "../components/keys.tsx"
 import { Button } from "../components/ui/button.tsx"
+import { cn } from "../lib/cn.ts"
 import { keepsEditorFocus } from "../lib/keep-focus.ts"
 
 export const RunButton = ({
@@ -38,8 +39,8 @@ export const RunButton = ({
   )
 
 /** The keys that do the same. A screen reader has them from `aria-keyshortcuts`, and a phone has none. */
-export const KeyHint = ({ of }: { readonly of: "run" | "check" }) => (
-  <span aria-hidden="true" className="key-hint">
+export const KeyHint = ({ of, className }: { readonly of: "run" | "check" | "next"; readonly className?: string }) => (
+  <span aria-hidden="true" className={cn("key-hint", className)}>
     <Keys of={of} />
   </span>
 )

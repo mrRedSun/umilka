@@ -3,9 +3,13 @@
  * next thing to do never has to be looked for, and it is green once the step is done.
  */
 import { ArrowRight } from "lucide-react"
-import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react"
+import { type ComponentProps, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react"
 import { StateIcon } from "../components/state.tsx"
+import { Button } from "../components/ui/button.tsx"
 import { cn } from "../lib/cn.ts"
+import { ariaKeys } from "../lib/keyboard.ts"
+import { useVisitor } from "../lib/visitor.ts"
+import { KeyHint } from "./run-button.tsx"
 
 export const StepBar = ({
   place,
@@ -41,6 +45,26 @@ export const StepBar = ({
       {place}
       <div className="justify-self-end">{children}</div>
     </div>
+  )
+}
+
+/** The way on, with the key that does the same. */
+export const OnwardButton = ({
+  children,
+  keyed = true,
+  ...button
+}: Pick<ComponentProps<typeof Button>, "variant" | "inactive" | "aria-busy" | "onClick"> & {
+  readonly children: string
+  /** Not while the key goes to something nearer, such as the next question of a quiz. */
+  readonly keyed?: boolean
+}) => {
+  const { keyboard } = useVisitor()
+  return (
+    <Button {...button} className="max-sm:px-4" {...(keyed && { "aria-keyshortcuts": ariaKeys("next", keyboard) })}>
+      <Onward>{children}</Onward>
+      {/* Narrower than this, the key would push a long lesson's steps into what stands beside them. */}
+      {keyed && <KeyHint of="next" className="max-lg:hidden" />}
+    </Button>
   )
 }
 
