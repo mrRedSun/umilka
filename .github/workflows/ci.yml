@@ -282,7 +282,10 @@ jobs:
     timeout-minutes: 20
     env:
       VERSION: ${{ inputs.version || '0.0.0' }}
+      BUILDKIT: docker.io/moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
     steps:
+      # Takes as long as the preparation, so it goes on beside it. The build waits for it, or fetches it itself.
+      - run: docker pull --quiet "$BUILDKIT" > /dev/null 2>&1 &
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -290,15 +293,11 @@ jobs:
         with:
           # A release and the weekly run build everything anew.
           compiler: ${{ inputs.version == '' && github.event_name != 'schedule' && 'fetch' || '' }}
-      - name: Build, fetch the scanner's database, and rehearse the push of small images
+      - name: Build, scan, and rehearse the push
         run: |
           REVISION="$(git rev-parse HEAD)"
-          echo "REVISION=$REVISION" >> "$GITHUB_ENV"
-          REVISION="$REVISION" tools/ci/images.sh build
-        env:
-          BUILDKIT: docker.io/moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
-      - name: Scan, and rehearse the push
-        run: tools/ci/images.sh check
+          export REVISION
+          tools/ci/images.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.version != ''
         with:
