@@ -11,9 +11,12 @@ import { Button } from "../components/ui/button.tsx"
 import { CodeBlockView } from "../lesson/code-block.tsx"
 import { Desk } from "../lesson/desk.tsx"
 import { FallingStitches } from "../lesson/falling-stitches.tsx"
-import { Onward, Problem, StepBar } from "../lesson/step-bar.tsx"
+import { KeyHint } from "../lesson/run-button.tsx"
+import { OnwardButton, Problem, StepBar } from "../lesson/step-bar.tsx"
 import { behaviour } from "../lib/calm.ts"
 import { cn } from "../lib/cn.ts"
+import { ariaKeys } from "../lib/keyboard.ts"
+import { useVisitor } from "../lib/visitor.ts"
 import { usePageActions } from "../palette/page-actions.ts"
 import { letterAt, useLetters } from "./quiz-letters.ts"
 import { isDone, type StepRenderer } from "./types.ts"
@@ -41,9 +44,10 @@ export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, credits, place, 
 
   const done = isDone(status)
   const onward = done ? next.label : "Next"
-  usePageActions([{ title: onward, run: next.go }])
-
   const question = questions[index]
+  /** The key goes to it before it goes to the next step. */
+  const toQuestion = question !== undefined && isRight(question) && index + 1 < questions.length
+  usePageActions([{ title: onward, ...(!toQuestion && { shortcut: "next" as const }), run: next.go }])
   if (question === undefined) return null
   const number = index + 1
   const isLast = number === questions.length
@@ -81,9 +85,9 @@ export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, credits, place, 
         }
       />
       <StepBar place={place} done={done} spreadsFrom={justDone ? button : null}>
-        <Button variant={done ? "primary" : "outline"} className="max-sm:px-4" onClick={next.go}>
-          <Onward>{onward}</Onward>
-        </Button>
+        <OnwardButton variant={done ? "primary" : "outline"} keyed={!toQuestion} onClick={next.go}>
+          {onward}
+        </OnwardButton>
       </StepBar>
     </>
   )
@@ -135,7 +139,9 @@ const QuestionView = ({
   }, [moved])
 
   const isLastRight = right && ending.words !== undefined
-  usePageActions(right && !isLastRight ? [{ title: "Next question", run: ending.go }] : [])
+  const toQuestion = right && !isLastRight
+  usePageActions(toQuestion ? [{ title: "Next question", shortcut: "next", run: ending.go }] : [])
+  const { keyboard } = useVisitor()
 
   const choose = (option: OptionId, on: boolean) => {
     // It is answered. The answers stay where they are, and so does the focus.
@@ -264,9 +270,11 @@ const QuestionView = ({
               type="submit"
               inactive={busy || isLastRight}
               aria-busy={busy || undefined}
+              {...(toQuestion && { "aria-keyshortcuts": ariaKeys("next", keyboard) })}
             >
               {isLastRight ? "Answered" : right ? "Next question" : "Check answer"}
-              {right && !isLastRight && <ArrowRight aria-hidden="true" className="size-4.5" />}
+              {toQuestion && <ArrowRight aria-hidden="true" className="size-4.5" />}
+              {toQuestion && <KeyHint of="next" />}
               {!right && <CornerDownLeft aria-hidden="true" className="key-hint size-4.5" />}
             </Button>
             {problem !== null ? (

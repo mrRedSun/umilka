@@ -5,11 +5,10 @@
 import type { Doc } from "@workspace/domain"
 import { type ReactNode, useState } from "react"
 import { DocView } from "../components/doc.tsx"
-import { Button } from "../components/ui/button.tsx"
 import { Desk } from "../lesson/desk.tsx"
 import { examplesIn, useExamplesOf } from "../lesson/examples.tsx"
 import { LessonSide } from "../lesson/lesson-side.tsx"
-import { Onward, StepBar } from "../lesson/step-bar.tsx"
+import { OnwardButton, StepBar } from "../lesson/step-bar.tsx"
 import { Yarn } from "../lesson/thread.tsx"
 import { usePageActions } from "../palette/page-actions.ts"
 import { isDone, type StepRenderer } from "./types.ts"
@@ -26,21 +25,15 @@ export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, credit
     if (!sent.ok) setProblem(sent.message)
   }
   const label = next.label === "Next step" ? "Continue" : next.label
-  usePageActions(busy ? [] : [{ title: label, run: () => void proceed() }])
+  usePageActions(busy ? [] : [{ title: label, shortcut: "next", run: () => void proceed() }])
   const Text = examplesIn(view.body).length > 0 ? WithExamples : WithoutExamples
   return (
     <>
       <Text body={view.body} heading={heading} credits={credits} />
       <StepBar place={place} problem={problem} done={isDone(status)}>
-        <Button
-          variant="primary"
-          className="max-sm:px-4"
-          inactive={busy}
-          aria-busy={busy || undefined}
-          onClick={proceed}
-        >
-          <Onward>{label}</Onward>
-        </Button>
+        <OnwardButton variant="primary" inactive={busy} aria-busy={busy || undefined} onClick={proceed}>
+          {label}
+        </OnwardButton>
       </StepBar>
     </>
   )
