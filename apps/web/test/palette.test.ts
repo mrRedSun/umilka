@@ -7,6 +7,7 @@ import { mostShown, search } from "../src/palette/search.ts"
 const course = {
   id: CourseId.make("rust"),
   title: "Rust fundamentals",
+  joined: true,
   lessons: [
     {
       id: LessonId.make("values"),
@@ -36,6 +37,7 @@ const around = (more: Partial<Around> = {}): Around => ({
   navigate: (async (to: unknown) => void gone.push(to)) as Around["navigate"],
   chooseTheme: () => {},
   signOut: () => {},
+  startCourse: async (id) => void gone.push({ start: id }),
   ...more,
 })
 const titles = (more: Partial<Around> = {}, query = "") =>
@@ -45,7 +47,7 @@ const pages = (more: Partial<Around>) => titles(more).find(([label]) => label ==
 describe("what is offered", () => {
   it("is every page, lesson and setting of the learner", () => {
     expect(titles()).toEqual([
-      ["Go to", ["Home", "Rust fundamentals", "Settings", "Credits and licences"]],
+      ["Go to", ["Home", "Courses", "Rust fundamentals", "Settings", "Credits and licences"]],
       ["Lessons", ["Types and values", "Loops"]],
       ["Your settings", ["Light theme", "Dark theme", "Theme of your system", "Sign out"]],
     ])
@@ -60,7 +62,7 @@ describe("what is offered", () => {
   it("is only what is public for somebody who is signed out", () => {
     const visitor = { learner: null, accounts: true, courses: [] }
     expect(titles({ visitor, contents: [] })).toEqual([
-      ["Go to", ["Sign in", "Credits and licences"]],
+      ["Go to", ["Sign in", "Courses", "Credits and licences"]],
       ["Your settings", ["Light theme", "Dark theme", "Theme of your system"]],
     ])
   })
@@ -89,6 +91,26 @@ describe("what is offered", () => {
         search: { step: "loop-quiz" },
       },
     ])
+  })
+
+  it("starts each course that is not joined, once somebody looks for that", async () => {
+    const other = { ...course, id: CourseId.make("async"), title: "Async Rust", joined: false }
+    const third = { ...other, id: CourseId.make("unsafe"), title: "Unsafe Rust" }
+    const contents = [course, other, third]
+    const starts = (more: Partial<Around>, query: string) =>
+      search(groupsOf(around({ contents, ...more })), query)
+        .groups.find(({ label }) => label === "Start a course")
+        ?.items.map(({ entry }) => entry)
+    expect(starts({}, "")).toBeUndefined()
+    expect(starts({}, "start")?.map(({ title, place }) => [title, place])).toEqual([
+      ["Start course", "Async Rust"],
+      ["Start course", "Unsafe Rust"],
+    ])
+    // The page of a course has it itself.
+    expect(starts({ here: { courseId: "async" } }, "start course")?.map(({ place }) => place)).toEqual(["Unsafe Rust"])
+    gone.splice(0)
+    await starts({}, "start async")?.[0]?.run()
+    expect(gone).toEqual([{ start: "async" }])
   })
 
   it("has an id of its own for every entry", () => {

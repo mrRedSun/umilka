@@ -5,10 +5,12 @@ import { type ReactNode, useState } from "react"
 import { generalWords } from "../account/words.ts"
 import { useQuestion } from "../components/question.tsx"
 import { toast } from "../components/ui/toast.tsx"
+import { forgetContents } from "../palette/kept.ts"
 import { usePageActions } from "../palette/page-actions.ts"
 import { call } from "../server/call.ts"
-import { JoinCourse, LeaveCourse } from "../server/contracts.ts"
-import { joinCourse, leaveCourse } from "../server/functions.ts"
+import { LeaveCourse } from "../server/contracts.ts"
+import { leaveCourse } from "../server/functions.ts"
+import { startCourse } from "./start-course.ts"
 
 export interface Enrolment {
   /** Joins, and opens the first step that is not done. */
@@ -20,7 +22,7 @@ export interface Enrolment {
   readonly question: ReactNode
 }
 
-export const useEnrolment = ({ id, title, progress, modules }: CourseOverview): Enrolment => {
+export const useEnrolment = ({ id, title, progress }: CourseOverview): Enrolment => {
   const router = useRouter()
   const navigate = useNavigate()
   const { ask, dialog } = useQuestion()
@@ -28,22 +30,14 @@ export const useEnrolment = ({ id, title, progress, modules }: CourseOverview): 
 
   const start = async () => {
     setProblem(null)
-    const result = await call(joinCourse, JoinCourse, { courseId: id })
-    if (!result.ok) return setProblem(generalWords(result.error))
-    const resume = progress?.resume ?? null
-    const lessonId = resume?.lessonId ?? modules[0]?.lessons[0]?.id
-    if (lessonId === undefined) return router.invalidate()
-    await navigate({
-      to: "/learn/$courseId/$lessonId",
-      params: { courseId: id, lessonId },
-      search: resume === null ? {} : { step: resume.stepId },
-    })
+    setProblem(await startCourse(navigate, id))
   }
 
   const leaveNow = async () => {
     setProblem(null)
     const result = await call(leaveCourse, LeaveCourse, { courseId: id })
     if (!result.ok) return setProblem(generalWords(result.error))
+    forgetContents()
     await router.invalidate()
     toast(`You have left ${title}.`)
   }
