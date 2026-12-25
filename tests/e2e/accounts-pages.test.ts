@@ -3,7 +3,7 @@ import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { engine } from "../support/engine.ts"
 import { carry, forms, linkFrom, local, password, seed, setupLink, withDatabase } from "./accounts.ts"
-import { failures, fromAccountMenu, takeComplaints, useApp } from "./app.ts"
+import { failures, fromAccountMenu, live, takeComplaints, useApp } from "./app.ts"
 import { expectFinished, widthInUse } from "./layout.ts"
 
 /** With every way in, so each page shows all it can. Nothing answers at the issuer's address. */
@@ -180,15 +180,18 @@ describe("the forms", () => {
   })
 
   it("say what password managers need to know", async () => {
-    const hints = (page: Page) =>
-      page
-        .locator("main input")
+    /** The fields of the forms. The switch of the settings brings an input of its own, once the page is alive. */
+    const hints = async (page: Page) => {
+      await live(page)
+      return page
+        .locator("main form input")
         .evaluateAll((inputs) =>
           inputs.map(
             (input) =>
               `${input.getAttribute("name")} ${input.getAttribute("type")} ${input.getAttribute("autocomplete")}`,
           ),
         )
+    }
     const signIn = await app.visit("/sign-in")
     expect(await hints(signIn.page)).toEqual(["username null username", "password password current-password"])
     const token = await signedIn()
