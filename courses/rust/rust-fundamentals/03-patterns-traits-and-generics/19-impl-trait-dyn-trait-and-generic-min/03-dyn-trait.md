@@ -4,8 +4,9 @@ kind: explainer
 title: dyn Trait
 ---
 
-Besides static dispatch through generics, Rust can use traits for dynamic dispatch, through
-_trait objects_ whose concrete type is erased:
+With generics, the compiler knows the type of every value. With `dyn Trait`, that may stay open until
+the program runs: a `&dyn Pet` refers to a value of some type that implements `Pet`. Such a value is
+called a _trait object_:
 
 ```rust,editable
 # // Copyright 2024 Google LLC
@@ -58,14 +59,17 @@ fn main() {
 }
 ```
 
-`generic` is compiled once for `Cat` and once for `Dog`, and each version calls `talk` directly.
-There is only one `dynamic`: it looks up `talk` at run time, in a _virtual method table_ (vtable)
-for the concrete type.
+`generic` is compiled once for `Cat` and once for `Dog`, and each version calls `talk` directly. That is
+_static dispatch_. There is only one `dynamic`: it looks up `talk` while the program runs, in a table of
+the methods of the value's type, called a _vtable_. That is _dynamic dispatch_.
 
-A `dyn Pet` has no fixed size, so it always sits behind a pointer, such as a reference here or a
-`Box`, which also owns it. That pointer is a _fat pointer_: one pointer to the value and one to
-the vtable. On this platform pointers are 32 bits, so a `&Dog` is 4 bytes and a `&dyn Pet` is 8.
-On a 64-bit desktop they would be 8 and 16:
+The compiler cannot know the size of a `dyn Pet`, because a `Dog` and a `Cat` differ. So it always sits
+behind a pointer: a reference, as here, or a `Box`. A `Box` keeps its value in another place in memory,
+and the value belongs to it, while a reference only borrows. `Box::new(dog)` makes one.
+
+A pointer to a `dyn Pet` has two parts, one address for the value and one for the vtable. On this
+platform pointers are 32 bits, so a `&Dog` is 4 bytes and a `&dyn Pet` is 8. On a 64-bit desktop they
+would be 8 and 16:
 
 ```rust,editable
 # // Original to this course.

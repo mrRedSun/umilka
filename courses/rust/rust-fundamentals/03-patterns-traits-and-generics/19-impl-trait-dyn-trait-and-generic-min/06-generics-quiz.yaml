@@ -44,19 +44,42 @@ questions:
     explanation: |
       Every `Box<dyn Pet>` is the same size, a pointer to the value and one to its vtable, wherever
       the `Dog` or `Cat` itself is. That is how one list holds both.
-  - id: one-function
-    type: single-choice
-    prompt: A function takes `&dyn Pet` and is called with a `Dog` and with a `Cat`. How many versions of it does the compiler make?
-    options:
-      - id: a
-        text: Two, one for each type
-        feedback: That is what a generic function, or `&impl Pet`, gets.
-      - id: b
-        text: One, which finds each `talk` in a vtable at run time
-      - id: c
-        text: None until the program runs
-        feedback: The function is compiled ahead of time like any other; only the lookup of `talk` waits for run time.
-    answer: b
+  - id: either-pet
+    type: does-it-compile
+    prompt: "`choose` returns a `Dog` or a `Cat`, and both implement `Pet`. Does this program compile?"
+    code: |
+      # // Copyright 2024 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/generics/dyn-trait.md): the pets have no fields, and a
+      # // function returns one or the other.
+      trait Pet {
+          fn talk(&self) -> String;
+      }
+
+      struct Dog;
+      struct Cat;
+
+      impl Pet for Dog {
+          fn talk(&self) -> String {
+              String::from("Woof!")
+          }
+      }
+
+      impl Pet for Cat {
+          fn talk(&self) -> String {
+              String::from("Miau!")
+          }
+      }
+
+      fn choose(dog: bool) -> impl Pet {
+          if dog { Dog } else { Cat }
+      }
+
+      fn main() {
+          println!("{}", choose(true).talk());
+      }
+    answer: false
     explanation: |
-      With `dyn`, there is one version, and each call looks up the method in the vtable of the
-      value's type. With generics, the compiler makes a version for each type.
+      `impl Pet` as a return type is one type, which the function chooses once for all its calls. Here it
+      would have to be two. A function that decides while it runs can return a `Box<dyn Pet>`, with
+      `Box::new(Dog)` in one block and `Box::new(Cat)` in the other.

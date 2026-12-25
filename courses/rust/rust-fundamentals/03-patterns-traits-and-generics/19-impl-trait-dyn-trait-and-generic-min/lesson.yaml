@@ -10,21 +10,22 @@ adaptedFrom:
     copyright: Copyright 2022 Google LLC
     license: CC-BY-4.0
     steps: [impl-trait]
-    changes: Instructor notes on the two positions of `impl Trait` became prose.
+    changes: Instructor notes on the two positions of `impl Trait` became prose; added what `Into` is.
   - path: src/generics/dyn-trait.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
     steps: [dyn-trait, generics-quiz]
     changes: >-
       Instructor notes became prose, with the sizes of the pointers on wasm32 and an example that
-      prints them; the trait object behind a pointer became a quiz question.
+      prints them; the two kinds of dispatch in plain words; the trait object behind a pointer, and a
+      function that returns one of two types, became quiz questions.
   - path: src/generics/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [generic-min]
     changes: >-
       The tests became checks, with a `main` in their place; the `use` of `Ordering` moved to a
-      hint.
+      hint; the instructions say what `Ord` and `cmp` do.
   - path: src/generics/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
@@ -35,5 +36,4 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [generics-quiz]
     changes: Returning `left + right` from `pick`, from the instructor notes, became a quiz question.
-# Original to this course: countdown-iterator, total-area, and the second and third questions of
-# generics-quiz.
+# Original to this course: countdown-iterator, total-area, and the second question of generics-quiz.
