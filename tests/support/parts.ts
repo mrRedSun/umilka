@@ -1,6 +1,6 @@
 /**
- * Which test file is in which part of `pnpm check:e2e --shard=<part>/<parts>`, and the same for `check:browser` and
- * `check:deploy`, and the order in which a part runs its files. Vitest's own split goes by a hash of each name and
+ * Which test file is in which part of `pnpm check:e2e --shard=<part>/<parts>`, and the same for `check:deploy`, and the
+ * order in which these suites, `check:browser` and `check:sandbox` run their files. Vitest's own split goes by a hash of each name and
  * takes no account of time: of three parts, one took 250 s where another took 140 s. Here the longest files start
  * first and are dealt out one by one, each to the part that has the least so far. Every file that vitest found is
  * in exactly one part.
@@ -8,7 +8,7 @@
 import { basename } from "node:path"
 import { BaseSequencer, type Reporter, type TestModule, type TestSpecification } from "vitest/node"
 
-export type Suite = "e2e" | "browser" | "deploy"
+export type Suite = "e2e" | "browser" | "deploy" | "sandbox"
 
 /**
  * Seconds for each file on a CI runner, in Chromium where there are several engines. Only how even the parts are
@@ -82,6 +82,17 @@ const measured: Readonly<Record<Suite, Readonly<Record<string, number>>>> = {
     notices: 21,
     compiler: 15,
     "one-machine": 15,
+  },
+  // With nsjail, where they take longest.
+  sandbox: {
+    nsjail: 55,
+    "escape-files": 39,
+    content: 37,
+    shutdown: 25,
+    "broken-jail": 22,
+    "escape-bombs": 20,
+    harness: 19,
+    hidden: 12,
   },
 }
 export const secondsOf = (suite: Suite): ReadonlyMap<string, number> =>

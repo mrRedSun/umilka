@@ -42,7 +42,6 @@ jobs:
       compiler: ${{ steps.plan.outputs.compiler }}
       check: ${{ steps.plan.outputs.check }}
       sandbox: ${{ steps.plan.outputs.sandbox }}
-      nsjail: ${{ steps.plan.outputs.nsjail }}
       browser: ${{ steps.plan.outputs.browser }}
       e2e: ${{ steps.plan.outputs.e2e }}
       deploy: ${{ steps.plan.outputs.deploy }}
@@ -74,7 +73,7 @@ jobs:
           COMPILER_KEPT: ${{ steps.kept.outputs.cache-hit }}
           GH_TOKEN: ${{ github.token }}
 
-  # The stages of the compiler's image that five of the jobs below need, built once and kept in GitHub's cache. Runs
+  # The stages of the compiler's image that four of the jobs below need, built once and kept in GitHub's cache. Runs
   # only when a file they are made from has changed (tools/kept-compiler.ts). The others wait for it.
   compiler:
     needs: plan
@@ -132,30 +131,13 @@ jobs:
       - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: pnpm content upstream
 
-  # Builds the compiler image and runs the escape suite, the Rust harness, content verify and the
-  # shutdown tests against it. Nothing is published.
+  # The escape suite, the Rust harness, content verify and the shutdown tests, against the dev jail and against nsjail,
+  # which production uses. nsjail's containers get exactly what deploy/compiler/compose.yaml gives them: nothing is
+  # privileged.
   sandbox:
+    name: sandbox (${{ matrix.name }})
     needs: [plan, compiler]
     if: ${{ !cancelled() && needs.plan.outputs.sandbox != 'skip' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      TEST_COMPILER_IMAGE: umilka-kept/compiler:sandbox
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/prepare
-        with:
-          compiler: load
-      - run: pnpm check:sandbox
-
-  # The same suite against the jail production uses, and its own probes. The containers get exactly
-  # what deploy/compiler/compose.yaml gives them: nothing is privileged.
-  nsjail:
-    name: nsjail (${{ matrix.name }})
-    needs: [plan, compiler]
-    if: ${{ !cancelled() && needs.plan.outputs.nsjail != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -164,11 +146,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: a job
-            run: pnpm check:nsjail --project sandbox
-          # Each of them wants the machine for itself: the bombs, then the broken jails. jail:cost only prints.
-          - name: bombs, broken jails, cost
-            run: pnpm check:nsjail --project bombs --project broken-jail && pnpm jail:cost
+          - name: the dev jail, bombs and broken jails
+            first: pnpm check:sandbox
+            then: pnpm check:nsjail --project bombs --project broken-jail
+          # jail:cost only prints.
+          - name: a job in nsjail, and its cost
+            first: pnpm check:nsjail --project sandbox
+            then: pnpm jail:cost
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -176,20 +160,23 @@ jobs:
       - uses: ./.github/actions/prepare
         with:
           compiler: load
-      - name: Load the jail's AppArmor profile, as the VM does
+      - id: profile
+        name: Load the jail's AppArmor profile, as the VM does
         run: |
           uname -r; docker version --format 'Docker {{.Server.Version}}'; docker info --format '{{.SecurityOptions}} cgroup v{{.CgroupVersion}}'
           sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces
           sudo apparmor_parser --replace deploy/compiler/apparmor.profile
-      - run: ${{ matrix.run }}
+      - run: ${{ matrix.first }}
+      # Also after a failure, so neither hides the result of the other.
+      - if: ${{ !cancelled() && steps.profile.outcome == 'success' }}
+        run: ${{ matrix.then }}
       - name: What the kernel refused
         if: failure()
         run: sudo dmesg | grep -E 'apparmor="DENIED"|seccomp|oom-kill|Memory cgroup' | tail -60
 
-  # The browser executor, the Vim keys and motion in a real browser, two parts for each engine
-  # (tests/support/parts.ts).
+  # The browser executor, the Vim keys and motion in a real browser.
   browser:
-    name: browser (${{ matrix.engine }} ${{ matrix.part }})
+    name: browser (${{ matrix.engine }})
     needs: plan
     if: ${{ !cancelled() && needs.plan.outputs.browser != 'skip' }}
     runs-on: ubuntu-24.04
@@ -198,7 +185,6 @@ jobs:
       fail-fast: false
       matrix:
         engine: [chromium, firefox, webkit]
-        part: [1/2, 2/2]
     env:
       TEST_BROWSER: ${{ matrix.engine }}
     steps:
@@ -208,12 +194,11 @@ jobs:
       - uses: ./.github/actions/prepare
         with:
           browser: ${{ matrix.engine }}
-      - run: pnpm check:browser --shard=${{ matrix.part }}
+      - run: pnpm check:browser
 
   # The built app, the sandbox and a browser together: both sample lessons, the raw traffic,
   # accessibility, shutdown. Chromium runs every file, the other engines what a learner does in a lesson.
-  # Chromium's files are in parts that run side by side; tests/support/parts.ts says which file is in which. The
-  # tests wait more than they compute, so there are more workers than processors.
+  # The files are in parts that run side by side; tests/support/parts.ts says which file is in which.
   e2e:
     name: e2e (${{ matrix.engine }} ${{ matrix.part }})
     needs: [plan, compiler]
@@ -225,18 +210,28 @@ jobs:
       matrix:
         include:
           - engine: chromium
-            part: 1/4
+            part: 1/6
           - engine: chromium
-            part: 2/4
+            part: 2/6
           - engine: chromium
-            part: 3/4
+            part: 3/6
           - engine: chromium
-            part: 4/4
+            part: 4/6
+          - engine: chromium
+            part: 5/6
+          - engine: chromium
+            part: 6/6
           - engine: firefox
-            part: 1/1
+            part: 1/2
+            files: whole-lessons lesson start-in-code next-step unsupported
+          - engine: firefox
+            part: 2/2
             files: whole-lessons lesson start-in-code next-step unsupported
           - engine: webkit
-            part: 1/1
+            part: 1/2
+            files: whole-lessons lesson start-in-code next-step unsupported
+          - engine: webkit
+            part: 2/2
             files: whole-lessons lesson start-in-code next-step unsupported
     env:
       TEST_BROWSER: ${{ matrix.engine }}
@@ -249,7 +244,7 @@ jobs:
         with:
           browser: ${{ matrix.engine }}
           compiler: load
-      - run: pnpm check:e2e --shard=${{ matrix.part }} --maxWorkers=5 ${{ matrix.files }}
+      - run: pnpm check:e2e --shard=${{ matrix.part }} --maxWorkers=4 ${{ matrix.files }}
 
   # The app's image as deploy/app/compose.yaml starts it, behind TLS and with an nsjail compiler: a
   # lesson, backup and restore, an upgrade and the way back. Nothing is published.
@@ -295,7 +290,7 @@ jobs:
         with:
           # A release and the weekly run build everything anew.
           compiler: ${{ inputs.version == '' && github.event_name != 'schedule' && 'fetch' || '' }}
-      - name: Build, and fetch the scanner's database
+      - name: Build, fetch the scanner's database, and rehearse the push of small images
         run: |
           REVISION="$(git rev-parse HEAD)"
           echo "REVISION=$REVISION" >> "$GITHUB_ENV"
@@ -317,7 +312,7 @@ jobs:
   # One answer for the run: red when a job, or one of its parts, failed, was cancelled, or was skipped and
   # the rule had not said so (tools/ci.ts).
   result:
-    needs: [plan, compiler, check, sandbox, nsjail, browser, e2e, deploy, images]
+    needs: [plan, compiler, check, sandbox, browser, e2e, deploy, images]
     # Also after a failure or a cancellation: GitHub counts a skipped job as passed.
     if: ${{ always() }}
     runs-on: ubuntu-24.04

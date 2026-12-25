@@ -9,14 +9,14 @@
 import { appendFileSync } from "node:fs"
 import { main, run } from "./release/tools.ts"
 
-export const jobs = ["check", "sandbox", "nsjail", "browser", "e2e", "deploy", "images"] as const
+export const jobs = ["check", "sandbox", "browser", "e2e", "deploy", "images"] as const
 export type Job = (typeof jobs)[number]
 
 /** The job that asks this file which of the others run. It has no test of its own, and nothing leaves it out. */
 export const planner = "plan"
 /** Builds the compiler's image for the jobs that test with it, when GitHub's cache does not have it yet. */
 export const builder = "compiler"
-const usesCompiler: ReadonlyArray<Job> = ["sandbox", "nsjail", "e2e", "deploy", "images"]
+const usesCompiler: ReadonlyArray<Job> = ["sandbox", "e2e", "deploy", "images"]
 export const needsBuilder = (wanted: ReadonlyArray<Job>, isKept: boolean): boolean =>
   !isKept && wanted.some((job) => usesCompiler.includes(job))
 
@@ -27,18 +27,18 @@ export const needsBuilder = (wanted: ReadonlyArray<Job>, isKept: boolean): boole
  */
 const rules: ReadonlyArray<readonly [files: RegExp, jobs: ReadonlyArray<Job>]> = [
   [/^docs\/|^\.agents\/|^\.claude\/|^[^/]+\.md$/, []],
-  // `sandbox` compiles and runs all author code, with the compiler and the limits that nsjail has too. `deploy`
-  // walks through the lessons and counts their steps. `pnpm content notice` rewrites NOTICE after a change.
+  // `sandbox` compiles and runs all author code. `deploy` walks through the lessons and counts their steps.
+  // `pnpm content notice` rewrites NOTICE after a change.
   [/^courses\/|^NOTICE$/, ["sandbox", "e2e", "deploy"]],
   // Dependencies, and the base image that both images share.
   [/^apps\/web\/(package\.json|Dockerfile)$|^apps\/compiler\/package\.json$/, jobs],
   // `deploy` builds the app's image too, with the check that every file in it has its licence.
   [/^apps\/web\//, ["browser", "e2e", "deploy"]],
   // The browser suite runs a program that is in the repository, and compiles nothing.
-  [/^apps\/compiler\//, ["sandbox", "nsjail", "e2e", "deploy", "images"]],
+  [/^apps\/compiler\//, ["sandbox", "e2e", "deploy", "images"]],
   [/^tests\/browser\//, ["browser"]],
   // The end-to-end tests type some of the sandbox suite's programs.
-  [/^tests\/sandbox\//, ["sandbox", "nsjail", "e2e"]],
+  [/^tests\/sandbox\//, ["sandbox", "e2e"]],
   // The deployment suite uses the helpers of the end-to-end tests.
   [/^tests\/e2e\//, ["e2e", "deploy"]],
   [/^tests\/deploy\//, ["deploy"]],
@@ -101,7 +101,7 @@ const passedBefore = ({ git, api }: Sources): ReadonlySet<Job> => {
       readonly jobs: ReadonlyArray<{ readonly name: string; readonly conclusion: string | null }>
     }
     for (const job of jobs) {
-      // A job with a matrix is there once for each entry: "nsjail (jail:cost)".
+      // A job with a matrix is there once for each entry: "e2e (firefox 1/2)".
       const parts = ended.filter(({ name }) => name === job || name.startsWith(`${job} (`))
       if (parts.length > 0 && parts.every(({ conclusion }) => conclusion === "success")) passed.add(job)
     }

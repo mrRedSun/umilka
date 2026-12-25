@@ -4,7 +4,7 @@ import { basename } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { describe, expect, it } from "vitest"
-import { type Suite, secondsOf, partsOf as split } from "../tests/support/parts.ts"
+import { secondsOf, partsOf as split } from "../tests/support/parts.ts"
 import { failures, type Job, jobs, jobsFor, needsBuilder, plan, type Sources } from "./ci.ts"
 
 const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8")
@@ -15,7 +15,7 @@ describe("the jobs for a list of changed files", () => {
     ["documents", ["README.md", "docs/DESIGN.md", "docs/adr/0001-x.md", ".agents/skills/x/SKILL.md"], ["check"]],
     ["one lesson", [lesson, "NOTICE"], ["check", "sandbox", "e2e", "deploy"]],
     ["a web page", ["apps/web/src/routes/index.tsx"], ["check", "browser", "e2e", "deploy"]],
-    ["the compile service", ["apps/compiler/src/http.ts"], ["check", "sandbox", "nsjail", "e2e", "deploy", "images"]],
+    ["the compile service", ["apps/compiler/src/http.ts"], ["check", "sandbox", "e2e", "deploy", "images"]],
     ["the browser suite", ["tests/browser/vim.test.ts"], ["check", "browser"]],
     ["the deployment suite", ["tests/deploy/tls.ts"], ["check", "deploy"]],
     ["the release tools", ["tools/release/scan.ts", "tests/release/archives.ts"], ["check", "images"]],
@@ -100,7 +100,7 @@ describe("a push to main", () => {
   const passed = { check: "success", browser: "success", e2e: "success", deploy: "success" }
 
   it("repeats nothing that a pull request passed with the same files", () => {
-    const from = sources(web, { ended: { ...passed, sandbox: "skipped", nsjail: "skipped" } })
+    const from = sources(web, { ended: { ...passed, sandbox: "skipped" } })
     expect(plan(push, from).jobs).toEqual([])
     expect(from.asked).toContain("merge-base --is-ancestor green HEAD")
     expect(from.asked).toContain("diff --name-only --no-renames -z green HEAD")
@@ -116,10 +116,10 @@ describe("a push to main", () => {
   })
 
   it("believes a job with a matrix only when every entry passed", () => {
-    const every = { sandbox: "success", e2e: "success", check: "success", "nsjail (a)": "success" }
+    const every = { e2e: "success", check: "success", "sandbox (a)": "success" }
     expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: every })).jobs).toEqual([])
-    const one = { ...every, "nsjail (b)": "failure" }
-    expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: one })).jobs).toEqual(["nsjail"])
+    const one = { ...every, "sandbox (b)": "failure" }
+    expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: one })).jobs).toEqual(["sandbox"])
   })
 
   it("believes e2e only when every one of its parts passed", () => {
@@ -258,14 +258,12 @@ describe("the workflows follow the rule", () => {
   })
 
   /** Each entry of a job's matrix that is an engine and a part, or a part alone. */
-  const entriesOf = (name: Suite) => {
-    const lists = (key: string) => {
-      const [, found] = new RegExp(`^ {8}${key}: \\[(.*)\\]$`, "m").exec(job(name)) ?? []
-      return found?.split(", ")
-    }
-    const parts = lists("part")
+  const listed = (name: Job, key: string) =>
+    new RegExp(`^ {8}${key}: \\[(.*)\\]$`, "m").exec(job(name))?.[1]?.split(", ")
+  const entriesOf = (name: "e2e" | "deploy") => {
+    const parts = listed(name, "part")
     const pairs = parts
-      ? (lists("engine") ?? ["chromium"]).flatMap((engine) => parts.map((part) => ({ engine, part })))
+      ? parts.map((part) => ({ engine: "chromium", part }))
       : [...job(name).matchAll(/^ {10}- engine: (\w+)\n {12}part: (\d+\/\d+)$/gm)].map(
           ([, engine = "", part = ""]) => ({ engine, part }),
         )
@@ -274,13 +272,9 @@ describe("the workflows follow the rule", () => {
       return { engine, index, count }
     })
   }
-  const engines: Readonly<Record<Suite, ReadonlyArray<string>>> = {
-    e2e: ["chromium", "firefox", "webkit"],
-    browser: ["chromium", "firefox", "webkit"],
-    deploy: ["chromium"],
-  }
+  const engines = { e2e: ["chromium", "firefox", "webkit"], deploy: ["chromium"] } as const
 
-  it.each(["e2e", "browser", "deploy"] as const)(
+  it.each(["e2e", "deploy"] as const)(
     "%s runs every part of each engine once, and a part that fails cancels no other",
     (name) => {
       const entries = entriesOf(name)
@@ -296,18 +290,24 @@ describe("the workflows follow the rule", () => {
     },
   )
 
+  it("browser runs the whole suite in each engine", () => {
+    expect(listed("browser", "engine")).toEqual(engines.e2e)
+    expect(job("browser")).toContain("      - run: pnpm check:browser\n")
+    expect(job("browser")).toContain("      fail-fast: false\n")
+  })
+
   it("e2e hands on which files an engine runs", () => {
     expect(entriesOf("e2e")).toHaveLength([...job("e2e").matchAll(/^ +- engine:/gm)].length)
     expect(job("e2e")).toContain(` \${{ matrix.files }}\n`)
   })
 
   // Asks vitest, with the configuration that CI uses.
-  it.each(["e2e", "browser", "deploy"] as const)(
+  it.each(["e2e", "deploy"] as const)(
     "chromium's parts of %s together are every test file, each once",
     { timeout: 30_000 },
     async (name) => {
       const root = fileURLToPath(new URL("..", import.meta.url))
-      const listed = await Promise.all(
+      const files = await Promise.all(
         entriesOf(name)
           .filter(({ engine }) => engine === "chromium")
           .map(async ({ index, count }) => {
@@ -324,34 +324,39 @@ describe("the workflows follow the rule", () => {
             return found.map(({ file }) => basename(file))
           }),
       )
-      const files = readdirSync(new URL(`../tests/${name}`, import.meta.url)).filter((file) =>
+      const there = readdirSync(new URL(`../tests/${name}`, import.meta.url)).filter((file) =>
         file.endsWith(".test.ts"),
       )
-      expect(listed.flat().sort()).toEqual(files.sort())
+      expect(files.flat().sort()).toEqual(there.sort())
       // And the parts are those of tests/support/parts.ts, which are even in time, not vitest's own.
-      const even = split(files, listed.length, (file) => file, secondsOf(name))
-      expect(listed.map((part) => part.toSorted())).toEqual(even.map((part) => part.toSorted()))
+      const even = split(there, files.length, (file) => file, secondsOf(name))
+      expect(files.map((part) => part.toSorted())).toEqual(even.map((part) => part.toSorted()))
     },
   )
 
-  it("nsjail runs each project of the sandbox suite once", async () => {
+  it("sandbox runs the suite with the dev jail, and each project of it once with nsjail", async () => {
     const { default: config } = await import("../tests/sandbox/vitest.config.ts")
     const names = JSON.stringify(config).matchAll(/"name":"([\w-]+)"/g)
-    const run = [...job("nsjail").matchAll(/--project ([\w-]+)/g)].map(([, name]) => name)
+    const run = [...job("sandbox").matchAll(/--project ([\w-]+)/g)].map(([, name]) => name)
     expect(run.sort()).toEqual([...names].map(([, name]) => name).sort())
+    const commands = [...job("sandbox").matchAll(/^ {12}(?:first|then): (.*)$/gm)].map(([, command = ""]) => command)
+    expect(commands).toContain("pnpm check:sandbox")
+    expect(commands.filter((command) => command.includes("--project"))).toHaveLength(2)
+    for (const command of commands.filter((command) => command.includes("--project")))
+      expect(command).toMatch(/^pnpm check:nsjail --project/)
+    expect(job("sandbox")).toContain("      fail-fast: false\n")
   })
 
   it("no more than 20 jobs run at once, which is all that GitHub gives this account", () => {
-    const matrix = { nsjail: [...job("nsjail").matchAll(/^ {10}- name: /gm)].length }
-    const counts = jobs.map((name) =>
-      name === "e2e" || name === "browser" || name === "deploy"
-        ? entriesOf(name).length
-        : name === "nsjail"
-          ? matrix.nsjail
-          : 1,
-    )
-    expect(counts.every((count) => count > 0)).toBe(true)
-    expect(counts.reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(20)
+    const machines: Readonly<Record<Job, number>> = {
+      ...{ check: 1, images: 1 },
+      sandbox: [...job("sandbox").matchAll(/^ {10}- name: /gm)].length,
+      browser: listed("browser", "engine")?.length ?? 0,
+      e2e: entriesOf("e2e").length,
+      deploy: entriesOf("deploy").length,
+    }
+    expect(Object.values(machines).every((count) => count > 0)).toBe(true)
+    expect(Object.values(machines).reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(20)
   })
 
   it("release.yml gives ci.yml every permission its jobs ask for, or GitHub would not start it", () => {

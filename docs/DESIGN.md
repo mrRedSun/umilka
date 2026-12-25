@@ -1526,12 +1526,11 @@ at once for this account, so a full run has 20 jobs side by side, of about the s
 | Job | What it does | Machines |
 | --- | --- | --- |
 | `plan` | asks `tools/ci.ts` which of the others the change needs. A few seconds | 1, before all others |
-| `compiler` | builds the two stages of the compiler's image that five jobs share. Only when a file they are made from changed | 0 or 1, before those five |
+| `compiler` | builds the two stages of the compiler's image that four jobs share. Only when a file they are made from changed | 0 or 1, before those four |
 | `check` | `pnpm check`: formatting, lint, `tsc`, tests with the layer test, content, licences, advisories, the web build. Also `shellcheck` and `pnpm content upstream` | 1 |
-| `sandbox` | the escape suite, the harness and `verify` with the dev jail | 1 |
-| `nsjail` | the same with nsjail; bombs, broken jails and `jail:cost` on a machine of their own | 2 |
-| `browser` | `pnpm check:browser` in each engine, in two parts | 6 |
-| `e2e` | `pnpm check:e2e`: every file in Chromium, in four parts; what a learner does in a lesson in Firefox and in WebKit | 6 |
+| `sandbox` | the escape suite, the harness and `verify`: with the dev jail and then nsjail's bombs and broken jails on one machine, the rest with nsjail and `jail:cost` on the other | 2 |
+| `browser` | `pnpm check:browser` in each engine | 3 |
+| `e2e` | `pnpm check:e2e`: every file in Chromium, in six parts; what a learner does in a lesson in Firefox and in WebKit, in two parts each | 10 |
 | `deploy` | `pnpm check:deploy`, in three parts | 3 |
 | `images` | both images as a release builds them, the scan, and the push to a registry of its own | 1 |
 | `result` | the one answer for the run: red when a job or a part failed, was cancelled, never started, or was skipped without the rule having said so | 1, after all others |
@@ -1539,8 +1538,8 @@ at once for this account, so a full run has 20 jobs side by side, of about the s
 `tools/ci.ts` leaves a job out only when it is certain; a release and the weekly run have all of them. A draft runs
 `check` alone. `tools/ci.test.ts` holds the workflow to all of this.
 
-**Parts.** `tests/support/parts.ts` says how long each file of `e2e`, `browser` and `deploy` takes, and deals the files
-out so that the parts are even. `--shard=1/4` then runs one part. Vitest's own split goes by a hash and leaves the
+**Parts.** `tests/support/parts.ts` says how long each file of `e2e`, `browser`, `deploy` and `sandbox` takes. The longest
+start first, and the parts of `e2e` and `deploy` are even. `--shard=1/6` runs one part. Vitest's own split goes by a hash and leaves the
 parts far from even.
 
 **To add a test file**, put it next to the others of its suite. It is in a part at once, and counts as half a minute.
