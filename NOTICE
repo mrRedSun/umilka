@@ -37,6 +37,9 @@ Each lesson.yaml records what changed on every page, and adapted code carries a
 change notice.
 
 Adapted lessons and their upstream pages:
+  01-basics/01-hello-rust
+    src/hello-world/what-is-rust.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/hello-world/benefits.md (Copyright 2023 Google LLC, CC-BY-4.0)
   01-basics/02-types-and-values
     src/types-and-values/hello-world.md (Copyright 2024 Google LLC, CC-BY-4.0)
     src/types-and-values/variables.md (Copyright 2023 Google LLC, CC-BY-4.0)
@@ -46,6 +49,21 @@ Adapted lessons and their upstream pages:
     src/types-and-values/inference.md (Copyright 2023 Google LLC, CC-BY-4.0)
     src/types-and-values/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
     src/types-and-values/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
+  01-basics/04-blocks-if-and-match
+    src/control-flow-basics/blocks-and-scopes.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/control-flow-basics/if.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/control-flow-basics/match.md (Copyright 2024 Google LLC, CC-BY-4.0)
+  01-basics/05-loops
+    src/control-flow-basics/loops.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/control-flow-basics/loops/for.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/control-flow-basics/loops/loop.md (Copyright 2024 Google LLC, CC-BY-4.0)
+    src/control-flow-basics/break-continue.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/control-flow-basics/break-continue/labels.md (Copyright 2024 Google LLC, CC-BY-4.0)
+  01-basics/06-functions-and-collatz
+    src/control-flow-basics/functions.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/control-flow-basics/macros.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/control-flow-basics/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
+    src/control-flow-basics/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
 
 Test fixtures
 -------------

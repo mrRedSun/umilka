@@ -144,7 +144,7 @@ Before a lesson is written, check the licence header of every upstream page it u
 | 2 | Types and values (sample) | `types-and-values/{hello-world,variables,values}` | E X E X E Q | 18 | Built, see `courses/`. X: print two lines; fix an assignment to an immutable variable (A). |
 | 3 | Arithmetic, inference and Fibonacci (sample) | `types-and-values/{arithmetic,inference,exercise,solution}` | E X E X G Q | 30 | Built. X: widen a type that overflows; give one variable one type (A). G: Fibonacci. Q: choose the fix for a `fib` that overflows. |
 | 4 | Blocks, if and match | `control-flow-basics/{blocks-and-scopes,if,match}` | E X E X E X Q | 22 | X: predict and fix shadowing in a block; complete `abs` using `if` as an expression; turn the number-to-word `match` into a function (A). |
-| 5 | Loops | `control-flow-basics/{loops,loops/for,loops/loop,break-continue,break-continue/labels}` | E X E X E X Q | 22 | X: sum `1..=n` with `for`; `loop` returning a value with `break`; labelled `break` out of a nested search (A). The infinite `loop` example shows the 5 s limit on purpose. |
+| 5 | Loops | `control-flow-basics/{loops,loops/for,loops/loop,break-continue,break-continue/labels}` | E X E X E X Q | 22 | X: sum `1..=n` with `for`; `loop` returning a value with `break`; labelled `break` out of a nested search (A). A tip has the learner run `loop {}` to see the 5 s limit on purpose: an example that never ends could not pass `content verify`. |
 | 6 | Functions and the Collatz sequence | `control-flow-basics/{functions,macros,exercise,solution}` | E X E X G | 28 | X: write `square` from scratch; replace the `todo!()` in `fizzbuzz` and inspect with `dbg!` (stderr tab) (A, `macros`). G: Collatz. |
 
 ### Module 2: Compound types and references (Day 1 afternoon)

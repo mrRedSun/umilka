@@ -1,0 +1,57 @@
+id: rust-and-this-page-quiz
+kind: quiz
+title: Rust, and running it here
+questions:
+  - id: what-works-here
+    type: single-choice
+    prompt: >-
+      Programs here run in your browser, and cannot read the keyboard, files or the network. Which
+      of these programs shows all of its output when you press **Run**?
+    options:
+      - id: a
+        text: One that reads its numbers from a file, `data.txt`, and adds them up
+        feedback: A program here cannot open a file, so it has no numbers to add.
+      - id: b
+        text: One that works out the squares of 1 to 20 and prints them
+      - id: c
+        text: One that asks for your name and then greets you
+        feedback: A program here cannot read the keyboard, so it never gets a name.
+    answer: b
+    explanation: |
+      A program here gets nothing from outside: everything it prints has to come from its own
+      code. One that computes and prints works; one that waits for a file or for you does not.
+  - id: uninitialized-read
+    type: does-it-compile
+    prompt: "`let total: i32;` names a variable without giving it a value. Does this program compile?"
+    code: |
+      # // Original to this course.
+      fn main() {
+          let total: i32;
+          println!("{total}");
+      }
+    answer: false
+    explanation: |
+      Rust checks, before the program runs, that a variable has a value wherever it is read.
+      Here `total` never gets one, so the compiler refuses the program and says so. Reading memory
+      that was never set is one of the bugs Rust rules out at compile time.
+  - id: stopped-by-output
+    type: single-choice
+    prompt: >-
+      Each Run here may print 64 KiB, which is 65,536 bytes. A program prints the squares of 1 to
+      1,000,000, one to a line, and the page says it was stopped at the output limit. Which change
+      lets it finish and still tell you what it worked out?
+    options:
+      - id: a
+        text: Print only their total, or the last few squares, instead of every line
+      - id: b
+        text: Press **Run** again
+        feedback: The same program prints the same lines, and meets the same limit.
+      - id: c
+        text: Store the squares in a smaller integer type, so that each line is shorter
+        feedback: >-
+          A line holds the digits of the number whatever its type, and a million lines are far
+          past 65,536 bytes.
+    answer: a
+    explanation: |
+      A million lines of a few bytes each are many times 65,536 bytes. A program that prints a
+      summary instead of every value stays under the limit, and you still see the result.

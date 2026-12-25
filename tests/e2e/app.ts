@@ -10,8 +10,15 @@ import { type Browser, type BrowserContextOptions, chromium, type Page } from "p
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest"
 import { type App, startApp } from "../../tools/dev-stack.ts"
 
-/** In this checkout, so two of them can be tested at once. */
+/** In this checkout, so two of them can be tested at once. The whole course, as built. */
+export const fullCatalogDir = join(import.meta.dirname, "../../data/e2e-catalog-full")
+/**
+ * The course with only its two sample lessons, which the tests of the app are written against. A new
+ * lesson changes no count, title or order these tests see; the walk through every step uses the whole one.
+ */
 export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
+/** The lessons that `catalogDir` keeps, in course order. */
+export const sampleLessons = ["types-and-values", "arithmetic-and-fibonacci"] as const
 
 export const freePort = () =>
   new Promise<number>((resolve, reject) => {

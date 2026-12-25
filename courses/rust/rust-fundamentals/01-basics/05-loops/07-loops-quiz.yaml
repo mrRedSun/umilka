@@ -1,0 +1,77 @@
+id: loops-quiz
+kind: quiz
+title: Loops
+questions:
+  - id: half-open-range
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let mut total = 0;
+          for x in 1..5 {
+              total += x;
+          }
+          println!("{total}");
+      }
+    options:
+      - id: a
+        text: "15"
+        feedback: "`1..5` stops before 5. `1..=5` would include it."
+      - id: b
+        text: "10"
+      - id: c
+        text: "14"
+        feedback: The range starts at 1 and includes it.
+    answer: b
+    explanation: "`1..5` is 1, 2, 3 and 4, which add up to 10."
+  - id: while-with-value
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Copyright 2023 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/control-flow-basics/break-continue.md): a `while`
+      # // loop that tries to break with a value.
+      fn main() {
+          let mut i = 0;
+          let found = while i < 10 {
+              i += 1;
+              if i == 7 {
+                  break i;
+              }
+          };
+          println!("{found:?}");
+      }
+    answer: false
+    explanation: |
+      Only `loop` can `break` with a value. A `while` loop can also end because its condition
+      fails, and then there would be no value, so the compiler refuses `break i` here.
+  - id: break-value
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let mut i = 1;
+          let n = loop {
+              i *= 3;
+              if i > 20 {
+                  break i - 1;
+              }
+          };
+          println!("{n}");
+      }
+    options:
+      - id: a
+        text: "26"
+      - id: b
+        text: "27"
+        feedback: The loop's value is what comes after `break`, worked out at that moment.
+      - id: c
+        text: "8"
+        feedback: The `if` is checked after `i *= 3`, so the loop goes on past 9.
+    answer: a
+    explanation: |
+      `i` becomes 3, 9 and then 27, the first value past 20. `break i - 1` leaves the loop with 26,
+      and that is the value of the whole `loop`, which `n` takes.
