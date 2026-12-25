@@ -46,8 +46,7 @@ describe("the whole course", () => {
       await page.locator(`[aria-current][href*="step=${id}"]`).first().waitFor()
       done.push(id)
       if (isExercise(id)) {
-        await page.locator(".cm-content").first().waitFor()
-        await tabTo(page, /^main\.rs\|/)
+        await expect.poll(() => focused(page)).toMatch(/^main\.rs\|/)
         await page.keyboard.press("ControlOrMeta+a")
         await page.keyboard.press("Delete")
         await page.keyboard.insertText(right[id])

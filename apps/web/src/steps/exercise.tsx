@@ -236,6 +236,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
                 file={{ path: active, source: snapshot.files[active] ?? "", hidden: [] }}
                 session={desk?.session ?? placeholder}
                 readOnly={view.readonly.includes(active)}
+                startOf={desk === null ? undefined : view.title}
                 label={active}
                 diagnostics={diagnostics}
                 revision={snapshot.replaced}
