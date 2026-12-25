@@ -4,8 +4,10 @@ kind: explainer
 title: Generic data types and traits
 ---
 
-Structs can be generic too. Here is the logger from the last lesson, with the filter generic over
-the logger inside it:
+Structs can be generic too. Here is a logger like the one from the last lesson, in upstream's
+version, whose `log` takes `&self` and prints; the filter is now generic over the logger inside it.
+With the last lesson's `&mut self` trait the generic filter works the same way, with `&mut self`
+in its `log` too.
 
 ```rust,editable
 # // Copyright 2023 Google LLC

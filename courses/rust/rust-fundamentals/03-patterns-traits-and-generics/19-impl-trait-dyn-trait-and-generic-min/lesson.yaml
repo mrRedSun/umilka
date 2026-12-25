@@ -14,17 +14,17 @@ adaptedFrom:
   - path: src/generics/dyn-trait.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
-    steps: [dyn-trait, generics-quiz]
+    steps: [dyn-trait]
     changes: >-
       Instructor notes became prose, with the sizes of the pointers on wasm32 and an example that
-      prints them; the trait object behind a pointer became a quiz question.
+      prints them.
   - path: src/generics/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [generic-min]
     changes: >-
-      The tests became checks, with a `main` in their place; the `use` of `Ordering` moved to a
-      hint.
+      The tests became checks, with a `main` in their place; the `use` of `Ordering` moved to
+      the instructions.
   - path: src/generics/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
@@ -35,5 +35,5 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [generics-quiz]
     changes: Returning `left + right` from `pick`, from the instructor notes, became a quiz question.
-# Original to this course: countdown-iterator, total-area, and the second and third questions of
+# Original to this course: evens-iterator, total-area, and the second and third questions of
 # generics-quiz.

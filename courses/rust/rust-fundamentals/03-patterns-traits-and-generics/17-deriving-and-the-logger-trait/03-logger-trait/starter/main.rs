@@ -1,8 +1,20 @@
-// Copyright 2023 Google LLC
+// Copyright 2024 Google LLC
 // SPDX-License-Identifier: Apache-2.0
-// Modified from Comprehensive Rust (src/methods-and-traits/exercise.md): the stub on the page, with
-// its mdbook include directives expanded; `MemoryLogger` keeps messages in a `Vec<String>` in place
-// of `StderrLogger`, `log` takes `&mut self`, and `main` prints what was kept.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//      http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+// Modified from Comprehensive Rust (src/methods-and-traits/exercise.rs): the setup and main of the
+// exercise; `MemoryLogger` keeps messages in a `Vec<String>` in place of `StderrLogger`, `log`
+// takes `&mut self`, and `main` prints what was kept.
 
 trait Logger {
     /// Log a message at the given verbosity level.

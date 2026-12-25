@@ -287,14 +287,6 @@ export const right = {
     '    println!("{:?}", eval(op(Operation::Div, Value(1), Value(0))));',
     "}",
   ),
-  "rectangle-area": lines(
-    "struct Rectangle { width: u32, height: u32 }",
-    "impl Rectangle {",
-    "    fn area(&self) -> u32 { self.width * self.height }",
-    "    fn is_square(&self) -> bool { self.width == self.height }",
-    "}",
-    'fn main() { let r = Rectangle { width: 3, height: 5 }; println!("area: {}, square: {}", r.area(), r.is_square()); }',
-  ),
   "cat-is-a-pet": lines(
     "trait Pet {",
     "    fn talk(&self) -> String;",
@@ -350,20 +342,6 @@ export const right = {
     'fn twice<T: Clone + std::fmt::Debug>(a: T) -> String { let copy = a.clone(); format!("{a:?} and {copy:?}") }',
     'fn main() { println!("{}", twice(7)); println!("{}", twice("hi")); }',
   ),
-  "generic-pair": lines(
-    "struct Pair<T> { first: T, second: T }",
-    "impl<T: PartialOrd> Pair<T> {",
-    "    fn larger(&self) -> &T { if self.second > self.first { &self.second } else { &self.first } }",
-    "}",
-    "fn main() {",
-    "    let (numbers, letters) = (Pair { first: 3, second: 9 }, Pair { first: 'z', second: 'a' });",
-    '    println!("{} {}", numbers.larger(), letters.larger());',
-    "}",
-  ),
-  "countdown-iterator": lines(
-    "fn countdown(from: u32) -> impl Iterator<Item = u32> { (1..=from).rev() }",
-    'fn main() { for n in countdown(3) { println!("{n}"); } println!("liftoff"); }',
-  ),
   "total-area": lines(
     "trait Shape { fn area(&self) -> u32; }",
     "struct Square(u32);",
@@ -380,6 +358,28 @@ export const right = {
     "use std::cmp::Ordering;",
     "fn min<T: Ord>(l: T, r: T) -> T { match l.cmp(&r) { Ordering::Greater => r, _ => l } }",
     'fn main() { println!("{} {} {}", min(0, 10), min(\'7\', \'1\'), min("hello", "goodbye")); }',
+  ),
+  "temperature-methods": lines(
+    "struct Temperature { celsius: f64 }",
+    "impl Temperature {",
+    "    fn fahrenheit(&self) -> f64 { self.celsius * 9.0 / 5.0 + 32.0 }",
+    "    fn is_freezing(&self) -> bool { self.celsius <= 0.0 }",
+    "}",
+    'fn main() { let t = Temperature { celsius: 25.0 }; println!("{}°F, freezing: {}", t.fahrenheit(), t.is_freezing()); }',
+  ),
+  "generic-bounds": lines(
+    "struct Bounds<T> { low: T, high: T }",
+    "impl<T: PartialOrd> Bounds<T> {",
+    "    fn contains(&self, value: &T) -> bool { *value >= self.low && *value <= self.high }",
+    "}",
+    "fn main() {",
+    "    let (ages, letters) = (Bounds { low: 18, high: 65 }, Bounds { low: 'a', high: 'f' });",
+    "    println!(\"{} {}\", ages.contains(&30), letters.contains(&'z'));",
+    "}",
+  ),
+  "evens-iterator": lines(
+    "fn evens_below(limit: u32) -> impl Iterator<Item = u32> { (0..limit).step_by(2) }",
+    'fn main() { for n in evens_below(7) { println!("{n}"); } println!("done"); }',
   ),
 }
 
