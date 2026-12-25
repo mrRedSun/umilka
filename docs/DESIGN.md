@@ -871,6 +871,8 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   takes no clicks, and the new page has the focus on its heading before it has finished fading
   (`lib/page-start.ts`). An exercise goes on from there into its code, see "The lesson". There is none between the steps of a lesson: the learner is at work there, and an
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
+  A page change asked for before React has taken over the page from the server loads at once and takes its
+  place right after that (`lib/hydration.tsx`).
 
 ### The lesson
 
