@@ -1,0 +1,62 @@
+---
+id: if-let-and-while-let
+kind: explainer
+title: if let and while let
+---
+
+Rust has a few control-flow constructs that use patterns: `if let`, `while let` and `let else`.
+
+They are most often used with `Option<T>`, a standard enum with two variants: `Some(value)` when
+there is a value, and `None` when there is not. `text.find(' ')` in lesson 10 returned one. Its
+relative `Result<T, E>` is `Ok(value)` or `Err(error)`.
+
+The [`if let` expression](https://doc.rust-lang.org/reference/expressions/if-expr.html#if-let-expressions)
+runs code only when a value matches a pattern:
+
+```rust,editable
+# // Copyright 2025 Google LLC
+# // SPDX-License-Identifier: Apache-2.0
+# // Modified from Comprehensive Rust (src/pattern-matching/let-control-flow/if-let.md): the
+# // duration is printed instead of slept, since programs here cannot sleep.
+#
+use std::time::Duration;
+
+fn sleep_for(secs: f32) {
+    let result = Duration::try_from_secs_f32(secs);
+
+    if let Ok(duration) = result {
+        println!("would sleep for {duration:?}");
+    }
+}
+
+fn main() {
+    sleep_for(-10.0);
+    sleep_for(0.8);
+}
+```
+
+Unlike `match`, `if let` need not cover every case, which makes it shorter when only one case
+matters. It has no `if` guard like a `match` arm, but `&&` can join more conditions to it, as in
+`if let Ok(d) = result && d.as_millis() > 500`. With an `else` it becomes an expression with a
+value.
+
+Like `if let`, [`while let`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#predicate-pattern-loops)
+tests a value against a pattern, again and again:
+
+```rust,editable
+# // Copyright 2025 Google LLC
+# // SPDX-License-Identifier: Apache-2.0
+# // Unmodified from Comprehensive Rust (src/pattern-matching/let-control-flow/while-let.md).
+#
+fn main() {
+    let mut name = String::from("Comprehensive Rust 🦀");
+    while let Some(c) = name.pop() {
+        dbg!(c);
+    }
+    // (There are more efficient ways to reverse a string!)
+}
+```
+
+[`String::pop`](https://doc.rust-lang.org/stable/std/string/struct.String.html#method.pop) returns
+`Some(c)` until the string is empty, and then `None`, which ends the loop. It does the same as a
+`loop` with an `if let` that breaks when there is no value.

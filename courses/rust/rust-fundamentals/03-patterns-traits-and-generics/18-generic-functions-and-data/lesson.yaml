@@ -1,0 +1,33 @@
+id: generic-functions-and-data
+title: Generic functions and data
+minutes: 20
+objectives:
+  - Write a function that works for many types, with a type parameter
+  - Require what a type must be able to do with trait bounds
+  - Make structs, `impl` blocks and traits generic
+adaptedFrom:
+  - path: src/generics/generic-functions.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [generic-functions, generic-pick]
+    changes: >-
+      Instructor notes on inference, monomorphization and C++ templates became prose; the two
+      hand-written versions of `pick` from the notes became an exercise.
+  - path: src/generics/trait-bounds.md
+    copyright: Copyright 2022 Google LLC
+    license: CC-BY-4.0
+    steps: [trait-bounds, missing-bound]
+    changes: >-
+      Instructor notes on `+` and `where` became prose; `duplicate` without its bound became an
+      exercise that needs two bounds.
+  - path: src/generics/generic-data.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [generic-data-and-traits]
+    changes: Merged with generic traits into one step; instructor notes became prose.
+  - path: src/generics/generic-traits.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [generic-data-and-traits]
+    changes: Merged with generic data types into one step; the definition of `From` became prose.
+# Original to this course: generic-bounds.

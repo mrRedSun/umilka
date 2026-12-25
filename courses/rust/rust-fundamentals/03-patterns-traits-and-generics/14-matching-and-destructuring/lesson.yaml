@@ -1,0 +1,32 @@
+id: matching-and-destructuring
+title: Matching and destructuring
+minutes: 22
+objectives:
+  - Match values against patterns with `|`, ranges and guards
+  - Take structs and enums apart in a pattern
+  - Ignore parts of a value with `_` and `..`
+adaptedFrom:
+  - path: src/pattern-matching/infallible.md
+    copyright: Copyright 2025 Google LLC
+    license: CC-BY-4.0
+    steps: [patterns-and-match]
+    changes: Merged with "Matching values" into one step; instructor notes became prose.
+  - path: src/pattern-matching/match.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [patterns-and-match, matching-quiz]
+    changes: >-
+      Instructor notes on pattern syntax and guards became prose; the input example and the
+      variable that shadows instead of comparing became quiz questions.
+  - path: src/pattern-matching/destructuring-structs.md
+    copyright: Copyright 2022 Google LLC
+    license: CC-BY-4.0
+    steps: [destructuring-structs]
+    changes: Instructor notes became prose, with match ergonomics as a details block.
+  - path: src/pattern-matching/destructuring-enums.md
+    copyright: Copyright 2022 Google LLC
+    license: CC-BY-4.0
+    steps: [destructuring-enums, matching-quiz]
+    changes: >-
+      Instructor notes became prose; a match that misses a variant became a quiz question.
+# Original to this course: sign-of-a-number, manhattan-distance and shape-area.

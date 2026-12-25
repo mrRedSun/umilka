@@ -1,6 +1,6 @@
 {
   "course": "rust-fundamentals",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "steps": {
     "absolute-value": {
       "kind": "exercise",
@@ -57,6 +57,11 @@
       "fingerprint": "53da5993496a8b4c99a9bcfb9c60ee37784e4e21d868820c449f8a73daba8d5f",
       "status": "active"
     },
+    "cat-is-a-pet": {
+      "kind": "exercise",
+      "fingerprint": "d5208b90014655a70109c9bbefc72b35db90f3fca17833f64d1c8ffce4854a3d",
+      "status": "active"
+    },
     "change-the-greeting": {
       "kind": "exercise",
       "fingerprint": "ed4c3f960143ba18d838e521a7d691b2acf04372d0108c1ab702164bca95c079",
@@ -67,7 +72,37 @@
       "fingerprint": "0538e464890cb9bfbfce63353085ee419b65e778ec4ab6da34f63d329ac3ce90",
       "status": "active"
     },
+    "derive-to-compare": {
+      "kind": "exercise",
+      "fingerprint": "32a4f7555d4245e207fd5a06bba65e6a94f12c22105ad16c2152952f0a5bd0da",
+      "status": "active"
+    },
+    "deriving": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "deriving-quiz": {
+      "kind": "quiz",
+      "fingerprint": "dbbf446f02ff80c3c346aa1b34e4959125bdcbb93113d389cafed0f172f13c17",
+      "status": "active"
+    },
     "destructuring": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "destructuring-enums": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "destructuring-structs": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "dyn-trait": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
@@ -82,9 +117,19 @@
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
+    "evens-iterator": {
+      "kind": "exercise",
+      "fingerprint": "14b888af1e9710ae066e06cf8b45ba268af7e645cd932c2cc30f533d3ba268b5",
+      "status": "active"
+    },
     "exclusive-references": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "expression-evaluation": {
+      "kind": "exercise",
+      "fingerprint": "9356a8ba8293a57e7b27c7d5b7ec56bb0fdd1b7a4578da785a6bc4b9f7b9bb6d",
       "status": "active"
     },
     "fibonacci": {
@@ -112,6 +157,36 @@
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
+    "generic-bounds": {
+      "kind": "exercise",
+      "fingerprint": "7ec71d47cece2d6f5d70d725320c24bee85469627cc2262618aee39d7bf49eee",
+      "status": "active"
+    },
+    "generic-data-and-traits": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "generic-functions": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "generic-min": {
+      "kind": "exercise",
+      "fingerprint": "04bbf337e2e45f642fd023aa762d631bc868d721e2e5a522713210188889429f",
+      "status": "active"
+    },
+    "generic-pick": {
+      "kind": "exercise",
+      "fingerprint": "53b949aacd5f52c17e62dd549c18316c38318a736303e985f2ea223a97cecd70",
+      "status": "active"
+    },
+    "generics-quiz": {
+      "kind": "quiz",
+      "fingerprint": "76502873afe848e1ca4d2fe0eb4c5dddc4ae0e3df3d6f824fe0f77dbed5641d6",
+      "status": "active"
+    },
     "geometry": {
       "kind": "exercise",
       "fingerprint": "c9b672de60917339cf470cdad73d361a23347a9f16a335e344b6f9afeab0a193",
@@ -122,12 +197,27 @@
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
+    "hex-with-let-else": {
+      "kind": "exercise",
+      "fingerprint": "ad37dfb26efe147fc247e53abd176d97463e8e5dc25444e0bf85ecf73a2d9fe0",
+      "status": "active"
+    },
     "how-code-runs-here": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
     "if-expressions": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "if-let-and-while-let": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "impl-trait": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
@@ -145,6 +235,16 @@
     "labels": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "let-else": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "logger-trait": {
+      "kind": "exercise",
+      "fingerprint": "40efaf86aa9fa9300e1fdca484b26aa77047ad53d4f9e269791d4be8236b7030",
       "status": "active"
     },
     "loop-break-continue": {
@@ -167,14 +267,39 @@
       "fingerprint": "8803dbb640b6661217f88d1e8558e088aeb2ecbbbd99ba055ffd4f9fc26f105c",
       "status": "active"
     },
+    "manhattan-distance": {
+      "kind": "exercise",
+      "fingerprint": "fb7b395252e3a6ad3b079943c199b7069378f892ef46a2384f849d2e8d5ffbb0",
+      "status": "active"
+    },
     "match-expressions": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
+    "matching-quiz": {
+      "kind": "quiz",
+      "fingerprint": "3ba92fa19c13dcf83d4a3fae0f7abea05990101c11712120f2c6a0fdd7413317",
+      "status": "active"
+    },
+    "meters-per-second": {
+      "kind": "exercise",
+      "fingerprint": "be2f62d4892b75291605ad9d4621ac75981866048bef893b97a698c4985db8f6",
+      "status": "active"
+    },
     "meters-squared": {
       "kind": "exercise",
       "fingerprint": "e549d3301646cc535c4a277b5f8e1f89199dd3cab70f8b4613aa279062b4a87d",
+      "status": "active"
+    },
+    "methods": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "methods-and-traits-quiz": {
+      "kind": "quiz",
+      "fingerprint": "e8a830e0685529ba1d95a3f686d2d13d7fd3ecdc23585ccba57edbab6aa0d863",
       "status": "active"
     },
     "middle-slice": {
@@ -185,6 +310,11 @@
     "min-and-max": {
       "kind": "exercise",
       "fingerprint": "c57bde22a31c8c918bac001cfb76628fbd41341f0b543e8c22ccc48358886b13",
+      "status": "active"
+    },
+    "missing-bound": {
+      "kind": "exercise",
+      "fingerprint": "92c0ca96d31066a1c7100cb9d8ac3295a44128a27ad28710c315551d754c6353",
       "status": "active"
     },
     "named-constants": {
@@ -222,6 +352,11 @@
       "fingerprint": "88e30c0e5a0765eb23a5a75aae904c6df0e1424ed36e65a097baa31f657a40eb",
       "status": "active"
     },
+    "patterns-and-match": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
     "power-at-least": {
       "kind": "exercise",
       "fingerprint": "116d27bf431dc7ba20e8c4af5d38a870e085a39e48d25b426a48c4ea825f41d3",
@@ -235,6 +370,11 @@
     "references-quiz": {
       "kind": "quiz",
       "fingerprint": "75f57b2af69f500a34559b0e166b96862a1cbec32561439b50e746353f440c58",
+      "status": "active"
+    },
+    "report-if-found": {
+      "kind": "exercise",
+      "fingerprint": "b644e1c06de5a18e471dc3d8da4824af24c6044fb07dff972fe17ac871c71080",
       "status": "active"
     },
     "rust-and-this-page-quiz": {
@@ -252,9 +392,19 @@
       "fingerprint": "f6f909dac23faecbcb87969fe5b4af2bef9baaf381c7adde07950bea86aba7aa",
       "status": "active"
     },
+    "shape-area": {
+      "kind": "exercise",
+      "fingerprint": "4016cc3c4c6c490c15ccea2d3844d1f0115474754519b3425472c3bc69b924ce",
+      "status": "active"
+    },
     "shared-references": {
       "kind": "explainer",
       "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "sign-of-a-number": {
+      "kind": "exercise",
+      "fingerprint": "02a4056b3f172418b7abe1d8b3f8a54ccdb73c16c938306e71da5de7220e8b1a",
       "status": "active"
     },
     "slices": {
@@ -292,14 +442,39 @@
       "fingerprint": "ff0225111952b83610850047fbdd6bca5907eed3b2d4ef040dc56dc36b068e82",
       "status": "active"
     },
+    "supertraits-and-associated-types": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "temperature-methods": {
+      "kind": "exercise",
+      "fingerprint": "6ddf037ce8331067ad2a1601ec919bdd70d55fa9ffe2f4619b69945142a1adc0",
+      "status": "active"
+    },
     "through-a-shared-reference": {
       "kind": "exercise",
       "fingerprint": "578d44df2f79c7fd883e17e3ffeb45e10e9c0aa4a0691f1dfd224c5f0a1532ef",
       "status": "active"
     },
+    "total-area": {
+      "kind": "exercise",
+      "fingerprint": "a47c785471ae101bec51633077dfae6ab76f4322a3c68ee09de6af98f59a1b2c",
+      "status": "active"
+    },
     "traffic-light": {
       "kind": "exercise",
       "fingerprint": "d0b307f73f91903ee738413f6b1f1ac7acd783a6870657498035104b9956edab",
+      "status": "active"
+    },
+    "trait-bounds": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
+      "status": "active"
+    },
+    "traits": {
+      "kind": "explainer",
+      "fingerprint": "b666678d99bd2a0d2e6ddbeca07585624a88b51467115724ad75a25a0638e8a3",
       "status": "active"
     },
     "transpose": {

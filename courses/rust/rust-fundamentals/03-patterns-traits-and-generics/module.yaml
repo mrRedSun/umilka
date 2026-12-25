@@ -1,0 +1,3 @@
+id: patterns-traits-and-generics
+title: Patterns, traits and generics
+summary: Matching on the shape of values, methods and traits on your own types, and code that works for many types.
