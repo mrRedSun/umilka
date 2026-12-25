@@ -49,15 +49,22 @@ const filesHere = {
   "compiler/seccomp.json": "seccomp.json",
 }
 
-/** With `oneMachine` the app has its compile worker next to it, and otherwise the one of setup.ts. */
-export const makeStack = ({ oneMachine = false } = {}) => {
+/**
+ * With `oneMachine` the app has its compile worker next to it, and otherwise the one of setup.ts. `from` is the
+ * `deploy` directory with the files of the version that runs.
+ */
+export const makeStack = ({ oneMachine = false, from = deploy } = {}) => {
   const { images, tls, network, tokens, issuer, compiler } = inject("surroundings")
   const project = `umilka-deploy-test-${randomBytes(4).toString("hex")}`
   const directory = mkdtempSync(join(tmpdir(), `${project}-`))
   const files = { "app/compose.yaml": "compose.yaml", "app/.env.example": ".env.example" }
-  for (const [from, to] of Object.entries({ ...files, ...(oneMachine ? filesHere : {}) })) {
-    cpSync(join(deploy, from), join(directory, to))
+  /** Puts the files of a release into the directory, over those that are there. */
+  const take = (release: string) => {
+    for (const [source, to] of Object.entries({ ...files, ...(oneMachine ? filesHere : {}) })) {
+      cpSync(join(release, source), join(directory, to))
+    }
   }
+  take(from)
   /** Puts the CA whose compile service the app takes where compose.yaml expects it. */
   const pin = (ca: string) => cpSync(ca, join(directory, "compiler-ca.pem"))
   if (!oneMachine) pin(join(compiler.directory, "ca/ca.pem"))
@@ -105,6 +112,17 @@ export const makeStack = ({ oneMachine = false } = {}) => {
     writeFileSync(join(directory, ".env"), text, { mode: 0o600 })
   }
   configure()
+  /** Another APP_IMAGE line in the .env that is there, as at an upgrade: .env.example is not read again. */
+  const setImage = (image: string) => {
+    const file = join(directory, ".env")
+    const text = readFileSync(file, "utf8")
+    const line = /^APP_IMAGE=.*$/m
+    if (!line.test(text)) throw new Error(".env has no APP_IMAGE line")
+    writeFileSync(
+      file,
+      text.replace(line, () => `APP_IMAGE='${image}'`),
+    )
+  }
 
   // In the directory, as an operator does: Compose looks for the files of COMPOSE_FILE where it is started.
   const compose = (...args: ReadonlyArray<string>) =>
@@ -121,6 +139,8 @@ export const makeStack = ({ oneMachine = false } = {}) => {
     project,
     directory,
     configure,
+    take,
+    setImage,
     pin,
     compose,
     /** Starts what .env names. Returns once a browser can use it, and says why when it never is healthy. */
