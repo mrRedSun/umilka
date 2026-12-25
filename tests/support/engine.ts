@@ -12,6 +12,9 @@ const parse = (name: string): Engine => {
 
 export const engine = parse(process.env.TEST_BROWSER || "chromium")
 
+/** In px. Firefox and WebKit lay out on a finer or coarser grid than the boxes are read on. */
+export const rounding = engine === "chromium" ? 0 : 0.01
+
 /**
  * What another engine prints of a page with nothing wrong on it, and Chromium has no such line for. Only
  * these sentences are let through: any other warning still fails a test.

@@ -1,6 +1,7 @@
 /** What a page has to keep to at every size: nothing beside the window, and no empty lower part. */
 import type { Page } from "playwright"
 import { expect } from "vitest"
+import { rounding } from "../support/engine.ts"
 import { accessibilityProblems, problems } from "./axe.ts"
 
 export const sizes = [
@@ -24,7 +25,7 @@ export const expectToFit = async (page: Page): Promise<void> => {
 
 /** Everything in the page that is outside the window or its card, and lines that are too long to read. */
 export const badlySet = (page: Page) =>
-  page.evaluate(() => {
+  page.evaluate((spare) => {
     const { scrollWidth, offsetWidth } = document.documentElement
     const found = scrollWidth > offsetWidth ? ["the page scrolls sideways"] : []
     for (const part of document.querySelectorAll(
@@ -36,8 +37,8 @@ export const badlySet = (page: Page) =>
         left: 0,
         right: offsetWidth,
       }
-      const isOut = left < room.left || right > room.right
-      const isBelow = room instanceof DOMRect && (top < room.top || bottom > room.bottom)
+      const isOut = left < room.left - spare || right > room.right + spare
+      const isBelow = room instanceof DOMRect && (top < room.top - spare || bottom > room.bottom + spare)
       if (isOut || isBelow || part.scrollWidth > Math.ceil(width) + 1) found.push(`cut off: ${part.textContent}`)
     }
     for (const text of document.querySelectorAll("main .prose p")) {
@@ -47,7 +48,7 @@ export const badlySet = (page: Page) =>
       if (lines > 1 && (text.textContent?.length ?? 0) / lines > 80) found.push(`long lines: ${text.textContent}`)
     }
     return found
-  })
+  }, rounding)
 
 /** What the primary buttons in sight say. A screen has one at most. */
 export const mainButtons = (page: Page): Promise<ReadonlyArray<string>> =>

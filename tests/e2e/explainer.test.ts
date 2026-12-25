@@ -1,7 +1,7 @@
 /** An explainer in the frame of a lesson: the text, its examples beside it, and the thread between the two. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { engine } from "../support/engine.ts"
+import { rounding } from "../support/engine.ts"
 import { press } from "../support/vim-keys.ts"
 import { openStep, setVim, step, useApp, type VisitOptions } from "./app.ts"
 import { boxOf, overflow } from "./boxes.ts"
@@ -11,8 +11,6 @@ const app = useApp()
 const one = step("values", "variables")
 const several = step("arithmetic", "arithmetic")
 const none = step("values", "values")
-/** Firefox and WebKit lay out on a finer or coarser grid than the boxes are read on. */
-const rounding = engine === "chromium" ? 0 : 0.01
 
 const explainer = (page: Page) => {
   const example = (name: string) => page.getByRole("region", { name, exact: true })
