@@ -185,6 +185,11 @@ describe("in the editor", () => {
           await page.keyboard.press(combination === next ? back : next)
           await ready()
           expect(await code(), `${name}, ${combination}`).toBe(before)
+          // Vim is back in normal mode, with no `:` or `/` line left open.
+          if (vim) {
+            expect(await page.locator(".cm-vimMode-name").first().innerText()).toBe("-- NORMAL --")
+            expect(await page.locator(".cm-vimStatus input").count()).toBe(0)
+          }
         }
       }
       // Nothing was typed, so nothing was saved as the learner's own.
@@ -204,7 +209,7 @@ describe("a quiz with several questions", () => {
     for (const [index, options] of answers["values-quiz"].entries()) {
       await expect.poll(() => question(page).innerText()).toBe(`Question ${index + 1} of 3`)
       const onward = page.getByRole("button", { name: "Next question" })
-      const bar = page.getByRole("button", { name: index < 2 ? "Next" : "Go to step 1", exact: true })
+      const bar = page.getByRole("button", { name: "Next", exact: true })
       expect(await bar.getAttribute("aria-keyshortcuts")).toBe(next)
       await answer(page, options)
       if (index === 2) break
