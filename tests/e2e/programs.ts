@@ -343,8 +343,8 @@ export const right = {
     "}",
   ),
   "generic-pick": lines(
-    "fn pick<T>(cond: bool, left: T, right: T) -> T { if cond { left } else { right } }",
-    "fn main() { println!(\"{} {}\", pick(true, 222, 333), pick(false, 'L', 'R')); }",
+    "fn advance<T>(queue: (T, T, T)) -> (T, T, T) { (queue.1, queue.2, queue.0) }",
+    "fn main() { println!(\"{:?} {:?}\", advance((1, 2, 3)), advance(('a', 'b', 'c'))); }",
   ),
   "missing-bound": lines(
     'fn twice<T: Clone + std::fmt::Debug>(a: T) -> String { let copy = a.clone(); format!("{a:?} and {copy:?}") }',

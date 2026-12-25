@@ -1,6 +1,9 @@
-`pick_i32` and `pick_char` are the same function twice, for two types. Replace both with one generic
-function, `pick`, and call it in `main`. The program should still print:
+Three things stand in a queue. When the queue advances, the first one goes to the back and the others
+move up. `advance_numbers` and `advance_letters` both do that, each for one type.
+
+Replace them with one generic function, `advance`, and call it in `main`. The program should
+still print:
 
 ```text
-222 R
+(2, 3, 1) ('b', 'c', 'a')
 ```

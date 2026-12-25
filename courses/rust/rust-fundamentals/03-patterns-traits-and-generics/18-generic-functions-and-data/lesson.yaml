@@ -9,10 +9,10 @@ adaptedFrom:
   - path: src/generics/generic-functions.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
-    steps: [generic-functions, generic-pick]
+    steps: [generic-functions]
     changes: >-
-      Instructor notes on inference, and on one version of the code for each type, became prose; the two
-      hand-written versions of `pick` from the notes became an exercise.
+      Instructor notes on inference, and on one version of the code for each type, became prose; the
+      example says "a character" where it picks one.
   - path: src/generics/trait-bounds.md
     copyright: Copyright 2022 Google LLC
     license: CC-BY-4.0
@@ -32,4 +32,4 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [generic-data-and-traits]
     changes: Merged with generic data types into one step; the definition of `From` became prose.
-# Original to this course: generic-pair.
+# Original to this course: generic-pick and generic-pair.
