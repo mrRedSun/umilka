@@ -18,6 +18,8 @@ const pc = {
   vim: [
     ["Ctrl+Enter", "Run, in every mode"],
     ["Ctrl+Shift+Enter", "Check, in an exercise"],
+    ["Alt+Enter", "Next step, or the next question of a quiz, in every mode"],
+    ["Alt+Shift+Enter", "The step before, in every mode"],
     ["Ctrl+K", "Search lessons and actions, in normal mode"],
     ["Esc Esc Tab", "Leave the editor, from insert mode"],
     [":w", "Save now, in an exercise. Your code is also saved as you type."],
@@ -31,6 +33,8 @@ const pc = {
   standard: [
     ["Ctrl+Enter", "Run"],
     ["Ctrl+Shift+Enter", "Check, in an exercise"],
+    ["Alt+Enter", "Next step, or the next question of a quiz"],
+    ["Alt+Shift+Enter", "The step before"],
     ["Ctrl+K", "Search lessons and actions"],
     ["Esc Tab", "Leave the editor"],
     ["Ctrl+F", "Search"],
@@ -41,6 +45,8 @@ const mac: typeof pc = {
   vim: [
     ["⌘ Enter", "Run, in every mode"],
     ["⇧ ⌘ Enter", "Check, in an exercise"],
+    ["⌥ Enter", "Next step, or the next question of a quiz, in every mode"],
+    ["⌥ ⇧ Enter", "The step before, in every mode"],
     ["⌘ K", "Search lessons and actions"],
     ["Esc Esc Tab", "Leave the editor, from insert mode"],
     [":w", "Save now, in an exercise. Your code is also saved as you type."],
@@ -54,6 +60,8 @@ const mac: typeof pc = {
   standard: [
     ["⌘ Enter", "Run"],
     ["⇧ ⌘ Enter", "Check, in an exercise"],
+    ["⌥ Enter", "Next step, or the next question of a quiz"],
+    ["⌥ ⇧ Enter", "The step before"],
     ["⌘ K", "Search lessons and actions"],
     ["Esc Tab", "Leave the editor"],
     ["⌘ F", "Search"],
@@ -74,8 +82,21 @@ const listed = (page: Page) =>
     return terms.map((term) => [term.textContent, term.nextElementSibling?.textContent])
   })
 
+/** What the two buttons of the bottom bar say about their keys, to the eye and to a screen reader. */
+const onTheBar = (page: Page) =>
+  page.locator(".step-bar").evaluate((bar) =>
+    [...bar.querySelectorAll("[aria-keyshortcuts]")].map((button) => ({
+      shortcuts: button.getAttribute("aria-keyshortcuts"),
+      shown: [...button.querySelectorAll("kbd")].map((keys) => {
+        const seen = keys.cloneNode(true) as HTMLElement
+        for (const spoken of seen.querySelectorAll(".sr-only")) spoken.remove()
+        return seen.textContent
+      }),
+    })),
+  )
+
 /** The same page as the server sent it, before any script. */
-const asSent = async (page: Page) => {
+const asSent = async <A>(page: Page, read: (page: Page) => Promise<A>) => {
   const { origin } = new URL(page.url())
   const html = await (await page.request.get(page.url(), { headers: await sentHeaders(page) })).text()
   const still = await page.context().newPage()
@@ -85,9 +106,9 @@ const asSent = async (page: Page) => {
       : route.abort(),
   )
   await still.goto(`${origin}/still`, { waitUntil: "domcontentloaded" })
-  const list = await listed(still)
+  const found = await read(still)
   await still.close()
-  return list
+  return found
 }
 const sentHeaders = async (page: Page) => {
   const asked = page.waitForRequest((request) => request.isNavigationRequest())
@@ -101,15 +122,27 @@ describe.each(["mac", "windows", "linux"] as const)("on %s", (computer) => {
   it("the settings and :help name its keys, already in the HTML from the server", async () => {
     const { page } = await app.visit("/settings", computers[computer])
     await page.waitForLoadState("networkidle")
-    expect(await asSent(page)).toEqual(expected[computer].standard)
+    expect(await asSent(page, listed)).toEqual(expected[computer].standard)
     expect(await listed(page)).toEqual(expected[computer].standard)
 
+    await page.goto(`${app.server().origin}${step("values", "variables")}`)
+    await page.waitForLoadState("networkidle")
+    const bar = [
+      // The way back has its key for a screen reader only.
+      { shortcuts: "Alt+Shift+Enter", shown: [] },
+      { shortcuts: "Alt+Enter", shown: [computer === "mac" ? "⌥ Enter" : "Alt+Enter"] },
+    ]
+    expect(await asSent(page, onTheBar)).toEqual(bar)
+    expect(await onTheBar(page)).toEqual(bar)
+    await page.goto(`${app.server().origin}/settings`)
+    await page.waitForLoadState("networkidle")
+
     await setVim(page, true)
-    expect(await asSent(page)).toEqual(expected[computer].vim)
+    expect(await asSent(page, listed)).toEqual(expected[computer].vim)
     expect(await listed(page)).toEqual(expected[computer].vim)
 
     await page.goto(`${app.server().origin}${step("values", "two-lines")}`)
-    expect(await asSent(page)).toEqual(expected[computer].vim)
+    expect(await asSent(page, listed)).toEqual(expected[computer].vim)
     await page.locator(".cm-vimMode-name").first().waitFor()
     await exercise(page).editor.click()
     await press(page, ":help<CR>")
