@@ -1,5 +1,5 @@
 /** What can be done on the page that is open. The palette lists it, and its keys work wherever the focus is. */
-import { useEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 import type { Shortcut } from "../lib/keyboard.ts"
 
 export interface PageAction {
@@ -13,7 +13,8 @@ const shown = new Set<{ readonly current: ReadonlyArray<PageAction> }>()
 /** For as long as the component is on the page. */
 export const usePageActions = (actions: ReadonlyArray<PageAction>): void => {
   const latest = useRef(actions)
-  useEffect(() => {
+  // Together with what the page says, or a press right after it would find the actions of before.
+  useLayoutEffect(() => {
     latest.current = actions
   })
   useEffect(() => {
