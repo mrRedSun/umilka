@@ -10,6 +10,7 @@ import type { Browser, BrowserContextOptions, Page } from "playwright"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest"
 import { type App, startApp } from "../../tools/dev-stack.ts"
 import { engine, isAdvice, launch } from "../support/engine.ts"
+import { httpsInFront } from "./https.ts"
 
 /** In this checkout, so two of them can be tested at once. */
 export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
@@ -74,6 +75,8 @@ export interface VisitOptions extends BrowserContextOptions {
 
 export interface TestApp {
   readonly server: () => App
+  /** Where the app itself listens, over plain http: not where the browser goes, in WebKit. */
+  readonly port: () => number
   readonly logs: ReadonlyArray<string>
   readonly dataDir: string
   /** A new browser profile: no storage, no cache. */
@@ -101,6 +104,8 @@ export const useApp = ({
   readonly scrollbars?: boolean
 } = {}): TestApp => {
   let server: App | undefined
+  let listening = 0
+  let front: Awaited<ReturnType<typeof httpsInFront>> | undefined
   let browser: Browser | undefined
   let visits: Array<Visit> = []
   let used = false
@@ -113,12 +118,15 @@ export const useApp = ({
 
   beforeAll(async () => {
     const port = await freePort()
+    listening = port
+    // WebKit takes no `Secure` cookie over http, so it gets the app over https (https.ts).
+    front = engine === "webkit" ? await httpsInFront(port) : undefined
     const [started, launched] = await Promise.all([
       startApp({
         ...{
           host: "127.0.0.1",
           port,
-          publicOrigin: `http://localhost:${port}`,
+          publicOrigin: front?.origin ?? `http://localhost:${port}`,
           dataDir,
           catalogDir: catalog,
           authMode,
@@ -136,6 +144,7 @@ export const useApp = ({
   afterAll(async () => {
     await browser?.close()
     await server?.stop()
+    await front?.close()
     rmSync(dataDir, { recursive: true, force: true })
   })
   beforeEach(async () => {
@@ -151,11 +160,17 @@ export const useApp = ({
 
   return {
     server: running,
+    port: () => listening,
     logs,
     dataDir,
     visit: async (path, { platform, ...options } = {}) => {
       if (browser === undefined) throw new Error("the browser is not running")
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options })
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        // Nobody signed the certificate of https.ts.
+        ignoreHTTPSErrors: front !== undefined,
+        ...options,
+      })
       const page = await context.newPage()
       page.setDefaultTimeout(15_000)
       const complaints: Array<string> = []
