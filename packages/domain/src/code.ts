@@ -63,7 +63,7 @@ const LineRange = Schema.Tuple([PositiveInt, PositiveInt]).pipe(
   ),
 )
 
-/** One file of a code block. `hidden` lists `# ` line ranges: skipped by text links and code pictures, and below which the cursor starts. */
+/** One file of a code block. `hidden` lists `# ` line ranges, skipped by text links and small code pictures. */
 export const CodeFile = Schema.Struct({
   path: FilePath,
   source: Schema.String,
