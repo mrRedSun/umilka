@@ -182,11 +182,7 @@ const PlainCode = ({ source, label }: { readonly source: string; readonly label:
           {row.number}
         </span>
         <span className="pr-4 pl-5">
-          {row._tag === "Line" ? (
-            `${row.text}\n`
-          ) : (
-            <span className="text-(--code-muted) underline underline-offset-[0.2em]">{licenceLabel(row.count)}</span>
-          )}
+          {row._tag === "Line" ? `${row.text}\n` : <span className="fold-label">{licenceLabel(row.count)}</span>}
         </span>
       </div>
     ))}

@@ -68,8 +68,12 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * 1.5 kB at once: the button, its empty dialog, and what each part of a step says of the code and the answers in
  * it. The form, its schemas and the call come when the dialog is opened. The styles are 0.07 kB. By little more than
  * is needed.
+ *
+ * "styles" raised for the code on a dark page (issue #168): it has colours of its own now, where both themes shared
+ * one set, and they are sent twice, for the system's choice and for the learner's. 0.23 kB, where 22 bytes were left,
+ * after the look of a fold had moved here from the scripts. A look for rules that nothing uses found none.
  */
-const budgets = { total: 597_400, lesson: 300_200, styles: 16_500, fonts: 88_000 }
+const budgets = { total: 597_400, lesson: 300_200, styles: 16_700, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

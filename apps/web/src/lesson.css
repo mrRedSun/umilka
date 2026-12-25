@@ -74,6 +74,10 @@ body:has(> .lesson) {
   min-width: 0;
   min-height: 0;
 }
+/* The line between the title and the code, which takes no room. */
+.code-pane > .bg-code {
+  box-shadow: 0 -1px var(--code-trim);
+}
 .strip {
   display: flex;
   flex-wrap: wrap;

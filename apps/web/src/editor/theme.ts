@@ -1,4 +1,4 @@
-/** The editor: a dark indigo surface in both themes. The colours are CSS variables, from tokens.css. */
+/** The editor: a dark surface in both themes. The colours are CSS variables, from tokens.css. */
 import { codeFolding, HighlightStyle, syntaxHighlighting } from "@codemirror/language"
 import type { Extension } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
@@ -37,9 +37,13 @@ const view = EditorView.theme(
     ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "transparent" },
     // Seen through, because the selection is drawn behind it.
     "&.cm-focused .cm-activeLine, &.cm-focused .cm-activeLineGutter": {
-      backgroundColor: "color-mix(in srgb, var(--code-raised) 55%, transparent)",
+      backgroundColor: "color-mix(in srgb, var(--code-line) 55%, transparent)",
     },
-    "&.cm-focused .cm-lineNumbers .cm-activeLineGutter": { color: "var(--code-foreground)", fontWeight: "700" },
+    "&.cm-focused .cm-lineNumbers .cm-activeLineGutter": {
+      color: "var(--code-line-number)",
+      fontWeight: "700",
+      boxShadow: "inset 3px 0 var(--code-line-edge)",
+    },
     ".cm-cursor": { borderLeftColor: "var(--code-cursor)", borderLeftWidth: "2px" },
     "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
       backgroundColor: "var(--code-selection)",
@@ -62,18 +66,8 @@ const view = EditorView.theme(
       backgroundColor: "transparent",
       outline: "1px solid var(--code-error)",
     },
-    ".cm-foldPlaceholder": {
-      backgroundColor: "transparent",
-      border: "none",
-      color: "var(--code-muted)",
-      font: "inherit",
-      padding: "0",
-      margin: "0",
-      textDecoration: "underline",
-      textDecorationColor: "var(--code-input)",
-      textUnderlineOffset: "0.2em",
-    },
-    ".cm-foldPlaceholder:hover": { color: "var(--code-foreground)", textDecorationColor: "currentColor" },
+    // How it looks is `.fold-label` in styles.css: the text that stands here until the editor has loaded has it too.
+    ".cm-foldPlaceholder": { border: "none", font: "inherit", padding: "0", margin: "0" },
     ".cm-tooltip": {
       backgroundColor: "var(--code-raised)",
       color: "var(--code-foreground)",
@@ -99,16 +93,12 @@ const view = EditorView.theme(
     ".cm-diagnostic-error": { borderLeftColor: "var(--code-error)" },
     ".cm-diagnostic-warning": { borderLeftColor: "var(--code-cursor)" },
     // Lines instead of the library's image underline, so they get our colours.
-    ".cm-lintRange-error": {
+    ".cm-lintRange-error, .cm-lintRange-warning": {
       backgroundImage: "none",
       textDecoration: "underline wavy var(--code-error)",
       textUnderlineOffset: "0.25em",
     },
-    ".cm-lintRange-warning": {
-      backgroundImage: "none",
-      textDecoration: "underline wavy var(--code-cursor)",
-      textUnderlineOffset: "0.25em",
-    },
+    ".cm-lintRange-warning": { textDecorationColor: "var(--code-cursor)" },
     ".cm-lint-marker": {
       width: "0.5rem",
       height: "0.5rem",
@@ -203,7 +193,7 @@ export const foldedLines: Extension = codeFolding({
     const label = isLicence ? licenceLabel(count) : hiddenLinesLabel(count)
     const button = document.createElement("button")
     button.type = "button"
-    button.className = "cm-foldPlaceholder"
+    button.className = "cm-foldPlaceholder fold-label"
     button.textContent = label
     button.setAttribute("aria-label", `${label}. Show them`)
     button.onclick = onclick

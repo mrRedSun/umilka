@@ -161,6 +161,21 @@
   vertical-align: -0.03em;
 }
 
+/* A fold. The ground is wider than the words without moving them. The `div` puts it before CodeMirror's own look. */
+.on-code div .fold-label {
+  border-radius: 5px;
+  background: var(--code-trim);
+  box-shadow:
+    4px 0 var(--code-trim),
+    -4px 0 var(--code-trim);
+  color: var(--code-label);
+  text-decoration: underline var(--code-fold-line);
+  text-underline-offset: 0.2em;
+}
+.on-code button.fold-label:hover {
+  color: var(--code-foreground);
+  text-decoration-color: currentColor;
+}
 .on-code ::selection {
   background: var(--code-selection);
   /* The colours of the code stay. */
