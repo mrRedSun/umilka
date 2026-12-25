@@ -2,13 +2,13 @@
 
 import { CheckId, CheckTicketId, FilePath, OptionId, QuestionId } from "@workspace/domain"
 import { FeedbackText, StepScreen } from "@workspace/domain/feedback"
-import { rust } from "@workspace/tech-rust"
 import { Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import type { Part } from "../src/feedback/on-screen.ts"
 import { screenOf, within } from "../src/feedback/step-screen.ts"
 import { goesAlong, notSentWords, textProblem } from "../src/feedback/words.ts"
 import type { Activity } from "../src/lesson/use-execution.ts"
+import { technologies } from "../src/technologies.ts"
 
 type Exercise = Extract<Part, { _tag: "exercise" }>
 type Example = Extract<Part, { _tag: "example" }>
@@ -35,7 +35,7 @@ const exited = (stdout: string): Activity => ({
 const whole = (text: string) => ({ text, leftOut: 0 })
 
 const screen = (...[kind, parts]: [Parameters<typeof screenOf>[0], ReadonlyArray<Part>]) => {
-  const made = screenOf(kind, parts, rust.harness)
+  const made = screenOf(kind, parts, technologies[0].harness)
   // Whatever it is, the server takes it.
   if (made !== null) Schema.encodeSync(StepScreen)(made)
   return made
