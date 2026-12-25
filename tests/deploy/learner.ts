@@ -2,7 +2,7 @@
 import type { Page } from "playwright"
 import { expect } from "vitest"
 import { forms, heading, local } from "../e2e/accounts.ts"
-import { exercise } from "../e2e/app.ts"
+import { exercise, live, step } from "../e2e/app.ts"
 import { answers, right } from "../e2e/programs.ts"
 import type { Stack } from "./stack.ts"
 
@@ -35,6 +35,20 @@ export const inviteLearner = async (stack: Site): Promise<Page> => {
   await heading(page, "Your courses")
   return page
 }
+
+/** In a step, as a learner says that something is wrong with it. */
+export const sendFeedback = async (page: Page, text: string): Promise<void> => {
+  await page.goto(step("values", "variables"))
+  await live(page)
+  await page.getByRole("button", { name: "Something wrong?" }).click()
+  await page.getByRole("dialog").getByRole("textbox").fill(text)
+  await page.keyboard.press("Control+Enter")
+  await page.getByText("Sent. Thank you.").waitFor()
+}
+
+/** What the owner's command says in the app's container. */
+export const feedbackCommand = (stack: Site, ...words: ReadonlyArray<string>): Promise<string> =>
+  stack.compose("exec", "-T", "app", "/nodejs/bin/node", "commands/feedback.mjs", ...words)
 
 export const progress = async (page: Page): Promise<string> => {
   await page.goto("/")

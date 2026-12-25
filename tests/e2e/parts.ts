@@ -31,6 +31,7 @@ const measured: ReadonlyMap<string, number> = new Map(
     "admin-progress": 41,
     home: 37,
     "start-in-code": 37,
+    feedback: 36,
     course: 34,
     sso: 29,
     state: 28,

@@ -63,8 +63,13 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  *
  * "total" raised for an editor in a part of the page that moves (issue #160): what moves around it stands still while
  * it measures. The code comes with the editor, and is 0.16 kB more than were left.
+ *
+ * "total", "lesson" and "styles" raised for feedback on a step (issue #165): 5.8 kB of scripts, of which a lesson loads
+ * 1.5 kB at once: the button, its empty dialog, and what each part of a step says of the code and the answers in
+ * it. The form, its schemas and the call come when the dialog is opened. The styles are 0.07 kB. By little more than
+ * is needed.
  */
-const budgets = { total: 591_400, lesson: 298_600, styles: 16_400, fonts: 88_000 }
+const budgets = { total: 597_400, lesson: 300_200, styles: 16_500, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
