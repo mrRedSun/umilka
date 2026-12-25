@@ -10,9 +10,11 @@ import {
   type Capability,
   CourseContents,
   CourseLearners,
+  CourseListing,
   CourseName,
   CourseOverview,
   CourseReport,
+  CourseStart,
   Draft,
   Forbidden,
   HomePage,
@@ -87,6 +89,15 @@ export const GetContents = contract({
   errors: Forbidden,
 })
 
+/** The page of all courses. Holds enrolment and progress only for a learner. */
+export const GetCourses = contract({
+  name: "GetCourses",
+  capability: "public",
+  input: Schema.Struct({}),
+  success: Schema.Array(CourseListing),
+  errors: Schema.Never,
+})
+
 /** The course page. Holds enrolment and progress only for a learner. */
 export const GetCourse = contract({
   name: "GetCourse",
@@ -100,7 +111,7 @@ export const JoinCourse = contract({
   name: "JoinCourse",
   capability: "learn",
   input: Schema.Struct({ courseId: CourseId }),
-  success: Schema.Null,
+  success: CourseStart,
   errors: Schema.Union([NotFound, Forbidden]),
 })
 

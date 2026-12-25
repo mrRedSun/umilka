@@ -3,7 +3,7 @@ import type { Page } from "playwright"
 import { expect } from "vitest"
 import { accessibilityProblems } from "./axe.ts"
 
-const sizes = [
+export const sizes = [
   [390, 844],
   [820, 1180],
   [1440, 900],

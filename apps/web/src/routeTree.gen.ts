@@ -21,6 +21,7 @@ import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminCoursesRouteImport } from './routes/admin/courses'
 import { Route as AdminInvitesRouteImport } from './routes/admin/invites'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
+import { Route as CoursesIndexRouteImport } from './routes/courses/index'
 import { Route as CoursesCourseIdRouteImport } from './routes/courses/$courseId'
 import { Route as LicensesNameRouteImport } from './routes/licenses.$name'
 import { Route as AdminCoursesCourseIdRouteImport } from './routes/admin/courses_.$courseId'
@@ -90,6 +91,11 @@ const AdminUsersRoute = AdminUsersRouteImport.update({
   path: '/admin/users',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CoursesIndexRoute = CoursesIndexRouteImport.update({
+  id: '/courses/',
+  path: '/courses/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CoursesCourseIdRoute = CoursesCourseIdRouteImport.update({
   id: '/courses/$courseId',
   path: '/courses/$courseId',
@@ -146,6 +152,7 @@ export interface FileRoutesByFullPath {
   '/courses/$courseId': typeof CoursesCourseIdRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/admin/': typeof AdminIndexRoute
+  '/courses/': typeof CoursesIndexRoute
   '/admin/courses/$courseId': typeof AdminCoursesCourseIdRoute
   '/admin/users/$userId': typeof AdminUsersUserIdRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
@@ -168,6 +175,7 @@ export interface FileRoutesByTo {
   '/courses/$courseId': typeof CoursesCourseIdRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/admin': typeof AdminIndexRoute
+  '/courses': typeof CoursesIndexRoute
   '/admin/courses/$courseId': typeof AdminCoursesCourseIdRoute
   '/admin/users/$userId': typeof AdminUsersUserIdRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
@@ -191,6 +199,7 @@ export interface FileRoutesById {
   '/courses/$courseId': typeof CoursesCourseIdRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/admin/': typeof AdminIndexRoute
+  '/courses/': typeof CoursesIndexRoute
   '/admin/courses_/$courseId': typeof AdminCoursesCourseIdRoute
   '/admin/users_/$userId': typeof AdminUsersUserIdRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
@@ -215,6 +224,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId'
     | '/licenses/$name'
     | '/admin/'
+    | '/courses/'
     | '/admin/courses/$courseId'
     | '/admin/users/$userId'
     | '/api/artifacts/$artifactId'
@@ -237,6 +247,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId'
     | '/licenses/$name'
     | '/admin'
+    | '/courses'
     | '/admin/courses/$courseId'
     | '/admin/users/$userId'
     | '/api/artifacts/$artifactId'
@@ -259,6 +270,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId'
     | '/licenses/$name'
     | '/admin/'
+    | '/courses/'
     | '/admin/courses_/$courseId'
     | '/admin/users_/$userId'
     | '/api/artifacts/$artifactId'
@@ -282,6 +294,7 @@ export interface RootRouteChildren {
   CoursesCourseIdRoute: typeof CoursesCourseIdRoute
   LicensesNameRoute: typeof LicensesNameRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  CoursesIndexRoute: typeof CoursesIndexRoute
   AdminCoursesCourseIdRoute: typeof AdminCoursesCourseIdRoute
   AdminUsersUserIdRoute: typeof AdminUsersUserIdRoute
   ApiArtifactsArtifactIdRoute: typeof ApiArtifactsArtifactIdRoute
@@ -376,6 +389,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/courses/': {
+      id: '/courses/'
+      path: '/courses'
+      fullPath: '/courses/'
+      preLoaderRoute: typeof CoursesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/courses/$courseId': {
       id: '/courses/$courseId'
       path: '/courses/$courseId'
@@ -450,6 +470,7 @@ const rootRouteChildren: RootRouteChildren = {
   CoursesCourseIdRoute: CoursesCourseIdRoute,
   LicensesNameRoute: LicensesNameRoute,
   AdminIndexRoute: AdminIndexRoute,
+  CoursesIndexRoute: CoursesIndexRoute,
   AdminCoursesCourseIdRoute: AdminCoursesCourseIdRoute,
   AdminUsersUserIdRoute: AdminUsersUserIdRoute,
   ApiArtifactsArtifactIdRoute: ApiArtifactsArtifactIdRoute,

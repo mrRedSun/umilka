@@ -6,6 +6,7 @@ import { signOutHere } from "../account/sign-out.ts"
 import { Keys } from "../components/keys.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { toast } from "../components/ui/toast.tsx"
+import { startCourse } from "../course/start-course.ts"
 import { plural } from "../lib/plural.ts"
 import { chooseTheme } from "../lib/theme.ts"
 import { useVisitor } from "../lib/visitor.ts"
@@ -40,6 +41,10 @@ export const Finder = ({ query, setQuery, choose, close }: FinderProps) => {
         contents: courses ?? [],
         here: { ...(courseId === undefined ? {} : { courseId }), ...(lessonId === undefined ? {} : { lessonId }) },
         signOut: () => void signOutHere().then(toast),
+        startCourse: async (id) => {
+          const problem = await startCourse(navigate, id)
+          if (problem !== null) toast(problem)
+        },
       }),
     [visitor, actions, navigate, courses, courseId, lessonId],
   )

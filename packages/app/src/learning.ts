@@ -19,19 +19,31 @@ import {
   MalformedEvidence,
   type Step,
   stepProgress,
+  type TechnologyId,
 } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Schema } from "effect"
 import { lessonAttribution, sourceCredit } from "./attribution.ts"
 import type { Authorized } from "./authorized.ts"
 import { admitSource, locateExercise, locateStep } from "./locate.ts"
 import { measure } from "./metrics.ts"
-import { byLastWork, lessonAt, modulesOf, resumeOf, stepCodeOf, summaryOf, upNextOf } from "./overview.ts"
+import {
+  byLastWork,
+  lessonAt,
+  listingOf,
+  modulesOf,
+  resumeOf,
+  startOf,
+  stepCodeOf,
+  summaryOf,
+  toChooseFrom,
+  upNextOf,
+} from "./overview.ts"
 import { CodePictures, Courses, LearningStore, type ProgressKey, Technologies } from "./ports.ts"
 import { type CourseContents, type CourseOverview, Learning, type LessonPage, NotFound } from "./services.ts"
 
 const decodeExerciseEvidence = Schema.decodeUnknownOption(Exercise.evidence)
 
-const contentsOf = ({ course }: CourseIndex): CourseContents => ({
+const contentsOf = ({ course }: CourseIndex): Omit<CourseContents, "joined"> => ({
   id: course.id,
   title: course.title,
   lessons: course.modules.flatMap((module) =>
@@ -71,6 +83,20 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
 
       /** The catalog does not change while the app runs. */
       const contents = [...catalog.values()].map(contentsOf)
+
+      const nameOf = (technology: TechnologyId): string =>
+        Option.match(technologies.get(technology), {
+          onNone: () => technology,
+          onSome: ({ displayName }) => displayName,
+        })
+
+      /** Three reads, however many courses there are. */
+      const storedOf = (a: Authorized<"learn">) =>
+        Effect.all({
+          records: store.allRecords(a.userId),
+          draftTimes: store.draftTimes(a.userId),
+          enrolments: store.enrolments(a.userId),
+        })
 
       const courseIndex = (id: CourseId) =>
         Effect.fromNullishOr(catalog.get(id)).pipe(Effect.mapError(() => new NotFound({ what: "course" })))
@@ -177,6 +203,17 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
             return page
           }),
 
+        courses: (a) =>
+          a === null
+            ? Effect.sync(() =>
+                [...catalog.values()].map((index) => listingOf(index, nameOf(index.course.technology), null)),
+              )
+            : Effect.map(storedOf(a), (stored) =>
+                toChooseFrom(catalog.values(), stored).map((own) =>
+                  listingOf(own.index, nameOf(own.index.course.technology), own),
+                ),
+              ),
+
         course: (a, id) =>
           Effect.gen(function* () {
             const index = yield* courseIndex(id)
@@ -187,10 +224,7 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
               id: course.id,
               title: course.title,
               version: course.version,
-              technology: Option.match(technologies.get(course.technology), {
-                onNone: () => course.technology,
-                onSome: ({ displayName }) => displayName,
-              }),
+              technology: nameOf(course.technology),
               summary: course.summary,
               attribution: course.attribution === null ? null : sourceCredit(course.attribution),
               progress: tally === null ? null : { joinedAt, tally: tally.course, resume: resumeOf({ index, tally }) },
@@ -199,18 +233,18 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
             return overview
           }),
 
-        join: (a, id) => Effect.andThen(courseIndex(id), store.join(a.userId, id)),
+        join: (a, id) =>
+          Effect.gen(function* () {
+            const index = yield* courseIndex(id)
+            yield* store.join(a.userId, id)
+            return startOf({ index, tally: yield* tallyFor(a, index) })
+          }),
 
         leave: (a, id) => store.leave(a.userId, id),
 
         home: (a) =>
           Effect.gen(function* () {
-            const [records, draftTimes, enrolments] = yield* Effect.all([
-              store.allRecords(a.userId),
-              store.draftTimes(a.userId),
-              store.enrolments(a.userId),
-            ])
-            const courses = byLastWork(catalog.values(), records, draftTimes, enrolments)
+            const courses = byLastWork(catalog.values(), yield* storedOf(a))
             const [first] = courses
             if (first === undefined) return { courses: [], modules: [], code: null, upNext: [] }
             const { index, tally } = first
@@ -226,7 +260,10 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
 
         names: Effect.succeed(contents.map(({ id, title }) => ({ id, title }))),
 
-        contents: () => Effect.succeed(contents),
+        contents: (a) =>
+          Effect.map(store.enrolments(a.userId), (enrolments) =>
+            contents.map((course) => ({ ...course, joined: enrolments.has(course.id) })),
+          ),
 
         credits: Effect.sync(() =>
           [...catalog.values()].flatMap(({ course }) =>

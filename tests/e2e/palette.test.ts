@@ -30,6 +30,7 @@ describe("with accounts", () => {
     await page.waitForLoadState("networkidle")
     const pages = [
       ["home", "Your courses"],
+      ["courses", "Courses"],
       ["rust fundamentals", "Rust fundamentals"],
       ["hello world", "Hello, World"],
       ["fibonacci exercise", "Exercise: Fibonacci"],
@@ -67,6 +68,7 @@ describe("with accounts", () => {
     await options(page).first().waitFor()
     expect(await options(page).allInnerTexts()).toEqual([
       "Sign in",
+      "Courses",
       "Credits and licences",
       "Light theme",
       "Dark theme",

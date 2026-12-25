@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest"
 import { Execution, Learning, LearningStore } from "@workspace/app"
 import { CheckId, CourseId, LessonId, StepId } from "@workspace/domain"
 import { Effect } from "effect"
-import { SqlClient } from "effect/sql"
+import { SqlClient, Statement } from "effect/sql"
 import { TestClock } from "effect/testing"
 import { catalogOf, courseSource, learner, makeApp, someoneElse, sourceFiles } from "./support.ts"
 
@@ -183,6 +183,19 @@ describe("enrolment", () => {
     }).pipe(Effect.provide(App)),
   )
 
+  it.effect("says where to begin: at the first step that is not done, or at the beginning again", () =>
+    Effect.gen(function* () {
+      expect(yield* join()).toEqual({ lessonId: first, stepId: intro })
+      yield* record(intro, { _tag: "Continue" })
+      yield* leave()
+      expect(yield* join()).toEqual({ lessonId: first, stepId: half })
+      yield* record(half, checksRun(yield* prepare(), "passed", "passed"))
+      expect(yield* join()).toEqual({ lessonId: second, stepId: quiz })
+      yield* record(quiz, { _tag: "Answer", questionId: "one", selected: ["b"] })
+      expect(yield* join()).toEqual({ lessonId: first, stepId: null })
+    }).pipe(Effect.provide(App)),
+  )
+
   it.effect("ends with leaving, once, and leaving a course that is not joined does nothing", () =>
     Effect.gen(function* () {
       yield* leave()
@@ -286,28 +299,29 @@ describe("enrolment", () => {
   )
 })
 
+const saveIn = (id: string, files: Record<string, string>) =>
+  Effect.flatMap(learner("learn"), (a) =>
+    Learning.use((l) => l.saveDraft(a, { courseId: CourseId.make(id), stepId: half, files: sourceFiles(files) })),
+  )
+const finish = (id: string) =>
+  Effect.gen(function* () {
+    const a = yield* learner("learn")
+    const x = yield* learner("compile")
+    const course = CourseId.make(id)
+    const send = (stepId: StepId, evidence: unknown) =>
+      Learning.use((l) => l.record(a, { courseId: course, stepId, evidence }))
+    yield* send(intro, { _tag: "Continue" })
+    const files = sourceFiles({ "main.rs": `done ${id}` })
+    const prepared = yield* Execution.use((e) => e.prepareCheck(x, { courseId: course, stepId: half, files }))
+    if (prepared._tag !== "Ready") throw new Error("not compiled")
+    yield* send(half, checksRun(prepared.ticket, "passed", "passed"))
+    yield* send(quiz, { _tag: "Answer", questionId: "one", selected: ["b"] })
+  })
+const copies = (...ids: ReadonlyArray<string>) =>
+  makeApp({ catalog: catalogOf(...ids.map((id) => ({ ...courseSource, id, title: `Course ${id}` }))) })
+
 describe("home", () => {
   const home = Effect.flatMap(learner("learn"), (a) => Learning.use((l) => l.home(a)))
-  const saveIn = (id: string, files: Record<string, string>) =>
-    Effect.flatMap(learner("learn"), (a) =>
-      Learning.use((l) => l.saveDraft(a, { courseId: CourseId.make(id), stepId: half, files: sourceFiles(files) })),
-    )
-  const finish = (id: string) =>
-    Effect.gen(function* () {
-      const a = yield* learner("learn")
-      const x = yield* learner("compile")
-      const course = CourseId.make(id)
-      const send = (stepId: StepId, evidence: unknown) =>
-        Learning.use((l) => l.record(a, { courseId: course, stepId, evidence }))
-      yield* send(intro, { _tag: "Continue" })
-      const files = sourceFiles({ "main.rs": `done ${id}` })
-      const prepared = yield* Execution.use((e) => e.prepareCheck(x, { courseId: course, stepId: half, files }))
-      if (prepared._tag !== "Ready") throw new Error("not compiled")
-      yield* send(half, checksRun(prepared.ticket, "passed", "passed"))
-      yield* send(quiz, { _tag: "Answer", questionId: "one", selected: ["b"] })
-    })
-  const copies = (...ids: ReadonlyArray<string>) =>
-    makeApp({ catalog: catalogOf(...ids.map((id) => ({ ...courseSource, id, title: `Course ${id}` }))) })
 
   it.effect("begins at the first step, and lists what comes after it", () =>
     Effect.gen(function* () {
@@ -424,6 +438,74 @@ describe("home", () => {
   )
 })
 
+describe("courses", () => {
+  const courses = Effect.flatMap(learner("learn"), (a) => Learning.use((l) => l.courses(a)))
+  const join = (id: string) =>
+    Effect.flatMap(learner("learn"), (a) => Learning.use((l) => l.join(a, CourseId.make(id))))
+  const leave = (id: string) =>
+    Effect.flatMap(learner("learn"), (a) => Learning.use((l) => l.leave(a, CourseId.make(id))))
+  const many = (count: number) => copies(...Array.from({ length: count }, (_, n) => `c${String(n).padStart(2, "0")}`))
+
+  it.effect("say what each teaches and how long it is, and to a visitor nothing about anybody", () =>
+    Effect.gen(function* () {
+      yield* record(intro, { _tag: "Continue" })
+      const [mine] = yield* courses
+      const about = {
+        ...{ id: "course", title: "A course", technology: { id: "rust", name: "Rust" } },
+        ...{ intro: courseSource.summary, lessons: 2, minutes: 15, firstLesson: "first" },
+      }
+      expect(mine).toMatchObject({
+        ...about,
+        progress: { joinedAt: 0, tally: { done: 1, total: 3 }, resume: { stepId: half, stepTitle: "Half" } },
+      })
+      expect(yield* Learning.use((l) => l.courses(null))).toEqual([{ ...about, progress: null }])
+      const [theirs] = yield* Learning.use((l) => Effect.flatMap(someoneElse("learn"), l.courses))
+      expect(theirs?.progress).toMatchObject({ joinedAt: null, tally: { done: 0, total: 3 } })
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("come with the learner's own first, the last one on top, then the others, then finished ones", () =>
+    Effect.gen(function* () {
+      const order = Effect.map(courses, (all) => all.map(({ id }) => id).join(" "))
+      expect(yield* order).toBe("a b c d e")
+      yield* join("d")
+      yield* TestClock.adjust(1_000)
+      yield* join("e")
+      expect(yield* order).toBe("e d a b c")
+      yield* TestClock.adjust(1_000)
+      yield* saveIn("c", { "main.rs": "mine" })
+      yield* TestClock.adjust(1_000)
+      yield* saveIn("b", { "main.rs": "mine" })
+      expect(yield* order).toBe("b c e d a")
+      yield* finish("b")
+      yield* TestClock.adjust(1_000)
+      yield* finish("a")
+      expect(yield* order).toBe("c e d a b")
+      // Left: it is among the others again, whatever was done in it.
+      yield* leave("b")
+      yield* leave("c")
+      expect(yield* order).toBe("e d b c a")
+    }).pipe(Effect.provide(copies("a", "b", "c", "d", "e"))),
+  )
+
+  it.effect("take as many reads for thirty of them as for one", () =>
+    Effect.gen(function* () {
+      const reads = (count: number) =>
+        Effect.gen(function* () {
+          const a = yield* learner("learn")
+          for (let n = 0; n < count; n += 2) yield* join(`c${String(n).padStart(2, "0")}`)
+          let statements = 0
+          const all = yield* Learning.use((l) => l.courses(a)).pipe(
+            Effect.provideService(Statement.SpanNameGenerator, () => `statement ${++statements}`),
+          )
+          expect(all).toHaveLength(count)
+          return statements
+        }).pipe(Effect.provide(many(count)))
+      expect([yield* reads(1), yield* reads(30)]).toEqual([3, 3])
+    }),
+  )
+})
+
 describe("contents", () => {
   it.effect("name every lesson and step in course order, and nothing of what is in them", () =>
     Effect.gen(function* () {
@@ -431,7 +513,7 @@ describe("contents", () => {
       const contents = yield* Learning.use((l) => l.contents(a))
       expect(contents).toEqual([
         {
-          ...{ id: "course", title: "A course" },
+          ...{ id: "course", title: "A course", joined: false },
           lessons: [
             {
               ...{ id: "first", title: "First", module: "Basics" },
@@ -448,6 +530,8 @@ describe("contents", () => {
         },
       ])
       expect(yield* Learning.use((l) => l.names)).toEqual([{ id: "course", title: "A course" }])
+      yield* Learning.use((l) => l.join(a, courseId))
+      expect(yield* Learning.use((l) => l.contents(a))).toEqual(contents.map((each) => ({ ...each, joined: true })))
     }).pipe(Effect.provide(App)),
   )
 })
