@@ -135,6 +135,20 @@ const whenNot = (
   }))
 }
 
+const isHistoryKey = ({ key }: KeyBinding) => key === "Alt-ArrowLeft" || key === "Alt-ArrowRight"
+
+/**
+ * Alt with an arrow is the browser's Back and Forward on Windows and Linux. The library has another meaning for
+ * it, which stays in Vim's insert mode, and for the keys it has instead on a Mac.
+ */
+const besideHistory: ReadonlyArray<KeyBinding> = [
+  ...defaultKeymap.filter((binding) => !isHistoryKey(binding)),
+  ...defaultKeymap.filter(isHistoryKey).flatMap(({ key = "", mac = "", run, shift }) => {
+    const act = { ...(run === undefined ? {} : { run }), ...(shift === undefined ? {} : { shift }) }
+    return [{ mac, ...act }, ...whenNot((view) => !view.state.field(inVim), [{ win: key, linux: key, ...act }])]
+  }),
+]
+
 /** Run and Check, before anything else in the editor sees the key. It is used up even without an action. */
 const actionKeys = (actions: () => EditorActions) =>
   ViewPlugin.define(({ dom }) => {
@@ -214,7 +228,7 @@ export const createFileState = (file: HiddenIn & Pick<CodeFile, "path">, options
             { key: "Tab", run: acceptCompletion },
             ...foldKeymap,
             ...historyKeymap,
-            ...defaultKeymap,
+            ...besideHistory,
             // In code that cannot change, Tab only moves on.
             ...(options.readOnly ? [] : [indentWithTab]),
           ],

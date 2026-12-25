@@ -1,4 +1,4 @@
-/** Progress records, drafts, check tickets, attempts and editor settings in SQLite. */
+/** Enrolments, progress records, drafts, check tickets, attempts and editor settings in SQLite. */
 import { attemptsKept, LearningStore, type ProgressKey, ticketLifetimeMs } from "@workspace/app"
 import { CheckTicketId, CourseId, Digest, type ProgressRecord, SourceFiles, StepId } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Schema } from "effect"
@@ -31,6 +31,33 @@ const recordOf = (row: Effect.Success<ReturnType<typeof records>>[number]): [Ste
 
 const draftTimes = decodeRows(Schema.Struct({ course_id: CourseId, last: Schema.Int }))
 
+const enrolments = decodeRows(Schema.Struct({ course_id: CourseId, joined_at: Schema.Int }))
+
+/**
+ * Whoever works in a course has joined it, and every write here sees to that. The version before this table
+ * does not: after going back to it and forward again, its rows are made good before anything reads them.
+ */
+const enrolWhoWorked = SqlClient.SqlClient.use((sql) =>
+  Effect.gen(function* () {
+    yield* sql`
+      INSERT INTO enrolments (user_id, course_id, joined_at)
+      SELECT user_id, course_id, MIN(updated_at) FROM (
+        SELECT user_id, course_id, updated_at FROM step_progress
+        UNION ALL
+        SELECT user_id, course_id, updated_at FROM drafts
+      )
+      WHERE true GROUP BY user_id, course_id
+      ON CONFLICT (user_id, course_id) DO NOTHING`
+    const since = (table: string) => sql`
+      SELECT 1 FROM ${sql(table)} AS work
+      WHERE work.user_id = enrolments.user_id AND work.course_id = enrolments.course_id
+        AND work.updated_at > enrolments.left_at`
+    yield* sql`
+      UPDATE enrolments SET left_at = NULL
+      WHERE left_at IS NOT NULL AND (EXISTS (${since("step_progress")}) OR EXISTS (${since("drafts")}))`
+  }).pipe(sql.withTransaction, Effect.orDie),
+)
+
 const drafts = decodeRows(
   Schema.Struct({ step_id: StepId, files_json: Schema.fromJsonString(SourceFiles), updated_at: Schema.Int }),
 )
@@ -53,6 +80,7 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const random = yield* SecureRandom.SecureRandom
+      yield* enrolWhoWorked
 
       const readRecords = (userId: string, courseId: CourseId, stepId?: StepId) =>
         Effect.gen(function* () {
@@ -70,6 +98,14 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
       ON CONFLICT (user_id, course_id, step_id) DO UPDATE SET
         kind = excluded.kind, state_json = excluded.state_json,
         first_completed_at = excluded.first_completed_at, updated_at = excluded.updated_at`
+
+      const enrol = (userId: string, courseId: CourseId) =>
+        Effect.flatMap(
+          Clock.currentTimeMillis,
+          (now) => sql`
+          INSERT INTO enrolments (user_id, course_id, joined_at) VALUES (${userId}, ${courseId}, ${now})
+          ON CONFLICT (user_id, course_id) DO UPDATE SET left_at = NULL WHERE left_at IS NOT NULL`,
+        )
 
       return LearningStore.of({
         records: (userId, courseId) => Effect.orDie(readRecords(userId, courseId)),
@@ -98,6 +134,24 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
             return new Map(rows.map(({ course_id, last }) => [course_id, last]))
           }).pipe(Effect.orDie),
 
+        enrolments: (userId) =>
+          Effect.gen(function* () {
+            const rows = yield* enrolments(
+              yield* sql`SELECT course_id, joined_at FROM enrolments WHERE user_id = ${userId} AND left_at IS NULL`,
+            )
+            return new Map(rows.map(({ course_id, joined_at }) => [course_id, joined_at]))
+          }).pipe(Effect.orDie),
+
+        join: (userId, courseId) => enrol(userId, courseId).pipe(Effect.asVoid, Effect.orDie),
+
+        leave: (userId, courseId) =>
+          Effect.gen(function* () {
+            const now = yield* Clock.currentTimeMillis
+            yield* sql`
+            UPDATE enrolments SET left_at = ${now}
+            WHERE user_id = ${userId} AND course_id = ${courseId} AND left_at IS NULL`
+          }).pipe(Effect.orDie),
+
         modify: (key, f) =>
           sql
             .withTransaction(
@@ -105,6 +159,7 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
                 const current = yield* Effect.orDie(readRecords(key.userId, key.courseId, key.stepId))
                 const [next, result] = yield* f(current.get(key.stepId))
                 yield* Effect.orDie(write(key, next))
+                yield* Effect.orDie(enrol(key.userId, key.courseId))
                 return result
               }),
             )
@@ -129,8 +184,9 @@ export const LearningStoreSql: Layer.Layer<LearningStore, never, SqlClient.SqlCl
             VALUES (${userId}, ${courseId}, ${stepId}, ${JSON.stringify(files)}, ${savedAt})
             ON CONFLICT (user_id, course_id, step_id) DO UPDATE SET
               files_json = excluded.files_json, updated_at = excluded.updated_at`
+            yield* enrol(userId, courseId)
             return { files, savedAt }
-          }).pipe(Effect.orDie),
+          }).pipe(sql.withTransaction, Effect.orDie),
 
         issueTicket: (userId, { courseId, stepId, fingerprint }) =>
           Effect.gen(function* () {

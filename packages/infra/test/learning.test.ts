@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest"
-import { Execution, Learning } from "@workspace/app"
+import { Execution, Learning, LearningStore } from "@workspace/app"
 import { CheckId, CourseId, LessonId, StepId } from "@workspace/domain"
 import { Effect } from "effect"
 import { SqlClient } from "effect/sql"
@@ -165,6 +165,127 @@ describe("course", () => {
   )
 })
 
+describe("enrolment", () => {
+  const joinedAt = Effect.map(course, ({ progress }) => progress?.joinedAt)
+  const join = (id = courseId) => Effect.flatMap(learner("learn"), (a) => Learning.use((l) => l.join(a, id)))
+  const leave = (id = courseId) => Effect.flatMap(learner("learn"), (a) => Learning.use((l) => l.leave(a, id)))
+  const stored = SqlClient.SqlClient.use((sql) => sql`SELECT course_id, joined_at, left_at FROM enrolments`)
+
+  it.effect("begins with joining, once, however often a learner joins", () =>
+    Effect.gen(function* () {
+      expect(yield* joinedAt).toBeNull()
+      yield* TestClock.setTime(1_000)
+      yield* join()
+      yield* TestClock.setTime(2_000)
+      yield* join()
+      expect(yield* joinedAt).toBe(1_000)
+      expect(yield* stored).toEqual([{ course_id: "course", joined_at: 1_000, left_at: null }])
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("ends with leaving, once, and leaving a course that is not joined does nothing", () =>
+    Effect.gen(function* () {
+      yield* leave()
+      expect(yield* stored).toEqual([])
+      yield* join()
+      yield* TestClock.setTime(1_000)
+      yield* leave()
+      yield* TestClock.setTime(2_000)
+      yield* leave()
+      expect(yield* joinedAt).toBeNull()
+      expect(yield* stored).toEqual([{ course_id: "course", joined_at: 0, left_at: 1_000 }])
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("keeps progress and drafts while a learner is away, and the day they first joined", () =>
+    Effect.gen(function* () {
+      const a = yield* learner("learn")
+      yield* TestClock.setTime(1_000)
+      yield* join()
+      yield* record(intro, { _tag: "Continue" })
+      yield* Learning.use((l) =>
+        l.saveDraft(a, { courseId, stepId: half, files: sourceFiles({ "main.rs": "mine", "util.rs": "given" }) }),
+      )
+      const before = yield* course
+      yield* TestClock.setTime(2_000)
+      yield* leave()
+      expect((yield* course).progress).toEqual({ ...before.progress, joinedAt: null })
+      yield* TestClock.setTime(3_000)
+      yield* join()
+      expect(yield* course).toEqual(before)
+      expect((yield* slot(half)).draft?.files).toMatchObject({ "main.rs": "mine" })
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("comes with the first evidence or draft, also after leaving, and not with looking", () =>
+    Effect.gen(function* () {
+      const a = yield* learner("learn")
+      const works = [
+        record(intro, { _tag: "Continue" }),
+        Learning.use((l) => l.saveDraft(a, { courseId, stepId: half, files: sourceFiles({ "main.rs": "mine" }) })),
+      ]
+      yield* lesson()
+      expect(yield* joinedAt).toBeNull()
+      for (const work of [...works, ...works]) {
+        yield* work
+        expect(yield* joinedAt).toBe(0)
+        yield* leave()
+        expect(yield* joinedAt).toBeNull()
+      }
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("does not come with evidence or a draft that is refused", () =>
+    Effect.gen(function* () {
+      const a = yield* learner("learn")
+      yield* Effect.flip(record(half, checksRun("A".repeat(22), "passed", "passed")))
+      const files = sourceFiles({ "main.rs": "x".repeat(2_000) })
+      yield* Effect.flip(Learning.use((l) => l.saveDraft(a, { courseId, stepId: half, files })))
+      expect(yield* stored).toEqual([])
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("is not found for a course that does not exist", () =>
+    Effect.gen(function* () {
+      expect(yield* Effect.flip(join(CourseId.make("none")))).toMatchObject({ _tag: "NotFound", what: "course" })
+      expect(yield* stored).toEqual([])
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("stays when the course leaves the catalog, is shown nowhere, and can still be ended", () =>
+    Effect.gen(function* () {
+      const gone = CourseId.make("gone")
+      const a = yield* learner("learn")
+      yield* LearningStore.use((s) => s.join(a.userId, gone))
+      const { courses } = yield* Learning.use((l) => l.home(a))
+      expect(courses.map(({ id }) => id)).toEqual(["course"])
+      expect(yield* Effect.flip(join(gone))).toMatchObject({ _tag: "NotFound" })
+      expect(yield* stored).toEqual([{ course_id: "gone", joined_at: 0, left_at: null }])
+      yield* leave(gone)
+      expect(yield* stored).toEqual([{ course_id: "gone", joined_at: 0, left_at: 0 }])
+    }).pipe(Effect.provide(App)),
+  )
+
+  it.effect("is each learner's own, and a visitor sees none", () =>
+    Effect.gen(function* () {
+      const other = yield* someoneElse("learn")
+      const theirs = Effect.map(
+        Learning.use((l) => l.course(other, courseId)),
+        ({ progress }) => progress?.joinedAt,
+      )
+      yield* join()
+      expect(yield* theirs).toBeNull()
+      yield* Learning.use((l) => l.join(other, courseId))
+      yield* leave()
+      expect([yield* joinedAt, yield* theirs]).toEqual([null, 0])
+      yield* join()
+      yield* Learning.use((l) => l.leave(other, courseId))
+      expect([yield* joinedAt, yield* theirs]).toEqual([0, null])
+      expect((yield* Learning.use((l) => l.course(null, courseId))).progress).toBeNull()
+    }).pipe(Effect.provide(App)),
+  )
+})
+
 describe("home", () => {
   const home = Effect.flatMap(learner("learn"), (a) => Learning.use((l) => l.home(a)))
   const saveIn = (id: string, files: Record<string, string>) =>
@@ -279,6 +400,20 @@ describe("home", () => {
         ["b", null],
       ])
       expect(page.upNext).toEqual([])
+    }).pipe(Effect.provide(copies("a", "b", "c"))),
+  )
+
+  it.effect("says which of the courses are joined, and since when", () =>
+    Effect.gen(function* () {
+      const a = yield* learner("learn")
+      const joined = Effect.map(home, ({ courses }) => Object.fromEntries(courses.map((c) => [c.id, c.joinedAt])))
+      yield* TestClock.setTime(1_000)
+      yield* Learning.use((l) => l.join(a, CourseId.make("a")))
+      yield* Learning.use((l) => l.join(a, CourseId.make("c")))
+      yield* TestClock.setTime(2_000)
+      yield* saveIn("b", { "main.rs": "mine" })
+      yield* Learning.use((l) => l.leave(a, CourseId.make("c")))
+      expect(yield* joined).toEqual({ a: 1_000, b: 2_000, c: null })
     }).pipe(Effect.provide(copies("a", "b", "c"))),
   )
 

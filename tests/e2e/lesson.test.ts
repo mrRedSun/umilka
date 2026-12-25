@@ -34,8 +34,8 @@ describe("an explainer", () => {
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
     expect(new URL(page.url()).search).toBe("?step=two-lines")
     await page.getByText("5 left").waitFor()
-    // The keyboard follows: the new step's heading has the focus.
-    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Print two lines")
+    // The keyboard follows, into the code.
+    await expect.poll(() => exercise(page).editor.evaluate((editor) => editor === document.activeElement)).toBe(true)
   })
 })
 
