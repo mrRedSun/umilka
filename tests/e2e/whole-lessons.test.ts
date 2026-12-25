@@ -13,7 +13,12 @@ const walkTime = 30_000 + steps * 8_000
 
 const isExercise = (id: string): id is keyof typeof right => id in right
 const isQuiz = (id: string): id is keyof typeof answers => id in answers
-const currentStep = (page: Page) => page.evaluate(() => new URLSearchParams(location.search).get("step") ?? "")
+/** The step the lesson marks as the current one. A lesson that was just started has no step in its address. */
+const currentStep = (page: Page) =>
+  page.evaluate(() => {
+    const link = document.querySelector<HTMLAnchorElement>('[aria-current][href*="step="]')
+    return link === null ? "" : (new URL(link.href).searchParams.get("step") ?? "")
+  })
 const focused = (page: Page) =>
   page.evaluate(() => {
     const element = document.activeElement
@@ -47,10 +52,8 @@ describe("the whole course", () => {
 
       const done: Array<string> = []
       for (let i = 0; i < steps; i++) {
-        await expect.poll(() => currentStep(page)).not.toBe(done.at(-1) ?? "")
+        await expect.poll(async () => ["", done.at(-1)].includes(await currentStep(page))).toBe(false)
         const id = await currentStep(page)
-        // The address changes first, the page a moment later.
-        await page.locator(`[aria-current][href*="step=${id}"]`).first().waitFor()
         done.push(id)
         if (isExercise(id)) {
           await page.locator(".cm-content").first().waitFor()
