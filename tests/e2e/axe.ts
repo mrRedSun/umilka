@@ -15,10 +15,16 @@ export const animationsOver = (page: Page, which: "all" | "transitions" = "all")
     return Promise.allSettled(rendered.map(({ finished }) => finished))
   }, which)
 
-/** As the page is now. */
+/**
+ * As the page is now. The legacy mode and `resultTypes` change no answer and halve the time: axe otherwise opens a
+ * second page to put the parts of a page with frames together, and describes everything that is right too.
+ */
 export const problems = async (page: Page): Promise<ReadonlyArray<string>> => {
+  if (page.frames().length > 1) throw new Error("axe's legacy mode does not look into a frame of another origin")
   const { violations } = await new AxeBuilder({ page })
+    .options({ resultTypes: ["violations"] })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
+    .setLegacyMode()
     .analyze()
   return violations.flatMap(({ id, nodes }) =>
     nodes.map(({ target, failureSummary }) => `${id} ${target} ${failureSummary}`),
