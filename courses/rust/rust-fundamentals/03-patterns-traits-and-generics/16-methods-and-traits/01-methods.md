@@ -4,7 +4,8 @@ kind: explainer
 title: Methods
 ---
 
-Rust lets you attach functions to your own types. You do this with an `impl` block:
+A _method_ is a function that belongs to a type, and is called with a dot after a value. You write the
+methods of your own types in an `impl` block:
 
 ```rust,editable
 # // Copyright 2023 Google LLC
@@ -55,16 +56,21 @@ fn main() {
 }
 ```
 
+`Vec<i32>` is a list of `i32`s that can grow, unlike an array. `Vec::new()` makes an empty one, `push`
+adds an element at the end, and `len()` says how many there are. A `for` loop goes over a `Vec` as it
+does over an array. With `iter().enumerate()` it gets the index of each element too, and `iter().sum()`
+adds them all up.
+
 The first parameter, the _receiver_, says how a method gets the value it is called on:
 
 - `&self` borrows it with a shared reference: the caller can use it again afterwards.
 - `&mut self` borrows it with an exclusive reference: the caller can use it again afterwards.
-- `self` takes ownership of it, and it is gone for the caller; a later module covers ownership.
-  `mut self` does the same and lets the method change it.
-- No receiver makes a static method, called on the type: `CarRace::new(...)`. A constructor is
-  called `new` by convention.
+- `self` takes the value itself, and it is gone for the caller; a later module covers this, under the
+  name of ownership. `mut self` does the same and lets the method change it.
+- No receiver makes a static method, called on the type: `CarRace::new(...)`. By custom, the function
+  that makes a new value is called `new`.
 
 `Self` is another name for the type of the `impl` block, and `self.laps` reads a field like any
 struct. A method can also be called like a function, with the receiver passed in:
-`CarRace::add_lap(&mut race, 20)`. Uncomment the last line to see that `finish` took `race` away.
-`Vec` and the loop over `iter()` come in later lessons.
+`CarRace::add_lap(&mut race, 20)`. Remove the `//` from the last line to see that `finish` took `race`
+away.

@@ -11,13 +11,14 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [methods, methods-and-traits-quiz]
     changes: >-
-      Instructor notes on `Self` and calling methods as functions became prose; calling a method
-      that takes `self` twice became a quiz question.
+      Instructor notes on `Self` and calling methods as functions became prose; added what a `Vec`
+      is; calling a method that takes `self` twice became a quiz question.
   - path: src/methods-and-traits/traits.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [traits]
-    changes: Merged with "Implementing traits" into one step; a hidden empty `main` lets the example run.
+    changes: >-
+      Merged with "Implementing traits" into one step; a hidden empty `main` lets the example run.
   - path: src/methods-and-traits/traits/implementing.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
@@ -29,7 +30,7 @@ adaptedFrom:
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
     steps: [supertraits-and-associated-types]
-    changes: Merged with associated types into one step.
+    changes: Merged with associated types into one step; the note on inheritance in plain words.
   - path: src/methods-and-traits/traits/associated-types.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
