@@ -45,6 +45,9 @@ export const progress = async (page: Page): Promise<string> => {
     .innerText()
 }
 
+/** What `progress` says after so many steps, however long the course is. */
+export const stepsDone = (count: number): RegExp => new RegExp(`^${count} of \\d+ steps done\\.`)
+
 const isIn = <T extends object>(id: string, of: T): id is Extract<keyof T, string> => id in of
 
 /** Does the step on the screen and leaves it. False when it was the lesson's last. */
@@ -71,10 +74,11 @@ const doStep = async (page: Page): Promise<boolean> => {
   return !last
 }
 
-/** `count` steps from where the learner stopped, or the rest of that lesson. */
-export const goOn = async (page: Page, count = Number.POSITIVE_INFINITY): Promise<void> => {
+/** `count` steps from where the learner stopped, or the rest of that lesson. Gives the number of steps done. */
+export const goOn = async (page: Page, count = Number.POSITIVE_INFINITY): Promise<number> => {
   await page.goto("/")
   await page.getByRole("link", { name: /^(Start|Resume|Continue)$/ }).click()
   await page.waitForURL(/step=/)
-  for (let done = 0; done < count; done++) if (!(await doStep(page))) return
+  for (let done = 1; done <= count; done++) if (!(await doStep(page))) return done
+  return count
 }

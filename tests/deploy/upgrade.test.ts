@@ -1,7 +1,7 @@
 /** To the next version and back on one database, by changing the image in .env. */
 import { afterAll, beforeAll, expect, inject, it } from "vitest"
 import { docker } from "../support/sandbox.ts"
-import { goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { goOn, inviteLearner, progress, setUpAdmin, stepsDone } from "./learner.ts"
 import { makeStack } from "./stack.ts"
 
 const stack = makeStack()
@@ -30,7 +30,7 @@ it("keeps every step of a learner who works before the upgrade, on it, and after
   await stack.up()
   expect(await image()).toBe(images.next)
   expect(await migrations()).toEqual([...before, "next"])
-  expect(await progress(learner)).toMatch(/^2 of 12/)
+  expect(await progress(learner)).toMatch(stepsDone(2))
   await goOn(learner, 2)
 
   stack.configure({ APP_IMAGE: images.app })
@@ -38,7 +38,7 @@ it("keeps every step of a learner who works before the upgrade, on it, and after
   expect(await image()).toBe(images.app)
   // Its schema stays the newer one: nothing is undone.
   expect(await migrations()).toEqual([...before, "next"])
-  expect(await progress(learner)).toMatch(/^4 of 12/)
-  await goOn(learner)
-  expect(await progress(learner)).toMatch(/^6 of 12/)
+  expect(await progress(learner)).toMatch(stepsDone(4))
+  const rest = await goOn(learner)
+  expect(await progress(learner)).toMatch(stepsDone(4 + rest))
 })
