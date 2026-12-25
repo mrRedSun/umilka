@@ -83,7 +83,7 @@ export const appRules: ReadonlyArray<Rule> = [
     files: /^app\/(?:server\/[\w-]+\.ts|dist\/server\/(?:server\.js|licences\.json|assets\/[\w.-]+\.(?:js|css)))$/,
     parts: ["effect", "react"],
   },
-  { files: /^app\/commands\/(?:accounts|database)\.mjs$/, parts: ["effect", "esbuild"] },
+  { files: /^app\/commands\/(?:accounts|database|feedback)\.mjs$/, parts: ["effect", "esbuild"] },
   // The browser's half has its own list, client/licences.json, and the fonts are in it.
   {
     files:

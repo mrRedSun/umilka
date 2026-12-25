@@ -5,6 +5,8 @@ import type { Shortcut } from "../lib/keyboard.ts"
 export interface PageAction {
   readonly title: string
   readonly shortcut?: Shortcut
+  /** Listed after all others of the page, so that it takes the place of none. */
+  readonly last?: boolean
   readonly run: () => void
 }
 
@@ -24,4 +26,7 @@ export const usePageActions = (actions: ReadonlyArray<PageAction>): void => {
 }
 
 /** A page's own come before those of its parts, whose effects ran earlier. */
-export const pageActions = (): ReadonlyArray<PageAction> => [...shown].reverse().flatMap(({ current }) => current)
+export const pageActions = (): ReadonlyArray<PageAction> => {
+  const all = [...shown].reverse().flatMap(({ current }) => current)
+  return [...all.filter(({ last = false }) => !last), ...all.filter(({ last = false }) => last)]
+}

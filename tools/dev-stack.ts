@@ -198,6 +198,8 @@ export const originFor = (host: string, port: number, given: string | undefined)
 
 /** Where `pnpm dev:stack` keeps its database. */
 export const devDataDir = join(root, "data", "dev")
+/** Its courses, as it built them last. */
+export const devCatalogDir = join(root, "data", "catalog")
 
 const passedOn = [
   ...["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_LABEL", "NODE_EXTRA_CA_CERTS"],
@@ -228,8 +230,7 @@ if (import.meta.main) {
       )
     }
     say("Building the courses, the app and the compile sandbox. The first time takes a few minutes.")
-    const catalogDir = join(root, "data", "catalog")
-    await build(catalogDir)
+    await build(devCatalogDir)
     const sandbox = await startSandbox("umilka-dev")
     let setup: string | null = null
     const app = await startApp({
@@ -237,7 +238,7 @@ if (import.meta.main) {
         host,
         port,
         publicOrigin,
-        catalogDir,
+        catalogDir: devCatalogDir,
         compiler: sandbox,
         dataDir: devDataDir,
         authMode: AUTH_MODE,

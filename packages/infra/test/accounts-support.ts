@@ -29,6 +29,7 @@ import {
   RateLimitsMemory,
   sqlLayer,
 } from "../src/index.ts"
+import { digestsOf } from "./support.ts"
 
 export const publicOrigin = new URL("https://learn.example.org")
 export const secretKey = Redacted.make(Buffer.alloc(32, 7).toString("base64"))
@@ -76,7 +77,7 @@ export const makeAccounts = ({
         LearnerReportsSql,
         LearningStoreSql,
         RateLimitsMemory,
-        Layer.succeed(Courses, { catalog, diagrams: new Map() }),
+        Layer.succeed(Courses, { catalog, digests: digestsOf(catalog), diagrams: new Map() }),
       ),
     ),
     Layer.provide(cheapPasswords.pipe(Layer.provide(kdf))),

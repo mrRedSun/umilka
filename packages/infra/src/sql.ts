@@ -9,6 +9,7 @@ import singleSignOn from "./migrations/0003_single_sign_on.ts"
 import auditFilters from "./migrations/0004_audit_filters.ts"
 import enrolments from "./migrations/0005_enrolments.ts"
 import enrolmentsByCourse from "./migrations/0006_enrolments_by_course.ts"
+import feedback from "./migrations/0007_feedback.ts"
 
 /** Numbered in order. A released migration never changes; the next change is the next number. */
 export const migrations = {
@@ -18,6 +19,7 @@ export const migrations = {
   "0004_audit_filters": auditFilters,
   "0005_enrolments": enrolments,
   "0006_enrolments_by_course": enrolmentsByCourse,
+  "0007_feedback": feedback,
 }
 
 const Migrated = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })

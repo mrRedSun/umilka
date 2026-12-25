@@ -35,6 +35,8 @@ export class Courses extends Context.Service<
   Courses,
   {
     readonly catalog: Catalog
+    /** Of each course's sources, as its bundle says. */
+    readonly digests: ReadonlyMap<CourseId, Digest>
     /** Sanitized SVG diagrams by file name (`Diagram.asset`). */
     readonly diagrams: ReadonlyMap<string, string>
   }
@@ -664,7 +666,7 @@ export class RateLimits extends Context.Service<
   {
     /** Fails when the key is over budget, saying how long to wait. */
     readonly take: (
-      table: "compile-user" | "sign-in-network" | "sign-on-network",
+      table: "compile-user" | "feedback-user" | "sign-in-network" | "sign-on-network",
       key: string,
       policy: TokenBucket,
     ) => Effect.Effect<void, RateLimited>

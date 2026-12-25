@@ -8,6 +8,7 @@ import { type FormEvent, useEffect, useId, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { State, StateIcon } from "../components/state.tsx"
 import { Button } from "../components/ui/button.tsx"
+import { useOnScreen } from "../feedback/on-screen.ts"
 import { CodeBlockView } from "../lesson/code-block.tsx"
 import { Desk } from "../lesson/desk.tsx"
 import { FallingStitches } from "../lesson/falling-stitches.tsx"
@@ -57,7 +58,8 @@ export const QuizStep: StepRenderer<"quiz"> = ({ view, heading, credits, place, 
         key={question.id}
         {...{ heading, credits, moved, button }}
         question={question}
-        position={`Question ${number} of ${questions.length}`}
+        number={number}
+        of={questions.length}
         feedback={feedback.get(question.id) ?? null}
         answer={async (selected) => {
           const sent = await send({ _tag: "Answer", questionId: question.id, selected })
@@ -101,7 +103,8 @@ const tone = (feedback: Feedback | null, several: boolean) => {
 
 const QuestionView = ({
   question,
-  position,
+  number,
+  of,
   feedback,
   answer,
   retry,
@@ -112,7 +115,8 @@ const QuestionView = ({
   credits,
 }: Pick<Parameters<typeof QuizStep>[0], "heading" | "credits"> & {
   readonly question: Question
-  readonly position: string
+  readonly number: number
+  readonly of: number
   readonly feedback: Feedback | null
   /** Resolves to a problem in words, or null. */
   readonly answer: (selected: ReadonlyArray<OptionId>) => Promise<string | null>
@@ -130,6 +134,11 @@ const QuestionView = ({
   const [selected, setSelected] = useState<ReadonlyArray<OptionId>>(() => (right ? feedback.chosen : []))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+
+  useOnScreen(() => ({
+    ...{ _tag: "question", question: question.id, number, chosen: selected },
+    verdict: right ? "right" : wrong ? "wrong" : null,
+  }))
 
   const title = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -196,7 +205,7 @@ const QuestionView = ({
           <div className="about">{heading}</div>
           <div className="question">
             <h2 ref={title} id={`${id}position`} tabIndex={-1} className="outline-none">
-              {position}
+              Question {number} of {of}
             </h2>
             <div id={`${id}prompt`}>
               <DocView doc={question.prompt} className="ask mt-2.5 font-semibold text-heading leading-snug" />

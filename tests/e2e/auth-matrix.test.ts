@@ -5,12 +5,14 @@
  */
 import { afterAll, describe, expect, it } from "vitest"
 import { getRouter } from "../../apps/web/src/router.tsx"
-import * as contracts from "../../apps/web/src/server/contracts.ts"
+import * as mostContracts from "../../apps/web/src/server/contracts.ts"
+import * as feedbackContract from "../../apps/web/src/server/feedback-contract.ts"
 import { client, startIssuer } from "../../packages/infra/test/issuer.ts"
 import { password, seed, sessionCookie, withDatabase } from "./accounts.ts"
 import { type TestApp, useApp } from "./app.ts"
 import { bodyOf, own, raw, serverFunctions } from "./raw.ts"
 
+const contracts = { ...mostContracts, ...feedbackContract }
 type ContractName = {
   [K in keyof typeof contracts]: (typeof contracts)[K] extends { readonly capability: string } ? K : never
 }[keyof typeof contracts]
@@ -18,6 +20,10 @@ type ContractName = {
 const course = { courseId: "rust-fundamentals" }
 const exercise = { ...course, stepId: "two-lines" }
 const files = { "main.rs": "fn main() {}\n" }
+const feedback = {
+  ...{ ...course, stepId: "hello-world", text: "It is not clear.", screen: null },
+  browser: { userAgent: "A browser", width: 1440, height: 900, theme: "light", vimMode: false },
+}
 /** One input for each that its contract takes. A new contract does not compile without one. */
 const inputs: Readonly<Record<ContractName, unknown>> = {
   GetHome: {},
@@ -34,6 +40,7 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   SaveEditorSettings: { vimMode: true },
   CompileRun: { technology: "rust", files, mode: "program" },
   PrepareCheck: { ...exercise, files },
+  SendFeedback: feedback,
   GetVisitor: {},
   SignIn: { username: "nobody", password, totp: null },
   SignOut: {},
@@ -219,6 +226,7 @@ describe("with accounts", () => {
     }
     const signIn = { username: "ada", password, totp: null }
     const account = { token: "t".repeat(43), purpose: "invite", username: "eve", displayName: "Eve", password }
+    const typed = { _tag: "exercise", files: [{ path: "main.rs", text: "", leftOut: 0 }], open: "main.rs", last: null }
     const bad: ReadonlyArray<readonly [ContractName, unknown]> = [
       ["SignIn", { ...signIn, password: "x".repeat(257) }],
       ["SignIn", { ...signIn, username: "x".repeat(257) }],
@@ -240,6 +248,13 @@ describe("with accounts", () => {
       ["RevokeInvite", { id: "0".repeat(63) }],
       ["SetDisabled", { userId: "ada", disabled: true }],
       ["SetRole", { userId: "0".repeat(26), role: "owner" }],
+      ["SendFeedback", { ...feedback, text: "" }],
+      ["SendFeedback", { ...feedback, text: " \n" }],
+      ["SendFeedback", { ...feedback, text: "x".repeat(4_001) }],
+      ["SendFeedback", { ...feedback, from: "bob" }],
+      ["SendFeedback", { ...feedback, browser: { ...feedback.browser, userAgent: "x".repeat(401) } }],
+      ["SendFeedback", { ...feedback, screen: { ...typed, files: [{ ...typed.files[0], text: "x".repeat(65_537) }] } }],
+      ["SendFeedback", { ...feedback, screen: { ...typed, open: "../../etc/passwd" } }],
       ["GetUsers", { after: "x".repeat(65), search: null }],
       ["GetUsers", { after: null, search: "x".repeat(65) }],
       ["GetAuditLog", { before: 1.5, user: null, action: null }],
@@ -251,6 +266,16 @@ describe("with accounts", () => {
       expect(await post("SignIn", body)).toEqual([400, "Bad request"])
     }
     expect((await post("SignIn", "x".repeat(1024 * 1024 + 1)))[0]).toBe(413)
+
+    // It is well-formed and the course has no such step, or it is of another kind there.
+    for (const input of [
+      { ...feedback, stepId: "nowhere" },
+      { ...feedback, courseId: "nowhere" },
+      { ...feedback, screen: typed },
+    ]) {
+      expect(await post("SendFeedback", bodyOf(input))).toEqual([200, expect.stringContaining('"NotFound"')])
+    }
+    expect(withDatabase(app, (db) => db.prepare("SELECT count(*) AS n FROM feedback").get())).toEqual({ n: 0 })
   })
 })
 

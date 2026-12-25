@@ -54,9 +54,10 @@ describe("CatalogFromBundles", () => {
     write("a.json", bundle("a", [step("one", [{ _tag: "Diagram", asset, alt: "x", width: 1, height: 1 }])]))
     write("b.json", bundle("b"))
     writeFileSync(join(directory, "assets", asset), "<svg/>")
-    const { catalog, diagrams } = Result.getOrThrow(await boot())
+    const { catalog, digests, diagrams } = Result.getOrThrow(await boot())
     expect([...catalog.keys()]).toEqual(["a", "b"])
     expect(catalog.get(CourseId.make("a"))?.order).toEqual(["one"])
+    expect([...digests.keys()]).toEqual(["a", "b"])
     expect(diagrams.get(asset)).toBe("<svg/>")
   })
 

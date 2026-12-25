@@ -70,7 +70,8 @@ function Settings() {
                 {account.displayName}, signed in as <strong>{account.username}</strong>.
               </p>
               <p className="mt-2 text-muted-foreground">
-                Admins can see which courses you have joined and how far you are in them.
+                Admins can see which courses you have joined and how far you are in them. Feedback you send on a step is
+                read by the people who run this server, with the code that was on your screen.
               </p>
             </>
           )}

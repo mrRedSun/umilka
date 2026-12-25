@@ -21,13 +21,17 @@ import {
   LearningLive,
   WorkerLost,
 } from "@workspace/app"
+import { FeedbackLive, FeedbackOwnerLive } from "@workspace/app/feedback"
 import type { SandboxBusy } from "@workspace/compiler-protocol"
 import {
   type BuildUnit,
   type Catalog,
   CompileProfileId,
   Course,
+  type CourseId,
   type CourseIndex,
+  contentDigest,
+  type Digest,
   FilePath,
   indexCourse,
   SourceFiles,
@@ -41,6 +45,7 @@ import {
   CompileLogSql,
   type CompilerRefused,
   type CompileWorker,
+  FeedbackStoreSql,
   LearnerDirectorySql,
   LearningStoreSql,
   makeCompilePool,
@@ -202,6 +207,10 @@ export const indexOf = (source: unknown): CourseIndex => {
 export const catalogOf = (...sources: ReadonlyArray<unknown>): Catalog =>
   new Map(sources.map((source) => indexOf(source)).map((index) => [index.course.id, index]))
 
+/** Any will do, as long as each course has its own. */
+export const digestsOf = (catalog: Catalog): ReadonlyMap<CourseId, Digest> =>
+  new Map([...catalog.keys()].map((id) => [id, contentDigest(id)]))
+
 /** What a scripted worker does with one unit. */
 export type Compile = (unit: BuildUnit) => Effect.Effect<CompilerOutput, SandboxBusy | WorkerLost | CompilerUnavailable>
 export const compiled: Compile = (unit) =>
@@ -269,6 +278,8 @@ export const makeApp = (options: {
   readonly catalog?: Catalog
   readonly execution?: Partial<ExecutionOptions>
   readonly technology?: Technology
+  /** Of the database. In memory unless a test opens the same one again. */
+  readonly filename?: string
 }) => {
   const { compile = compiled, catalog = catalogOf(courseSource), execution = {} } = options
   const { workers = [fakeWorker({ compile }).worker] } = options
@@ -281,17 +292,20 @@ export const makeApp = (options: {
   const Ports = Layer.mergeAll(
     LearnerDirectorySql,
     LearningStoreSql,
+    FeedbackStoreSql,
     CompileLogSql,
     RateLimitsMemory,
     Files,
     Layer.effect(CompileWorkers, makeCompilePool(workers, { timeoutMs: 20_000 })),
-    Layer.succeed(Courses, { catalog, diagrams: new Map([["a.svg", "<svg/>"]]) }),
+    Layer.succeed(Courses, { catalog, digests: digestsOf(catalog), diagrams: new Map([["a.svg", "<svg/>"]]) }),
     TechnologiesStatic([options.technology ?? technology]),
     // The colours are the web app's, and tested there.
     Layer.succeed(CodePictures, { draw: ({ source }) => ({ lines: [[{ text: source, kind: null }]], isWhole: true }) }),
-  ).pipe(Layer.provideMerge(sqlLayer(":memory:")), Layer.provide(SecureRandomLive))
+  ).pipe(Layer.provideMerge(sqlLayer(options.filename ?? ":memory:")), Layer.provide(SecureRandomLive))
   return Layer.mergeAll(
     LearningLive,
+    FeedbackLive({ version: "1.2.3" }),
+    FeedbackOwnerLive,
     ExecutionLive({ queue: 2, ...execution }),
     DevLearnerAuthLive("development"),
   ).pipe(Layer.provideMerge(Ports))

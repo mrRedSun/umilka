@@ -35,6 +35,7 @@ target "compiler-notices" {
 target "app" {
   dockerfile = "apps/web/Dockerfile"
   contexts   = { compiler-notices = "target:compiler-notices" }
+  args       = { VERSION = VERSION }
   tags       = ["${REGISTRY}/umilka-app:${TAG}"]
   labels     = labels("umilka app")
 }
