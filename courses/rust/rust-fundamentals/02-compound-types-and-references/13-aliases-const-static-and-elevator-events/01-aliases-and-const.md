@@ -4,7 +4,7 @@ kind: explainer
 title: Type aliases and const
 ---
 
-A type alias creates a name for another type. The two can be used interchangeably:
+A _type alias_ is a second name for a type. The two mean the same:
 
 ```rust,editable
 # // Copyright 2023 Google LLC
@@ -27,12 +27,15 @@ type PlayerInventory = RwLock<Vec<Arc<RefCell<Item>>>>;
 # fn main() {}
 ```
 
-An alias is not a new type, so a newtype is often the better choice: prefer
-`struct InventoryCount(usize)` to `type InventoryCount = usize`. C programmers will recognize
-`typedef`.
+The last line gives a short name to a type that is put together from several others. Those come much
+later; here it matters only that one name can stand for all of it. The lines with `use` let the
+program write the short names of things from the standard library.
 
-Constants are evaluated at compile time, and their values are
-[inlined](https://rust-lang.github.io/rfcs/0246-const-vs-static.html) wherever they are used:
+An alias is not a new type, so a newtype is often the better choice: prefer
+`struct InventoryCount(usize)` to `type InventoryCount = usize`.
+
+A _constant_ is a value with a name. The compiler works the value out, and puts it wherever the name
+stands:
 
 ```rust,editable
 # // Copyright 2024 Google LLC
@@ -60,7 +63,10 @@ fn main() {
 }
 ```
 
-The loop in `compute_digest` uses iterators, which come later; what matters here are the two
-constants. A `const` has a type and an upper-case name, and can be used anywhere a value of its
-type can, even as an array length. Only functions marked `const fn` can be called to compute a
-`const`, though they can be called at run time too. `const` is much like `constexpr` in C++.
+The loop in `compute_digest` uses things that come later; what matters here are the two constants. A
+`const` always has its type written out, and by custom its name is in capital letters. It usually stands
+outside the functions, as here, so that all of them can use it. It can be used anywhere a value of its
+type can, even as an array length.
+
+The value has to be known before the program runs. It can be worked out by a function, if that function
+is marked `const fn`.
