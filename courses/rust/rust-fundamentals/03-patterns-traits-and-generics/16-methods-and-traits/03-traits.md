@@ -59,7 +59,8 @@ fn main() {
 ```
 
 A trait can provide a default implementation of a method, as `greet` does here, and the default
-can use the trait's other methods. `Dog` writes only `talk` and gets `greet`.
+can use the trait's other methods. `Dog` writes only `talk` and gets `greet`. An
+`impl` that does write a `greet` of its own replaces the default for that type.
 
 Having the right methods is not enough: a `Cat` with a `talk` method is
 not a `Pet` until it has an `impl Pet for Cat` block. A type can have many `impl` blocks, for its

@@ -24,8 +24,8 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [traits, cat-is-a-pet, methods-and-traits-quiz]
     changes: >-
-      Instructor notes became prose; the `Cat` from the notes became an exercise; the default
-      method became a quiz question.
+      Instructor notes became prose; added that an `impl` can replace a default method; the `Cat` from
+      the notes became an exercise; the default method became a quiz question.
   - path: src/methods-and-traits/traits/supertraits.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
