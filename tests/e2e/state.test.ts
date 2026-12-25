@@ -10,7 +10,9 @@ import { raw } from "./raw.ts"
 const spin = readFileSync(new URL("../sandbox/probes/const_eval_spin.rs", import.meta.url), "utf8")
 const serverCalls = "**/_serverFn/**"
 /** What each engine calls a request the page gave up. */
-const givenUp = { chromium: "net::ERR_ABORTED", firefox: "NS_BINDING_ABORTED", webkit: "cancelled" }[engine]
+const givenUp = { chromium: "net::ERR_ABORTED", firefox: "NS_BINDING_ABORTED", webkit: "Load request cancelled" }[
+  engine
+]
 
 describe("as the development learner", () => {
   const app = useApp({ compiler: "smallCompiler" })

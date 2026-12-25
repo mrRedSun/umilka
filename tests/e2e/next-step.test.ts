@@ -271,6 +271,10 @@ describe("where it does nothing", () => {
     const { page } = await app.visit(step("values", "variables"))
     await shown(page, "Variables")
     await watchKeys(page)
+    // WebKit follows a link with Alt+Enter. It is told not to here, or the page the keys went to is gone.
+    if (engine === "webkit") {
+      await page.evaluate(() => document.addEventListener("click", (event) => event.preventDefault(), true))
+    }
     for (const combination of [next, back]) {
       await page.getByRole("link", { name: "Back", exact: true }).focus()
       await page.keyboard.press(combination)
