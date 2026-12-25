@@ -116,13 +116,9 @@ export const answers = {
   "fibonacci-overflow": [["Return a u32, and take n as a u32 too"], ["No"], ["6000000000"]],
   "rust-and-this-page-quiz": [
     ["One that works out the squares of 1 to 20 and prints them"],
-    [
-      "Using memory after it was freed",
-      "A data race between two threads",
-      "Reading a variable that was never given a value",
-    ],
-    ["The output limit, after about 655 lines"],
+    ["No"],
+    ["Print only their total, or the last few squares, instead of every line"],
   ],
   "blocks-if-match-quiz": [["1 20"], ["No"], ["No"]],
-  "loops-quiz": [["10"], ["No"], ["loop"]],
+  "loops-quiz": [["10"], ["No"], ["26"]],
 } as const
