@@ -1,10 +1,12 @@
 /** Home: the step to go on with, the learner's courses, what comes next, and courses to begin. */
 import { createFileRoute } from "@tanstack/react-router"
 import type { HomePage } from "@workspace/app"
+import type { JSX } from "react"
 import { toSignIn } from "../account/visitor.ts"
 import { FullPage } from "../components/shell.tsx"
 import { NoCourses } from "../course/no-courses.tsx"
 import { isShort, lessonState } from "../course/words.ts"
+import { arrangementOf } from "../home/arrangement.ts"
 import { ContinueCard, FinishedCard, Objectives } from "../home/card.tsx"
 import { CourseContents } from "../home/course-contents.tsx"
 import { LessonsAgain } from "../home/lessons-again.tsx"
@@ -34,23 +36,23 @@ const mostRows = 5
 /** What a window has left over goes to the card, or, with other courses below, to nobody. */
 const rows = (hasOthers: boolean) => (hasOthers ? "content-start lg:grid-rows-[auto_1fr]" : "lg:grid-rows-[1fr_auto]")
 
-/** With more courses of their own the contents of the first one are in the other column. */
-const mostAboveContents = 3
-/** More of them would make a column much longer than the one beside it: they get the width of the page. */
-const mostBeside = 6
-
 const columns = "grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
 
-function Home() {
+function Home(): JSX.Element {
   const home = Route.useLoaderData()
-  if (home._tag === "Joined") return <Joined home={home} />
-  if (home.courses.length === 0) return <NoCourses />
-  return (
-    <FullPage className="flex flex-col gap-8">
-      <Title />
-      <Welcome courses={home.courses} count={home.count} />
-    </FullPage>
-  )
+  switch (home._tag) {
+    case "Joined":
+      return <Joined home={home} />
+    case "NothingJoined":
+      return home.courses.length === 0 ? (
+        <NoCourses />
+      ) : (
+        <FullPage className="flex flex-col gap-8">
+          <Title />
+          <Welcome courses={home.courses} count={home.count} />
+        </FullPage>
+      )
+  }
 }
 
 /** The header shows it to the eye. */
@@ -70,31 +72,30 @@ const Joined = ({ home }: { readonly home: Extract<HomePage, { readonly _tag: "J
       <ContinueCard course={course} resume={resume} code={code} />
     )
   const contents = <CourseContents course={course} modules={modules} />
-  // With many courses only the card is beside it, so there it has to be a short one.
-  const isBesideCard = courses.length > mostAboveContents && (courses.length <= mostBeside || isShort(modules))
+  const { list, contents: place } = arrangementOf(courses.length, modules)
   const next = (
     <div className="flex min-w-0 flex-col gap-10">
       <UpNext courseId={course.id} items={upNext} />
       {upNext.length < mostRows && <LessonsAgain courseId={course.id} lessons={again} />}
-      {isBesideCard && contents}
+      {place === "beside-card" && contents}
     </div>
   )
   return (
-    <FullPage className={cn(columns, courses.length > mostBeside ? "content-start" : rows(others.length > 0))}>
+    <FullPage className={cn(columns, list === "wide" ? "content-start" : rows(others.length > 0))}>
       <Title />
       {card}
-      {courses.length > mostBeside ? (
+      {list === "wide" ? (
         <>
           {next}
           <MyCourses courses={courses} isWide />
-          {!isBesideCard && <div className="lg:col-span-full">{contents}</div>}
+          {place === "wide" && <div className="lg:col-span-full">{contents}</div>}
         </>
       ) : (
         <>
           {/* On a phone the courses come right after the card. In a window they are beside it and what is below it. */}
           <div className="flex min-w-0 flex-col gap-10 lg:row-span-2">
             <MyCourses courses={courses} />
-            {courses.length <= mostAboveContents && contents}
+            {place === "under-list" && contents}
             {/* A long course or several fill the window by themselves. */}
             {courses.length === 1 && isShort(modules) && objectives.length > 0 && (
               <Objectives
