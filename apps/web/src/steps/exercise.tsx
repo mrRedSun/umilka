@@ -5,7 +5,7 @@
  */
 import type { FilePath, SourceFiles, ViewOf } from "@workspace/domain"
 import { Effect } from "effect"
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Spinner } from "../components/state.tsx"
 import { Button } from "../components/ui/button.tsx"
@@ -103,9 +103,10 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     }
   }
 
-  // The editor's keys call whatever these do now.
+  // The editor's keys call whatever these do now. Set together with what the page says: after a plain effect a
+  // press could come first, and would still find the program running.
   const actions = useRef({ startRun, startCheck })
-  useEffect(() => {
+  useLayoutEffect(() => {
     actions.current = { startRun, startCheck }
   })
   useEffect(() => {

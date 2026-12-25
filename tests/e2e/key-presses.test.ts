@@ -7,7 +7,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { SourceFiles, type Step } from "@workspace/domain"
 import { Schema } from "effect"
-import type { Page } from "playwright"
+import type { Locator, Page } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { catalogDir, exercise, setVim, step, useApp } from "./app.ts"
 import { writeChanged } from "./courses.ts"
@@ -72,6 +72,26 @@ const counting = (page: Page) => {
       return taken
     },
   }
+}
+
+/**
+ * Presses Enter with Ctrl, and Shift for Check, in the very moment the page says "Finished.": before the browser
+ * does anything else, which no press from outside can be sure of. Answers when it was pressed.
+ */
+const pressWhenFinished = async (status: Locator, shiftKey: boolean): Promise<() => Promise<void>> => {
+  const pressed = await status.evaluateHandle((element, shiftKey) => {
+    const state = { pressed: false }
+    const observer = new MutationObserver(() => {
+      if (element.textContent !== "Finished.") return
+      observer.disconnect()
+      const init = { key: "Enter", ctrlKey: true, shiftKey, bubbles: true, cancelable: true }
+      document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", init))
+      state.pressed = true
+    })
+    observer.observe(element, { childList: true, characterData: true, subtree: true })
+    return state
+  }, shiftKey)
+  return () => expect.poll(() => pressed.evaluate((state) => state.pressed)).toBe(true)
 }
 
 const onCode = (page: Page) => expect.poll(() => focused(page)).toBe("code")
@@ -211,6 +231,24 @@ describe.each([
     })
   }, 90_000)
 
+  it.each(["code", "Instructions"])("Check works as soon as the page says Finished, from the %s", async (place) => {
+    const { page } = await app.visit(step("values", "two-lines"))
+    const { editor, status, write } = exercise(page)
+    await editor.waitFor()
+    await write(right["two-lines"])
+    if (vim) {
+      await setVim(page, true)
+      await page.bringToFront()
+      await page.locator(".cm-vimMode-name").first().waitFor()
+    }
+    if (place !== "code") await page.getByRole("region", { name: place, exact: true }).focus()
+    await expect.poll(() => focused(page)).toBe(place)
+    const pressed = await pressWhenFinished(status, true)
+    await page.keyboard.press("Control+Enter")
+    await pressed()
+    await expect.poll(() => status.innerText()).toBe("All checks passed.")
+  })
+
   it("the palette leads into the other file, and to the list of all keys", async () => {
     const { page } = await app.visit(step("values", "make-it-mutable"))
     const { editor } = exercise(page)
@@ -281,6 +319,28 @@ describe("the focus is never lost", () => {
     const ring = () => message.evaluate((words) => getComputedStyle(words.parentElement ?? words).outlineStyle)
     await expect.poll(ring).toBe("solid")
   })
+})
+
+it.each(["code", "text"])("Run works as soon as an example says Finished, from the %s", async (place) => {
+  const { page } = await app.visit(step("arithmetic", "arithmetic"))
+  const example = page.getByRole("region", { name: "Output of example 1" })
+  const code = page.locator(".cm-content").first()
+  await code.waitFor()
+  await page.waitForLoadState("networkidle")
+  await (place === "code" ? code : page.getByRole("region", { name: "Text", exact: true })).focus()
+  const status = example.getByRole("status")
+  const endings = await status.evaluateHandle((element) => {
+    const seen: Array<string> = []
+    const observer = new MutationObserver(() => {
+      if (element.textContent === "Finished.") seen.push(element.textContent)
+    })
+    observer.observe(element, { childList: true, characterData: true, subtree: true })
+    return seen
+  })
+  const pressed = await pressWhenFinished(status, false)
+  await page.keyboard.press("Control+Enter")
+  await pressed()
+  await expect.poll(() => endings.evaluate((seen) => seen.length)).toBe(2)
 })
 
 it("the key of Run runs the example beside the text, from the text", async () => {
