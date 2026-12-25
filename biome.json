@@ -15,7 +15,7 @@
       "preset": "recommended",
       "suspicious": { "noExplicitAny": "error", "noConsole": "error" },
       "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" },
-      "style": { "noNonNullAssertion": "error" },
+      "style": { "noNonNullAssertion": "error", "useErrorCause": "error" },
       "nursery": { "noFloatingPromises": "error", "noMisusedPromises": "error", "useAwaitThenable": "error" }
     }
   },
