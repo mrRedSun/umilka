@@ -12,19 +12,23 @@ import {
   isCaseClause,
   isConditionalExpression,
   isExpressionStatement,
+  isFunctionDeclaration,
   isFunctionExpression,
   isIfStatement,
   isPropertyAccessExpression,
   isSwitchStatement,
+  isVariableDeclaration,
 } from "typescript/ast/is"
 import { createFileSystemLayer } from "typescript/fs"
-import { API, type Checker, SignatureKind, type Type, TypeFlags } from "typescript/sync"
+import { API, type Checker, type Program, SignatureKind, SymbolFlags, type Type, TypeFlags } from "typescript/sync"
 
 type Say = (node: Node, words: string) => void
 
 const partsOf = (type: Type): ReadonlyArray<Type> => (type.isUnionType() ? type.getTypes() : [type])
 const isPromise = (type: Type): boolean =>
   partsOf(type).some((part) => ["Promise", "PromiseLike"].includes(part.getSymbol()?.name ?? ""))
+
+const isFunction = (node: Node) => isArrowFunction(node) || isFunctionExpression(node)
 
 /** `.catch(…)`, `.then(…, …)`, and either of them before `.finally(…)`. */
 const isHandled = (node: Expression): boolean => {
@@ -94,6 +98,21 @@ const checkFile = (checker: Checker, file: SourceFile, say: Say) => {
   }
 }
 
+/** The functions that these modules hand to others without saying what they return. */
+const checkExports = (program: Program, checker: Checker, entry: string, say: (file: string) => Say) => {
+  const module = program.getSourceFile(entry)
+  const symbol = module && checker.getSymbolAtLocation(module)
+  if (symbol === undefined) throw new Error(`${entry} exports nothing`)
+  for (const exported of checker.getExportsOfModule(symbol)) {
+    const target = exported.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(exported) : exported
+    const node = target.valueDeclaration?.resolve()
+    if (node === undefined) continue
+    const made = isVariableDeclaration(node) && node.type === undefined ? node.initializer : node
+    if (made === undefined || !(isFunction(made) || isFunctionDeclaration(made)) || made.type !== undefined) continue
+    say(node.getSourceFile().fileName)(node, `${exported.name} leaves its package: write down what it returns`)
+  }
+}
+
 /**
  * The files of tsconfig.json, with `extra` ones that need not exist. Starts the compiler, which runs until `close`.
  * Paths are relative to `root`.
@@ -102,8 +121,8 @@ export const openTypes = (
   root: string,
   extra: Readonly<Record<string, string>> = {},
 ): {
-  /** One line for each finding in these files. */
-  readonly findings: (isWanted: (path: string) => boolean) => ReadonlyArray<string>
+  /** One line for each finding in these files, and in what these modules export. */
+  readonly findings: (isWanted: (path: string) => boolean, entries: ReadonlyArray<string>) => ReadonlyArray<string>
   readonly close: () => void
 } => {
   const api = new API({ cwd: root })
@@ -115,7 +134,7 @@ export const openTypes = (
   if (project === undefined) throw new Error("tsconfig.json is not there")
   const { program, checker } = project
   return {
-    findings: (isWanted) => {
+    findings: (isWanted, entries) => {
       const found = new Set<string>()
       const say = (name: string): Say => {
         const text = program.getSourceFile(name)?.text ?? ""
@@ -128,6 +147,7 @@ export const openTypes = (
         const file = name.startsWith(`${root}/`) && !name.includes("/node_modules/") && program.getSourceFile(name)
         if (file && isWanted(name.slice(root.length + 1))) checkFile(checker, file, say(name))
       }
+      for (const entry of entries) checkExports(program, checker, `${root}/${entry}`, say)
       return [...found]
     },
     close: () => api.close(),

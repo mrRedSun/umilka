@@ -1,3 +1,4 @@
+import { globSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { openTypes } from "./types.ts"
@@ -47,21 +48,35 @@ work().then(() => say("done"), () => say("failed")).finally(() => say("over"))`)
   "tools/example-condition.ts": example("if (work()) say('always')"),
   "tools/example-callback.ts": example("setTimeout(async () => say(String(await work())), 1)"),
   "tools/example-callback-fine.ts": example("export const all = [1, 2].map(async (one) => one + (await work()))"),
+  "tools/example-export.ts":
+    "export const twice = (x: number) => x * 2\nexport function half(x: number) { return x / 2 }\n",
+  "tools/example-export-fine.ts": "export const twice = (x: number): number => x * 2\nexport const two = twice(1)\n",
 }
 type Example = keyof typeof examples
 
 const isExample = (path: string) => path.startsWith("tools/example-")
+const entries = globSync("packages/*/package.json", { cwd: root }).flatMap((manifest) => {
+  const { exports }: { exports: Readonly<Record<string, string>> } = JSON.parse(
+    readFileSync(`${root}/${manifest}`, "utf8"),
+  )
+  return Object.values(exports).map((path) => manifest.replace("package.json", path.replace("./", "")))
+})
+
 const { findings, close } = openTypes(root, examples)
 let everywhere: ReadonlyArray<string> = []
 // Nearly all of the work is here: the compiler reads the whole workspace once.
 beforeAll(() => {
-  everywhere = findings((path) => !isExample(path) && !path.endsWith(".gen.ts"))
+  everywhere = findings((path) => !isExample(path) && !path.endsWith(".gen.ts"), entries)
 }, 60_000)
 afterAll(close)
 
 describe("types", () => {
-  it("the workspace drops no promise and misses no case", () => {
+  it("the workspace drops no promise, misses no case and says what its packages return", () => {
     expect(everywhere).toEqual([])
+  })
+
+  it("reads what every package exports", () => {
+    expect(entries).toContain("packages/runner/src/worker.ts")
   })
 
   it.each<[Example, string]>([
@@ -71,13 +86,22 @@ describe("types", () => {
     ["tools/example-condition.ts", "7: a promise is always true"],
     ["tools/example-callback.ts", "7: whoever calls this drops its promise"],
   ])("%s is refused", (path, words) => {
-    expect(findings((one) => one === path)).toEqual([expect.stringContaining(`${path}:${words}`)])
+    expect(findings((one) => one === path, [])).toEqual([expect.stringContaining(`${path}:${words}`)])
   })
 
   it.each<Example>(["tools/example-switch-fine.ts", "tools/example-kept.ts", "tools/example-callback-fine.ts"])(
     "%s is fine",
     (path) => {
-      expect(findings((one) => one === path)).toEqual([])
+      expect(findings((one) => one === path, [])).toEqual([])
     },
   )
+
+  it("an exported function says what it returns", () => {
+    const none = () => false
+    expect(findings(none, ["tools/example-export.ts"])).toEqual([
+      expect.stringContaining("tools/example-export.ts:1: twice leaves its package"),
+      expect.stringContaining("tools/example-export.ts:2: half leaves its package"),
+    ])
+    expect(findings(none, ["tools/example-export-fine.ts"])).toEqual([])
+  })
 })
