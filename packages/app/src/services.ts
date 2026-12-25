@@ -169,9 +169,13 @@ export const Resume = Schema.Struct({
 })
 export type Resume = typeof Resume.Type
 
+/** Since when the learner has joined a course. Null when they have not, or have left. */
+const JoinedAt = Schema.NullOr(Schema.Int)
+
 export const CourseSummary = Schema.Struct({
   id: CourseId,
   title: Schema.String,
+  joinedAt: JoinedAt,
   tally: Tally,
   /** Null when every step is done. */
   resume: Schema.NullOr(Resume),
@@ -221,7 +225,7 @@ export const StepCode = Schema.Struct({
 export type StepCode = typeof StepCode.Type
 
 export const HomePage = Schema.Struct({
-  /** The one worked on last comes first, and finished ones after the others. */
+  /** All of the catalog, joined or not. The one worked on last comes first, and finished ones after the others. */
   courses: Schema.Array(CourseSummary),
   /** What is in the first course. The rest is about it too. */
   modules: Schema.Array(ModuleOverview),
@@ -238,8 +242,8 @@ export const CourseOverview = Schema.Struct({
   technology: Schema.String,
   summary: Doc,
   attribution: Schema.NullOr(SourceCredit),
-  /** Null for a visitor who is not signed in: the page is public, progress is not. */
-  progress: Schema.NullOr(Schema.Struct({ tally: Tally, resume: Schema.NullOr(Resume) })),
+  /** Null for a visitor who is not signed in: the page is public, enrolment and progress are not. */
+  progress: Schema.NullOr(Schema.Struct({ joinedAt: JoinedAt, tally: Tally, resume: Schema.NullOr(Resume) })),
   modules: Schema.Array(ModuleOverview),
 })
 export type CourseOverview = typeof CourseOverview.Type
@@ -271,8 +275,12 @@ export class Learning extends Context.Service<
   {
     /** Every course of this learner, and what to do next. */
     readonly home: (a: Authorized<"learn">) => Effect.Effect<HomePage>
-    /** Public. With a learner, their progress too. */
+    /** Public. With a learner, their enrolment and progress too. */
     readonly course: (a: Authorized<"learn"> | null, id: CourseId) => Effect.Effect<CourseOverview, NotFound>
+    /** Doing it again changes nothing. After leaving, it brings everything back. */
+    readonly join: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<void, NotFound>
+    /** Progress and drafts stay. Never refused, so a course that has left the catalog can be left too. */
+    readonly leave: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<void>
     /** Public, as the course pages are. */
     readonly names: Effect.Effect<ReadonlyArray<CourseName>>
     /** What the palette finds. The same for every learner. */
@@ -288,7 +296,8 @@ export class Learning extends Context.Service<
     ) => Effect.Effect<LessonPage, NotFound>
     /**
      * The single, kind-agnostic progress endpoint. `evidence` is decoded by the step's kind.
-     * Idempotent: replaying the same evidence yields the same state and status.
+     * Idempotent: replaying the same evidence yields the same state and status. Whoever works in a course
+     * has joined it, also after leaving; the same goes for `saveDraft`.
      */
     readonly record: (
       a: Authorized<"learn">,

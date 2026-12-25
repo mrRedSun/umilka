@@ -119,6 +119,10 @@ _Avoid_: export, dump
 A person working through courses. Every account is a learner; some are also admins.
 _Avoid_: student, user (in product text)
 
+**Enrolment**:
+That a learner has joined a course, and since when. Learners join and leave by themselves, working in a course joins it, and leaving keeps their progress and drafts.
+_Avoid_: subscription, registration, membership
+
 **Run**:
 Executing code and showing its output, without grading.
 _Avoid_: execute, play

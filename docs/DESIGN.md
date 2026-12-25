@@ -838,10 +838,10 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 
 `lesson.css` arranges it; the parts are in `apps/web/src/lesson/` and `steps/`. Every step stands between
 the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on.
-Every step is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right. The line
-between the two is in the same place in all of them.
+A step with work in it is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right.
+The line between the two is in the same place in all of them. A step that is only text is an article, below.
 
-| Window | An exercise | An explainer | A quiz |
+| Window | An exercise | An explainer with examples | A quiz |
 | --- | --- | --- | --- |
 | from 1600 px | three columns; the output has its own | the same | question and its code, then the answers |
 | from 1100 px | two columns, the output under the code. The desk fills the window and each panel scrolls by itself | the same | the same |
@@ -863,8 +863,17 @@ between the two is in the same place in all of them.
 - **Examples** (`lesson/examples.tsx`) stand in the HTML at their place in the text. In a wide window
   `lesson.css` puts them beside the text and shows one: the one the learner chose, pointed at or scrolled to.
   Tabs over the editor name them, and a button at each place in the text brings that one. Those in "More to
-  explore" stay there. A text without an example has its title and first paragraph on the left and the rest on
-  the right, in two columns when there is room and it is short.
+  explore" stay there.
+- **An article** is an explainer without an example: one column from the left edge of the page, read from top to
+  bottom. The page itself scrolls, so `Space` and the arrow keys work at once. Its type is larger than beside
+  code and grows with the window, so a line has 65 to 80 characters wherever there is room for them. It had the
+  desk of an exercise once, with the rest of the text in columns on the right, and nobody could tell where to
+  go on reading.
+- **Beside an article** (`lesson/lesson-side.tsx`), from 1100 px, stand the steps of the lesson with their
+  state, on a ground of their own that fills the rest of the window and stays while the text scrolls. The
+  credits are below them, and at the first step what one can do after the lesson is above. In the HTML all of it
+  comes after the text. Below 1100 px only the credits are left, at the end of the text: the header's menu and
+  the bottom bar have the steps.
 - **The thread** (`lesson/thread.tsx`) goes from a link in the text (`CodeLink`) to its code, which is marked.
   The mouse, the focus and a tap bring it, and the focus also says the line to a screen reader. Below 1100 px
   there is no line to draw, and a tap scrolls to the code. A list in which every point is about one short piece
@@ -904,9 +913,9 @@ travels; it fades in.
 `apps/web/src/home/` and `apps/web/src/course/`. Both use the whole window. What they have in common, such as
 the words for a state or a duration, is in `course/words.ts`.
 
-- **One answer for all of Home.** `Learning.home` reads three times, however many courses there are: all progress
-  of the learner, when they last saved code, and their code in one lesson. What the page says is worked out from that in
-  `packages/app/src/overview.ts`, which is pure.
+- **One answer for all of Home.** `Learning.home` reads four times, however many courses there are: all progress of
+  the learner, when they last saved code, which courses they have joined, and their code in one lesson. What the
+  page says is worked out from that in `packages/app/src/overview.ts`, which is pure.
 - **The card** shows the course worked on last. Saving code counts as work, and a finished course comes after the
   others. The step in it is the first one that is not done.
 - **The code in the card** is the learner's own, or what the exercise starts with. A step without code shows what
@@ -920,6 +929,11 @@ the words for a state or a duration, is in `course/words.ts`.
 - **A course of up to ten rows** is open and says what each lesson teaches. In a longer one the module to go on with
   is open, and a link to a module opens that one. From 1280 px the list of modules stays in view.
 - **A high window** gets higher rows, larger code and a higher card, so its lower part is not empty.
+- **"Start course"** joins the course and opens the first step that is not done, in one press. Somebody who has
+  joined has the way on in its place, and "Leave course" below it (`course/use-enrolment.ts`). Leaving asks first,
+  keeps code and progress, and "Start course" brings both back. The focus goes to the card then. The palette has
+  whichever of the two the page has. A lesson opens by its link without joining, and the first work saved there
+  joins ([ADR 0011](adr/0011-enrolment-is-stored-and-work-in-a-course-joins-it.md)).
 - **Who is signed out** sees the course without a state, and signing in leads back to it. The credits are
   below the lessons, and a link at the top of the page leads there.
 
@@ -977,7 +991,8 @@ keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.t
 editor against what is painted behind it: selection, matches, current line, errors.
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
 included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
-five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `accounts-pages.test.ts`,
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `enrolment.test.ts` joins and leaves
+by keyboard. `accounts-pages.test.ts`,
 `settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
 and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
 parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
@@ -1198,8 +1213,9 @@ SQLite under `DATA_DIR`, WAL, `foreign_keys=ON`, `STRICT` tables, epoch-millisec
 Migrations are numbered Effect programs run at boot in a transaction. They only add, so the previous
 version can use the schema of the next one ([the rule](OPERATIONS.md#migrations)). Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
 indexes that let expired sessions and links be deleted whenever a new one is made,
-`0003_single_sign_on.ts` the rule of one identity of each issuer for an account, and
-`0004_audit_filters.ts` the indexes behind the filters of the audit log.
+`0003_single_sign_on.ts` the rule of one identity of each issuer for an account,
+`0004_audit_filters.ts` the indexes behind the filters of the audit log, and `0005_enrolments.ts` the table of
+enrolments, with everybody who had worked in a course.
 
 | Table | Key | Holds |
 | --- | --- | --- |
@@ -1207,6 +1223,7 @@ indexes that let expired sessions and links be deleted whenever a new one is mad
 | `identities` | (provider, subject) | linked OIDC identities |
 | `sessions` | token hash | user, method (`password` or `oidc`), created, expires |
 | `one_time_links` | token hash | purpose (`invite`, `reset`, `setup`), target user or role, creator, expiry, used |
+| `enrolments` | (user, course) | when the learner first joined, and when they left or null; kept after leaving |
 | `step_progress` | (user, course, step) | kind, kind-owned state JSON (16 KiB cap), first completed at, updated at |
 | `drafts` | (user, course, step) | the learner's files (256 KiB cap, more as JSON) |
 | `learner_settings` | user | Vim mode on or off; absent means defaults |
@@ -1215,7 +1232,7 @@ indexes that let expired sessions and links be deleted whenever a new one is mad
 | `compile_jobs` | id | user, cache key, artifact, purpose, step, outcome, cached, duration; no source; pruned after 90 days |
 | `audit_events` | id | auth and admin events: action, actor, subject, network prefix, detail without secrets; pruned after a year |
 
-Content is not in the database, so there are no foreign keys from progress to content.
+Content is not in the database, so there are no foreign keys from progress or enrolments to content.
 Roll-ups iterate the course index, never the rows, so orphaned rows cannot inflate totals.
 The artifact cache is a byte-bounded LRU on disk under `DATA_DIR/artifacts`; it is
 disposable and not backed up.

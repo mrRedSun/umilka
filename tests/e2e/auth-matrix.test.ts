@@ -23,6 +23,8 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   GetHome: {},
   GetContents: {},
   GetCourse: course,
+  JoinCourse: course,
+  LeaveCourse: course,
   GetCredits: {},
   GetLesson: { ...course, lessonId: "types-and-values" },
   RecordEvidence: { ...course, stepId: "hello-world", evidence: { _tag: "Continue" } },
