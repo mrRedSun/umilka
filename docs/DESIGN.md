@@ -505,6 +505,22 @@ jail leaks is "not found" there. It adds a probe in the compiler's place, for sy
 that source code cannot reach, and starts broken jails, one wall missing in each, that must refuse to
 start. What is left for the VM is in PLAN.md, "To test on a real VM".
 
+## Keyboard first
+
+A priority of the owner's: all of umilka can be used with the keyboard, and quickly. Every change to the
+interface is held to it:
+
+- Every action can be reached and done without a mouse, and one always sees where the focus is.
+- What a learner does in every exercise has a key of its own, which works wherever the focus is, the editor
+  included. `lib/keyboard.ts` spells it, `usePageActions` registers it, and it stands beside its button and in
+  the palette.
+- When something opens, closes or goes away, the focus is where the work goes on. It is never taken from a place
+  the learner has gone to.
+- A new key takes nothing from Vim, the browser or a screen reader. "Keys that meet" has the ones that are taken.
+- A test does it with real keys.
+
+What is still missing is in [#110](https://github.com/mrRedSun/umilka/issues/110).
+
 ## Editor and Vim mode
 
 One editor (`apps/web/src/editor/editor.ts`) serves exercise editors and editable code blocks:
