@@ -1,5 +1,5 @@
 /** Runs in the page: the app's own editor, with and without Vim mode, for the key tests. */
-import { indentUnit } from "@codemirror/language"
+import { foldEffect, indentUnit } from "@codemirror/language"
 import { EditorView } from "@codemirror/view"
 import { FilePath, TechnologyId } from "@workspace/domain"
 import * as editor from "../src/editor/editor.ts"
@@ -14,6 +14,8 @@ export interface OpenOptions {
   readonly vim?: boolean
   readonly readOnly?: boolean
   readonly hidden?: ReadonlyArray<readonly [number, number]>
+  /** Line ranges (1-based, inclusive) folded right after opening, to test working with folded lines. */
+  readonly fold?: ReadonlyArray<readonly [number, number]>
   readonly height?: number
   /** Why `:w` fails, or false for code that is not saved. */
   readonly saving?: string | false
@@ -48,7 +50,7 @@ class TestEditor {
 
   constructor(id: string, options: OpenOptions) {
     this.#options = options
-    const { text, cursor, vim = true, readOnly = false, hidden = [], height } = options
+    const { text, cursor, vim = true, readOnly = false, hidden = [], fold = [], height } = options
     const host = document.createElement("div")
     host.id = id
     if (height !== undefined) host.style.height = `${height}px`
@@ -64,6 +66,12 @@ class TestEditor {
     )
     const state = cursor === undefined ? created : created.update({ selection: { anchor: cursor } }).state
     this.view = new EditorView({ state: editor.withKeymode(state, vim ? this.#vim(id) : null), parent: host })
+    if (fold.length > 0) {
+      const { doc } = this.view.state
+      this.view.dispatch({
+        effects: fold.map(([first, last]) => foldEffect.of({ from: doc.line(first).from, to: doc.line(last).to })),
+      })
+    }
     this.view.focus()
   }
 

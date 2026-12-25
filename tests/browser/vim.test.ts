@@ -12,9 +12,9 @@ const { page, open, keys, isUsed, looks, calls, shown, mode, message, clipboard 
 
 const poll = <A>(read: () => Promise<A>) => expect.poll(read, { timeout: 2_000, interval: 20 })
 const pause = (ms: number) => page().waitForTimeout(ms)
-/** Folded at first: its licence header. */
+/** Three comment lines, folded by the test helper when testing folded lines. */
 const header = "// one\n// two\n// three\n"
-const folded = { hidden: [[1, 3]] } as const
+const folded = { fold: [[1, 3]] } as const
 
 describe("undo", () => {
   it.each([
@@ -153,6 +153,42 @@ describe("folded lines", () => {
   it.each([
     ["Vim", true],
     ["the standard keys", false],
+  ])("fold only a leading licence comment, leaving other comments and hidden lines open, with %s", async (_, vim) => {
+    const licence = "// Copyright 2026 A\n// SPDX-License-Identifier: Apache-2.0\n"
+    await open(`${licence}fn main() {\n    let x = 1;\n}`, {
+      vim,
+      hidden: [
+        [1, 2],
+        [4, 4],
+      ],
+    })
+    expect(await looks()).toMatchObject({
+      cursor: licence.length,
+      lines: ["Licence, 2 lines", "fn main() {", "    let x = 1;", "}"],
+    })
+    await page().evaluate(() => api.close())
+    await open("// Explains the program.\n// Two lines.\nfn main() {}", { vim })
+    expect(await looks()).toMatchObject({
+      cursor: 0,
+      lines: ["// Explains the program.", "// Two lines.", "fn main() {}"],
+    })
+    await page().evaluate(() => api.close())
+    await open("// Original to this course.\nfn main() {}", { vim, hidden: [[1, 1]] })
+    expect(await looks()).toMatchObject({
+      cursor: 0,
+      lines: ["// Original to this course.", "fn main() {}"],
+    })
+    await page().evaluate(() => api.close())
+    await open("fn main() {\n    let x = 1;\n}", { vim, hidden: [[2, 2]] })
+    expect(await looks()).toMatchObject({
+      cursor: 0,
+      lines: ["fn main() {", "    let x = 1;", "}"],
+    })
+  })
+
+  it.each([
+    ["Vim", true],
+    ["the standard keys", false],
   ])("are folded again when other code comes from outside, with %s", async (_, vim) => {
     const licence = `// Copyright 2026 A\n${"// more\n".repeat(30)}`
     const learners = "fn main() {\n    todo!()\n}"
@@ -165,19 +201,24 @@ describe("folded lines", () => {
     const seen = { gutter: vim ? ["1", "32", "1", "2"] : ["1", "32", "33", "34"], cursor: licence.length }
     for (const code of [solution, learners]) {
       await page().evaluate((text) => api.replace("main.rs", text), licence + code)
-      expect(await looks()).toMatchObject({ ...seen, lines: ["31 lines folded", ...code.split("\n")] })
+      expect(await looks()).toMatchObject({ ...seen, lines: ["Licence, 31 lines", ...code.split("\n")] })
     }
-    // What the learner opened closes too, and a longer header folds whole.
+    // A fold made by hand opens, what the learner opened closes again, and a longer licence folds whole.
+    if (vim) {
+      await keys("zc")
+      expect((await looks()).lines.at(-1)).toMatch(/^fn main\(\) \{\d lines folded\}$/)
+    }
     await page().evaluate(() => {
       const view = api.view("main.rs")
       view.dispatch({ selection: { anchor: 0 } })
       view.dispatch({ changes: { from: 0, insert: "x" } })
     })
-    await page().evaluate(
-      (text) => api.replace("main.rs", text),
-      `// SPDX-License-Identifier: MIT\n${licence}${learners}`,
-    )
-    expect((await looks()).lines).toEqual(["32 lines folded", ...learners.split("\n")])
+    const longer = `// SPDX-License-Identifier: MIT\n${licence}`
+    await page().evaluate((text) => api.replace("main.rs", text), longer + learners)
+    expect(await looks()).toMatchObject({
+      cursor: longer.length,
+      lines: ["Licence, 32 lines", ...learners.split("\n")],
+    })
     expect(await page().evaluate(() => api.view("main.rs").scrollDOM.scrollTop)).toBe(0)
   })
 
@@ -186,7 +227,7 @@ describe("folded lines", () => {
     await open(`${licence}¦one`)
     await page().evaluate((text) => api.replace("main.rs", text), `${licence}two`)
     await keys("u")
-    expect((await looks()).lines).toEqual(["2 lines folded", "one"])
+    expect((await looks()).lines).toEqual(["Licence, 2 lines", "one"])
   })
 
   it("go with everything else", async () => {
