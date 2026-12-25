@@ -125,7 +125,8 @@ describe("who sees what", () => {
 /** Everything in the header that is outside the window, or that its own box cuts off. */
 const cutOff = (page: Page) =>
   page.evaluate(() => {
-    const wide = document.documentElement.scrollWidth > window.innerWidth ? ["the page scrolls sideways"] : []
+    const wide =
+      document.documentElement.scrollWidth > document.documentElement.offsetWidth ? ["the page scrolls sideways"] : []
     const parts = document.querySelectorAll(
       "header.site-header, header.site-header *:not(svg, svg *, .sr-only, .sr-only *)",
     )
@@ -135,7 +136,8 @@ const cutOff = (page: Page) =>
         const { left, right, top, bottom, width } = part.getBoundingClientRect()
         // Only for a screen reader.
         if (width <= 1) return []
-        const outside = left < 0 || right > window.innerWidth || top < 0 || bottom > window.innerHeight
+        const outside =
+          left < 0 || right > document.documentElement.offsetWidth || top < 0 || bottom > window.innerHeight
         const clipped = part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).overflowX !== "visible"
         return outside || clipped ? [`${part.tagName} ${part.textContent?.slice(0, 40)}`] : []
       }),

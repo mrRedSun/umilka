@@ -1,4 +1,4 @@
-# The nightly copy of the database. Install: docs/OPERATIONS.md, "Backups".
+# The nightly copy of the database. Install: docs/DEPLOY.md, "Backups".
 [Unit]
 Description=Copy the umilka database
 Requires=docker.service

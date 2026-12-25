@@ -388,12 +388,35 @@ describe("scrolling", () => {
     expect(slides).toEqual([...slides].sort((a, b) => b - a))
   })
 
+  it.each(["zz", "zt", "zb"])("puts the cursor's line in place on 40G%s pressed at once", async (key) => {
+    await open(`¦${lines(200)}`, { height: 400 })
+    await pause(200)
+    // Every key in one go, so no frame comes between them.
+    await page().evaluate((typed) => {
+      const view = api.view("main.rs")
+      for (const key of typed) {
+        const shiftKey = key !== key.toLowerCase()
+        view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }))
+      }
+    }, `40G${key}`)
+    await pause(400)
+    const { line, screen } = await page().evaluate(() => {
+      const view = api.view("main.rs")
+      const { top, bottom } = view.lineBlockAt(view.state.doc.line(40).from)
+      const box = view.scrollDOM.getBoundingClientRect()
+      const offset = view.documentTop - box.top
+      return { line: { top: top + offset, bottom: bottom + offset }, screen: view.scrollDOM.clientHeight }
+    })
+    const height = line.bottom - line.top
+    const goal = key === "zt" ? 0 : key === "zb" ? screen - height : (screen - height) / 2
+    expect(Math.abs(line.top - goal)).toBeLessThan(height / 2)
+    // `40G` goes to the line's first word, after its four spaces.
+    expect((await looks()).cursor).toBe(lines(39).length + 1 + 4)
+  })
+
   it("moves the cursor with the text: still on Ctrl-D, on its line on zt", async () => {
     await open(`¦${lines(200)}`, { height: 400 })
-    await keys("40G")
-    // Within one frame the engine may lose one of the two scrolls, with and without motion.
-    await frames(2)
-    await keys("zz")
+    await keys("40Gzz")
     await pause(400)
     const half = (await during(() => keys("<C-d>"))).filter(({ slide }) => slide !== 0)
     const tops = half.flatMap(({ drawn, real }) => [...drawn, ...real].map(([, top]) => top))
@@ -474,23 +497,32 @@ describe("highlights", () => {
   const lit = () =>
     page().evaluate(() => {
       const view = api.view("main.rs")
-      return [...document.querySelectorAll(".cm-motionFlash")].flatMap((element) => {
+      const { doc } = view.state
+      // A place can cover several lines, and the places of one range can overlap by a pixel or two.
+      const found = new Map<number, string>()
+      for (const element of document.querySelectorAll(".cm-motionFlash")) {
         const { left, right, top, bottom, width } = element.getBoundingClientRect()
-        if (width === 0) return []
-        const found: Array<string> = []
-        for (let y = top + 6; y < bottom; y += 24) {
-          const from = view.posAtCoords({ x: left + 1, y }) ?? 0
-          const to = view.posAtCoords({ x: right - 1, y }) ?? 0
-          found.push(view.state.sliceDoc(from, to))
+        if (width === 0) continue
+        const from = view.posAtCoords({ x: left + 1, y: top + 4 }) ?? 0
+        const to = view.posAtCoords({ x: right - 1, y: bottom - 4 }) ?? 0
+        for (let number = doc.lineAt(from).number; number <= doc.lineAt(to).number; number++) {
+          const line = doc.line(number)
+          const text = doc.sliceString(Math.max(from, line.from), Math.min(to, line.to))
+          if (text.length > (found.get(number) ?? "").length) found.set(number, text)
         }
-        return found
-      })
+      }
+      return [...found.entries()].sort(([a], [b]) => a - b).map(([, text]) => text)
     })
 
   it.each([
     ["yanked", "one ¦two three\nfour", "yiw", ["two"]],
     ["lines yanked", "¦one\ntwo\nthree", "yj", ["one", "two"]],
     ["yanked in visual mode", "¦one two", "vey", ["one"]],
+    ["yanked by :y", "one\n¦two\nthree", ":y<CR>", ["two"]],
+    ["yanked by :2,5y", "¦one\ntwo\nthree\nfour\nfive\nsix", ":2,5y<CR>", ["two", "three", "four", "five"]],
+    ["yanked by :'<,'>y", "one\n¦two\nthree\nfour", "Vj:y<CR>", ["two", "three"]],
+    ["yanked by :y on the last line", "one\n¦two", ":y<CR>", ["two"]],
+    ["yanked by :2y 2", "¦one\ntwo\nthree\nfour", ":2y 2<CR>", ["two", "three"]],
     ["pasted", "¦one\ntwo", "yy", null],
   ] as const)("light up what was %s, then nothing", async (_name, text, command, expected) => {
     await open(text, { height: 200 })
@@ -504,6 +536,20 @@ describe("highlights", () => {
     } else await pollFor(lit).toEqual(expected)
     await pollFor(async () => (await lit()).length).toBe(0)
     await pollFor(running).toBe(0)
+  })
+
+  it("yank with :y what yy yanks", async () => {
+    await open("one\n¦two\nthree", { height: 200 })
+    await keys(":1,2y<CR>")
+    await keys("Gp")
+    expect(await shown()).toBe("one\ntwo\nthree\n¦one\ntwo")
+  })
+
+  it("yank with :y a count of lines into a register, as Vim does", async () => {
+    await open("¦one\ntwo\nthree\nfour", { height: 200 })
+    await keys(":2y a 2<CR>")
+    await keys('G"ap')
+    expect(await shown()).toBe("one\ntwo\nthree\nfour\n¦two\nthree")
   })
 
   it("light up what undo and redo brought", async () => {

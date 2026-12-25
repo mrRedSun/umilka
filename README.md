@@ -6,16 +6,18 @@ answer quizzes. The first course is Rust fundamentals, adapted from Comprehensiv
 
 The name comes from the Ukrainian "уміло", "skilfully". It is always in lower case.
 
-Status: phases 1 to 7 of the [plan](docs/PLAN.md) are done. The two sample lessons work end to end on
-a developer's machine, for one development learner or with accounts, single sign-on and admin pages.
-Nothing is deployed yet.
+Status: phases 1 to 7 of the [plan](docs/PLAN.md) are done. Two sample lessons are finished, and
+more are being written. Since 2026-12-24 a first test server runs with release 0.2.0.
+
+**To run it yourself, follow [docs/DEPLOY.md](docs/DEPLOY.md)**, on one server or with the compiler in VMs.
 
 ## Documents
 
+- [Deploy](docs/DEPLOY.md): from an empty server to the first learner.
 - [Design](docs/DESIGN.md): architecture, extension points, request flows, sandbox threat
   model, auth, persistence, testing and deployment.
-- [Operations](docs/OPERATIONS.md): install, reverse proxy, backups, restore, upgrade, going back.
-- [The compile machine](docs/COMPILE-MACHINE.md): the VM that compiles, from nothing, and looking after it.
+- [Operations](docs/OPERATIONS.md): looking after the app: reverse proxy, backups, restore, upgrade, going back.
+- [The compile machines](docs/COMPILE-MACHINE.md): looking after the VMs that compile.
 - [Course format](docs/COURSE-FORMAT.md): the author's spec.
 - [Plan](docs/PLAN.md): implementation phases and the Rust lesson map.
 - [Glossary](GLOSSARY.md) and [decisions](docs/adr/).
@@ -94,7 +96,7 @@ AUTH_MODE=accounts pnpm dev:stack    # prints a link that makes the first accoun
 
 The first account manages the others at `/admin`. To try single sign-on, set `OIDC_ISSUER`,
 `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` as well;
-[docs/DESIGN.md](docs/DESIGN.md#registering-the-app-at-a-provider) says what the provider needs. An
+[docs/DEPLOY.md](docs/DEPLOY.md#3-the-identity-provider) says what the provider needs. An
 admin then needs single sign-on, unless you also set `ADMIN_REQUIRE_SSO=false`.
 
 Open it on `localhost`. At any other address accounts need https, because browsers keep the session
@@ -149,10 +151,7 @@ commit and run `up --build` again.
 dependencies between packages, and `tools/licences.ts` the allowed licences with each accepted
 exception and its reason.
 
-Deployment is Docker Compose: the app on one host (`deploy/app`) and the compile service in its own VM
-(`deploy/compiler`). [docs/OPERATIONS.md](docs/OPERATIONS.md) is the way to install and run the app, and
-[docs/COMPILE-MACHINE.md](docs/COMPILE-MACHINE.md) the way to the VM. For learners you know, both can also run
-[on one machine](docs/OPERATIONS.md#everything-on-one-machine).
+Deployment is Docker Compose: `deploy/app` has the app and `deploy/compiler` the compile service.
 CI alone publishes the images; [docs/RELEASES.md](docs/RELEASES.md) says how a release is made. To build
 both here: `docker buildx bake`.
 

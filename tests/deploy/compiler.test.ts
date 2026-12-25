@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { afterEach, expect, inject, it } from "vitest"
 import { docker, makeCertificate } from "../support/sandbox.ts"
 import { goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
-import { makeStack, type Stack } from "./stack.ts"
+import { makeStack, networkIsSettled, type Stack } from "./stack.ts"
 import { names } from "./tls.ts"
 
 const { images, tls, tokens, compiler } = inject("surroundings")
@@ -52,6 +52,7 @@ it("goes on compiling after the service's certificate was renewed, without a cha
     ],
     { COMPILER_IMAGE: images.compiler },
   )
+  await networkIsSettled()
 
   const after = JSON.parse(await stack.inside(ask))
   const made = new X509Certificate(readFileSync(join(compiler.directory, "secrets/cert.pem")))

@@ -59,6 +59,18 @@ describe("the app in production", () => {
     expect(JSON.parse(await stack.inside(read))).toEqual(files.map(() => true))
   })
 
+  it("serves the files that its pages name", async () => {
+    const page = await stack.open()
+    // A stylesheet that is not there makes no response that Playwright shows, only this.
+    const errors: Array<string> = []
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text())
+    })
+    await page.goto("/sign-in")
+    await page.waitForLoadState("networkidle")
+    expect(errors).toEqual([])
+  })
+
   it("lets a learner finish a lesson, and puts it back from last night's copy into an empty volume", async () => {
     const admin = await setUpAdmin(stack)
     const learner = await inviteLearner(stack)

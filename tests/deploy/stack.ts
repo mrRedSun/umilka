@@ -1,6 +1,6 @@
 /**
  * The app as an operator has it: a directory with compose.yaml, a filled-in .env and the CA certificate,
- * and a reverse proxy on the same machine. The commands here are the ones in docs/OPERATIONS.md.
+ * and a reverse proxy on the same machine. The commands here are the ones in docs/DEPLOY.md and docs/OPERATIONS.md.
  */
 import { randomBytes } from "node:crypto"
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -32,7 +32,7 @@ const isTentative = (line: string) => (Number.parseInt(line.trim().split(/\s+/).
  * container is long healthy. Chromium then drops every connection it is about to make, with
  * ERR_NETWORK_CHANGED.
  */
-const networkIsSettled = async () => {
+export const networkIsSettled = async () => {
   const end = Date.now() + 15_000
   let [seen, since] = [addresses(), Date.now()]
   while (Date.now() - since < 1000 || seen.split("\n").some(isTentative)) {
