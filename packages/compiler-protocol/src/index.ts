@@ -8,6 +8,8 @@ import { CompileProfileId, Diagnostic, FilePath, SourceFiles } from "@workspace/
 import { Effect, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware, HttpApiSecurity } from "effect/http-api"
 
+export { lossOf } from "./loss.ts"
+
 export const CompileJob = Schema.Struct({
   profile: CompileProfileId,
   output: Schema.Literals(["program", "tests"]),
@@ -41,13 +43,24 @@ export class InvalidJob extends Schema.TaggedError<InvalidJob>()(
 ) {}
 
 /**
- * The sandbox failed, not the source: the compiler crashed, the disk failed, the jail did not
- * answer. Never cached. `detail` is for logs and holds no source text.
+ * The sandbox failed, not the source: the compiler crashed, the disk failed. Never cached. `detail` is for logs and holds no source text.
  */
 export class SandboxFault extends Schema.TaggedError<SandboxFault>()(
   "SandboxFault",
   { detail: Schema.String },
   { httpApiStatus: 500 },
+) {}
+
+/**
+ * The jail went away before it had answered, and the service in front of it is still there: they are two
+ * containers, and one can stop or die before the other. Nothing is known about the job, so another worker
+ * can do it. The status is that of a gateway with nobody behind it, which an app that does not know this
+ * error yet takes for a lost worker too.
+ */
+export class JailLost extends Schema.TaggedError<JailLost>()(
+  "JailLost",
+  { detail: Schema.String },
+  { httpApiStatus: 502 },
 ) {}
 
 export class SandboxDenied extends Schema.TaggedError<SandboxDenied>()("SandboxDenied", {}, { httpApiStatus: 401 }) {}
@@ -81,7 +94,7 @@ export const CompilerApi = HttpApi.make("compiler")
         HttpApiEndpoint.post("compile", "/v1/compile", {
           payload: CompileJob,
           success: CompileReply,
-          error: [SandboxBusy, InvalidJob, SandboxFault],
+          error: [SandboxBusy, InvalidJob, SandboxFault, JailLost],
         }),
       )
       /** Fails with SandboxFault while the jail does not answer, so a healthy reply means "can compile". */

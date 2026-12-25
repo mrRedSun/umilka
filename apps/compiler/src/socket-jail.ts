@@ -1,6 +1,6 @@
 /** A jail as the service sees it: the other end of the socket. jail.ts says what is behind it. */
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient"
-import { SandboxFault, type SandboxHealth } from "@workspace/compiler-protocol"
+import { JailLost, lossOf, SandboxFault, type SandboxHealth } from "@workspace/compiler-protocol"
 import { ByteSize, Effect, Layer } from "effect"
 import { HttpClient, HttpClientRequest, HttpIncomingMessage } from "effect/http"
 import { HttpApiClient } from "effect/http-api"
@@ -20,17 +20,16 @@ export const SocketJail = (kind: SandboxHealth["jail"], socketPath: string): Lay
       const client = yield* HttpApiClient.make(jailApi(kind), {
         transformClient: HttpClient.mapRequest(HttpClientRequest.prependUrl("http://jail")),
       })
-      const noAnswer = () => new SandboxFault({ detail: `the ${kind} jail did not answer` })
-      const faultOf = (error: { readonly _tag: string }) => (error instanceof SandboxFault ? error : noAnswer())
+      const noAnswer = { detail: `the ${kind} jail did not answer` }
+      const faultOf = (error: { readonly _tag: string }) =>
+        error instanceof SandboxFault ? error : new SandboxFault(noAnswer)
       return Jail.of({
         kind,
         run: (job) =>
-          client.jail
-            .run({ payload: job })
-            .pipe(
-              Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.fromInputUnsafe(maxAnswerBytes)),
-              Effect.mapError(faultOf),
-            ),
+          client.jail.run({ payload: job }).pipe(
+            Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.fromInputUnsafe(maxAnswerBytes)),
+            Effect.mapError((error) => (lossOf(error) === null ? faultOf(error) : new JailLost(noAnswer))),
+          ),
         ready: client.jail.ready().pipe(Effect.mapError(faultOf)),
       })
     }),
