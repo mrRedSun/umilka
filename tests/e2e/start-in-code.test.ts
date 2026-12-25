@@ -107,7 +107,7 @@ describe.each([
     release()
     await arrives()
     await page.keyboard.type("lo")
-    expect(await page.getByRole("dialog").locator("input").inputValue()).toBe("hello")
+    expect(await page.getByLabel("Lesson, step or action").inputValue()).toBe("hello")
 
     await page.unroute(editorChunk)
     const releaseAgain = await holdEditor(page)
