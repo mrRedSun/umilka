@@ -1,6 +1,6 @@
 /**
  * How many keys an exercise takes, and that the focus is always somewhere. The numbers are what was measured for
- * issue #113: a change that makes a way longer has to say so here. Real key presses.
+ * issues #113 and #137: a change that makes a way longer has to say so here. Real key presses.
  */
 import { cpSync, mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -51,16 +51,6 @@ const counting = (page: Page) => {
   }
   return {
     press,
-    /** Tab, or Shift+Tab, until the focus is there. */
-    tabTo: async (key: "Tab" | "Shift+Tab", name: RegExp) => {
-      for (let stops = 0; stops < 30; stops++) {
-        // In code that can change, Tab indents.
-        if ((await focused(page)) === "code") await press("Escape")
-        await press(key)
-        if (name.test(await focused(page))) return
-      }
-      throw new Error(`${key} never reached ${name}`)
-    },
     /** Types in the palette until the action is the first one, and takes it. */
     find: async (action: RegExp, letters: string) => {
       await press("Control+k")
@@ -110,18 +100,40 @@ describe.each([
       await page.keyboard.insertText(code)
       if (vim) await page.keyboard.press("Escape")
     }
-    const { press, tabTo, find, taken } = counting(page)
+    const { press, find, taken } = counting(page)
     const presses: Record<string, number> = {}
 
-    // Issue #110 has what is to make the first four of these shorter.
-    await tabTo("Shift+Tab", /^Instructions$/)
-    presses["code to instructions"] = taken()
-    await tabTo("Tab", /^code$/)
-    presses["instructions to code"] = taken()
-    await tabTo("Tab", /^Output$/)
-    presses["code to output"] = taken()
-    await tabTo("Shift+Tab", /^code$/)
-    presses["output to code"] = taken()
+    // In a low window, so that neither the instructions nor the output fit.
+    await page.setViewportSize({ width: 1440, height: 560 })
+    await write('fn main() {\n    for i in 0..200 {\n        println!("{i}");\n    }\n}\n')
+    await patiently(() => page.keyboard.press("Control+Enter"))
+    await expect.poll(() => status.innerText()).toBe("Finished.")
+    // The focus is in the code all the time, so there is no way back.
+    for (const [name, key] of [
+      ["Instructions", "Alt+PageDown"],
+      ["Output", "Alt+Shift+PageDown"],
+    ] as const) {
+      const area = page.getByRole("region", { name, exact: true })
+      const before = await area.evaluate(({ scrollTop }) => scrollTop)
+      await press(key)
+      await expect.poll(() => area.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(before + 50)
+      presses[`read on in the ${name.toLowerCase()}`] = taken()
+      await onCode(page)
+      presses[`${name.toLowerCase()} to code`] = taken()
+    }
+    await page.setViewportSize({ width: 1440, height: 900 })
+
+    // For a screen reader, and to select text, the focus goes there.
+    for (const [place, action, letters] of [
+      ["Instructions", /^Go to the instructions/, "instructions"],
+      ["code", /^Go to the code/, "code"],
+      ["Output", /^Go to the output/, "output"],
+      ["code", /^Go to the code/, "code"],
+    ] as const) {
+      await find(action, letters)
+      await expect.poll(() => focused(page)).toBe(place)
+      presses[`with the focus to the ${place.toLowerCase()}`] = taken()
+    }
 
     await write("fn main() {\n    let x = 1;\n    oops\n}\n")
     await patiently(() => page.keyboard.press("Control+Enter"))
@@ -179,10 +191,13 @@ describe.each([
     presses["go back"] = taken()
 
     expect(presses).toEqual({
-      "code to instructions": 10,
-      "instructions to code": 9,
-      "code to output": 5,
-      "output to code": 4,
+      "read on in the instructions": 1,
+      "instructions to code": 0,
+      "read on in the output": 1,
+      "output to code": 0,
+      "with the focus to the instructions": 3,
+      "with the focus to the code": 5,
+      "with the focus to the output": 4,
       "to the line of an error": 3,
       stop: 2,
       "take a hint": 4,

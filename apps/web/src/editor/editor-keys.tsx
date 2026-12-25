@@ -7,11 +7,14 @@ import { useVisitor } from "../lib/visitor.ts"
 const Row = ({
   typed,
   press,
+  and,
   children,
 }: {
   /** The same on every keyboard. */
   readonly typed?: string
   readonly press?: Shortcut
+  /** The one that goes the other way. */
+  readonly and?: Shortcut
   readonly children: ReactNode
 }) => (
   <>
@@ -19,6 +22,11 @@ const Row = ({
       {typed !== undefined && <kbd>{typed}</kbd>}
       {typed !== undefined && press !== undefined && ", "}
       {press !== undefined && <Keys of={press} />}
+      {and !== undefined && (
+        <>
+          , <Keys of={and} />
+        </>
+      )}
     </dt>
     <dd className="text-muted-foreground">{children}</dd>
   </>
@@ -34,6 +42,13 @@ export const EditorKeys = ({ vim }: { readonly vim: boolean }) => {
       <Row press="check">Check, in an exercise</Row>
       <Row press="next">Next step, or the next question of a quiz{vim && ", in every mode"}</Row>
       <Row press="back">The step before{vim && ", in every mode"}</Row>
+      <Row press="textDown" and="textUp">
+        Scroll the text beside the code{vim && ", in every mode"}
+        {mac && ". PageDown is fn ↓ on a laptop."}
+      </Row>
+      <Row press="outputDown" and="outputUp">
+        Scroll the output{vim && ", in every mode"}
+      </Row>
       <Row press="palette">Search lessons and actions{vim && !mac && ", in normal mode"}</Row>
       {vim ? (
         <>
