@@ -457,7 +457,7 @@ body:has(> .lesson) {
 .lesson-steps li a {
   display: grid;
   grid-template-columns: 1.25em minmax(0, 1fr);
-  gap: 0.125em 0.875em;
+  gap: 0.125em 0.625em;
   align-items: baseline;
   padding: 0.75em 0.875em;
   border-top: 1px solid var(--border);
@@ -473,7 +473,7 @@ body:has(> .lesson) {
   display: grid;
   grid-column: 2;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.75em;
+  gap: 0.5em;
 }
 /* Where there is room, the kind and the state are beside the title. */
 @container (min-width: 30rem) {
