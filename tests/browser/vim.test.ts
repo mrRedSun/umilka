@@ -12,9 +12,9 @@ const { page, open, keys, isUsed, looks, calls, shown, mode, message, clipboard 
 
 const poll = <A>(read: () => Promise<A>) => expect.poll(read, { timeout: 2_000, interval: 20 })
 const pause = (ms: number) => page().waitForTimeout(ms)
-/** Folded at first: its licence header. */
+/** Three comment lines, folded by the test helper when testing folded lines. */
 const header = "// one\n// two\n// three\n"
-const folded = { hidden: [[1, 3]] } as const
+const folded = { fold: [[1, 3]] } as const
 
 describe("undo", () => {
   it.each([
@@ -153,40 +153,66 @@ describe("folded lines", () => {
   it.each([
     ["Vim", true],
     ["the standard keys", false],
-  ])("are folded again when other code comes from outside, with %s", async (_, vim) => {
-    const licence = `// Copyright 2026 A\n${"// more\n".repeat(30)}`
-    const learners = "fn main() {\n    todo!()\n}"
-    await open(`${licence}¦${learners}`, { vim, height: 200 })
-    await page().evaluate(() => {
-      const { state } = api.view("main.rs")
-      api.view("main.rs").dispatch({ selection: { anchor: state.doc.length }, scrollIntoView: true })
+  ])("open unfolded, with the cursor below a leading header, with %s", async (_, vim) => {
+    const licence = "// Copyright 2026 A\n// more\n"
+    await open(`${licence}fn main() {}`, { vim })
+    expect(await looks()).toMatchObject({
+      cursor: licence.length,
+      lines: ["// Copyright 2026 A", "// more", "fn main() {}"],
     })
-    const solution = learners.replace("todo!()", 'println!("a");')
-    const seen = { gutter: vim ? ["1", "32", "1", "2"] : ["1", "32", "33", "34"], cursor: licence.length }
-    for (const code of [solution, learners]) {
-      await page().evaluate((text) => api.replace("main.rs", text), licence + code)
-      expect(await looks()).toMatchObject({ ...seen, lines: ["31 lines folded", ...code.split("\n")] })
-    }
-    // What the learner opened closes too, and a longer header folds whole.
-    await page().evaluate(() => {
-      const view = api.view("main.rs")
-      view.dispatch({ selection: { anchor: 0 } })
-      view.dispatch({ changes: { from: 0, insert: "x" } })
+    await page().evaluate(() => api.close())
+    await open(`${header}fn main() {}`, { vim, hidden: [[1, 3]] })
+    expect(await looks()).toMatchObject({
+      cursor: header.length,
+      lines: ["// one", "// two", "// three", "fn main() {}"],
     })
-    await page().evaluate(
-      (text) => api.replace("main.rs", text),
-      `// SPDX-License-Identifier: MIT\n${licence}${learners}`,
-    )
-    expect((await looks()).lines).toEqual(["32 lines folded", ...learners.split("\n")])
-    expect(await page().evaluate(() => api.view("main.rs").scrollDOM.scrollTop)).toBe(0)
   })
 
-  it("stay folded when a replacement is taken back with the editor's own undo", async () => {
+  it.each([
+    ["Vim", true],
+    ["the standard keys", false],
+  ])(
+    "are opened, and the cursor stands below the header, when other code comes from outside, with %s",
+    async (_, vim) => {
+      const licence = "// Copyright 2026 A\n// more\n"
+      const learners = "fn main() {\n    todo!()\n}"
+      await open(`${licence}¦${learners}${"\n".repeat(25)}`, { vim, height: 200, fold: [[1, 2]] })
+      expect((await looks()).lines[0]).toBe("2 lines folded")
+      await page().evaluate(() => {
+        const { state } = api.view("main.rs")
+        api.view("main.rs").dispatch({ selection: { anchor: state.doc.length }, scrollIntoView: true })
+      })
+      const solution = learners.replace("todo!()", 'println!("a");')
+      const seen = { gutter: vim ? ["2", "1", "3", "1", "2"] : ["1", "2", "3", "4", "5"], cursor: licence.length }
+      for (const code of [solution, learners]) {
+        await page().evaluate((text) => api.replace("main.rs", text), licence + code)
+        expect(await looks()).toMatchObject({
+          ...seen,
+          lines: ["// Copyright 2026 A", "// more", ...code.split("\n")],
+        })
+        expect(await page().evaluate(() => api.view("main.rs").scrollDOM.scrollTop)).toBe(0)
+      }
+      // A fold made by hand opens too, and the cursor moves below a longer header.
+      if (vim) {
+        await keys("zc")
+        expect((await looks()).lines.at(-1)).toMatch(/^fn main\(\) \{\d lines folded\}$/)
+      }
+      const longer = `// SPDX-License-Identifier: MIT\n${licence}`
+      await page().evaluate((text) => api.replace("main.rs", text), longer + learners)
+      expect(await looks()).toMatchObject({
+        cursor: longer.length,
+        lines: ["// SPDX-License-Identifier: MIT", "// Copyright 2026 A", "// more", ...learners.split("\n")],
+      })
+      expect(await page().evaluate(() => api.view("main.rs").scrollDOM.scrollTop)).toBe(0)
+    },
+  )
+
+  it("stay open when a replacement is taken back with the editor's own undo", async () => {
     const licence = "// Copyright 2026 A\n// more\n"
-    await open(`${licence}¦one`)
+    await open(`${licence}¦one`, { fold: [[1, 2]] })
     await page().evaluate((text) => api.replace("main.rs", text), `${licence}two`)
     await keys("u")
-    expect((await looks()).lines).toEqual(["2 lines folded", "one"])
+    expect((await looks()).lines).toEqual(["// Copyright 2026 A", "// more", "one"])
   })
 
   it("go with everything else", async () => {

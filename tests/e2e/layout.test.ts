@@ -79,7 +79,7 @@ describe("an exercise", () => {
   })
 
   it("keeps the whole of its small program in view on a laptop", async () => {
-    const { page } = await open(fibonacci)
+    const { page } = await open(step("values", "make-it-mutable"))
     const last = exercise(page).editor.locator(".cm-line").last()
     const strip = await boxOf(page.locator(".strip"))
     expect((await boxOf(last)).bottom).toBeLessThanOrEqual(strip.top)
@@ -178,27 +178,87 @@ describe("an exercise", () => {
 })
 
 describe("the licence lines", () => {
+  const loaded = async (path: string) => {
+    const visit = await app.visit(path)
+    await visit.page.locator(".cm-content").first().waitFor()
+    await visit.page.waitForLoadState("networkidle")
+    return visit
+  }
+
+  it("are open from the start on exercises, examples, quizzes and solutions", async () => {
+    for (const [path, first] of [
+      [fibonacci, "// Copyright 2023 Google LLC"],
+      [step("values", "variables"), "// Copyright 2023 Google LLC"],
+      [step("arithmetic", "arithmetic"), "// Copyright 2023 Google LLC"],
+    ] as const) {
+      const { page } = await loaded(path)
+      expect(await page.locator(".cm-line").first().innerText(), path).toBe(first)
+      expect(await page.getByText(/\d+ lines? folded/).count(), path).toBe(0)
+    }
+
+    const { page: solutionPage } = await loaded(fibonacci)
+    await solutionPage.getByRole("button", { name: "Show the solution" }).click()
+    await solutionPage.getByRole("alertdialog").getByRole("button", { name: "Show the solution" }).click()
+    const solution = solutionPage.locator(".given").last()
+    await expect.poll(() => solution.locator(".cm-line").first().innerText()).toBe("// Copyright 2023 Google LLC")
+    expect(await solutionPage.getByText(/\d+ lines? folded/).count()).toBe(0)
+
+    const { page: quizPage } = await app.visit(step("values", "values-quiz"))
+    await quizPage.getByRole("radio", { name: "let temperature: f64 = 20.0;" }).check()
+    await quizPage.getByRole("button", { name: "Check answer" }).click()
+    await quizPage.getByRole("button", { name: "Next question" }).click()
+    const program = quizPage.getByRole("region", { name: "The program" })
+    await expect.poll(() => program.locator(".cm-line").first().innerText()).toBe("// Original to this course.")
+    expect(await quizPage.getByText(/\d+ lines? folded/).count()).toBe(0)
+  })
+
+  it("have the same lines and the same height before and after the editor loads", async () => {
+    for (const [path, label] of [
+      [step("values", "make-it-mutable"), "main.rs"],
+      [step("values", "variables"), "Code"],
+      [fibonacci, "main.rs"],
+    ] as const) {
+      const { page: before } = await app.visit(path, { javaScriptEnabled: false })
+      const plain = before.locator(`section[aria-label="${label}"]`)
+      const plainMetrics = await plain.evaluate((element) => {
+        const rows = [...element.children].map((row) => (row.lastElementChild?.textContent ?? "").replace(/\n$/, ""))
+        const { height } = element.getBoundingClientRect()
+        return { rows, height, scrollHeight: element.scrollHeight }
+      })
+      expect(plainMetrics.rows[0], path).toBe("// Copyright 2023 Google LLC")
+      expect(await before.getByText(/\d+ lines? folded/).count(), path).toBe(0)
+
+      const { page: after } = await loaded(path)
+      const scroller = after.locator(".cm-scroller").first()
+      const editorMetrics = await scroller.evaluate((element) => {
+        const rows = [...element.querySelectorAll(".cm-line")].map((line) => line.textContent ?? "")
+        const { height } = element.getBoundingClientRect()
+        return { rows, height, scrollHeight: element.scrollHeight }
+      })
+      expect(editorMetrics.rows, path).toEqual(plainMetrics.rows)
+      expect(editorMetrics.height, path).toBeCloseTo(plainMetrics.height, 0)
+      expect(editorMetrics.scrollHeight, path).toBeCloseTo(plainMetrics.scrollHeight, 0)
+    }
+  })
+
   it.each([
     ["the standard keys", false],
     ["Vim", true],
-  ])("are folded, and the learner's part is in view, after each way to bring other code, with %s", async (_n, vim) => {
+  ])("are unfolded, with the cursor below them, after each way to bring other code, with %s", async (_n, vim) => {
     const { page } = await open(fibonacci)
     if (vim) {
       await setVim(page, true)
       await page.locator(".cm-vimMode-name").first().waitFor()
     }
     const { editor } = exercise(page)
+    const scroller = page.getByRole("region", { name: "Your code" }).locator(".cm-scroller")
     const button = (name: string) => page.getByRole("button", { name, exact: true })
-    const folded = async (text: string) => {
+    const unfolded = async (text: string, cursorLine: number) => {
       await expect.poll(() => editor.innerText()).toContain(text)
-      expect(await editor.locator(".cm-line").first().innerText()).toMatch(/^\d+ lines folded$/)
-      expect(await editor.innerText()).not.toContain("Copyright")
-      const [first, pane] = await Promise.all([
-        boxOf(editor.getByText("fib").first()),
-        boxOf(page.getByRole("region", { name: "Your code" }).locator(".cm-scroller")),
-      ])
-      expect(first.top).toBeGreaterThanOrEqual(pane.top)
-      expect(first.bottom).toBeLessThanOrEqual(pane.bottom)
+      expect(await editor.locator(".cm-line").first().innerText()).toBe("// Copyright 2023 Google LLC")
+      expect(await page.getByText(/\d+ lines? folded/).count()).toBe(0)
+      expect(await page.locator(".cm-lineNumbers .cm-activeLineGutter").innerText()).toBe(String(cursorLine))
+      expect(await scroller.evaluate((element) => element.scrollTop)).toBe(0)
     }
     /** The learner's own words at the end, with the header still in the file. */
     const mine = async () => {
@@ -208,21 +268,21 @@ describe("the licence lines", () => {
       await page.keyboard.insertText(`${"\n".repeat(40)}// mine`)
       if (vim) await page.keyboard.press("Escape")
     }
-    await folded("todo!")
+    await unfolded("todo!", 20)
     await mine()
     await button("Start over").click()
-    await folded("todo!")
+    await unfolded("todo!", 20)
     await button("Undo").click()
     // It is theirs again when there is something to start over from.
     await button("Start over").waitFor()
-    await folded("todo!")
+    await unfolded("todo!", 20)
 
     await button("Show the solution").click()
     await page.getByRole("alertdialog").getByRole("button", { name: "Show the solution" }).click()
     await button("Put it in the editor").click()
-    await folded("return")
+    await unfolded("return", 17)
     await button("Restore my code").click()
-    await folded("todo!")
+    await unfolded("todo!", 20)
     await expect.poll(() => button("Restore my code").count()).toBe(0)
   })
 })
