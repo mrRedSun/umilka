@@ -1,7 +1,7 @@
 /** To the next version and back on one database, by changing the image in .env. */
 import { afterAll, beforeAll, expect, inject, it } from "vitest"
 import { docker } from "../support/sandbox.ts"
-import { goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { begin, goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
 import { makeStack } from "./stack.ts"
 
 const stack = makeStack()
@@ -22,7 +22,7 @@ it("keeps every step of a learner who works before the upgrade, on it, and after
   const { images } = inject("surroundings")
   await setUpAdmin(stack)
   const learner = await inviteLearner(stack)
-  await goOn(learner, 2)
+  await begin(learner, 2)
   const before = await migrations()
 
   await stack.compose("run", "--rm", "backup")
