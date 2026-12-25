@@ -1,8 +1,8 @@
 /*
- * The lesson page. Every step stands between the header and the bottom bar, on a desk: what there is to read
- * on the left, the work on the right. From 1100 px the desk fills the window, and each of its panels scrolls by
- * itself; from 1600 px the output is a column of its own. Below 1100 px the same parts are one page, in the
- * order of the work.
+ * The lesson page. Every step stands between the header and the bottom bar. One with work in it is on a desk:
+ * what there is to read on the left, the work on the right. From 1100 px the desk fills the window, and each of
+ * its panels scrolls by itself; from 1600 px the output is a column of its own. Below 1100 px the same parts are
+ * one page, in the order of the work. A step that is only text is an article.
  */
 :root {
   --edge: 1.125rem;
@@ -382,17 +382,17 @@ body:has(> .lesson) {
   font-size: 1.1875rem;
   line-height: 1.7;
 }
-.article .prose > :not(:first-child) {
+.article > .prose > :not(:first-child) {
   margin-top: 1.25rem;
 }
 .article .prose li + li {
   margin-top: 0.75rem;
 }
-.article .prose > p:first-child {
+.article > .prose > p:first-child {
   font-size: 1.3125rem;
   line-height: 1.6;
 }
-.article .prose > :is(h2, h3, h4, details, section):not(:first-child) {
+.article > .prose > :is(h2, h3, h4, details, section):not(:first-child) {
   margin-top: 2.5rem;
 }
 .article .credits {

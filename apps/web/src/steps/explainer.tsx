@@ -81,6 +81,6 @@ const WithoutExamples = ({ body, heading, credits }: TextProps) => (
   <article className="article lesson-content">
     {heading}
     <DocView doc={body} />
-    <footer className="credits">{credits}</footer>
+    <div className="credits">{credits}</div>
   </article>
 )

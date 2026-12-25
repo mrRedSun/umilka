@@ -123,7 +123,7 @@ describe("the page of an explainer", () => {
     [2560, 1440],
   ])("without code is an article at %i px: one column, read from top to bottom", async (width, height) => {
     const { page } = await app.visit(none, { viewport: { width, height } })
-    const parts = await page.locator(".article :is(header, .prose > *, footer)").all()
+    const parts = await page.locator(".article > :is(header, .credits), .article > .prose > *").all()
     const boxes = await Promise.all(parts.map(boxOf))
     expect(boxes.length).toBeGreaterThan(3)
     for (const [index, box] of boxes.entries()) {
@@ -133,18 +133,19 @@ describe("the page of an explainer", () => {
     const { left, right } = await boxOf(page.locator(".article > header"))
     expect(Math.abs(left - (width - right))).toBeLessThanOrEqual(1)
     // About 80 characters to a line are the most one reads well.
-    const longest = await page
-      .locator(".article .prose p")
-      .first()
-      .evaluate((paragraph) => {
-        const ruler = document.createElement("span")
-        ruler.textContent = "The quick brown fox jumps over the lazy dog and runs. ".repeat(2)
-        ruler.className = "fixed whitespace-pre"
-        paragraph.append(ruler)
-        const character = ruler.getBoundingClientRect().width / ruler.textContent.length
-        ruler.remove()
-        return paragraph.getBoundingClientRect().width / character
-      })
+    const longest = await page.locator(".article :is(p, li)").evaluateAll((texts) =>
+      Math.max(
+        ...texts.map((text) => {
+          const ruler = document.createElement("span")
+          ruler.textContent = "The quick brown fox jumps over the lazy dog and runs. ".repeat(2)
+          ruler.className = "fixed whitespace-pre"
+          text.append(ruler)
+          const character = ruler.getBoundingClientRect().width / ruler.textContent.length
+          ruler.remove()
+          return text.getBoundingClientRect().width / character
+        }),
+      ),
+    )
     expect(longest).toBeLessThan(85)
     expect(await page.getByRole("separator").count()).toBe(0)
     expect(await page.getByRole("button", { name: "Run" }).count()).toBe(0)
