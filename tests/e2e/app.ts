@@ -6,9 +6,10 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright"
+import type { Browser, BrowserContextOptions, Page } from "playwright"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest"
 import { type App, startApp } from "../../tools/dev-stack.ts"
+import { engine, launch } from "../support/engine.ts"
 
 /** In this checkout, so two of them can be tested at once. */
 export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
@@ -98,7 +99,8 @@ export const useApp = ({
         compiler: inject(compiler),
         onLog: (line) => logs.push(line),
       }),
-      chromium.launch(scrollbars ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
+      // Only Chromium has to be told not to hide them.
+      launch(scrollbars && engine === "chromium" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
     ])
     server = started
     browser = launched
