@@ -342,24 +342,27 @@ describe("a slow connection", () => {
     const held = new Promise<void>((resolve) => {
       release = resolve
     })
-    await page.route("**/assets/*.js", async (route) => {
+    await page.context().route("**/assets/*.js", async (route) => {
       await held
       await route.continue()
     })
+    let tab = page
     for (const [path, name] of [
       [step("arithmetic", "fibonacci"), "Show a hint (1 of 2)"],
       [step("values", "values-quiz"), "Check answer"],
       [step("values", "hello-world"), "Continue"],
     ] as const) {
-      await page.goto(`${app.server().origin}${path}`, { waitUntil: "commit" })
-      const button = page.getByRole("button", { name, exact: true })
+      // Safari reloads a page that is left before its code has come (#148), so there each has a tab of its own.
+      if (engine === "webkit") tab = await page.context().newPage()
+      await tab.goto(`${app.server().origin}${path}`, { waitUntil: "commit" })
+      const button = tab.getByRole("button", { name, exact: true })
       expect(await button.getAttribute("aria-disabled")).toBe("true")
       await button.click({ force: true })
-      expect(page.url()).toBe(`${app.server().origin}${path}`)
+      expect(tab.url()).toBe(`${app.server().origin}${path}`)
     }
     release()
-    await page.getByRole("button", { name: "Continue" }).click()
-    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+    await tab.getByRole("button", { name: "Continue" }).click()
+    await tab.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
     forgetCutShort(complaints)
   })
 })

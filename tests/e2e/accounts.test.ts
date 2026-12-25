@@ -313,8 +313,11 @@ describe("signing in", () => {
     const answered = page.waitForResponse((response) => response.request().method() === "POST")
     await page.locator("form").evaluate((form: HTMLFormElement) => form.submit())
     expect((await answered).status()).toBe(403)
-    await expect.poll(() => complaints.length).toBe(failures.answered(403).length)
-    expect(complaints.splice(0)).toEqual(failures.answered(403))
+    // WebKit shows a plain answer with a style sheet of its own, which the answer's policy refuses.
+    const sheet = engine === "webkit" ? [expect.stringContaining("Refused to apply a stylesheet")] : []
+    const said = [...failures.answered(403), ...sheet]
+    await expect.poll(() => complaints.length).toBe(said.length)
+    expect(complaints.splice(0)).toEqual(said)
     expect(asked).toEqual([`POST ${app.server().origin}/sign-in`])
   })
 })

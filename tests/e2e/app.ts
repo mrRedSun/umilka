@@ -169,6 +169,11 @@ export const useApp = ({
         viewport: { width: 1440, height: 900 },
         // Nobody signed the certificate of https.ts.
         ignoreHTTPSErrors: front !== undefined,
+        // Playwright's WebKit says that it is Safari on a Mac, while `navigator.platform`, which the editor
+        // goes by, is this machine's. The app would name Mac keys that the editor does not take.
+        ...(engine === "webkit" && {
+          userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${browser.version()} Safari/605.1.15`,
+        }),
         ...options,
       })
       const page = await context.newPage()

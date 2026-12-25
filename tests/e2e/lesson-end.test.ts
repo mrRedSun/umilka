@@ -63,22 +63,23 @@ describe("the end of a lesson", () => {
 
   it("lets go at once, by mouse and by keyboard, while the mark is still being sewn", async () => {
     const { page, finish } = await arrive(step("values", "values-quiz"), 6)
-    // Whatever moves would need a minute now. Chromium can be told so of all that will move; elsewhere,
-    // what moves is slowed once it does.
+    // Whatever moves would need a minute now. Chromium can be told so; elsewhere the page slows, frame by
+    // frame, whatever has begun to move.
     if (engine === "chromium") {
       const cdp = await page.context().newCDPSession(page)
       await cdp.send("Animation.enable")
       await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.01 })
-    }
-    const onceMoving = async () => {
-      if (engine === "chromium") return
+    } else {
       await page.evaluate(() => {
-        for (const animation of document.getAnimations()) animation.updatePlaybackRate(0.01)
+        const slow = () => {
+          for (const animation of document.getAnimations()) animation.updatePlaybackRate(0.01)
+          requestAnimationFrame(slow)
+        }
+        slow()
       })
     }
     await finish.click()
     await end(page).onward.waitFor()
-    await onceMoving()
     expect((await motion(page)).travels).toBe(true)
     await end(page).onward.click()
     await page.getByRole("heading", { level: 1, name: "Arithmetic" }).waitFor()
@@ -88,7 +89,6 @@ describe("the end of a lesson", () => {
     await finish.focus()
     await page.keyboard.press("Enter")
     await end(page).onward.waitFor()
-    await onceMoving()
     await page.keyboard.press("Tab")
     await page.keyboard.press("Enter")
     await page.getByRole("heading", { level: 1, name: "Arithmetic" }).waitFor()
