@@ -7,7 +7,6 @@ import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
-import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
@@ -171,8 +170,9 @@ describe("a release", () => {
     })
     await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready))
     try {
-      const { port } = server.address() as AddressInfo
-      const registry = { host: `localhost:${port}`, owner: "somebody" }
+      const address = server.address()
+      if (address === null || typeof address === "string") throw new Error("no port")
+      const registry = { host: `localhost:${address.port}`, owner: "somebody" }
       const archives = writeArchives(work, "1.0.0", commit)
       await expect(publish(registry, credentials, { archives, version: "1.0.0", commit }, "public")).rejects.toThrow(
         `cannot tell whether ${nameOf(registry, "umilka-app")} is private: the registry answered 503`,
