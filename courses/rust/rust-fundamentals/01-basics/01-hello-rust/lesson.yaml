@@ -4,20 +4,24 @@ minutes: 16
 objectives:
   - Run a program on this page and read its output and its error output
   - Know the limits that programs here run within
-  - Say what Rust is for and what sets it apart
+  - Say which mistakes the compiler finds for you, and which it cannot
+  - Call a macro, and tell it from a function
 adaptedFrom:
   - path: src/hello-world/what-is-rust.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [what-is-rust]
-    changes: Merged with "Benefits of Rust" into one step; the nested lists became sentences; the instructor notes became a details block.
+    changes: >-
+      Merged with "Benefits of Rust" into one step, and rewritten in plain words for readers who know
+      no compiled language; the lists of platforms and devices became one sentence; the instructor
+      notes became a details block.
   - path: src/hello-world/benefits.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
-    steps: [what-is-rust, rust-and-this-page-quiz]
+    steps: [what-is-rust]
     changes: >-
-      The three lists became paragraphs with bold leads; the notes for programmers who know C,
-      C++ or garbage-collected languages became a details block; the compile-time guarantees
-      became a quiz question.
-# Original to this course: how-code-runs-here, change-the-greeting, call-the-macro, and the first
-# and third questions of rust-and-this-page-quiz.
+      The lists of compile-time and run-time guarantees became two paragraphs with an example for
+      each; the list of language features is left out; the notes for programmers who know C, C++ or
+      garbage-collected languages became a details block.
+# Original to this course: how-code-runs-here, change-the-greeting, call-the-macro and
+# rust-and-this-page-quiz.

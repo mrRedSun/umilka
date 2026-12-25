@@ -20,42 +20,51 @@ questions:
     explanation: |
       A program here gets nothing from outside: everything it prints has to come from its own
       code. One that computes and prints works; one that waits for a file or for you does not.
-  - id: compile-time
-    type: multiple-choice
-    prompt: Which of these bugs does Rust rule out before the program runs?
-    options:
-      - id: a
-        text: Using memory after it was freed
-      - id: b
-        text: A loop that never ends
-        feedback: No compiler can spot every loop that never ends. On this page the time limit stops one.
-      - id: c
-        text: A data race between two threads
-      - id: d
-        text: Subtracting where you meant to add
-        feedback: The compiler cannot know what you meant. Tests and checks catch this kind of mistake.
-      - id: e
-        text: Reading a variable that was never given a value
-    answer: [a, c, e]
-    explanation: |
-      Use after free, data races and uninitialized variables are among the memory bugs Rust
-      prevents at compile time. Endless loops and logic mistakes are still yours to find.
-  - id: which-limit-first
+  - id: mistake-on-the-last-line
     type: single-choice
-    prompt: >-
-      Each Run here may take 5 seconds and print 64 KiB, which is 65,536 bytes. A program prints a
-      100-byte line in a loop that never ends, as fast as it can. What stops it?
+    prompt: |
+      The last line of this program lacks its `!`:
+
+      ```rust,ignore
+      fn main() {
+          println!("Start");
+          println("Done");
+      }
+      ```
+
+      What do you see after you press **Run**?
     options:
       - id: a
-        text: The time limit, once 5 seconds have passed
-        feedback: Printing as fast as it can, it reaches 65,536 bytes long before 5 seconds.
+        text: The compiler's error, and no output
       - id: b
-        text: Nothing; it runs until you leave the page
-        feedback: Every Run has its limits, and a program that never ends meets one of them.
+        text: "`Start`, and then the compiler's error"
+        feedback: >-
+          It would be so if each line were translated just before it runs. When does the compiler read
+          the last line?
       - id: c
-        text: The output limit, after about 655 lines
+        text: "`Start`, and nothing for the last line"
+        feedback: The compiler does not skip a line that it cannot translate.
+    answer: a
+    explanation: |
+      The compiler translates the whole program before any of it runs, so one mistake anywhere means
+      that there is no program to run. An error from the compiler says nothing about how far your
+      program got: it never started.
+  - id: what-the-compiler-misses
+    type: single-choice
+    prompt: |
+      A program should take a discount of 5 off a price of 20, and print 15. Its author wrote `20 + 5`
+      where `20 - 5` was meant. What happens after **Run**?
+    options:
+      - id: a
+        text: The compiler refuses the program
+        feedback: Adding two numbers is fine Rust. How would the compiler know that a discount is subtracted?
+      - id: b
+        text: The program stops with a panic
+        feedback: A panic is for what a program cannot do. It can add 20 and 5.
+      - id: c
+        text: The program prints 25
     answer: c
     explanation: |
-      65,536 bytes hold about 655 lines of 100 bytes, which a loop prints in a moment, so the
-      output limit comes first. The page says which limit stopped a program, so you know whether
-      to print less or do less work.
+      The program follows all the rules of Rust, so it compiles and runs. That the price should have
+      gone down is something only you know. Rust finds many mistakes for you, and you still have to try
+      your programs and look at what they print.
