@@ -137,6 +137,13 @@ describe("CompileWorkersRemote", () => {
     // What the service answers to a job that it interrupts because it is stopped.
     ["stops", (response) => response.writeHead(503).end()],
     ["is gone behind its proxy", (response) => response.writeHead(502).end()],
+    [
+      "has lost its jail",
+      (response) =>
+        response
+          .writeHead(502, { "content-type": "application/json" })
+          .end(JSON.stringify({ _tag: "JailLost", detail: "the nsjail jail did not answer" })),
+    ],
     ["breaks off in its answer", (response) => begins(response).write("{", () => response.socket?.destroy())],
   ])("calls a worker lost that %s", async (_name, reply) => {
     const { url } = await sandbox({ health: healthy, compile: reply })

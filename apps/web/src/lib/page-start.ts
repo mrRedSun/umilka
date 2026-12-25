@@ -5,6 +5,7 @@
  */
 import { useRouter } from "@tanstack/react-router"
 import { useEffect } from "react"
+import { areBeside } from "./beside.ts"
 
 /** Whether a dialog is open that keeps the page behind it. A toast is a dialog too, but does not. */
 export const isBehindDialog = (): boolean =>
@@ -12,8 +13,8 @@ export const isBehindDialog = (): boolean =>
     'dialog[open], :is([role="dialog"], [role="alertdialog"]):not([aria-modal="false"], [inert])',
   ) !== null
 
-/** From this width the code is beside the instructions (lesson.css). A finger would bring up a keyboard over them. */
-const codeIsInView = () => window.matchMedia("(min-width: 68.75rem) and (pointer: fine)").matches
+/** Beside the instructions. A finger would bring up a keyboard over them. */
+const codeIsInView = () => areBeside() && window.matchMedia("(pointer: fine)").matches
 
 /** The code of an exercise, where it is in view and can be changed. */
 const codeIn = (main: HTMLElement): HTMLElement | null =>

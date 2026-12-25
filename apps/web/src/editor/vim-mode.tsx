@@ -1,14 +1,21 @@
-/** Vim for every editor on the page at once: its code, which is downloaded when it is first needed, and its help. */
+/** Vim for every editor on the page at once: its code, which is downloaded when it is first needed, and the list of keys. */
 import { createClientOnlyFn } from "@tanstack/react-start"
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { Note } from "../components/note.tsx"
-import { EditorKeys } from "./editor-keys.tsx"
+import { usePageActions } from "../palette/page-actions.ts"
+import { EditorKeys, keysTitle } from "./editor-keys.tsx"
 import { useVimSetting } from "./vim-setting.ts"
 
 export type VimModule = typeof import("./vim.ts")
 
 /** The only import of the Vim code, so it is a download of its own. */
 const loadVim = createClientOnlyFn((): Promise<VimModule> => import("./vim.ts"))
+
+/** A part of its own, before all others, so that the palette lists it after what one does on the page. */
+const ListOfKeys = ({ show }: { readonly show: () => void }) => {
+  usePageActions([{ title: "Keys and shortcuts", run: show }])
+  return null
+}
 
 /** Longer than a slow connection takes. After that the learner can at least use the standard keys. */
 const patienceMs = 15_000
@@ -53,18 +60,23 @@ export const VimModeProvider = ({ stored, children }: { readonly stored: boolean
     return () => setVoices((before) => before.filter((each) => each !== id))
   }, [])
 
+  const showKeys = useCallback(() => setHelping(true), [])
+  // Known before Vim is there, so the server lists the right ones. Without its code the standard keys work.
+  const vimKeys = wanted && !(failed && loaded === null)
+
   const value = useMemo(
     () => ({
       ...{ vim: wanted ? loaded : null, settled, failed: wanted && failed && loaded === null, retry: load },
-      ...{ help: () => setHelping(true), claimVoice, voice: voices[0] ?? null },
+      ...{ help: showKeys, claimVoice, voice: voices[0] ?? null },
     }),
-    [wanted, loaded, settled, failed, load, claimVoice, voices],
+    [wanted, loaded, settled, failed, load, showKeys, claimVoice, voices],
   )
   return (
     <Context value={value}>
+      <ListOfKeys show={showKeys} />
       {children}
-      <Note open={helping} title="Keys in Vim mode" onClose={() => setHelping(false)}>
-        <EditorKeys vim />
+      <Note open={helping} title={keysTitle(vimKeys)} onClose={() => setHelping(false)}>
+        <EditorKeys vim={vimKeys} />
       </Note>
     </Context>
   )

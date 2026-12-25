@@ -14,8 +14,8 @@ interface CardProps {
   readonly code: StepCode | null
 }
 
-/** In a high window it takes the height the lists leave, up to a limit. */
-const card = "home-card lg:max-h-[46rem] lg:flex-1"
+/** A high window makes it higher, and more so when nothing stands below the columns. */
+const card = "home-card lg:min-h-[clamp(23rem,48dvh,46rem)] lg:max-h-[60rem]"
 /** At the bottom with the button, so both columns of the card end on one line. */
 const bar = "mt-auto w-full max-w-88 rounded-lg bg-background px-4 pt-3 pb-4"
 
@@ -37,7 +37,7 @@ export const ContinueCard = ({ course, resume, code }: CardProps & { readonly re
   </section>
 )
 
-/** When every step of every course is done. */
+/** When every step of every joined course is done. */
 export const FinishedCard = ({ course, code }: CardProps) => (
   <section aria-labelledby="card" className={cn(card, "on-done")}>
     <div className="flex min-w-0 flex-col items-start last:col-span-full">

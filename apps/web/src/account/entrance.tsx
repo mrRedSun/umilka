@@ -1,8 +1,8 @@
 /** The pages before one is signed in: the form on the left, and what umilka is on the right. */
 import { brand } from "@workspace/brand"
-import { BookOpen, Cpu, UserRound } from "lucide-react"
 import type { ReactNode } from "react"
 import { CodePictureView } from "../components/code-picture.tsx"
+import { Facts } from "../components/facts.tsx"
 import { FullPage } from "../components/shell.tsx"
 import { State } from "../components/state.tsx"
 import { Stitches } from "../components/stitches.tsx"
@@ -13,12 +13,6 @@ export const Entrance = ({ children }: { readonly children: ReactNode }) => (
     <Introduction />
   </FullPage>
 )
-
-const facts = [
-  [BookOpen, "Read a little, then do it", "Short explanations, with exercises and questions between them."],
-  [Cpu, "Real programs", "A real compiler builds your code, and it runs in your browser."],
-  [UserRound, "Nothing is lost", "Your code and your progress are kept in your account."],
-] as const
 
 const Introduction = () => (
   <section
@@ -35,15 +29,7 @@ const Introduction = () => (
         </p>
       </div>
       <Example />
-      <ul className="grid gap-x-8 gap-y-5 sm:grid-cols-3">
-        {facts.map(([Icon, title, words]) => (
-          <li key={title}>
-            <Icon aria-hidden="true" className="size-5" />
-            <h3 className="mt-2 leading-snug">{title}</h3>
-            <p className="mt-1 text-muted-foreground leading-snug">{words}</p>
-          </li>
-        ))}
-      </ul>
+      <Facts />
     </div>
   </section>
 )

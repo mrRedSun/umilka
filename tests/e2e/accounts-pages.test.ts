@@ -163,6 +163,20 @@ describe("the forms", () => {
     await expect.poll(() => word.evaluate((input) => input === document.activeElement)).toBe(true)
   })
 
+  it("begin in the first field when signing in, and with the words when that went wrong", async () => {
+    const at = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("name") ?? null)
+    const { page } = await app.visit("/sign-in")
+    await expect.poll(() => at(page)).toBe("username")
+    await page.goto(`${app.server().origin}/sign-in?problem=refused`)
+    await page.waitForLoadState("networkidle")
+    expect(await at(page)).toBeNull()
+    // The page that leads here without loading anew begins there too.
+    await page.goto(`${app.server().origin}/credits`)
+    await page.waitForLoadState("networkidle")
+    await page.getByRole("banner").getByRole("link", { name: "Sign in" }).click()
+    await expect.poll(() => at(page)).toBe("username")
+  })
+
   it("say what password managers need to know", async () => {
     const hints = (page: Page) =>
       page

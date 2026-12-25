@@ -114,9 +114,19 @@ export const PaletteProvider = ({ children }: { readonly children: ReactNode }) 
       event.preventDefault()
       action.run()
     }
+    /**
+     * A menu takes the focus a frame after it has opened, also from a palette that came in between: Base UI cannot
+     * be told not to. The page itself never takes the focus from a dialog (lib/page-start.ts).
+     */
+    const onFocusIn = ({ target, relatedTarget }: FocusEvent) => {
+      if (open && target instanceof Element && target.closest('[role="menu"]') && relatedTarget instanceof HTMLElement)
+        relatedTarget.focus()
+    }
+    document.addEventListener("focusin", onFocusIn)
     document.addEventListener("keydown", onStepKey, { capture: true })
     document.addEventListener("keydown", onKeyDown)
     return () => {
+      document.removeEventListener("focusin", onFocusIn)
       document.removeEventListener("keydown", onStepKey, { capture: true })
       document.removeEventListener("keydown", onKeyDown)
     }

@@ -4,7 +4,7 @@
  */
 import { createFileRoute, Link } from "@tanstack/react-router"
 import type { CourseListing } from "@workspace/app"
-import { type ReactNode, useState } from "react"
+import { useState } from "react"
 import { Filters, TextFilter } from "../../admin/filters.tsx"
 import { Nothing } from "../../admin/nothing.tsx"
 import { filterIn, foundWords } from "../../admin/search.ts"
@@ -12,10 +12,9 @@ import { FullPage } from "../../components/shell.tsx"
 import { buttonVariants } from "../../components/ui/button.tsx"
 import { useFocusHome } from "../../components/ui/focus.ts"
 import { type Choice, type CoursesSearch, choicesOf, chosenOf, mostWithoutFilters } from "../../course/choice.ts"
-import { CourseCard } from "../../course/course-card.tsx"
+import { CourseCards, FewCourses } from "../../course/course-cards.tsx"
 import { NoCourses } from "../../course/no-courses.tsx"
-import { coursesWords, standingOf } from "../../course/words.ts"
-import { cn } from "../../lib/cn.ts"
+import { coursesWords } from "../../course/words.ts"
 import { pageTitle } from "../../lib/page-title.ts"
 import { call } from "../../server/call.ts"
 import { GetCourses } from "../../server/contracts.ts"
@@ -48,50 +47,10 @@ function Courses() {
       {courses.length > mostWithoutFilters ? (
         <Filtered courses={courses} />
       ) : (
-        <Cards courses={courses} className={cn("course-cards is-few mt-7", columns[courses.length])} />
+        <FewCourses courses={courses} className="fills-window mt-7" />
       )}
     </FullPage>
   )
-}
-
-/** A few courses fill the width of every window. The last one of an odd number does it alone where two fit. */
-const lastAlone = "md:max-lg:*:last:col-span-2"
-const columns: Readonly<Record<number, string>> = {
-  2: "md:grid-cols-2",
-  3: `md:grid-cols-2 lg:grid-cols-3 ${lastAlone}`,
-  4: "md:grid-cols-2 min-[100rem]:grid-cols-4",
-  5: `md:grid-cols-2 lg:grid-cols-3 ${lastAlone}`,
-  6: "md:grid-cols-2 lg:grid-cols-3",
-}
-
-/** The course to go on with, or the only one there is. */
-const isNext = ({ progress }: CourseListing, count: number): boolean => {
-  const standing = progress === null ? "not-joined" : standingOf(progress)
-  return standing === "in-progress" || standing === "not-started" || count === 1
-}
-
-const Cards = ({
-  courses,
-  settle = false,
-  className,
-}: {
-  readonly courses: ReadonlyArray<CourseListing>
-  /** Those that come from now on do so with a little movement. */
-  readonly settle?: boolean
-  readonly className: string
-}) => (
-  <ul aria-label="Courses" className={className}>
-    {courses.map((course, index) => (
-      <Place key={course.id} settle={settle}>
-        <CourseCard course={course} isMain={index === 0 && isNext(course, courses.length)} />
-      </Place>
-    ))}
-  </ul>
-)
-
-const Place = ({ settle, children }: { readonly settle: boolean; readonly children: ReactNode }) => {
-  const [settles] = useState(settle)
-  return <li className={cn("grid min-w-0", settles && "settle")}>{children}</li>
 }
 
 const Filtered = ({ courses }: { readonly courses: ReadonlyArray<CourseListing> }) => {
@@ -127,7 +86,7 @@ const Filtered = ({ courses }: { readonly courses: ReadonlyArray<CourseListing> 
       </Filters>
       <div {...useFocusHome()} className="mt-7 rounded-xl">
         {chosen.length > 0 ? (
-          <Cards courses={chosen} settle={isChanged} className="course-cards" />
+          <CourseCards courses={chosen} settle={isChanged} />
         ) : (
           <NoneChosen show={choice?.show} q={q} />
         )}

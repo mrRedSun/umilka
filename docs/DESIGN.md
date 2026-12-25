@@ -62,7 +62,7 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | `packages/domain` | domain | Ids, code and check types, the Doc tree, the course model and bundle schema, the step-kind contract and registry, the three kinds, progress rules, the execution contract, `Principal`, the `Technology` interface. Pure: Effect and Schema only, no I/O. |
 | `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`, `AccountsOwner`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
 | `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile workers (their client, and which of them is up), rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
-| `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
+| `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health, and when a request counts as lost. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
 | `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading), its browser facet (`./client`: CodeMirror mode, runtime) and its grammar for the server (`./parser`). |
 | `packages/content` | build time | The content compiler, lock rules, NOTICE generation, the content CLI. |
@@ -92,6 +92,8 @@ lists the outside modules that brand, domain, app, compiler-protocol, runner and
 import; the domain and application layers may import `effect` and nothing else. The four files of
 the application that handle passwords, tokens and codes may also import `effect/crypto` and
 `effect/encoding`, which are interfaces and arithmetic: infra provides what runs them.
+`compiler-protocol` describes its API with `effect/http-api`, and only its `src/loss.ts` may import
+`effect/http`: the app and the service both have to tell a lost connection from an answer.
 
 ## Layering
 
@@ -271,7 +273,7 @@ reasons and the rules. What a learner and the operator see when something fails:
 | What happens | The job | The learner |
 | --- | --- | --- |
 | a worker is away before the job | goes to another one | notices nothing |
-| it is lost during the job | goes once to another one, or to the same one if that is back within 10 s | waits longer |
+| it, or only its jail, is lost during the job | goes once to another one, or to the same one if that is back within 10 s | waits longer |
 | it is lost a second time during the same job | ends | "The compiler does not answer. Your code is saved." |
 | it answers: compiled, compile error, a limit, a fault | is never repeated | gets that answer |
 | it has the job for longer than `COMPILE_TIMEOUT_MS` | is ended | "The compiler took too long to answer." |
@@ -527,7 +529,10 @@ interface is held to it:
   column a Tab stop of its own, where the arrow keys scroll it instead of choosing an answer.
 - A test does it with real keys.
 
-What is still missing is in [#110](https://github.com/mrRedSun/umilka/issues/110).
+What each action takes, page by page, was measured for
+[#113](https://github.com/mrRedSun/umilka/issues/113). `tests/e2e/key-presses.test.ts` holds the numbers for one
+whole exercise: a change that makes a way longer has to change them there. What is still missing is in
+[#110](https://github.com/mrRedSun/umilka/issues/110).
 
 ## Editor and Vim mode
 
@@ -555,8 +560,9 @@ the engine lacks or does otherwise.
   read-only ones included, or an editable code block. A block that is only there to read has no Vim.
   If the server does not take the setting, the settings page says so and offers to save it again, and
   the open pages keep it.
-- **Keys.** The settings list the keys of the mode that is on. `:help` (`:h`) shows the same list in a
-  dialog over the exercise, and closing it goes back to the code. Both name the keys of the learner's
+- **Keys.** The settings list the keys of the mode that is on. `:help` (`:h`), and in a lesson "Keys and
+  shortcuts" in the palette, with either set of keys, show the same list in a dialog over the exercise, and
+  closing it goes back to the code. Both name the keys of the learner's
   own computer ("Keys that meet").
 - **Loading.** The Vim code is a chunk of its own, 139 kB (42 kB with Brotli), imported only when the
   setting is on (`vim-mode.tsx` has the only import). When the page opens with Vim on, the code is
@@ -691,6 +697,27 @@ them, and the ones that move or change something are off while Vim's keys are co
   - Others would not do. `Ctrl+N`, `Ctrl+Tab` and `Ctrl+PageDown` never reach a page, `Alt+Left` and `Alt+Right`
     are Back and Forward, `Ctrl+Alt` with an arrow changes the workspace on some Linux desktops, and Option with
     a letter types a character on a Mac.
+- **What is beside the code.** `Alt+PageDown` and `Alt+PageUp` scroll the instructions, with `Shift` too the
+  output, `⌥` and `⌥ ⇧` on a Mac. `PageDown` scrolls the code, and with `Alt` what is beside it. The focus stays
+  where it is, so there is no way back to take (`lesson/scroll-keys.ts`).
+  - They go by seven eighths of the height that is seen, and glide. Held down, and with `prefers-reduced-motion`,
+    they jump. They work wherever the focus is, in every mode of the editor, but not behind a dialog.
+  - In an explainer they scroll the text and the output of the example beside it, in a quiz the question. In an
+    article, where the page itself scrolls, the keys of the text scroll the page.
+  - **Below 1100 px** text and code are one page, so the keys of the text scroll that page. From the code nothing
+    else would: `PageDown` scrolls the code there. It matters most to whoever has zoomed in, which makes a window
+    this narrow. The output still scrolls by itself, but can be out of sight. Then the first press brings it, and
+    the next ones scroll it. In a text with several examples the one with the focus is meant, and without one the
+    keys of the output do nothing, as with Run.
+  - The page takes them before the editor sees them, as it does the keys to another step. Tried in Chromium with
+    the standard keys and in every Vim mode, also with CodeMirror's bindings for a Mac: nothing in the editor uses
+    them. The lists of keys of NVDA, JAWS, Chrome and macOS do not have them either. On real Windows and Mac
+    computers, and with a screen reader running, they are not tried yet
+    ([#21](https://github.com/mrRedSun/umilka/issues/21)).
+  - Scrolling helps the eyes only. For a screen reader, and to select text, the palette has "Go to the
+    instructions", "Go to the output" and "Go to the code", which move the focus.
+  - Others would not do. `F6` is the browser's way between its own areas and leads to a message at the bottom,
+    `Ctrl+PageDown` changes the tab, and `Ctrl+D` and the like are Vim's.
 - **Completion.** The popup's keys (arrows, `Enter`, `Tab`) act only while it is open. In Vim mode
   nothing is chosen until the learner chooses, so `Enter` stays a new line; `Tab` takes the first
   word, and `<C-p>` works, as does `<C-n>` where the browser lets go of it. One `Escape` leaves
@@ -720,7 +747,11 @@ them, and the ones that move or change something are off while Vim's keys are co
   - On a Mac `⌘ K` means nothing to Vim, so it opens in every mode. `⌃ K` stays what it is in every text
     field there: delete to the end of the line.
 - **Run and Check outside the editor.** Their keys work on the whole page while an exercise is open, but not
-  behind a dialog and not on a link, where the same keys open a tab.
+  behind a dialog and not on a link, where the same keys open a tab. In an explainer the key of Run runs the
+  example that is beside the text. Below 1100 px the examples stand one under the other, none of them is the
+  one that is meant, and the key works only in their code.
+- **The next error.** `F8` is CodeMirror's own key, within the open file. The list names it for the standard keys
+  only: in Vim it selects what it goes to, which leaves the editor in visual mode.
 - **Going to a line.** A click on an error's place, or new text from outside, ends in normal mode.
   Choosing a file with the mouse puts the learner in it; with the arrow keys they stay on the tabs.
 - **Keys Chromium keeps.** A normal tab cannot intercept `Ctrl-W`, `Ctrl-N`, `Ctrl-T` (and
@@ -739,6 +770,8 @@ them, and the ones that move or change something are off while Vim's keys are co
   | --- | --- | --- |
   | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
   | Next step or question, step before | `Alt+Enter`, `Alt+Shift+Enter` | `⌥ Enter`, `⌥ ⇧ Enter` |
+  | Scroll the text beside the code | `Alt+PageDown`, `Alt+PageUp` | `⌥ PageDown`, `⌥ PageUp`; `fn ↓` is PageDown on a laptop |
+  | Scroll the output | `Alt+Shift+PageDown`, `Alt+Shift+PageUp` | `⌥ ⇧ PageDown`, `⌥ ⇧ PageUp` |
   | Search lessons and actions | `Ctrl+K` | `⌘ K` |
   | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
   | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
@@ -817,7 +850,8 @@ up to the same place as without motion, nothing runs when nothing moves.
 Rows 19 to 21 and 23 also run in the whole app (`tests/e2e/vim.test.ts`), with an exercise solved by
 keyboard alone, a failed download, the setting in a second browser, and the accessibility rules with
 Vim on. `tests/e2e/keys.test.ts` reads the lists of keys as a Mac, Windows and Linux get them, in the
-HTML from the server and after hydration.
+HTML from the server and after hydration. `tests/e2e/scroll-keys.test.ts` scrolls what is beside the code
+in every mode and compares the editor before and after.
 
 ## Look
 
@@ -849,6 +883,8 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   takes no clicks, and the new page has the focus on its heading before it has finished fading
   (`lib/page-start.ts`). An exercise goes on from there into its code, see "The lesson". There is none between the steps of a lesson: the learner is at work there, and an
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
+  A page change asked for before React has taken over the page from the server loads at once and takes its
+  place right after that (`lib/hydration.tsx`).
 
 ### The lesson
 
@@ -939,8 +975,21 @@ the words for a state or a duration, is in `course/words.ts`.
 - **One answer for all of Home.** `Learning.home` reads four times, however many courses there are: all progress of
   the learner, when they last saved code, which courses they have joined, and their code in one lesson. What the
   page says is worked out from that in `packages/app/src/overview.ts`, which is pure.
-- **The card** shows the course worked on last. Saving code counts as work, and a finished course comes after the
-  others. The step in it is the first one that is not done.
+- **What the answer is** says which page there is (`HomePage`): `NothingJoined` has up to six courses to begin with,
+  `Joined` has the learner's own courses and up to three others. A course that is not joined is never among
+  the joined ones, and one that has left the catalog is in neither.
+- **The card** shows the joined course worked on last. Saving code counts as work, and a finished course comes after
+  the others. Of those not begun the one joined last comes first. The step in it is the first one that is not done.
+- **"My courses"** (`home/my-courses.tsx`) has every joined course with its cloth, state, stitches, next step and a
+  button that goes on with it. Up to six stand beside the card, and more get the width of the page below it. Where
+  the contents of the first course stand depends on that too (`home/arrangement.ts`).
+- **Two keys into any course.** While the focus is in that list each course shows a key, from `1` to `9` and then
+  from `a`, enough for 35. It brings the focus to the button of its course, and `Enter` goes in. The keys do nothing
+  elsewhere, so they take none from a screen reader or the browser. The palette finds every course too.
+- **"Find another course"** and the welcome (`home/more-courses.tsx`) are the cards of the page of all courses, and
+  start a course in one press. In a catalog of one course that is the main button.
+- **The rows** take their columns from the room of their list, by container queries, because the same list is in a
+  wide column with some courses and in a narrow one with others.
 - **The code in the card** is the learner's own, or what the exercise starts with. A step without code shows what
   they wrote last in the lesson, or else its last example. A solution is never shown.
 - **The server colours it** (`server/code-pictures.ts`, behind the port `CodePictures`) with the grammar the
@@ -972,6 +1021,7 @@ answer.
   the rest of it. It takes the room its list gives it, by a container query, so any page can use it. Its cloth has the
   colour of the state, and the state is always an icon and a word too. The pattern (`course/ornament.tsx`) is cross
   stitch worked out from the id of the course, so a course needs no picture and always has the same one.
+- **The list** (`course/course-cards.tsx`) is the same on Home.
 - **Up to six courses** fill the window at every width, and a high window makes them higher. From seven on there are
   filters (`course/choice.ts`): the learner's own, each technology when there are several, and a text field. The page
   has every course already, so a filter asks the server nothing. The address has the choice: going back undoes it, a
@@ -984,7 +1034,8 @@ answer.
 ### Account, settings and admin pages
 
 - **Sign-in, invites, setup and resets** share `account/entrance.tsx`: the form on the left, and what umilka is on
-  the right. On a phone the form comes first.
+  the right. On a phone the form comes first. Signing in begins in the first field, unless there is a problem to
+  read first.
 - **Settings and credits** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
   the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
   stays as wide as what one types into it, and the page is as wide as the window.
@@ -1025,7 +1076,9 @@ signing out, and what the open page can do.
   to whoever may learn, without progress but with which courses are joined. It is asked when the palette first
   opens, again after a course was joined or left, and not at all for somebody who is signed out. The
   admin pages are listed for admins only; the pages themselves check again.
-- **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step.
+- **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step. An exercise with
+  several files has "Open greet.rs" for each that is not open, which goes into its code. Every step with work in it
+  has the ways to its text, its code and its output.
 - **"Start course"** is there for every course that is not joined, on every page, once something is typed.
 - **Nothing is listed until all of it is there**, so `Enter` never means something else a moment later. If
   the lessons do not load, the rest is listed and the palette says what is missing.
@@ -1042,8 +1095,8 @@ What holds it: `tests/browser/components.test.ts` opens every component under th
 keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
 editor against what is painted behind it: selection, matches, current line, errors.
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
-included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
-five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it for the page
+included. `tests/e2e/home.test.ts`, `home-courses.test.ts`, `home-many-courses.test.ts` and `course.test.ts` do it for every
+state a learner can find these pages in, at five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it for the page
 of all courses with one, three and thirty of them, and joins, goes on and filters by keyboard. `enrolment.test.ts`
 joins and leaves by keyboard. `accounts-pages.test.ts`,
 `settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`

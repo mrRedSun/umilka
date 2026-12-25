@@ -309,7 +309,7 @@ describe("progress", () => {
     await card.getByText("In the lesson Types and values, part of Rust fundamentals.").waitFor()
     await page.getByText("2 of 12 steps done.").waitFor()
     // The header has a link of the same name.
-    await page.getByRole("main").getByRole("link", { name: "Rust fundamentals" }).click()
+    await page.getByRole("main").getByRole("link", { name: "Rust fundamentals", exact: true }).click()
     const lesson = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Types and values" }) })
     for (const words of ["18 min", "3 to read, 2 exercises, 1 quiz", "2 of 6 steps"])
       await lesson.getByText(words, { exact: true }).waitFor()

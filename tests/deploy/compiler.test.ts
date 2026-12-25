@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { afterEach, expect, inject, it } from "vitest"
 import { docker, makeCertificate } from "../support/sandbox.ts"
-import { goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { begin, goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
 import { makeStack, networkIsSettled, type Stack } from "./stack.ts"
 import { names } from "./tls.ts"
 
@@ -39,7 +39,7 @@ it("goes on compiling after the service's certificate was renewed, without a cha
   await stack.up()
   await setUpAdmin(stack)
   const learner = await inviteLearner(stack)
-  await goOn(learner, 2)
+  await begin(learner, 2)
   const before = JSON.parse(await stack.inside(ask))
   expect(before.health.jail).toBe("nsjail")
 

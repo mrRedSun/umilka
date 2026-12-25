@@ -6,7 +6,7 @@ import { heading, seed, withDatabase } from "./accounts.ts"
 import { step, type TestApp, useApp } from "./app.ts"
 import { animationsOver, problems } from "./axe.ts"
 import { finishSteps, makeCatalog, manyCourses } from "./courses.ts"
-import { mainButtons, sizes } from "./layout.ts"
+import { badlySet, mainButtons, sizes } from "./layout.ts"
 import { own, raw, serverFunctions } from "./raw.ts"
 
 const built = "rust-fundamentals"
@@ -43,28 +43,6 @@ const workedLater = (app: TestApp, course: string, ms: number) =>
   withDatabase(app, (database) =>
     database.prepare("UPDATE step_progress SET updated_at = updated_at + ? WHERE course_id = ?").run(ms, course),
   )
-
-/** Everything in the page that is outside the window or its card, and lines that are too long to read. */
-const badlySet = (page: Page) =>
-  page.evaluate(() => {
-    const { scrollWidth, offsetWidth } = document.documentElement
-    const found = scrollWidth > offsetWidth ? ["the page scrolls sideways"] : []
-    for (const part of document.querySelectorAll("main :is(h1, h2, p, a, button, input:not([type=hidden]), label)")) {
-      const { left, right, top, bottom, width } = part.getBoundingClientRect()
-      if (width <= 1) continue
-      const room = part.closest("article")?.getBoundingClientRect() ?? { left: 0, right: offsetWidth }
-      const isOut = left < room.left || right > room.right
-      const isBelow = room instanceof DOMRect && (top < room.top || bottom > room.bottom)
-      if (isOut || isBelow || part.scrollWidth > Math.ceil(width) + 1) found.push(`cut off: ${part.textContent}`)
-    }
-    for (const text of document.querySelectorAll("main .prose p")) {
-      const lines = Math.round(
-        text.getBoundingClientRect().height / Number.parseFloat(getComputedStyle(text).lineHeight),
-      )
-      if (lines > 1 && (text.textContent?.length ?? 0) / lines > 80) found.push(`long lines: ${text.textContent}`)
-    }
-    return found
-  })
 
 /** Every size in both themes. */
 const expectGoodLooks = async (page: Page, { fillsRows }: { readonly fillsRows: boolean }) => {
