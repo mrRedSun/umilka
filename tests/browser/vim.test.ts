@@ -153,66 +153,81 @@ describe("folded lines", () => {
   it.each([
     ["Vim", true],
     ["the standard keys", false],
-  ])("open unfolded, with the cursor below a leading header, with %s", async (_, vim) => {
-    const licence = "// Copyright 2026 A\n// more\n"
-    await open(`${licence}fn main() {}`, { vim })
+  ])("fold only a leading licence comment, leaving other comments and hidden lines open, with %s", async (_, vim) => {
+    const licence = "// Copyright 2026 A\n// SPDX-License-Identifier: Apache-2.0\n"
+    await open(`${licence}fn main() {\n    let x = 1;\n}`, {
+      vim,
+      hidden: [
+        [1, 2],
+        [4, 4],
+      ],
+    })
     expect(await looks()).toMatchObject({
       cursor: licence.length,
-      lines: ["// Copyright 2026 A", "// more", "fn main() {}"],
+      lines: ["Licence, 2 lines", "fn main() {", "    let x = 1;", "}"],
     })
     await page().evaluate(() => api.close())
-    await open(`${header}fn main() {}`, { vim, hidden: [[1, 3]] })
+    await open("// Explains the program.\n// Two lines.\nfn main() {}", { vim })
     expect(await looks()).toMatchObject({
-      cursor: header.length,
-      lines: ["// one", "// two", "// three", "fn main() {}"],
+      cursor: 0,
+      lines: ["// Explains the program.", "// Two lines.", "fn main() {}"],
+    })
+    await page().evaluate(() => api.close())
+    await open("// Original to this course.\nfn main() {}", { vim, hidden: [[1, 1]] })
+    expect(await looks()).toMatchObject({
+      cursor: 0,
+      lines: ["// Original to this course.", "fn main() {}"],
+    })
+    await page().evaluate(() => api.close())
+    await open("fn main() {\n    let x = 1;\n}", { vim, hidden: [[2, 2]] })
+    expect(await looks()).toMatchObject({
+      cursor: 0,
+      lines: ["fn main() {", "    let x = 1;", "}"],
     })
   })
 
   it.each([
     ["Vim", true],
     ["the standard keys", false],
-  ])(
-    "are opened, and the cursor stands below the header, when other code comes from outside, with %s",
-    async (_, vim) => {
-      const licence = "// Copyright 2026 A\n// more\n"
-      const learners = "fn main() {\n    todo!()\n}"
-      await open(`${licence}¦${learners}${"\n".repeat(25)}`, { vim, height: 200, fold: [[1, 2]] })
-      expect((await looks()).lines[0]).toBe("2 lines folded")
-      await page().evaluate(() => {
-        const { state } = api.view("main.rs")
-        api.view("main.rs").dispatch({ selection: { anchor: state.doc.length }, scrollIntoView: true })
-      })
-      const solution = learners.replace("todo!()", 'println!("a");')
-      const seen = { gutter: vim ? ["2", "1", "3", "1", "2"] : ["1", "2", "3", "4", "5"], cursor: licence.length }
-      for (const code of [solution, learners]) {
-        await page().evaluate((text) => api.replace("main.rs", text), licence + code)
-        expect(await looks()).toMatchObject({
-          ...seen,
-          lines: ["// Copyright 2026 A", "// more", ...code.split("\n")],
-        })
-        expect(await page().evaluate(() => api.view("main.rs").scrollDOM.scrollTop)).toBe(0)
-      }
-      // A fold made by hand opens too, and the cursor moves below a longer header.
-      if (vim) {
-        await keys("zc")
-        expect((await looks()).lines.at(-1)).toMatch(/^fn main\(\) \{\d lines folded\}$/)
-      }
-      const longer = `// SPDX-License-Identifier: MIT\n${licence}`
-      await page().evaluate((text) => api.replace("main.rs", text), longer + learners)
-      expect(await looks()).toMatchObject({
-        cursor: longer.length,
-        lines: ["// SPDX-License-Identifier: MIT", "// Copyright 2026 A", "// more", ...learners.split("\n")],
-      })
-      expect(await page().evaluate(() => api.view("main.rs").scrollDOM.scrollTop)).toBe(0)
-    },
-  )
+  ])("are folded again when other code comes from outside, with %s", async (_, vim) => {
+    const licence = `// Copyright 2026 A\n${"// more\n".repeat(30)}`
+    const learners = "fn main() {\n    todo!()\n}"
+    await open(`${licence}¦${learners}`, { vim, height: 200 })
+    await page().evaluate(() => {
+      const { state } = api.view("main.rs")
+      api.view("main.rs").dispatch({ selection: { anchor: state.doc.length }, scrollIntoView: true })
+    })
+    const solution = learners.replace("todo!()", 'println!("a");')
+    const seen = { gutter: vim ? ["1", "32", "1", "2"] : ["1", "32", "33", "34"], cursor: licence.length }
+    for (const code of [solution, learners]) {
+      await page().evaluate((text) => api.replace("main.rs", text), licence + code)
+      expect(await looks()).toMatchObject({ ...seen, lines: ["Licence, 31 lines", ...code.split("\n")] })
+    }
+    // A fold made by hand opens, what the learner opened closes again, and a longer licence folds whole.
+    if (vim) {
+      await keys("zc")
+      expect((await looks()).lines.at(-1)).toMatch(/^fn main\(\) \{\d lines folded\}$/)
+    }
+    await page().evaluate(() => {
+      const view = api.view("main.rs")
+      view.dispatch({ selection: { anchor: 0 } })
+      view.dispatch({ changes: { from: 0, insert: "x" } })
+    })
+    const longer = `// SPDX-License-Identifier: MIT\n${licence}`
+    await page().evaluate((text) => api.replace("main.rs", text), longer + learners)
+    expect(await looks()).toMatchObject({
+      cursor: longer.length,
+      lines: ["Licence, 32 lines", ...learners.split("\n")],
+    })
+    expect(await page().evaluate(() => api.view("main.rs").scrollDOM.scrollTop)).toBe(0)
+  })
 
-  it("stay open when a replacement is taken back with the editor's own undo", async () => {
+  it("stay folded when a replacement is taken back with the editor's own undo", async () => {
     const licence = "// Copyright 2026 A\n// more\n"
-    await open(`${licence}¦one`, { fold: [[1, 2]] })
+    await open(`${licence}¦one`)
     await page().evaluate((text) => api.replace("main.rs", text), `${licence}two`)
     await keys("u")
-    expect((await looks()).lines).toEqual(["// Copyright 2026 A", "// more", "one"])
+    expect((await looks()).lines).toEqual(["Licence, 2 lines", "one"])
   })
 
   it("go with everything else", async () => {
