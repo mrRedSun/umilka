@@ -16,15 +16,20 @@ declare module "vitest" {
   }
 }
 
+/** A finished image, such as the one that CI keeps. It is not built again. */
+const { TEST_COMPILER_IMAGE: image } = process.env
+
 export default async ({ provide }: TestProject) => {
-  await build(catalogDir)
+  await build(catalogDir, image)
   const project = `umilka-dev-test-${randomBytes(4).toString("hex")}`
   // More slots than one app needs: a test that keeps a compile busy must not hold up another file.
-  const shared = await startSandbox(project, { slots: 4, queue: 16 })
-  const small = await startSandbox(`${project}-small`, { slots: 1 }).catch(async (cause: unknown) => {
-    await shared.stop()
-    throw cause
-  })
+  const shared = await startSandbox(project, { slots: 4, queue: 16, ...(image !== undefined && { image }) })
+  const small = await startSandbox(`${project}-small`, { slots: 1, ...(image !== undefined && { image }) }).catch(
+    async (cause: unknown) => {
+      await shared.stop()
+      throw cause
+    },
+  )
   provide("compiler", { url: shared.url, token: shared.token })
   provide("smallCompiler", { url: small.url, token: small.token })
   return async () => {

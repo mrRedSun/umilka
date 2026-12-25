@@ -155,6 +155,7 @@ export const useApp = ({
         },
         compiler: inject(compiler),
         onLog: (line) => logs.push(line),
+        standby: true,
       }),
       // Only Chromium has to be told not to hide them.
       launch(scrollbars && engine === "chromium" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),

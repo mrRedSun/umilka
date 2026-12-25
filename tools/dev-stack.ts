@@ -44,6 +44,8 @@ export interface AppOptions {
   readonly settings?: Readonly<Record<string, string>>
   /** Gets every line the app logs. */
   readonly onLog: (line: string) => void
+  /** Has the process of the next `restart` ready, with its code loaded. For tests, which restart before each. */
+  readonly standby?: boolean
 }
 
 export interface App {
@@ -56,16 +58,20 @@ export interface App {
 
 const composeArgs = (project: string) => ["compose", "-f", composeFile, "-p", project]
 
-/** Courses, web app and compiler image. Nothing is kept from an earlier build of the first two. */
-export const build = async (catalogDir: string): Promise<void> => {
+/**
+ * Courses, web app and compiler image. Nothing is kept from an earlier build of the first two. A `compilerImage`
+ * is finished, and is not built.
+ */
+export const build = async (catalogDir: string, compilerImage?: string): Promise<void> => {
   rmSync(catalogDir, { recursive: true, force: true })
   await Promise.all([
     run("node", ["apps/web/scripts/content.ts", "build", "--out", catalogDir], { cwd: root }),
     // Vite builds React's development half when the caller, a test runner say, set another mode.
     run("pnpm", ["build"], { cwd: root, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_ENV: "production" } }),
-    run("docker", [...composeArgs("umilka-dev"), "build", "--quiet"], {
-      env: { ...process.env, COMPILER_TOKEN: "unused while building" },
-    }),
+    compilerImage ??
+      run("docker", [...composeArgs("umilka-dev"), "build", "--quiet"], {
+        env: { ...process.env, COMPILER_TOKEN: "unused while building" },
+      }),
   ])
 }
 
@@ -87,11 +93,15 @@ const secretKeyIn = (dataDir: string): string => {
  * whenever that happens on its machine. So start it before a browser and stop it after. Only a sandbox
  * that several apps use needs a `queue`: each of them counts its own jobs alone.
  */
-export const startSandbox = async (project: string, { slots = 2, queue = 0 } = {}): Promise<Sandbox> => {
+export const startSandbox = async (
+  project: string,
+  { slots = 2, queue = 0, image }: { readonly slots?: number; readonly queue?: number; readonly image?: string } = {},
+): Promise<Sandbox> => {
   const token = randomBytes(32).toString("hex")
   // Port 0: Docker picks a free one, on 127.0.0.1 only.
   const limits = { COMPILER_SLOTS: String(slots), COMPILER_QUEUE: String(queue) }
-  const env = { ...process.env, COMPILER_TOKEN: token, COMPILER_PORT: "0", ...limits }
+  const named = image === undefined ? {} : { COMPILER_IMAGE: image }
+  const env = { ...process.env, COMPILER_TOKEN: token, COMPILER_PORT: "0", ...limits, ...named }
   const compose = async (...args: ReadonlyArray<string>) =>
     (await run("docker", [...composeArgs(project), ...args], { env })).stdout.trim()
   const stop = async () => {
@@ -117,57 +127,84 @@ export const startApp = async (options: AppOptions): Promise<App> => {
     authMode = "dev-learner",
     settings = {},
     onLog,
+    standby = false,
   } = options
   let app: ChildProcess | null = null
+  /** Has loaded the code, and waits for its environment. */
+  let spare: ChildProcess | null = null
+  const environment = () => ({
+    PATH: process.env.PATH,
+    APP_ENV: "development",
+    AUTH_MODE: authMode,
+    HOST: host,
+    PORT: String(port),
+    PUBLIC_ORIGIN: publicOrigin,
+    DATA_DIR: dataDir,
+    CATALOG_DIR: catalogDir,
+    LICENSES_DIR: join(root, "LICENSES"),
+    CLIENT_DIR: join(root, "apps", "web", "dist", "client"),
+    SECRET_KEY: secretKeyIn(dataDir),
+    COMPILER_URL: compiler.url,
+    COMPILER_TOKEN: compiler.token,
+    // Its default is true, and that is refused where there is no single sign-on.
+    ...(settings.OIDC_ISSUER === undefined ? { ADMIN_REQUIRE_SSO: "false" } : {}),
+    ...settings,
+  })
+  // Its own process group: Ctrl-C reaches this script, which stops the app in order.
+  const ownGroup = { cwd: root, detached: true } as const
+  const spawnSpare = () =>
+    spawn("node", ["tools/standby-app.ts"], {
+      ...ownGroup,
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+      env: { PATH: process.env.PATH },
+    })
+  const spawnApp = () => {
+    if (!standby)
+      return spawn("node", ["apps/web/server/main.ts"], {
+        ...ownGroup,
+        stdio: ["ignore", "pipe", "pipe"],
+        env: environment(),
+      })
+    const child = spare ?? spawnSpare()
+    spare = null
+    child.send(environment())
+    return child
+  }
   const start = async () => {
     mkdirSync(dataDir, { recursive: true })
-    const child = spawn("node", ["apps/web/server/main.ts"], {
-      cwd: root,
-      // Its own process group: Ctrl-C reaches this script, which stops the app in order.
-      detached: true,
-      stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        PATH: process.env.PATH,
-        APP_ENV: "development",
-        AUTH_MODE: authMode,
-        HOST: host,
-        PORT: String(port),
-        PUBLIC_ORIGIN: publicOrigin,
-        DATA_DIR: dataDir,
-        CATALOG_DIR: catalogDir,
-        LICENSES_DIR: join(root, "LICENSES"),
-        CLIENT_DIR: join(root, "apps", "web", "dist", "client"),
-        SECRET_KEY: secretKeyIn(dataDir),
-        COMPILER_URL: compiler.url,
-        COMPILER_TOKEN: compiler.token,
-        // Its default is true, and that is refused where there is no single sign-on.
-        ...(settings.OIDC_ISSUER === undefined ? { ADMIN_REQUIRE_SSO: "false" } : {}),
-        ...settings,
-      },
-    })
+    const child = spawnApp()
     app = child
     let said = ""
     for (const stream of [child.stdout, child.stderr]) {
-      stream.setEncoding("utf8").on("data", (text: string) => {
+      stream?.setEncoding("utf8").on("data", (text: string) => {
         said += text
         for (const line of text.split("\n")) if (line !== "") onLog(line)
       })
     }
     const health = `http://${host === "0.0.0.0" ? "127.0.0.1" : host}:${port}/healthz`
-    for (let tries = 0; tries < 100; tries++) {
+    for (const end = Date.now() + 10_000; Date.now() < end; ) {
       if (child.exitCode !== null) throw new Error(`the app did not start:\n${said}`)
       const answer = await fetch(health).catch(() => null)
-      if (answer?.ok) return
-      await new Promise((resolve) => setTimeout(resolve, 100))
+      if (answer?.ok) {
+        if (standby) spare = spawnSpare()
+        return
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20))
     }
     throw new Error("the app did not answer within 10 seconds")
   }
-  const stop = async () => {
+  const stopApp = async () => {
     if (app === null) return null
     const child = app
     app = null
     child.kill("SIGTERM")
     return exited(child)
+  }
+  const stop = async () => {
+    // It has opened nothing that has to be closed.
+    spare?.kill("SIGKILL")
+    spare = null
+    return stopApp()
   }
 
   try {
@@ -180,7 +217,7 @@ export const startApp = async (options: AppOptions): Promise<App> => {
     origin: publicOrigin,
     stop,
     restart: async ({ reset } = { reset: false }) => {
-      await stop()
+      await stopApp()
       if (reset) rmSync(dataDir, { recursive: true, force: true })
       await start()
     },
