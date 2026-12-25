@@ -28,6 +28,7 @@ import { keepMarksCleared } from "./vim/search.ts"
 import { inNeovimsWords, StatusLine } from "./vim/status.ts"
 import { vimTheme } from "./vim/theme.ts"
 import { finishStep, redoStep, undoStep, undoSteps } from "./vim/undo.ts"
+import { viewOf } from "./vim/view.ts"
 
 type VimState = CodeMirrorV["state"]["vim"]
 
@@ -75,6 +76,7 @@ class Editor {
   readonly #holdPage = (event: BeforeUnloadEvent): void => event.preventDefault()
 
   constructor(view: EditorView, host: VimHost) {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the Vim plugin has added its state by the time its host is made
     const cm = getCM(view) as CodeMirrorV | null
     if (cm === null) throw new Error("the Vim engine is not in this editor")
     this.#view = view
@@ -102,11 +104,13 @@ class Editor {
       }
       Object.assign(cm, { replaceRange: refuse, replaceSelection: refuse, replaceSelections: refuse })
       // Asked only when a command is about to insert.
-      const option = cm.getOption.bind(cm) as (name: string) => unknown
-      cm.getOption = ((name: string) => {
+      const option: (name: string) => unknown = cm.getOption.bind(cm)
+      const asked = (name: string) => {
         if (name === "readOnly") refuse()
         return option(name)
-      }) as CodeMirrorV["getOption"]
+      }
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the type has a signature for each option, and this passes all of them on
+      cm.getOption = asked as CodeMirrorV["getOption"]
     }
 
     const scrollTo = cm.scrollTo.bind(cm)
@@ -324,7 +328,7 @@ class Editor {
   }
 }
 
-const editorOf = (cm: CodeMirrorV): Editor | null => editors.get(cm.cm6) ?? null
+const editorOf = (cm: CodeMirrorV): Editor | null => editors.get(viewOf(cm)) ?? null
 const editors = new WeakMap<EditorView, Editor>()
 
 /** The commands that save, with their shortest forms. Quitting saves too, and closes nothing. */
@@ -334,7 +338,7 @@ const writes = {
 }
 
 /** Where `zt`, `zz` and `zb` put the cursor's line, as CodeMirror names it. */
-const placings = { top: "start", center: "center", bottom: "end" } as const
+const placings: Readonly<Record<string, "start" | "center" | "end">> = { top: "start", center: "center", bottom: "end" }
 
 /**
  * `zz`, `zt`, `zb` and their kin. The engine sets the scroll at once, from where the line is drawn
@@ -342,10 +346,10 @@ const placings = { top: "start", center: "center", bottom: "end" } as const
  * wins, so one of the two was lost. CodeMirror scrolls once, to the last place it was asked for.
  */
 const scrollToCursor = (cm: CodeMirrorV, args: { position?: string }): void => {
-  const y = placings[args.position as keyof typeof placings] ?? "center"
+  const y = placings[args.position ?? "center"] ?? "center"
   // After the scroll to the cursor that the engine asks for at the end of `z.`, which has a motion.
   queueMicrotask(() => {
-    const view = cm.cm6
+    const view = viewOf(cm)
     if (!view.dom.isConnected) return
     const at = view.state.doc.lineAt(view.state.selection.main.head).from
     view.dispatch({ effects: EditorView.scrollIntoView(at, { y, yMargin: 0 }) })
@@ -361,7 +365,7 @@ const yankLines = (cm: CodeMirrorV, params: ExParams): void => {
   const last =
     params.selectionLineEnd === undefined || Number.isNaN(params.selectionLineEnd) ? first : params.selectionLineEnd
   const [start, end] = first <= last ? [first, last] : [last, first]
-  const { doc } = cm.cm6.state
+  const { doc } = viewOf(cm).state
   // `:y [x] [count]`: a count yanks that many lines from the last line of the range, as in Vim.
   const args = params.args ?? []
   const counted = /^\d+$/.test(args.at(-1) ?? "") ? Number(args.at(-1)) : undefined
@@ -371,7 +375,7 @@ const yankLines = (cm: CodeMirrorV, params: ExParams): void => {
   const from = doc.line(top + 1).from
   const to = bottom + 1 < doc.lines ? doc.line(bottom + 2).from : doc.length
   Vim.getRegisterController().pushText(register, "yank", doc.sliceString(from, to), true, false)
-  lightRanges(cm.cm6, [{ from, to }])
+  lightRanges(viewOf(cm), [{ from, to }])
   editorOf(cm)?.status.say(inNeovimsWords(`${bottom - top + 1} lines yanked`, ""))
 }
 
@@ -388,14 +392,16 @@ const configure = (): void => {
   const history = (step: (view: EditorView) => boolean, atTheEnd: string) => (cm: CodeMirror) => {
     // The engine wants the cursor at the start of what changed.
     if (cm.curOp) delete cm.curOp.$changeStart
-    const any = step(cm.cm6)
+    const any = step(viewOf(cm))
     const start = cm.curOp?.$changeStart
-    if (start !== undefined) cm.cm6.dispatch({ selection: { anchor: start } })
-    if (!any) editors.get(cm.cm6)?.status.say(atTheEnd)
+    if (start !== undefined) viewOf(cm).dispatch({ selection: { anchor: start } })
+    if (!any) editors.get(viewOf(cm))?.status.say(atTheEnd)
   }
   CodeMirror.commands.undo = history(undoStep, "Already at oldest change")
   CodeMirror.commands.redo = history(redoStep, "Already at newest change")
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the library has two types for its one adapter
   Vim.defineEx("undo", "u", (cm) => CodeMirror.commands.undo(cm as unknown as CodeMirror))
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: as above
   Vim.defineEx("redo", "red", (cm) => CodeMirror.commands.redo(cm as unknown as CodeMirror))
 
   const write = (cm: CodeMirrorV) => void editorOf(cm)?.write()

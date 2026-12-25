@@ -1,8 +1,9 @@
 /** Every account page and its problems: what assistive technology is told, and the automated rules. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { carry, forms, linkFrom, local, password, seed, setupLink, withDatabase } from "./accounts.ts"
-import { fromAccountMenu, useApp } from "./app.ts"
+import { failures, fromAccountMenu, takeComplaints, useApp } from "./app.ts"
 import { expectFinished, widthInUse } from "./layout.ts"
 
 /** With every way in, so each page shows all it can. Nothing answers at the issuer's address. */
@@ -76,7 +77,7 @@ const states: ReadonlyArray<readonly [name: string, open: () => Promise<{ page: 
       await visit.page.route("**/_serverFn/**", (route) => route.abort())
       await visit.page.goto(`${app.server().origin}/invite#a-link`)
       await visit.page.getByRole("heading", { name: "The link could not be checked" }).waitFor()
-      visit.complaints.splice(0)
+      await takeComplaints(visit.complaints, failures.lost())
       return visit
     },
   ],
@@ -110,7 +111,8 @@ const states: ReadonlyArray<readonly [name: string, open: () => Promise<{ page: 
     async () => {
       const visit = await app.visit("/nope")
       await visit.page.getByRole("heading", { name: "There is nothing here" }).waitFor()
-      visit.complaints.splice(0)
+      // WebKit does not tell a test what is said of the page that a new tab begins with.
+      await takeComplaints(visit.complaints, engine === "webkit" ? [] : failures.answered(404))
       return visit
     },
   ],

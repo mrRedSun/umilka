@@ -59,6 +59,7 @@ const clearHighlight = (cm: CodeMirrorV): void => {
 export const defineCommands = (): void => {
   // Vim's own patterns: \(group\), \<word\>, a\+. The other choice is JavaScript's.
   Vim.setOption("pcre", false)
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the library takes undefined for every mode, and its type does not say so
   for (const [keys, same, context] of synonyms) Vim.map(keys, same, context as string)
   defineAroundQuotes()
   defineComment()

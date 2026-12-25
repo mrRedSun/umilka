@@ -260,7 +260,8 @@ describe("the workflows follow the rule", () => {
           { cwd: root },
         )
         // What vitest itself prints: anything else fails the comparison below.
-        return (JSON.parse(stdout) as ReadonlyArray<{ readonly file: string }>).map(({ file }) => basename(file))
+        const found: ReadonlyArray<{ readonly file: string }> = JSON.parse(stdout)
+        return found.map(({ file }) => basename(file))
       }),
     )
     const files = readdirSync(new URL("../tests/e2e", import.meta.url)).filter((name) => name.endsWith(".test.ts"))

@@ -23,6 +23,7 @@ const timeoutSeconds = 10
 
 /** What went wrong, for the log: the library's codes, never what was sent. */
 const about = (cause: unknown): Readonly<Record<string, string>> => {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: any object can be asked for a name, and what it gives stays unknown
   const { name, code, error, status } = Object(cause) as Readonly<Record<string, unknown>>
   return Object.fromEntries(
     Object.entries({ name, code, error, status }).flatMap(([key, value]) =>

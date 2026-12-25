@@ -4,7 +4,6 @@
  */
 import { randomBytes } from "node:crypto"
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -143,7 +142,9 @@ export const makeStack = ({ oneMachine = false } = {}) => {
     /** One browser profile, which knows the names of these tests. */
     open: async (): Promise<Page> => {
       if (!proxy.listening) await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve))
-      const local = `127.0.0.1:${(proxy.address() as AddressInfo).port}`
+      const address = proxy.address()
+      if (address === null || typeof address === "string") throw new Error("no port")
+      const local = `127.0.0.1:${address.port}`
       const rules = [`MAP ${names.app}:443 ${local}`, `MAP ${names.issuer}:443 ${issuer}`]
       browser ??= await chromium.launch({ args: [`--host-resolver-rules=${rules.join(",")}`] })
       // The CA is the tests' own, and Chromium has no option to trust one more.

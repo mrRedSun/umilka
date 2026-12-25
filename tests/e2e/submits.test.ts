@@ -2,7 +2,7 @@
 import type { Page, Route } from "playwright"
 import { describe, expect, it } from "vitest"
 import { forms, password, seed } from "./accounts.ts"
-import { useApp } from "./app.ts"
+import { failures, takeComplaints, useApp } from "./app.ts"
 
 const app = useApp({ authMode: "accounts" })
 
@@ -47,17 +47,19 @@ describe("signing in ends", () => {
       "an answer this page does not know",
       { status: 200, json: { ok: true, value: "surprise" } },
       "Something went wrong",
+      [],
     ],
     [
       "a page from something in between",
       { status: 502, contentType: "text/html", body: "<h1>Bad gateway</h1>" },
       "The server cannot be reached",
+      failures.answered(502),
     ],
-  ])("for %s", async (_name, answer, words) => {
+  ])("for %s", async (_name, answer, words, said) => {
     const { page, complaints } = await signInPage((route) => route.fulfill(answer))
     await forms(page).signIn("ada")
     await ends(page, words)
-    complaints.splice(0)
+    await takeComplaints(complaints, said)
   })
 
   it("when our own code throws", async () => {
@@ -67,11 +69,12 @@ describe("signing in ends", () => {
         constructor() {
           throw new Error("thrown by the test")
         }
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: a class that only throws is the point
       } as never
     })
     await forms(page).signIn("ada")
     await ends(page, "Something went wrong on this page. Reload it and try again.")
-    expect(complaints.splice(0).join()).toContain("thrown by the test")
+    await takeComplaints(complaints, [expect.stringContaining("thrown by the test")])
   })
 
   it("when it worked and the next page does not come", async () => {

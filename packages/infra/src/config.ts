@@ -128,9 +128,7 @@ const isSocket = (url: URL): boolean =>
 const refusals = (config: Given): ReadonlyArray<string> => {
   const problems: Array<string> = []
   const { env, publicOrigin, compiler } = config
-  const oidc = [config.oidcIssuer, config.oidcClientId, config.oidcClientSecret] as ReadonlyArray<
-    Option.Option<unknown>
-  >
+  const oidc: ReadonlyArray<Option.Option<unknown>> = [config.oidcIssuer, config.oidcClientId, config.oidcClientSecret]
   const parts = oidc.filter(Option.isSome).length
   if (publicOrigin.href !== `${publicOrigin.origin}/`) {
     problems.push("PUBLIC_ORIGIN is a scheme and a host, such as https://learn.example.org, with no path")

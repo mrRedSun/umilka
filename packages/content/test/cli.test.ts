@@ -20,7 +20,7 @@ const ready = (changes: Files = {}) =>
   })
 
 const tree = (directory: string): ReadonlyArray<string> =>
-  (readdirSync(directory, { recursive: true }) as Array<string>)
+  readdirSync(directory, { recursive: true, encoding: "utf8" })
     .filter((path) => statSync(join(directory, path)).isFile())
     .sort()
 

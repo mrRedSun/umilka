@@ -29,7 +29,8 @@ const server = (...answers: ReadonlyArray<Answer>) => {
   let requests = 0
   const network: Network = {
     fetch: (_, { signal }) => {
-      const answer = answers[Math.min(requests++, answers.length - 1)] as Answer
+      const answer = answers[Math.min(requests++, answers.length - 1)]
+      if (answer === undefined) throw new Error("this server was given no answer")
       return answer(signal)
     },
     now: () => time,

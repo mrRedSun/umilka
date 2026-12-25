@@ -214,7 +214,9 @@ export const checkUpstream = (course: UpstreamCourse, get: PatientFetch): Effect
     const { title } = attribution.source
     const problems: Array<ContentProblem> = []
     const diffs: Array<string> = []
-    const report = (at: Location, message: string) => problems.push(error(at, message))
+    const report = (at: Location, message: string): void => {
+      problems.push(error(at, message))
+    }
     const base = rawBase(attribution.source)
     if (base === null) {
       report({ path: course.path }, "upstream can only check a source on https://github.com/<owner>/<repo>")

@@ -53,6 +53,7 @@ const technology = {
       argvFor: (name) => ["test", name],
     },
   },
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the parts that the runtime never calls are left out
 } as Pick<Technology, "id" | "displayName" | "source"> & { harness: Partial<Technology["harness"]> } as Technology
 
 const setup = (options: {

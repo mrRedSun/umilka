@@ -56,8 +56,12 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  *
  * "lesson" and "total" raised for a page that is left before its code has come (issue #148): 0.3 kB on every page,
  * 0.1 kB more than were left.
+ *
+ * "lesson" and "total" raised for Tab and screen readers in a narrow window (issue #141): the checks, the words about an
+ * error and the header are put in the order one sees, 0.4 kB, where a lesson had 13 bytes left. No browser but
+ * Chromium has CSS for it, and Chromium's was not enough.
  */
-const budgets = { total: 590_900, lesson: 298_100, styles: 16_400, fonts: 88_000 }
+const budgets = { total: 591_200, lesson: 298_600, styles: 16_400, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
@@ -119,14 +123,14 @@ const measured = {
 process.stdout.write(`${JSON.stringify(measured, null, 1)}\n`)
 
 if (isCheck) {
-  const sent = {
+  const sent: Readonly<Record<string, number>> = {
     total: measured.total.gzip,
     lesson: measured.lesson.gzip,
     styles: measured.styles.gzip,
     fonts: measured.fonts.raw,
   }
   for (const [name, budget] of Object.entries(budgets)) {
-    const size = sent[name as keyof typeof budgets]
+    const size = sent[name] ?? 0
     // Nothing found is a broken measurement and not a small page.
     const isWithin = size > 0 && size <= budget
     process.stdout.write(`${isWithin ? "ok  " : "OVER"} ${name}: ${size} of ${budget} bytes\n`)

@@ -35,19 +35,18 @@ export const uncovered = (
   const paths = new Set(files.map(({ path }) => path))
   return files.flatMap(({ path, link }) => {
     const owner = packaged.get(path)
-    const rule = rules.map(({ files, parts }) => ({ match: files.exec(path), parts })).find(({ match }) => match)
-    if (owner === undefined && rule?.match == null) {
+    const [rule] = rules.flatMap(({ files, parts }) => {
+      const match = files.exec(path)
+      return match === null ? [] : [{ match, parts }]
+    })
+    if (owner === undefined && rule === undefined) {
       // A link to a file of the image adds nothing to it.
       const target = link === undefined ? undefined : resolveLink(path, link)
       if (target !== undefined && (paths.has(target) || [...paths].some((p) => p.startsWith(`${target}/`)))) return []
       return [`${path} belongs to no part of the list`]
     }
     const wanted =
-      owner !== undefined
-        ? [owner]
-        : typeof rule?.parts === "function"
-          ? rule.parts(rule.match as RegExpExecArray)
-          : (rule?.parts ?? [])
+      owner !== undefined ? [owner] : typeof rule?.parts === "function" ? rule.parts(rule.match) : (rule?.parts ?? [])
     return wanted.filter((name) => !names.has(name)).map((name) => `${path} is ${name}, which is not in the list`)
   })
 }

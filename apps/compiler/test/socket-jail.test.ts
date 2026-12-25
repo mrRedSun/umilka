@@ -25,7 +25,7 @@ const job = {
 const ask = async <A, E>(
   answer: Effect.Effect<JailExit, SandboxFault>,
   use: Effect.Effect<A, E, Jail>,
-  { wanted, there } = { wanted: "nsjail", there: "nsjail" } as Record<"wanted" | "there", "nsjail" | "dev">,
+  { wanted, there }: Record<"wanted" | "there", "nsjail" | "dev"> = { wanted: "nsjail", there: "nsjail" },
 ) => {
   const api = jailApi(there)
   const directory = await mkdtemp(join(tmpdir(), "socket-jail-"))
@@ -96,6 +96,7 @@ describe("SocketJail", () => {
     const answer = Effect.succeed<JailExit>({ _tag: "Killed", limit: "cpu" })
     const kinds = { wanted: "nsjail", there: "dev" } as const
     for (const use of [Jail.use((jail) => jail.run(job)), Jail.use((jail) => jail.ready)]) {
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: both fail alike, and `flip` takes one type at a time
       expect(await ask(answer, Effect.flip(use as Effect.Effect<unknown, SandboxFault, Jail>), kinds)).toMatchObject({
         _tag: "SandboxFault",
         detail: "the nsjail jail did not answer",

@@ -86,7 +86,7 @@ const expected = { mac, windows: pc, linux: pc }
 /** The list as it is seen: without what is only there to be spoken. */
 const listed = (page: Page) =>
   page.locator("dl:has(kbd)").evaluate((list) => {
-    const seen = list.cloneNode(true) as HTMLElement
+    const seen = document.importNode(list, true)
     for (const spoken of seen.querySelectorAll(".sr-only")) spoken.remove()
     const terms = [...seen.querySelectorAll("dt")]
     return terms.map((term) => [term.textContent, term.nextElementSibling?.textContent])
@@ -98,7 +98,7 @@ const onTheBar = (page: Page) =>
     [...bar.querySelectorAll("[aria-keyshortcuts]")].map((button) => ({
       shortcuts: button.getAttribute("aria-keyshortcuts"),
       shown: [...button.querySelectorAll("kbd")].map((keys) => {
-        const seen = keys.cloneNode(true) as HTMLElement
+        const seen = document.importNode(keys, true)
         for (const spoken of seen.querySelectorAll(".sr-only")) spoken.remove()
         return seen.textContent
       }),

@@ -12,7 +12,7 @@
     "accounts": "node tools/accounts.ts",
     "content": "node apps/web/scripts/content.ts",
     "format": "biome check --write .",
-    "lint": "biome ci .",
+    "lint": "biome ci --error-on-warnings .",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "check:sandbox": "vitest run --config tests/sandbox/vitest.config.ts",
