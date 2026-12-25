@@ -885,6 +885,9 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
   A page change asked for before React has taken over the page from the server loads at once and takes its
   place right after that (`lib/hydration.tsx`).
+- **Code that does not come** makes the router load the page anew, once in a tab, because a new deployment may
+  have removed the file. Safari and Firefox report the same when a page is left before its code has come, so
+  such a page asks again instead and stays as the server sent it (`lib/leaving.ts`).
 
 ### The lesson
 
