@@ -340,8 +340,9 @@ Only the learner's browser executes code, so exercise results are self-attested
 - Hidden checks are hidden from view, not secret.
 - Quiz answer keys, explanations and option feedback stay on the server until the learner
   answers. Quiz completion is the one verified signal, though retries are unlimited.
-- The owner has decided: no grades, scores, certificates, leaderboards or cohort views. Admin
-  views label exercise completions as self-reported.
+- The owner has decided: no grades, scores, certificates or leaderboards. Admins see which courses
+  each learner has joined and how far they are (#120), and the pages that show it say that exercise
+  completions are self-reported.
 
 ## Sandbox threat model
 
@@ -954,6 +955,13 @@ the words for a state or a duration, is in `course/words.ts`.
 - **Settings and credits** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
   the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
   stays as wide as what one types into it, and the page is as wide as the window.
+- **Who has joined what** is on three admin pages: a column of the users with a page for each of them
+  (`/admin/users/<id>`), and `/admin/courses` ("Course progress") with a page for the learners of each
+  course. `Administration` reads for them through the port `LearnerReports`, whose every method is one
+  query or two, however many learners and courses there are, and counts in `packages/app/src/report.ts`
+  with the functions of the learner's own pages. The numbers are of the courses in the catalog. A course
+  somebody has left is not counted and is still shown, with the day they left. What the browser gets is
+  only what stands on the page: no step, so no code, answer or check result. The pages change nothing.
 - **The admin lists** (`admin/table.tsx`) are tables from 1024 px. Below that every row is a card with the names of the
   columns in it, so every action is in view and nothing scrolls sideways. It is one piece of HTML with table
   roles, so a screen reader hears a table at every size.
@@ -1069,7 +1077,8 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Admins work at `/admin`: users (disable, enable, change the role, a reset link, TOTP off), invites (make
+- Admins work at `/admin`: who has joined which course and how far they are (to read only, and every
+  account page says so), users (disable, enable, change the role, a reset link, TOTP off), invites (make
   one with a role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
   once. Their data and actions are in `apps/web/src/admin`, apart from the markup.
 - Disabling a user ends their sessions and deletes the unused links they made. No admin action may
@@ -1224,8 +1233,9 @@ Migrations are numbered Effect programs run at boot in a transaction. They only 
 version can use the schema of the next one ([the rule](OPERATIONS.md#migrations)). Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
 indexes that let expired sessions and links be deleted whenever a new one is made,
 `0003_single_sign_on.ts` the rule of one identity of each issuer for an account,
-`0004_audit_filters.ts` the indexes behind the filters of the audit log, and `0005_enrolments.ts` the table of
-enrolments, with everybody who had worked in a course.
+`0004_audit_filters.ts` the indexes behind the filters of the audit log, `0005_enrolments.ts` the table of
+enrolments, with everybody who had worked in a course, and `0006_enrolments_by_course.ts` the index behind the
+learners of one course.
 
 | Table | Key | Holds |
 | --- | --- | --- |
