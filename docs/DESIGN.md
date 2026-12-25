@@ -665,6 +665,20 @@ them, and the ones that move or change something are off while Vim's keys are co
 - **Run and Check.** `Mod-Enter` runs and `Mod-Shift-Enter` checks, in every mode and in an open
   command line. They are caught on the editor's outer element, before anything in it. A click on the
   buttons leaves a mouse user in the editor, in the same mode.
+- **Next and back.** `Alt+Enter` goes on and `Alt+Shift+Enter` goes to the step before, `⌥ Enter` and
+  `⌥ ⇧ Enter` on a Mac. They belong to the keys the learner knows: Enter with `Ctrl` runs, with `Ctrl` and
+  `Shift` checks, with `Alt` goes on. Going on does what the button at the bottom right does, and at the end of a
+  lesson what its main button does. In a quiz it goes to the next question while there is one to go to, which is
+  after a right answer. On the first step there is nothing to go back to.
+  - They work in the editor in every mode, an open command line included. Tried in Chromium, neither the
+    standard keys nor Vim give them a meaning in the code, but Vim's `:` and `/` lines take them for `Enter` and
+    carry out what is typed. So here the page comes first: it takes them on the document before anything in
+    the editor sees them (`palette/palette.tsx`).
+  - On a link they stay the browser's, which opens or saves what is behind it. Behind a dialog, and while the key
+    is held down, nothing happens.
+  - Others would not do. `Ctrl+N`, `Ctrl+Tab` and `Ctrl+PageDown` never reach a page, `Alt+Left` and `Alt+Right`
+    are Back and Forward, `Ctrl+Alt` with an arrow changes the workspace on some Linux desktops, and Option with
+    a letter types a character on a Mac.
 - **Completion.** The popup's keys (arrows, `Enter`, `Tab`) act only while it is open. In Vim mode
   nothing is chosen until the learner chooses, so `Enter` stays a new line; `Tab` takes the first
   word, and `<C-p>` works, as does `<C-n>` where the browser lets go of it. One `Escape` leaves
@@ -709,6 +723,7 @@ them, and the ones that move or change something are off while Vim's keys are co
   | Action | Windows, Linux | Mac |
   | --- | --- | --- |
   | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
+  | Next step or question, step before | `Alt+Enter`, `Alt+Shift+Enter` | `⌥ Enter`, `⌥ ⇧ Enter` |
   | Search lessons and actions | `Ctrl+K` | `⌘ K` |
   | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
   | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
