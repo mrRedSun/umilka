@@ -2,7 +2,7 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
-import { exercise, live, openStep, setVim, step, type VisitOptions, useApp } from "./app.ts"
+import { exercise, live, openStep, setVim, step, useApp, type VisitOptions } from "./app.ts"
 
 const app = useApp()
 
