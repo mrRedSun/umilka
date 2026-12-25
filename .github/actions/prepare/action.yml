@@ -1,0 +1,62 @@
+name: Prepare
+description: >-
+  Node, pnpm and the dependencies, and for the jobs that ask for them a browser and the compiler's image. What takes
+  long comes from GitHub's cache; without it each job makes its own, which is slower and nothing else.
+
+inputs:
+  browser:
+    description: chromium, firefox or webkit.
+    default: ""
+  compiler:
+    description: >-
+      The two stages that tools/kept-compiler.ts names: `fetch` puts them into .kept/compiler, if they are in the
+      cache, and `load` gives them to Docker, and builds them if they are not.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: false
+    # Corepack comes with Node 24. It takes the version of package.json, and checks npm's signature of it.
+    - id: names
+      shell: bash
+      run: |
+        corepack enable
+        {
+          echo "store=$(pnpm store path --silent)"
+          if [[ -n "$BROWSER" ]]; then echo "browser=$(tools/ci/browser.sh key "$BROWSER")"; fi
+          if [[ -n "$COMPILER" ]]; then echo "compiler=$(node tools/kept-compiler.ts key)"; fi
+        } >> "$GITHUB_OUTPUT"
+      env:
+        BROWSER: ${{ inputs.browser }}
+        COMPILER: ${{ inputs.compiler }}
+        COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    # GitHub keeps what a pull request writes for that pull request alone: neither `main` nor a tag can read it.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.names.outputs.store }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+    - shell: bash
+      run: pnpm install --frozen-lockfile
+    - if: inputs.browser != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .kept/browser
+        key: ${{ steps.names.outputs.browser }}
+    - if: inputs.browser != ''
+      shell: bash
+      run: tools/ci/browser.sh put "$BROWSER" .kept/browser
+      env:
+        BROWSER: ${{ inputs.browser }}
+    # Only the job `compiler` writes it.
+    - if: inputs.compiler != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .kept/compiler
+        key: ${{ steps.names.outputs.compiler }}
+    - if: inputs.compiler == 'load'
+      shell: bash
+      run: node tools/kept-compiler.ts load .kept/compiler
