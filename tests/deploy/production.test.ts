@@ -8,7 +8,7 @@ import { promisify } from "node:util"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { heading } from "../e2e/accounts.ts"
 import { docker } from "../support/sandbox.ts"
-import { begin, goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { begin, feedbackCommand, goOn, inviteLearner, progress, sendFeedback, setUpAdmin } from "./learner.ts"
 import { makeStack } from "./stack.ts"
 
 const run = promisify(execFile)
@@ -83,6 +83,12 @@ describe("the app in production", () => {
     // The compile went through the log's numbers on its way.
     expect(await stack.logs()).toMatch(/"message":"sandbox".*"outcome":"compiled"/)
 
+    // What is wrong with a step reaches the owner's command.
+    await sendFeedback(learner, "The first example is not explained.")
+    const [sent] = JSON.parse(await feedbackCommand(stack, "list", "--json"))
+    expect(sent).toMatchObject({ text: "The first example is not explained.", from: { username: "bob" }, done: null })
+    const listed = await feedbackCommand(stack, "list")
+
     expect(await stack.compose("run", "--rm", "backup")).toMatch(/^app-.*: \d+ bytes, checked/m)
     await goOn(learner, 1)
     expect(await progress(learner)).toMatch(/^7 of 12/)
@@ -96,6 +102,7 @@ describe("the app in production", () => {
     expect(await stack.compose("run", "--rm", "backup", "restore", "latest")).toMatch(/is restored\./)
     await stack.up()
     expect(await progress(learner)).toBe(finished)
+    expect(await feedbackCommand(stack, "list")).toBe(listed)
     // It is a database to go on with, not only to look at.
     await goOn(learner, 1)
     expect(await progress(learner)).toMatch(/^7 of 12/)

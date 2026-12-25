@@ -8,33 +8,10 @@ import { type Progress, Spinner, State, StateIcon } from "../components/state.ts
 import { WithCode } from "../components/with-code.tsx"
 import { cn } from "../lib/cn.ts"
 import { plural } from "../lib/plural.ts"
+import { diagnosticsOf, endingOf } from "./outcome.ts"
 import { useHarness } from "./technology.tsx"
 import type { Activity, Working } from "./use-execution.ts"
 import { type GoTo, Place, Verbatim } from "./verbatim.tsx"
-
-const none: ReadonlyArray<Diagnostic> = []
-
-/** The compiler's messages in a finished activity, for the output and for the editor's margin. */
-export const diagnosticsOf = (activity: Activity, showWarnings: boolean): ReadonlyArray<Diagnostic> => {
-  const warnings = (list: ReadonlyArray<Diagnostic>) => (showWarnings ? list : none)
-  if (activity._tag === "Checked") {
-    const { report } = activity
-    if (report._tag === "CompileStopped") return none
-    return report._tag === "CompileFailed" ? report.diagnostics : warnings(report.warnings)
-  }
-  if (activity._tag !== "Ran") return none
-  const { report } = activity
-  switch (report._tag) {
-    case "Program":
-      return report.outcome._tag === "CompileFailed" ? report.outcome.diagnostics : warnings(report.outcome.warnings)
-    case "Tests":
-      return warnings(report.warnings)
-    case "TestsCompileFailed":
-      return report.diagnostics
-    case "CompileStopped":
-      return none
-  }
-}
 
 const DiagnosticView = ({
   diagnostic,
@@ -74,20 +51,6 @@ const Diagnostics = ({ list, goTo }: { readonly list: ReadonlyArray<Diagnostic>;
       ))}
     </ul>
   )
-
-/** How a program ended, in one sentence. */
-const useEnding = () => {
-  const harness = useHarness()
-  return (exec: ExecOutcome): string => {
-    const { message, at } = harness.explain(exec)
-    if (message !== null) return message
-    if (exec._tag === "Exited") {
-      if (exec.code !== 0) return `The program ended with the error code ${exec.code}.`
-      return exec.stdout === "" && exec.stderr === "" ? "Finished. The program printed nothing." : "Finished."
-    }
-    return at === null ? "The program panicked." : `The program panicked in ${at.file}, line ${at.line}.`
-  }
-}
 
 const Exec = ({ exec }: { readonly exec: ExecOutcome }) => {
   const { stderr } = useHarness().explain(exec)
@@ -134,7 +97,8 @@ export const OutputPanel = ({
   id,
   titled = false,
 }: OutputPanelProps) => {
-  const ending = useEnding()
+  const harness = useHarness()
+  const ending = (exec: ExecOutcome) => endingOf(harness, exec)
   const diagnostics = diagnosticsOf(activity, showWarnings)
 
   const testsContent = (tests: ReadonlyArray<{ readonly name: string; readonly exec: ExecOutcome }>) => {

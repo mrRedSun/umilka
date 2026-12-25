@@ -60,7 +60,7 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | --- | --- | --- |
 | `packages/brand` | shared | The product name, page title, cookie and header names. The only place the name is spelled. |
 | `packages/domain` | domain | Ids, code and check types, the Doc tree, the course model and bundle schema, the step-kind contract and registry, the three kinds, progress rules, the execution contract, `Principal`, the `Technology` interface. Pure: Effect and Schema only, no I/O. |
-| `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`, `AccountsOwner`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
+| `packages/app` | application | Use cases (`Learning`, `Execution`, `Feedback`, `Auth`, `Accounts`, `AccountsOwner`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
 | `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile workers (their client, and which of them is up), rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
 | `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health, and when a request counts as lost. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
@@ -79,8 +79,8 @@ tech-rust <- apps/web/src/{technologies,technologies.server,technologies.client}
              packages/content/test/support.ts (fixture courses are Rust courses)
 content <- apps/web/scripts/content.ts   (the content CLI's composition root)
 app <- { infra, apps/web }
-infra <- apps/web/src/server/runtime.ts, apps/web/scripts/accounts.ts   (the composition roots of
-         the app and of the owner's command)
+infra <- apps/web/src/server/runtime.ts, apps/web/scripts/{accounts,feedback}.ts   (the composition
+         roots of the app and of the owner's two commands)
 compiler-protocol <- { infra, content, apps/compiler }
 ```
 
@@ -736,6 +736,12 @@ them, and the ones that move or change something are off while Vim's keys are co
   letter is the key of that name, which is the engine's way, so `x` still deletes and `f` takes what a dead key
   makes. The `:` and `/` lines take composed text like any text field.
 - **Escape.** The page never captures it. Dialogs close on `Escape` only when focus is in them.
+- **Sending feedback.** `Ctrl+Enter`, `⌘ Enter` on a Mac, sends what is in its field, as in most fields of several
+  lines. The keys of the lesson do nothing behind a dialog, so it does not run the code as well.
+- **Back in the code.** What gives the focus back to the editor goes through the editor (`giveFocus` in
+  `lib/keep-focus.ts`): the palette, the feedback dialog and the start of a page. When only the element gets the
+  focus, the browser puts its cursor at the start of the code, and a key pressed before the editor has corrected
+  that is typed there. In WebKit `view.focus()` leaves it so too, and `takeFocus` in `editor/editor.ts` puts it right.
 - **Leaving the editor.** `Escape` then `Tab` (or `Shift-Tab`) moves focus out, CodeMirror's
   tab-focus escape. In Vim mode `Escape` in insert mode returns to normal mode; in normal mode
   `Escape` passes through and arms the escape, so from insert mode it is `Escape`, `Escape`,
@@ -916,7 +922,8 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 ### The lesson
 
 `lesson.css` arranges it; the parts are in `apps/web/src/lesson/` and `steps/`. Every step stands between
-the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on.
+the header and the bottom bar, which has the way back, "Something wrong?", the seam with a link to each step, and the
+way on.
 A step with work in it is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right.
 The line between the two is in the same place in all of them. A step that is only text is an article, below.
 
@@ -939,6 +946,17 @@ The line between the two is in the same place in all of them. A step that is onl
   These are siblings, and React puts them in order. `reading-flow` was not enough: Firefox and WebKit do not have
   it, and in Chromium it kept the checks with the instructions, before the code. In a wide window the examples of
   an explainer keep their place in the text, also for Tab.
+- **Feedback** (`apps/web/src/feedback/`). "Something wrong?" stands beside the way back, away from the way on:
+  in words from 1280 px, as an icon with the same name below. On a phone "Back" is an arrow, which makes room for
+  it. The palette has it too, after what the step itself can do, and it has no key of its own. The page has the
+  button and an empty dialog. The form, its schemas and the call are loaded when somebody points at the button or
+  opens it.
+  - Each part of a step says what of it is on the screen (`useOnScreen`), so the dialog knows no kind of step. It
+    is asked when the dialog opens. A program that still runs behind it goes on, and its later output is not sent.
+  - One line in the dialog names what goes along. Text that was not sent stays for the step until the page is loaded
+    anew. Text over the limit is not cut in the field: the dialog says that it is too long.
+  - `step-screen.ts` cuts what is too large before it is sent, the longest first, and the server says no to what is
+    larger still. The page then sends the words without the screen, so that they are never lost because of it.
 - **The state of the steps** is held once, by `OpenLessonProvider` in the root route, above the header and the
   page (ADR 0008). The header's menu, the bottom bar and the step read it from there with `useOpenLesson`, so
   a passed check shows in all three at the same moment.
@@ -1217,7 +1235,8 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   The page offers no role change and no disabling for one's own account.
 - The server's owner has `pnpm accounts` (`apps/web/scripts/accounts.ts`), which runs the same service
   and store code on the server's database, also while the app runs. It has no such limits, and is the
-  way back when no admin can get in: `pnpm accounts invite --admin`.
+  way back when no admin can get in: `pnpm accounts invite --admin`. `pnpm feedback`
+  (`apps/web/scripts/feedback.ts`) reads and closes what learners say is wrong, in the same way.
 - Password sign-in, in this order: a name that fails the username rule is refused before any limiter
   or query; the network's budget (30 at once, then 2 a minute; one IPv4 address or one IPv6 /64); the
   account's backoff (5 free failures, then 1 s doubling to 15 min, forgotten after a day), applied to
@@ -1358,8 +1377,8 @@ version can use the schema of the next one ([the rule](OPERATIONS.md#migrations)
 indexes that let expired sessions and links be deleted whenever a new one is made,
 `0003_single_sign_on.ts` the rule of one identity of each issuer for an account,
 `0004_audit_filters.ts` the indexes behind the filters of the audit log, `0005_enrolments.ts` the table of
-enrolments, with everybody who had worked in a course, and `0006_enrolments_by_course.ts` the index behind the
-learners of one course.
+enrolments, with everybody who had worked in a course, `0006_enrolments_by_course.ts` the index behind the
+learners of one course, and `0007_feedback.ts` the table of feedback.
 
 | Table | Key | Holds |
 | --- | --- | --- |
@@ -1371,6 +1390,7 @@ learners of one course.
 | `step_progress` | (user, course, step) | kind, kind-owned state JSON (16 KiB cap), first completed at, updated at |
 | `drafts` | (user, course, step) | the learner's files (256 KiB cap, more as JSON) |
 | `learner_settings` | user | Vim mode on or off; absent means defaults |
+| `feedback` | id | user, course, lesson and step, when, the text (4,000 characters), what was on the screen as JSON, done at and note. A number is never given again; deleted with the account only |
 | `check_tickets` | id | user, course, step, fingerprint, issued at; pruned after 24 h on insert |
 | `check_attempts` | id | passed and total per check run, one per ticket; last 20 per learner and step |
 | `compile_jobs` | id | user, cache key, artifact, purpose, step, outcome, cached, duration; no source; pruned after 90 days |
@@ -1378,6 +1398,17 @@ learners of one course.
 
 Content is not in the database, so there are no foreign keys from progress or enrolments to content.
 Roll-ups iterate the course index, never the rows, so orphaned rows cannot inflate totals.
+
+**Feedback** (`packages/app/src/feedback.ts`). `Feedback.send` takes who sent it from the session and the version and
+digest, the titles and the words of a quiz question from the catalog, never from the browser. The step must exist
+and be of the kind the browser says, or the answer is `NotFound` as everywhere, and nothing is stored. The
+titles are stored too, so feedback on a step that the course has lost can still be read. The schema
+(`packages/domain/src/feedback.ts`) limits every part: 64 KiB of files, 32 KiB of a result, 32 messages. Each
+says in `leftOut` how much of it was cut. Each learner can send 20 at once, then one every 30 seconds, from a budget of
+their own. The command lists in the order of the course; what is on a step the course no longer has comes last.
+A control character is printed as its escape (`\u001b`), and each line of a text begins with a bar, so none can pass
+for one of ours. `list --json` has everything that is stored.
+
 The artifact cache is a byte-bounded LRU on disk under `DATA_DIR/artifacts`; it is
 disposable and not backed up.
 
@@ -1389,6 +1420,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `APP_ENV` | `production` | `production` or `development` |
+| `APP_VERSION` | `unreleased` | the version of umilka, which is stored with feedback. The image of a release has it set |
 | `HOST`, `PORT` | `127.0.0.1`, 3000 | the address to listen on |
 | `AUTH_MODE` | `accounts` | `accounts` or `dev-learner`; `dev-learner` is refused in production. `accounts` needs an `https://` origin or localhost, because browsers keep its cookie nowhere else |
 | `PUBLIC_ORIGIN` | required | the address in the browser; requests for another host are refused; `https://` in production |
@@ -1475,6 +1507,7 @@ Tried on 2026-12-25 and left off. None of these findings was a mistake:
 | Single sign-on | against an issuer of our own (`packages/infra/test/issuer.ts`): the good flow; wrong state, nonce, audience, issuer and signature, an expired token, a code used twice, new keys, an issuer that is down, silent or wrong; then linking, unlinking and invites on SQLite | vitest, `packages/infra/test/{oidc,single-sign-on,administration}.test.ts` | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
 | Drafts | what each answer says and whether another try is made, pauses between tries, one save at a time, what a flush waits for, a crash buffer of any size, a second device before and during an exercise | `@effect/vitest` with a test clock, `apps/web/test/{workspace,save-problem}.test.ts`; two tabs, two browsers and a step that is gone in `tests/e2e/drafts.test.ts` |
+| Feedback | who sent it, what is stored, limits and the rate; the store on a file, a database of 0.4.0 with progress; the command as a program; what the page cuts; each kind of step, the server away, focus and Vim mode | `packages/infra/test/feedback*.test.ts`, `apps/web/test/feedback-*.test.ts`, `tests/e2e/feedback.test.ts` |
 | Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, Firefox and WebKit, `pnpm check:browser` |
 | Runner | browser executor in a real browser: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's three engines, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |

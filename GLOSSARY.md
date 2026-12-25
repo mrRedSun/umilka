@@ -175,6 +175,10 @@ _Avoid_: token, receipt
 Reported by the learner's own browser and not verified by the server. Exercise completion is self-attested; quiz completion is not.
 _Avoid_: trusted, verified
 
+**Feedback**:
+What a learner says is wrong with a step, with what they had on the screen. Open until somebody who runs the server marks it as done. In the code of a quiz, `feedback` is also what an answer tells the learner.
+_Avoid_: report (that is the progress of learners), bug, ticket, review
+
 ## Execution
 
 **Sandbox**:

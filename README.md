@@ -135,6 +135,9 @@ Each link is shown once and works once. The command uses the database in `data/d
 `PUBLIC_ORIGIN` name another one. `data/dev/secret-key` seals the secrets of authenticator apps:
 without it nobody who uses one can sign in, so it belongs in a backup, apart from the database.
 
+What learners say is wrong with a step is in the same database. `pnpm feedback list` shows it, and
+`pnpm feedback` alone lists what else it can do.
+
 The development learner's progress stays in the same database. `pnpm accounts reset dev-learner` gives
 that learner a password, so you can go on as them.
 

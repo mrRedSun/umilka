@@ -5,6 +5,7 @@ import { Button } from "../components/ui/button.tsx"
 import { CodeEditor } from "../editor/code-editor.tsx"
 import type { Box } from "../editor/editor.ts"
 import { VimTrouble } from "../editor/vim-trouble.tsx"
+import { useOnScreen } from "../feedback/on-screen.ts"
 import { areBeside, useBeside } from "../lib/beside.ts"
 import { behaviour } from "../lib/calm.ts"
 import { cn } from "../lib/cn.ts"
@@ -52,6 +53,13 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
   )
 
   const bench = useRef<HTMLElement>(null)
+  useOnScreen(() => {
+    const { top, bottom } = bench.current?.getBoundingClientRect() ?? { top: 0, bottom: 0 }
+    return {
+      ...{ _tag: "example", number: index + 1, name: block.name ?? null, ...program.onScreen() },
+      inView: beside ? active === index : bottom > 0 && top < window.innerHeight,
+    }
+  })
   const mine = thread?.example === index ? thread : null
   // biome-ignore lint/correctness/useExhaustiveDependencies: another file and a loaded editor are new places to look
   useEffect(() => {

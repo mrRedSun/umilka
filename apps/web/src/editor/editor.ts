@@ -292,6 +292,22 @@ export const showDiagnostics = (view: EditorView, diagnostics: ReadonlyArray<Dia
   view.dispatch(setDiagnostics(view.state, marks))
 }
 
+export const takeFocus = (view: EditorView): void => {
+  view.focus()
+  // It goes by where it last knew the browser's cursor to be. WebKit tells it a moment later that the focus has put
+  // the cursor at the start, and a key pressed before that is typed there.
+  const at = getSelection()
+  const { anchor, head } = view.state.selection.main
+  if (at?.anchorNode == null || at.focusNode === null || !view.contentDOM.contains(at.anchorNode)) return
+  const [isAnchor, isHead] = [
+    view.posAtDOM(at.anchorNode, at.anchorOffset) === anchor,
+    view.posAtDOM(at.focusNode, at.focusOffset) === head,
+  ]
+  if (isAnchor && isHead) return
+  const [from, to] = [view.domAtPos(anchor), view.domAtPos(head)]
+  at.setBaseAndExtent(from.node, from.offset, to.node, to.offset)
+}
+
 export const goToLine = (view: EditorView, line: number): void => {
   const at = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines))
   view.dispatch({ selection: { anchor: at.from }, effects: EditorView.scrollIntoView(at.from, { y: "center" }) })
