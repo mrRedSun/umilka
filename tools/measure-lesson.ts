@@ -63,11 +63,8 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  *
  * "total" raised for an editor in a part of the page that moves (issue #160): what moves around it stands still while
  * it measures. The code comes with the editor, and is 0.16 kB more than were left.
- *
- * "total" raised for text that an input method composes while Vim's keys are commands (issue #125): refusing it
- * takes 37 bytes more than were left. They are in Vim's own chunk, which a lesson loads only with Vim on.
  */
-const budgets = { total: 591_450, lesson: 298_600, styles: 16_400, fonts: 88_000 }
+const budgets = { total: 591_400, lesson: 298_600, styles: 16_400, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
