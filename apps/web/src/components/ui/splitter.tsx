@@ -53,6 +53,9 @@ export const Splitter = ({
   const { axis, sign, larger, smaller } = grows[toward]
   const drag = useRef<{ readonly at: number; readonly size: number; readonly before: number | null } | null>(null)
 
+  // A line that goes away while it is held hears of nothing more.
+  useEffect(() => () => document.removeEventListener("selectstart", noSelection), [])
+
   const sizes = () => measure(axis, target.current, line.current)
   /** What it became, not what was asked for: the style sheet has the limits. */
   const keep = () => {
