@@ -128,6 +128,11 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     if (session !== undefined) session.takesFocus = vim !== null && clicked && path !== active
     setActive(path)
   }
+  /** For who asks for the file by its name: into its code. */
+  const open = (path: FilePath) => {
+    if (desk !== null) desk.session.takesFocus = true
+    setActive(path)
+  }
   const restore = () => {
     desk?.workspace.restore()
     dismissToast()
@@ -173,6 +178,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
         : []),
     ...(errorAt === null ? [] : [{ title: goToWords(errorAt), run: () => goTo(errorAt.file, errorAt.line) }]),
     { title: onward, shortcut: "next", run: next.go },
+    ...paths.filter((path) => path !== active).map((path) => ({ title: `Open ${path}`, run: () => open(path) })),
     ...(changed ? [{ title: "Start over", run: startOver }] : []),
     ...(snapshot.backup === null ? [] : [{ title: "Restore my code", run: restore }]),
     ...(panelsMoved ? [{ title: "Reset the panels to their own size", run: resetPanels }] : []),

@@ -7,9 +7,10 @@ import type { Box } from "../editor/editor.ts"
 import { VimTrouble } from "../editor/vim-trouble.tsx"
 import { behaviour } from "../lib/calm.ts"
 import { cn } from "../lib/cn.ts"
+import { usePageActions } from "../palette/page-actions.ts"
 import { CompileError, errorIn } from "./compile-error.tsx"
 import { Bench } from "./desk.tsx"
-import { exampleId, exampleName, useExamples } from "./examples.tsx"
+import { areBeside, exampleId, exampleName, useBeside, useExamples } from "./examples.tsx"
 import { FileTabs } from "./file-tabs.tsx"
 import { RunButton } from "./run-button.tsx"
 import { useProgram } from "./use-program.ts"
@@ -23,7 +24,7 @@ const within = (box: Box, frame: Box): Box | null => {
 
 /** Where the text and the code are one under the other, a tap on a phrase goes to its code. */
 const scrollPageTo = ({ top, bottom }: Box) => {
-  if (window.matchMedia("(min-width: 68.75rem)").matches) return
+  if (areBeside()) return
   const [upper, lower] = [window.innerHeight * 0.2, window.innerHeight * 0.7]
   if (top < upper || bottom > lower) {
     window.scrollBy({ top: (top + bottom) / 2 - window.innerHeight * 0.4, behavior: behaviour() })
@@ -36,6 +37,17 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
   const program = useProgram(block)
   const { path, select, session, editor, ready, diagnostics } = program
   const name = exampleName(index, several)
+
+  // The key of Run, from the text too. Where they stand one under the other none of them is the one that is meant.
+  const isMeant = useBeside() && active === index && runnable === true && ready
+  const which = several ? ` example ${index + 1}` : ""
+  usePageActions(
+    !isMeant
+      ? []
+      : program.working
+        ? [{ title: `Stop${which}`, run: program.stop }]
+        : [{ title: `Run${which}`, shortcut: "run", run: program.run }],
+  )
 
   const bench = useRef<HTMLElement>(null)
   const mine = thread?.example === index ? thread : null

@@ -115,7 +115,8 @@ function SignInPage() {
             return attempt({ username, password: Redacted.make(password) }, null, { password: wrong })
           }}
         >
-          <Field name="username" label="Username" autoComplete="username" />
+          {/* What went wrong is read first. */}
+          <Field name="username" label="Username" autoComplete="username" autoFocus={problem === undefined} />
           <Field name="password" label="Password" type="password" autoComplete="current-password" />
         </Form>
       )}
