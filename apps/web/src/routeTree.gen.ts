@@ -20,6 +20,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminAuditRouteImport } from './routes/admin/audit'
 import { Route as AdminInvitesRouteImport } from './routes/admin/invites'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
+import { Route as CoursesIndexRouteImport } from './routes/courses/index'
 import { Route as CoursesCourseIdRouteImport } from './routes/courses/$courseId'
 import { Route as LicensesNameRouteImport } from './routes/licenses.$name'
 import { Route as ApiArtifactsArtifactIdRouteImport } from './routes/api/artifacts.$artifactId'
@@ -82,6 +83,11 @@ const AdminUsersRoute = AdminUsersRouteImport.update({
   path: '/admin/users',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CoursesIndexRoute = CoursesIndexRouteImport.update({
+  id: '/courses/',
+  path: '/courses/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CoursesCourseIdRoute = CoursesCourseIdRouteImport.update({
   id: '/courses/$courseId',
   path: '/courses/$courseId',
@@ -127,6 +133,7 @@ export interface FileRoutesByFullPath {
   '/courses/$courseId': typeof CoursesCourseIdRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/admin/': typeof AdminIndexRoute
+  '/courses/': typeof CoursesIndexRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
   '/api/diagrams/$asset': typeof ApiDiagramsAssetRoute
   '/api/oidc/callback': typeof ApiOidcCallbackRoute
@@ -146,6 +153,7 @@ export interface FileRoutesByTo {
   '/courses/$courseId': typeof CoursesCourseIdRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/admin': typeof AdminIndexRoute
+  '/courses': typeof CoursesIndexRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
   '/api/diagrams/$asset': typeof ApiDiagramsAssetRoute
   '/api/oidc/callback': typeof ApiOidcCallbackRoute
@@ -166,6 +174,7 @@ export interface FileRoutesById {
   '/courses/$courseId': typeof CoursesCourseIdRoute
   '/licenses/$name': typeof LicensesNameRoute
   '/admin/': typeof AdminIndexRoute
+  '/courses/': typeof CoursesIndexRoute
   '/api/artifacts/$artifactId': typeof ApiArtifactsArtifactIdRoute
   '/api/diagrams/$asset': typeof ApiDiagramsAssetRoute
   '/api/oidc/callback': typeof ApiOidcCallbackRoute
@@ -187,6 +196,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId'
     | '/licenses/$name'
     | '/admin/'
+    | '/courses/'
     | '/api/artifacts/$artifactId'
     | '/api/diagrams/$asset'
     | '/api/oidc/callback'
@@ -206,6 +216,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId'
     | '/licenses/$name'
     | '/admin'
+    | '/courses'
     | '/api/artifacts/$artifactId'
     | '/api/diagrams/$asset'
     | '/api/oidc/callback'
@@ -225,6 +236,7 @@ export interface FileRouteTypes {
     | '/courses/$courseId'
     | '/licenses/$name'
     | '/admin/'
+    | '/courses/'
     | '/api/artifacts/$artifactId'
     | '/api/diagrams/$asset'
     | '/api/oidc/callback'
@@ -245,6 +257,7 @@ export interface RootRouteChildren {
   CoursesCourseIdRoute: typeof CoursesCourseIdRoute
   LicensesNameRoute: typeof LicensesNameRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  CoursesIndexRoute: typeof CoursesIndexRoute
   ApiArtifactsArtifactIdRoute: typeof ApiArtifactsArtifactIdRoute
   ApiDiagramsAssetRoute: typeof ApiDiagramsAssetRoute
   ApiOidcCallbackRoute: typeof ApiOidcCallbackRoute
@@ -330,6 +343,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminUsersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/courses/': {
+      id: '/courses/'
+      path: '/courses'
+      fullPath: '/courses/'
+      preLoaderRoute: typeof CoursesIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/courses/$courseId': {
       id: '/courses/$courseId'
       path: '/courses/$courseId'
@@ -389,6 +409,7 @@ const rootRouteChildren: RootRouteChildren = {
   CoursesCourseIdRoute: CoursesCourseIdRoute,
   LicensesNameRoute: LicensesNameRoute,
   AdminIndexRoute: AdminIndexRoute,
+  CoursesIndexRoute: CoursesIndexRoute,
   ApiArtifactsArtifactIdRoute: ApiArtifactsArtifactIdRoute,
   ApiDiagramsAssetRoute: ApiDiagramsAssetRoute,
   ApiOidcCallbackRoute: ApiOidcCallbackRoute,

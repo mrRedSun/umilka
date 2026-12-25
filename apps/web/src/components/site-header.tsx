@@ -48,27 +48,24 @@ export const SiteHeader = () => {
 /** On a phone a line of its own, below the buttons. */
 const place = "min-w-0 flex-1 max-sm:order-last max-sm:basis-full max-sm:pr-3"
 
-/** More would be a list, and Home has that. */
-const mostCourses = 3
-
 const Pages = () => {
-  const { learner, courses } = useVisitor()
-  if (learner === null) return <div className="max-sm:hidden sm:flex-1" />
+  const { learner } = useVisitor()
   return (
     <nav aria-label="Pages" className={place}>
       <ul className="-mx-3 flex flex-wrap gap-x-1">
-        <li>
-          <Link to="/" activeOptions={{ exact: true }} className="page-link">
-            Home
-          </Link>
-        </li>
-        {courses.slice(0, mostCourses).map(({ id, title }) => (
-          <li key={id}>
-            <Link to="/courses/$courseId" params={{ courseId: id }} className="page-link">
-              {title}
+        {learner !== null && (
+          <li>
+            <Link to="/" activeOptions={{ exact: true }} className="page-link">
+              Home
             </Link>
           </li>
-        ))}
+        )}
+        <li>
+          {/* It stays marked on the page of a course, whatever filters are set. */}
+          <Link to="/courses" activeOptions={{ includeSearch: false }} className="page-link">
+            Courses
+          </Link>
+        </li>
       </ul>
     </nav>
   )
