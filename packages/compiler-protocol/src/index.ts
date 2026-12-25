@@ -43,7 +43,8 @@ export class InvalidJob extends Schema.TaggedError<InvalidJob>()(
 ) {}
 
 /**
- * The sandbox failed, not the source: the compiler crashed, the disk failed. Never cached. `detail` is for logs and holds no source text.
+ * The sandbox failed, not the source: the compiler crashed, the disk failed. Never cached. `detail` is
+ * for logs and holds no source text.
  */
 export class SandboxFault extends Schema.TaggedError<SandboxFault>()(
   "SandboxFault",
