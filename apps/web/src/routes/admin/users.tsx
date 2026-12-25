@@ -31,8 +31,16 @@ export const Route = createFileRoute("/admin/users")({
   component: Users,
 })
 
-const coursesWords = ({ joined, finished }: UserSummary["courses"]): string =>
-  joined === 0 ? "None joined" : `${joined} joined, ${finished} finished`
+/** Where the column is narrow, it breaks between the two numbers and nowhere else. */
+const CoursesWords = ({ joined, finished }: UserSummary["courses"]) =>
+  joined === 0 ? (
+    "None joined"
+  ) : (
+    <>
+      <span className="whitespace-nowrap">{joined} joined,</span>{" "}
+      <span className="whitespace-nowrap">{finished} finished</span>
+    </>
+  )
 
 const signsInWith = ({ password, totp, linked }: UserSummary, passwords: boolean): string => {
   const ways = [
@@ -67,10 +75,11 @@ function Users() {
     { name: "Signs in with", long: true, show: (user) => signsInWith(user, passwords) },
     {
       name: "Courses",
+      long: true,
       show: ({ id, username, courses }) => (
         <Link to="/admin/users/$userId" params={{ userId: id }} className="link">
           <span className="sr-only">Courses of {username}: </span>
-          {coursesWords(courses)}
+          <CoursesWords {...courses} />
         </Link>
       ),
     },
@@ -134,7 +143,7 @@ const Actions = ({
 }) => {
   const { username, role, disabled, totp } = user
   return (
-    <div {...useFocusHome()} className="flex flex-wrap gap-2 rounded-md min-[90rem]:min-w-[33.5rem]">
+    <div {...useFocusHome()} className="flex flex-wrap gap-2 rounded-md min-[100rem]:min-w-[33.5rem]">
       {passwords && !disabled && (
         <ActionButton size="small" inactive={busy} act={() => resetLink(user)}>
           <Named of={`for ${username}`}>Reset link</Named>

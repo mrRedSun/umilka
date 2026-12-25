@@ -26,31 +26,31 @@ export const AdminPage = ({
 }) => (
   <FullPage>
     <nav aria-label="Admin pages" className="-mt-2 border-border border-b">
-      <ul className="-mx-3 flex flex-wrap gap-x-1">
+      <ul className="-mx-3 flex flex-wrap gap-x-1 max-sm:-mx-1.5 max-sm:gap-x-0">
         <li>
-          <Link to="/admin/users" search={{}} className="page-link">
+          <Link to="/admin/users" search={{}} className="page-link max-sm:px-1.5!">
             Users
           </Link>
         </li>
         <li>
-          <Link to="/admin/courses" className="page-link">
+          <Link to="/admin/courses" className="page-link max-sm:px-1.5!">
             Course progress
           </Link>
         </li>
         <li>
-          <Link to="/admin/invites" className="page-link">
+          <Link to="/admin/invites" className="page-link max-sm:px-1.5!">
             Invites
           </Link>
         </li>
         <li>
-          <Link to="/admin/audit" search={{}} className="page-link">
+          <Link to="/admin/audit" search={{}} className="page-link max-sm:px-1.5!">
             Audit log
           </Link>
         </li>
       </ul>
     </nav>
     <h1 className="mt-7 wrap-anywhere">{title}</h1>
-    {about !== undefined && <div className="mt-2 max-w-prose text-muted-foreground">{about}</div>}
+    {about !== undefined && <div className="mt-2 max-w-3xl text-muted-foreground">{about}</div>}
     {outcome !== null && (
       // In view wherever in a long list the button was, and over the page, so that the button stays where it is.
       <div className="settle fixed inset-x-4 bottom-4 z-20 mx-auto max-w-4xl rounded-lg shadow-lg">

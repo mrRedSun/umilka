@@ -16,6 +16,7 @@ export const standingColumns: ReadonlyArray<Column<Standing>> = [
   {
     name: "Progress",
     long: true,
+    wide: true,
     show: ({ tally }) => (
       // The sentence of the learner's own course page, and the same stitches as on Home.
       <span className="grid gap-1.5">
@@ -33,8 +34,10 @@ export const standingColumns: ReadonlyArray<Column<Standing>> = [
         "Joined"
       ) : (
         <span className="inline-flex items-center gap-2 font-semibold">
-          <LogOut aria-hidden="true" className="size-4.5" />
-          Left on {utcDay(leftAt)}
+          <LogOut aria-hidden="true" className="size-4.5 shrink-0" />
+          <span>
+            Left on <span className="whitespace-nowrap">{utcDay(leftAt)}</span>
+          </span>
         </span>
       ),
   },
