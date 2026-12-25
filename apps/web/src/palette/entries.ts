@@ -1,11 +1,13 @@
 /** Everything the palette can find, for whoever is looking and wherever they are. */
 import type { UseNavigateResult } from "@tanstack/react-router"
 import type { CourseContents } from "@workspace/app"
+import type { CourseId } from "@workspace/domain"
 import {
   BookOpen,
   CodeXml,
   FileText,
   House,
+  LayoutGrid,
   Library,
   ListChecks,
   LogIn,
@@ -13,6 +15,7 @@ import {
   type LucideIcon,
   Monitor,
   Moon,
+  Play,
   Settings,
   ShieldCheck,
   Sun,
@@ -46,6 +49,7 @@ export interface Around {
   readonly navigate: UseNavigateResult<string>
   readonly chooseTheme: (theme: Theme) => void
   readonly signOut: () => void
+  readonly startCourse: (id: CourseId) => Promise<void>
 }
 
 const kindIcons = { explainer: BookOpen, exercise: CodeXml, quiz: ListChecks } as const
@@ -64,10 +68,13 @@ export const groupsOf = ({
   navigate,
   chooseTheme,
   signOut,
+  startCourse,
 }: Around): ReadonlyArray<Group<Entry>> => {
   const page = (title: string, icon: LucideIcon, run: () => Promise<void>, place: string | null = null): Entry => ({
     ...{ id: `page ${title}`, title, place, icon, leaves: true, run },
   })
+
+  const allCourses = page("Courses", LayoutGrid, () => navigate({ to: "/courses" }))
 
   const lessons = contents.flatMap((course) => course.lessons.map((lesson) => ({ course, lesson })))
   const isHere = ({ course, lesson }: (typeof lessons)[number]) =>
@@ -100,11 +107,10 @@ export const groupsOf = ({
       label: "Go to",
       entries: [
         ...(learner === null
-          ? accounts
-            ? [page("Sign in", LogIn, () => navigate({ to: "/sign-in" }))]
-            : []
+          ? [...(accounts ? [page("Sign in", LogIn, () => navigate({ to: "/sign-in" }))] : []), allCourses]
           : [
               page("Home", House, () => navigate({ to: "/" })),
+              allCourses,
               ...courses.map(({ id, title }) => ({
                 ...page(
                   title,
@@ -119,12 +125,24 @@ export const groupsOf = ({
                 ? []
                 : [
                     page("Users", ShieldCheck, () => navigate({ to: "/admin/users", search: {} }), "Admin"),
+                    page("Course progress", ShieldCheck, () => navigate({ to: "/admin/courses" }), "Admin"),
                     page("Invites", ShieldCheck, () => navigate({ to: "/admin/invites" }), "Admin"),
                     page("Audit log", ShieldCheck, () => navigate({ to: "/admin/audit", search: {} }), "Admin"),
                   ]),
             ]),
         page("Credits and licences", FileText, () => navigate({ to: "/credits" })),
       ],
+    },
+    {
+      label: "Start a course",
+      // The page of a course has it already, and in a lesson the course has been started.
+      entries: contents
+        .filter(({ id, joined }) => !joined && id !== here.courseId)
+        .map(({ id, title }) => ({
+          ...{ id: `start ${id}`, title: "Start course", place: title, icon: Play, leaves: true },
+          run: () => startCourse(id),
+        })),
+      onlySearched: true,
     },
     {
       label: "Lessons",

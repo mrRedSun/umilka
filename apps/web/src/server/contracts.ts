@@ -9,12 +9,17 @@ import {
   AuditSummary,
   type Capability,
   CourseContents,
+  CourseLearners,
+  CourseListing,
   CourseName,
   CourseOverview,
+  CourseReport,
+  CourseStart,
   Draft,
   Forbidden,
   HomePage,
   InviteSummary,
+  LearnerCourses,
   LessonPage,
   LinkedIdentity,
   LinkInvalid,
@@ -84,13 +89,38 @@ export const GetContents = contract({
   errors: Forbidden,
 })
 
-/** The course page. Holds progress only for a learner. */
+/** The page of all courses. Holds enrolment and progress only for a learner. */
+export const GetCourses = contract({
+  name: "GetCourses",
+  capability: "public",
+  input: Schema.Struct({}),
+  success: Schema.Array(CourseListing),
+  errors: Schema.Never,
+})
+
+/** The course page. Holds enrolment and progress only for a learner. */
 export const GetCourse = contract({
   name: "GetCourse",
   capability: "public",
   input: Schema.Struct({ courseId: CourseId }),
   success: CourseOverview,
   errors: NotFound,
+})
+
+export const JoinCourse = contract({
+  name: "JoinCourse",
+  capability: "learn",
+  input: Schema.Struct({ courseId: CourseId }),
+  success: CourseStart,
+  errors: Schema.Union([NotFound, Forbidden]),
+})
+
+export const LeaveCourse = contract({
+  name: "LeaveCourse",
+  capability: "learn",
+  input: Schema.Struct({ courseId: CourseId }),
+  success: Schema.Null,
+  errors: Forbidden,
 })
 
 /** Somebody else's work that we distribute. `url` is where its licence text is. */
@@ -382,6 +412,32 @@ export const GetUsers = contract({
   capability: "admin",
   input: Schema.Struct({ after: Filter, search: Filter }),
   success: Schema.Struct({ items: Schema.Array(UserSummary), total: Schema.Int, next: Schema.NullOr(Schema.String) }),
+  errors: refusedToAdmins,
+})
+
+/** Of one learner: their courses and how far they are. Nothing they wrote or answered. */
+export const GetLearner = contract({
+  name: "GetLearner",
+  capability: "admin",
+  input: Schema.Struct({ userId: UserId }),
+  success: LearnerCourses,
+  errors: refusedToAdmins,
+})
+
+export const GetCourseReports = contract({
+  name: "GetCourseReports",
+  capability: "admin",
+  input: Schema.Struct({}),
+  success: Schema.Array(CourseReport),
+  errors: refusedToAdmins,
+})
+
+/** `after` is a username, as for the list of users. */
+export const GetCourseLearners = contract({
+  name: "GetCourseLearners",
+  capability: "admin",
+  input: Schema.Struct({ courseId: CourseId, after: Filter }),
+  success: CourseLearners,
   errors: refusedToAdmins,
 })
 

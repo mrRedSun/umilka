@@ -29,6 +29,8 @@ export interface TestCourse {
   readonly modules: Readonly<Record<string, ReadonlyArray<string>>>
   /** Only the steps of this kind. */
   readonly only?: Step["_tag"]
+  /** One paragraph in place of the built course's own summary. */
+  readonly summary?: string
 }
 
 const slug = (title: string) =>
@@ -53,7 +55,7 @@ export const makeCatalog = (courses: ReadonlyArray<TestCourse>, { alone = false 
   const bundle = Schema.decodeUnknownSync(Bundle)(built)
   const patterns = bundle.course.modules.flatMap(({ lessons }) => lessons)
 
-  for (const { id, title, modules, only } of courses) {
+  for (const { id, title, modules, only, summary } of courses) {
     let made = 0
     const lesson = (title: string): Lesson => {
       const pattern = patterns[made++ % patterns.length]
@@ -72,6 +74,9 @@ export const makeCatalog = (courses: ReadonlyArray<TestCourse>, { alone = false 
     const course: Course = {
       ...bundle.course,
       ...{ id: CourseId.make(id), title },
+      ...(summary === undefined
+        ? {}
+        : { summary: [{ _tag: "Paragraph", children: [{ _tag: "Text", text: summary }] }] as const }),
       modules: nonEmpty(
         Object.entries(modules).map(([title, lessons]) => ({
           ...{ id: ModuleId.make(slug(title)), title, summary: "" },
@@ -134,21 +139,68 @@ export const shortCourse = (id: string, title: string): TestCourse => ({
   modules: { Start: [`${title}, part one`, `${title}, part two`] },
 })
 
+/** Names and summaries of every length. */
+const subjects = [
+  ["Async Rust", "Futures, tasks and channels: programs that wait for many things at once and never block."],
+  ["Unsafe Rust", "Raw pointers and the rules the compiler can no longer check for you."],
+  ["Testing", "Tests that fail for the right reason."],
+  [
+    "Command line tools from the first argument to a release that other people can install",
+    "Read arguments, files and pipes, say clearly what went wrong, and give the tool to somebody else. By the end you have written three programs that you would use yourself.",
+  ],
+  ["Embedded systems", "Blink a light, read a button, and talk to a sensor without an operating system."],
+  ["Macros", "Write code that writes code, by example first and by hand later."],
+  [
+    "Concurrency",
+    "Threads, locks and messages. Find a data race before it finds you, and learn why it cannot compile.",
+  ],
+  ["Error handling in large programs", "Errors that say what happened, where, and what to do about it."],
+  ["Data structures", "Lists, trees, heaps and hash maps, each built once by hand."],
+  ["Algorithms", "Sort, search and walk through graphs, and measure what you wrote."],
+  ["Parsing", "From a line of text to a tree, with messages people understand."],
+  ["Databases", "Tables, queries, indexes and transactions with SQLite."],
+] as const
+
+/** Together with the built one a catalog of `count` courses. */
+export const manyCourses = (count: number): ReadonlyArray<TestCourse> =>
+  Array.from({ length: count - 1 }, (_, n) => {
+    const [name, summary] = subjects[n % subjects.length] ?? subjects[0]
+    const title = n < subjects.length ? name : `${name}, volume ${Math.floor(n / subjects.length) + 1}`
+    const lessons = Array.from({ length: 1 + ((n * 5) % 9) }, (_, part) => `Part ${part + 1}`)
+    return { id: `more-${String(n + 1).padStart(2, "0")}`, title, summary, modules: { Start: lessons } }
+  })
+
 /** The steps of a course in the catalog of an app, in order. */
 export const stepsOf = (catalog: string, courseId: string): ReadonlyArray<string> =>
   Schema.decodeUnknownSync(Bundle)(readFileSync(join(catalog, `${courseId}.json`), "utf8")).course.modules.flatMap(
     ({ lessons }) => lessons.flatMap(({ steps }) => steps.map(({ id }) => id)),
   )
 
-/** The one learner there is has done the first `count` steps of a course. They have to have been here once. */
-export const finishSteps = (app: TestApp, catalog: string, courseId: string, count = Number.POSITIVE_INFINITY) =>
+/**
+ * The one learner there is, or the one with this username, has joined a course and done its first `count`
+ * steps. Without accounts they have to have been here once.
+ */
+export const finishSteps = (
+  app: TestApp,
+  catalog: string,
+  courseId: string,
+  count = Number.POSITIVE_INFINITY,
+  username: string | null = null,
+) =>
   withDatabase(app, (database) => {
     const add = database.prepare(
       `INSERT INTO step_progress (user_id, course_id, step_id, kind, state_json, first_completed_at, updated_at)
-       SELECT id, ?, ?, ?, '{}', ?, ? FROM users`,
+       SELECT id, ?, ?, ?, '{}', ?, ? FROM users WHERE username = ifnull(?, username)`,
     )
     const { course } = Schema.decodeUnknownSync(Bundle)(readFileSync(join(catalog, `${courseId}.json`), "utf8"))
     const steps = course.modules.flatMap(({ lessons }) => lessons.flatMap(({ steps }) => steps))
     const now = Date.now()
-    for (const { id, _tag } of steps.slice(0, count)) add.run(courseId, id, _tag, now, now)
+    database
+      .prepare(
+        `INSERT INTO enrolments (user_id, course_id, joined_at)
+         SELECT id, ?, ? FROM users WHERE username = ifnull(?, username)
+         ON CONFLICT DO UPDATE SET left_at = NULL`,
+      )
+      .run(courseId, now, username)
+    for (const { id, _tag } of steps.slice(0, count)) add.run(courseId, id, _tag, now, now, username)
   })

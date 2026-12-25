@@ -51,7 +51,7 @@ import {
   ViewPlugin,
 } from "@codemirror/view"
 import type { CodeFile, Diagnostic } from "@workspace/domain"
-import { hiddenLinesLabel, hiddenRanges } from "./hidden-lines.ts"
+import { licenceRange } from "./hidden-lines.ts"
 import { motion } from "./motion/motion.ts"
 import { showsCode } from "./shown-code.ts"
 import { editorTheme, foldedLines } from "./theme.ts"
@@ -135,6 +135,20 @@ const whenNot = (
   }))
 }
 
+const isHistoryKey = ({ key }: KeyBinding) => key === "Alt-ArrowLeft" || key === "Alt-ArrowRight"
+
+/**
+ * Alt with an arrow is the browser's Back and Forward on Windows and Linux. The library has another meaning for
+ * it, which stays in Vim's insert mode, and for the keys it has instead on a Mac.
+ */
+const besideHistory: ReadonlyArray<KeyBinding> = [
+  ...defaultKeymap.filter((binding) => !isHistoryKey(binding)),
+  ...defaultKeymap.filter(isHistoryKey).flatMap(({ key = "", mac = "", run, shift }) => {
+    const act = { ...(run === undefined ? {} : { run }), ...(shift === undefined ? {} : { shift }) }
+    return [{ mac, ...act }, ...whenNot((view) => !view.state.field(inVim), [{ win: key, linux: key, ...act }])]
+  }),
+]
+
 /** Run and Check, before anything else in the editor sees the key. It is used up even without an action. */
 const actionKeys = (actions: () => EditorActions) =>
   ViewPlugin.define(({ dom }) => {
@@ -182,16 +196,15 @@ const typeOverSelection = EditorView.domEventHandlers({
 
 type HiddenIn = Pick<CodeFile, "source" | "hidden">
 
-/** Folds what a file hides, and only that. The cursor stands on the first line the learner sees. */
-const foldHidden = (state: EditorState, file: HiddenIn): EditorState => {
+/** Folds a leading licence comment, and only that. The cursor stands on the first line below it. */
+const foldLicence = (state: EditorState): EditorState => {
   const { doc } = state
-  const ranges = hiddenRanges(file)
   const open: Array<StateEffect<unknown>> = []
   foldedRanges(state).between(0, doc.length, (from, to) => void open.push(unfoldEffect.of({ from, to })))
-  const folds = ranges.map(([first, last]) => foldEffect.of({ from: doc.line(first).from, to: doc.line(last).to }))
-  const header = ranges.find(([first]) => first === 1)?.[1] ?? 0
-  const anchor = doc.line(Math.min(header + 1, doc.lines)).from
-  return state.update({ effects: [...open, ...folds], selection: { anchor } }).state
+  const licence = licenceRange(doc.toString())
+  const fold = licence === null ? [] : [foldEffect.of({ from: doc.line(licence[0]).from, to: doc.line(licence[1]).to })]
+  const anchor = doc.line(Math.min((licence?.[1] ?? 0) + 1, doc.lines)).from
+  return state.update({ effects: [...open, ...fold], selection: { anchor } }).state
 }
 
 /** The state of one file. Kept while the page lives, so undo survives changing steps and files. */
@@ -214,7 +227,7 @@ export const createFileState = (file: HiddenIn & Pick<CodeFile, "path">, options
             { key: "Tab", run: acceptCompletion },
             ...foldKeymap,
             ...historyKeymap,
-            ...defaultKeymap,
+            ...besideHistory,
             // In code that cannot change, Tab only moves on.
             ...(options.readOnly ? [] : [indentWithTab]),
           ],
@@ -253,7 +266,7 @@ export const createFileState = (file: HiddenIn & Pick<CodeFile, "path">, options
       editorTheme,
     ],
   })
-  return foldHidden(state, file)
+  return foldLicence(state)
 }
 
 /** Where a diagnostic points: from its column to the end of the word, or the whole line. */
@@ -304,9 +317,8 @@ export const replaceText = (view: EditorView, file: HiddenIn): void => {
     annotations: isolateHistory.of("full"),
   })
   // Not dispatched: `onChange` is for what the learner types.
-  view.setState(foldHidden(state, file))
-  view.dispatch({ effects: EditorView.scrollIntoView(0, { y: "start" }) })
+  view.setState(foldLicence(state))
+  view.scrollDOM.scrollTo(0, 0)
 }
 
 export { type Box, showCode, shownBox, shownLine } from "./shown-code.ts"
-export { hiddenLinesLabel }

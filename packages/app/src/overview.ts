@@ -15,11 +15,28 @@ import {
   type StepId,
 } from "@workspace/domain"
 import type { CodePicture, CodeToDraw } from "./ports.ts"
-import type { CourseSummary, ModuleOverview, Resume, StepCode, UpNext } from "./services.ts"
+import type { CourseListing, CourseStart, CourseSummary, ModuleOverview, Resume, StepCode, UpNext } from "./services.ts"
 
 export interface CourseProgress {
   readonly index: CourseIndex
   readonly tally: CourseTally
+}
+
+/** Since when a learner has joined a course. Null when they have not, or have left. */
+export interface Enrolled {
+  readonly joinedAt: number | null
+}
+
+/** When the learner last worked in it. 0: never. */
+interface Worked {
+  readonly last: number
+}
+
+/** What is stored about one learner, in all of their courses. */
+export interface Stored {
+  readonly records: ReadonlyMap<CourseId, ReadonlyMap<StepId, ProgressRecord>>
+  readonly draftTimes: ReadonlyMap<CourseId, number>
+  readonly enrolments: ReadonlyMap<CourseId, number>
 }
 
 export const resumeOf = ({ index, tally: { resume, done } }: CourseProgress): Resume | null => {
@@ -38,9 +55,10 @@ export const resumeOf = ({ index, tally: { resume, done } }: CourseProgress): Re
   }
 }
 
-export const summaryOf = (progress: CourseProgress): CourseSummary => ({
+export const summaryOf = (progress: CourseProgress & Enrolled): CourseSummary => ({
   id: progress.index.course.id,
   title: progress.index.course.title,
+  joinedAt: progress.joinedAt,
   tally: progress.tally.course,
   resume: resumeOf(progress),
 })
@@ -60,26 +78,79 @@ export const modulesOf = ({ course }: CourseIndex, tally: CourseTally | null): R
     })),
   }))
 
+/** When a learner last did something in a course: a step they changed, or code they saved. Null when never. */
+export const lastWorkOf = (
+  records: ReadonlyMap<StepId, ProgressRecord> | undefined,
+  draftTime: number | undefined,
+): number | null => {
+  const times = [...(records?.values() ?? [])].map(({ updatedAt }) => updatedAt)
+  if (draftTime !== undefined) times.push(draftTime)
+  return times.length === 0 ? null : times.reduce((a, b) => Math.max(a, b))
+}
+
+const progressIn =
+  ({ records, draftTimes, enrolments }: Stored) =>
+  (index: CourseIndex): CourseProgress & Enrolled & Worked => {
+    const own = records.get(index.course.id) ?? new Map<StepId, ProgressRecord>()
+    return {
+      index,
+      tally: courseTally(index, own),
+      joinedAt: enrolments.get(index.course.id) ?? null,
+      last: lastWorkOf(own, draftTimes.get(index.course.id)) ?? 0,
+    }
+  }
+
 /**
  * The course the learner worked on last comes first, and finished ones after the others. Courses nobody
  * has begun keep the order of the catalog.
  */
-export const byLastWork = (
-  indexes: Iterable<CourseIndex>,
-  records: ReadonlyMap<CourseId, ReadonlyMap<StepId, ProgressRecord>>,
-  draftTimes: ReadonlyMap<CourseId, number>,
-): ReadonlyArray<CourseProgress> =>
+export const byLastWork = (indexes: Iterable<CourseIndex>, stored: Stored): ReadonlyArray<CourseProgress & Enrolled> =>
   [...indexes]
-    .map((index) => {
-      const own = records.get(index.course.id) ?? new Map<StepId, ProgressRecord>()
-      const times = [...own.values()].map(({ updatedAt }) => updatedAt)
-      return {
-        index,
-        tally: courseTally(index, own),
-        last: times.reduce((a, b) => Math.max(a, b), draftTimes.get(index.course.id) ?? 0),
-      }
-    })
+    .map(progressIn(stored))
     .sort((a, b) => Number(a.tally.resume === null) - Number(b.tally.resume === null) || b.last - a.last)
+
+/** Joined and unfinished, then not joined, then finished. */
+const turn = ({ joinedAt, tally }: CourseProgress & Enrolled): number =>
+  joinedAt === null ? 1 : tally.resume === null ? 2 : 0
+
+/**
+ * All courses, for choosing one. Of the learner's own the one worked on last comes first, and of those not
+ * begun the one joined last. The ones not joined keep the order of the catalog.
+ */
+export const toChooseFrom = (
+  indexes: Iterable<CourseIndex>,
+  stored: Stored,
+): ReadonlyArray<CourseProgress & Enrolled> =>
+  [...indexes]
+    .map(progressIn(stored))
+    .sort(
+      (a, b) =>
+        turn(a) - turn(b) ||
+        (a.joinedAt === null || b.joinedAt === null ? 0 : b.last - a.last || b.joinedAt - a.joinedAt),
+    )
+
+/** Without a learner it says what everybody may know. */
+export const listingOf = (
+  { course, lessons }: CourseIndex,
+  technology: string,
+  own: (CourseProgress & Enrolled) | null,
+): CourseListing => ({
+  id: course.id,
+  title: course.title,
+  technology: { id: course.technology, name: technology },
+  intro: course.summary.slice(0, 1),
+  lessons: lessons.size,
+  minutes: [...lessons.values()].reduce((sum, { lesson }) => sum + lesson.minutes, 0),
+  firstLesson: course.modules[0].lessons[0].id,
+  progress: own === null ? null : { joinedAt: own.joinedAt, tally: own.tally.course, resume: resumeOf(own) },
+})
+
+export const startOf = ({ index, tally }: CourseProgress): CourseStart => {
+  const resume = resumeOf({ index, tally })
+  return resume === null
+    ? { lessonId: index.course.modules[0].lessons[0].id, stepId: null }
+    : { lessonId: resume.lessonId, stepId: resume.stepId }
+}
 
 /** As many as are seen at once. */
 const mostNext = 5

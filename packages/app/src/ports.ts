@@ -330,9 +330,15 @@ export class LearningStore extends Context.Service<
     readonly allRecords: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, ReadonlyMap<StepId, ProgressRecord>>>
     /** When the learner last saved a draft in each course. */
     readonly draftTimes: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, number>>
+    /** The courses the learner has joined and not left, and since when. */
+    readonly enrolments: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, number>>
+    /** Again after leaving: the time of the first joining stays. */
+    readonly join: (userId: UserId, courseId: CourseId) => Effect.Effect<void>
+    /** Takes nothing else away. Does nothing for a course that is not joined. */
+    readonly leave: (userId: UserId, courseId: CourseId) => Effect.Effect<void>
     /**
      * Read-modify-write in ONE `BEGIN IMMEDIATE` transaction. `f` is the pure domain transition.
-     * Two tabs serialize here; kind laws make the result order-independent.
+     * Two tabs serialize here; kind laws make the result order-independent. It joins the course too.
      */
     readonly modify: <A, E, R>(
       key: ProgressKey,
@@ -343,6 +349,7 @@ export class LearningStore extends Context.Service<
       courseId: CourseId,
       steps: ReadonlyArray<StepId>,
     ) => Effect.Effect<ReadonlyMap<StepId, StoredDraft>>
+    /** Joins the course too, in the same transaction. */
     readonly saveDraft: (key: ProgressKey, files: SourceFiles) => Effect.Effect<StoredDraft>
     /** Gives the ticket its random id and time. Prunes expired tickets, so the table stays bounded. */
     readonly issueTicket: (userId: UserId, ticket: Omit<CheckTicket, "id" | "issuedAt">) => Effect.Effect<CheckTicket>
@@ -362,6 +369,51 @@ export class LearningStore extends Context.Service<
     readonly saveEditorSettings: (userId: UserId, settings: EditorSettings) => Effect.Effect<void>
   }
 >()("app/LearningStore") {}
+
+// ---------------------------------------------------------------------------------------------
+// What admins see of learning. Reads only, of many learners at once. Each method takes the same number
+// of queries for one learner and course as for all of them.
+
+/** Whose rows, and in which course. Null leaves nothing out. */
+export interface ReportScope {
+  readonly users: ReadonlyArray<UserId> | null
+  readonly courseId: CourseId | null
+}
+
+export interface Enrolment {
+  readonly userId: UserId
+  readonly courseId: CourseId
+  readonly joinedAt: number
+  /** Null: joined now. */
+  readonly leftAt: number | null
+}
+
+/** Somebody who has joined a course, whether or not they have left it since. */
+export interface EnrolledLearner extends Omit<Enrolment, "courseId"> {
+  readonly username: string
+  readonly displayName: string
+  readonly disabled: boolean
+}
+
+export type ByLearnerAndCourse<A> = ReadonlyMap<UserId, ReadonlyMap<CourseId, A>>
+
+export class LearnerReports extends Context.Service<
+  LearnerReports,
+  {
+    readonly enrolments: (scope: ReportScope) => Effect.Effect<ReadonlyArray<Enrolment>>
+    readonly records: (scope: ReportScope) => Effect.Effect<ByLearnerAndCourse<ReadonlyMap<StepId, ProgressRecord>>>
+    /** When each learner last saved a draft in each course. Nothing of what is in it. */
+    readonly draftTimes: (scope: ReportScope) => Effect.Effect<ByLearnerAndCourse<number>>
+    /**
+     * Of one course, in the order of their usernames, after `after`. `total` counts all of them, and
+     * `left` those among them who have left.
+     */
+    readonly enrolledIn: (
+      courseId: CourseId,
+      page: { readonly after: string | null; readonly limit: number },
+    ) => Effect.Effect<Listed<EnrolledLearner> & { readonly left: number }>
+  }
+>()("app/LearnerReports") {}
 
 /** How long a check run may take from its ticket to its results. */
 export const ticketLifetimeMs = 24 * 60 * 60 * 1000

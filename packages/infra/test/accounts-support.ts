@@ -8,13 +8,14 @@ import {
   Auth,
   AuthLive,
   type Client,
+  Courses,
   IdentityProvider,
   SignOnUnavailable,
   SingleSignOnLive,
   totpCode,
   totpStepAt,
 } from "@workspace/app"
-import { DisplayName, type Role, Username } from "@workspace/domain"
+import { type Catalog, DisplayName, type Role, Username } from "@workspace/domain"
 import { Clock, Effect, Layer, Option, Redacted } from "effect"
 import { Kdf, Password } from "effect/crypto"
 import { KdfLive } from "../src/crypto.ts"
@@ -23,6 +24,7 @@ import {
   AccountStoreSql,
   AuditLogSql,
   LearnerDirectorySql,
+  LearnerReportsSql,
   LearningStoreSql,
   RateLimitsMemory,
   sqlLayer,
@@ -44,6 +46,7 @@ export const makeAccounts = ({
   adminRequireSso = false,
   passwordLogin = true,
   kdf = KdfLive,
+  catalog = new Map(),
   identityProvider = Layer.succeed(IdentityProvider, {
     id: provider,
     begin: () => Effect.fail(new SignOnUnavailable()),
@@ -55,6 +58,7 @@ export const makeAccounts = ({
   readonly passwordLogin?: boolean
   readonly kdf?: Layer.Layer<Kdf.Kdf>
   readonly identityProvider?: Layer.Layer<IdentityProvider>
+  readonly catalog?: Catalog
 } = {}) => {
   const rules = { publicOrigin, adminRequireSso, passwordLogin, provider }
   return Layer.mergeAll(
@@ -65,7 +69,15 @@ export const makeAccounts = ({
     AuthLive({ adminRequireSso }),
   ).pipe(
     Layer.provideMerge(
-      Layer.mergeAll(AccountStoreSql(secretKey), AuditLogSql, LearnerDirectorySql, LearningStoreSql, RateLimitsMemory),
+      Layer.mergeAll(
+        AccountStoreSql(secretKey),
+        AuditLogSql,
+        LearnerDirectorySql,
+        LearnerReportsSql,
+        LearningStoreSql,
+        RateLimitsMemory,
+        Layer.succeed(Courses, { catalog, diagrams: new Map() }),
+      ),
     ),
     Layer.provide(cheapPasswords.pipe(Layer.provide(kdf))),
     Layer.provideMerge(AccountCryptoLive),

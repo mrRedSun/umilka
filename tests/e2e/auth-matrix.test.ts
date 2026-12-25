@@ -8,7 +8,7 @@ import { getRouter } from "../../apps/web/src/router.tsx"
 import * as contracts from "../../apps/web/src/server/contracts.ts"
 import { client, startIssuer } from "../../packages/infra/test/issuer.ts"
 import { password, seed, sessionCookie, withDatabase } from "./accounts.ts"
-import { useApp } from "./app.ts"
+import { type TestApp, useApp } from "./app.ts"
 import { bodyOf, own, raw, serverFunctions } from "./raw.ts"
 
 type ContractName = {
@@ -22,7 +22,10 @@ const files = { "main.rs": "fn main() {}\n" }
 const inputs: Readonly<Record<ContractName, unknown>> = {
   GetHome: {},
   GetContents: {},
+  GetCourses: {},
   GetCourse: course,
+  JoinCourse: course,
+  LeaveCourse: course,
   GetCredits: {},
   GetLesson: { ...course, lessonId: "types-and-values" },
   RecordEvidence: { ...course, stepId: "hello-world", evidence: { _tag: "Continue" } },
@@ -48,6 +51,9 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   BeginLink: {},
   Unlink: { provider: "https://sso.example.org/", subject: "nobody" },
   GetUsers: { after: null, search: "a" },
+  GetLearner: { userId: "0".repeat(26) },
+  GetCourseReports: {},
+  GetCourseLearners: { ...course, after: null },
   GetInvites: {},
   GetAuditLog: { before: null, user: "admin", action: "sign-in" },
   CreateInvite: { role: "user" },
@@ -74,6 +80,7 @@ const pages: Readonly<
 > = {
   "/": ["/", 307, 200],
   "/credits": ["/credits", 200, 200],
+  "/courses": ["/courses", 200, 200],
   "/courses/$courseId": ["/courses/rust-fundamentals", 200, 200],
   "/learn/$courseId/$lessonId": ["/learn/rust-fundamentals/types-and-values", 307, 200],
   "/sign-in": ["/sign-in", 200, 307],
@@ -87,9 +94,16 @@ const pages: Readonly<
   "/api/oidc/callback": ["/api/oidc/callback?code=made-up&state=made-up", 303, 303],
   "/admin": ["/admin", 307, 404, 200, 307],
   "/admin/users": ["/admin/users", 307, 404, 307, 200],
+  "/admin/users/$userId": ["/admin/users/{learner}", 307, 404, 307, 200],
+  "/admin/courses": ["/admin/courses", 307, 404, 307, 200],
+  "/admin/courses/$courseId": ["/admin/courses/rust-fundamentals", 307, 404, 307, 200],
   "/admin/invites": ["/admin/invites", 307, 404, 307, 200],
   "/admin/audit": ["/admin/audit", 307, 404, 307, 200],
 }
+
+/** A page about one account gets one that is there. */
+const idOf = (app: TestApp, username: string): string =>
+  String(withDatabase(app, (db) => db.prepare("SELECT id FROM users WHERE username = ?").get(username))?.id)
 
 const functions = serverFunctions()
 const nameOf = (contract: string) => `${contract.charAt(0).toLowerCase()}${contract.slice(1)}`
@@ -148,6 +162,7 @@ describe("with accounts", () => {
       return capability === "admin" && who !== "admin with single sign-on" ? "forbidden" : "answered"
     }
     const wrong: Array<string> = []
+    const learner = idOf(app, "user")
     for (const [who, token] of Object.entries(visitors)) {
       const isIn = /^(user|admin)/.test(who)
       for (const { name, capability } of all) {
@@ -157,7 +172,7 @@ describe("with accounts", () => {
         if (answer !== expected(who, name, capability)) wrong.push(`${who}, ${name}: ${answer}`)
       }
       for (const [pattern, [path, signedOut, signedIn, password = signedIn, sso = signedIn]] of Object.entries(pages)) {
-        const { status } = await raw(app, path, { headers: cookie(token) })
+        const { status } = await raw(app, path.replace("{learner}", learner), { headers: cookie(token) })
         const admin = who === "admin with a password" ? password : who === "admin with single sign-on" ? sso : null
         if (status !== (admin ?? (isIn ? signedIn : signedOut))) wrong.push(`${who}, ${pattern}: ${status}`)
       }
@@ -255,7 +270,9 @@ describe("where an admin needs no single sign-on", () => {
         })
         if (body.includes('"Forbidden"') !== (who === "user")) wrong.push(`${who}, ${name}: ${body}`)
       }
-      for (const path of ["/admin/users", "/admin/invites", "/admin/audit"]) {
+      const adminPages = Object.entries(pages).filter(([pattern]) => pattern.startsWith("/admin/"))
+      for (const [, [to]] of adminPages) {
+        const path = to.replace("{learner}", idOf(app, "user"))
         const { status } = await raw(app, path, { headers })
         if (status !== (who === "user" ? 404 : 200)) wrong.push(`${who}, ${path}: ${status}`)
       }
@@ -283,7 +300,8 @@ describe("with the development learner", () => {
       expect(body.includes('"Unauthenticated"'), name).toBe(false)
       if (about !== null) expect(body, name).toContain(`"${about}"`)
     }
-    for (const path of ["/sign-in", "/setup", "/invite", "/reset", "/api/oidc/callback", "/admin", "/admin/users"]) {
+    const gone = ["/sign-in", "/setup", "/invite", "/reset", "/api/oidc/callback", "/admin", "/admin/users"]
+    for (const path of [...gone, "/admin/courses", "/admin/courses/rust-fundamentals"]) {
       expect((await raw(app, path)).status, path).toBe(404)
     }
     expect((await raw(app, "/")).body).not.toContain("/sign-in")

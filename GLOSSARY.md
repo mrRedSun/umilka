@@ -119,6 +119,10 @@ _Avoid_: export, dump
 A person working through courses. Every account is a learner; some are also admins.
 _Avoid_: student, user (in product text)
 
+**Enrolment**:
+That a learner has joined a course, and since when. Learners join and leave by themselves, working in a course joins it, and leaving keeps their progress and drafts.
+_Avoid_: subscription, registration, membership
+
 **Run**:
 Executing code and showing its output, without grading.
 _Avoid_: execute, play
@@ -208,7 +212,7 @@ The single stand-in learner every request acts as when the app runs without acco
 _Avoid_: test user, guest, demo account
 
 **Admin**:
-A learner who can invite people, create password reset links, disable accounts and change roles.
+A learner who can invite people, create password reset links, disable accounts and change roles, and see who has joined which course and how far they are.
 _Avoid_: moderator, superuser. The owner is somebody else, see below.
 
 **Owner**:

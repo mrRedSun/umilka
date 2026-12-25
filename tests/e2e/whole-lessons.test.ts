@@ -11,8 +11,10 @@ const isQuiz = (id: string): id is keyof typeof answers => id in answers
 const currentStep = (page: Page) => page.evaluate(() => new URLSearchParams(location.search).get("step") ?? "")
 const focused = (page: Page) =>
   page.evaluate(() => {
-    const element = document.activeElement
-    return element === null ? "" : `${element.getAttribute("aria-label") ?? ""}|${element.textContent}`
+    const element = document.activeElement?.cloneNode(true) as Element | undefined
+    // A button's name, without the keys that are written beside it.
+    for (const keys of element?.querySelectorAll(".key-hint") ?? []) keys.remove()
+    return element === undefined ? "" : `${element.getAttribute("aria-label") ?? ""}|${element.textContent}`
   })
 
 /** Tabs until the focus is on something of that name. */
@@ -46,8 +48,7 @@ describe("the whole course", () => {
       await page.locator(`[aria-current][href*="step=${id}"]`).first().waitFor()
       done.push(id)
       if (isExercise(id)) {
-        await page.locator(".cm-content").first().waitFor()
-        await tabTo(page, /^main\.rs\|/)
+        await expect.poll(() => focused(page)).toMatch(/^main\.rs\|/)
         await page.keyboard.press("ControlOrMeta+a")
         await page.keyboard.press("Delete")
         await page.keyboard.insertText(right[id])

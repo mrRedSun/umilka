@@ -37,6 +37,7 @@ import {
   databaseFile,
   IdentityProviderOidc,
   LearnerDirectorySql,
+  LearnerReportsSql,
   LearningStoreSql,
   PasswordsLive,
   parseProxies,
@@ -64,6 +65,7 @@ const Ports = Layer.unwrap(
         AccountStoreSql(settings.secretKey),
         AuditLogSql,
         LearningStoreSql,
+        LearnerReportsSql,
         CompileLogSql,
         ArtifactStoreFs({ directory: `${settings.dataDir}/artifacts`, maxBytes: settings.artifactCacheBytes }),
         CompileWorkersRemote({

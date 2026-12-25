@@ -169,14 +169,45 @@ export const Resume = Schema.Struct({
 })
 export type Resume = typeof Resume.Type
 
+/** Since when the learner has joined a course. Null when they have not, or have left. */
+const JoinedAt = Schema.NullOr(Schema.Int)
+
 export const CourseSummary = Schema.Struct({
   id: CourseId,
   title: Schema.String,
+  joinedAt: JoinedAt,
   tally: Tally,
   /** Null when every step is done. */
   resume: Schema.NullOr(Resume),
 })
 export type CourseSummary = typeof CourseSummary.Type
+
+/** Enrolment and progress in one course. Null for a visitor who is not signed in: the pages of courses are public. */
+const OwnProgress = Schema.NullOr(Schema.Struct({ joinedAt: JoinedAt, tally: Tally, resume: Schema.NullOr(Resume) }))
+
+/** A course among the others: what it teaches, how long it is, and how far the learner is. */
+export const CourseListing = Schema.Struct({
+  id: CourseId,
+  title: Schema.String,
+  technology: Schema.Struct({ id: TechnologyId, name: Schema.String }),
+  /** The first paragraph of the summary. */
+  intro: Doc,
+  /** How many it has. */
+  lessons: Schema.Int,
+  minutes: Schema.Int,
+  /** Where somebody who has finished it goes over it again. */
+  firstLesson: LessonId,
+  progress: OwnProgress,
+})
+export type CourseListing = typeof CourseListing.Type
+
+/** Where a learner who starts a course begins. */
+export const CourseStart = Schema.Struct({
+  lessonId: LessonId,
+  /** The first step that is not done. Null when all of them are. */
+  stepId: Schema.NullOr(StepId),
+})
+export type CourseStart = typeof CourseStart.Type
 
 export const LessonOverview = Schema.Struct({
   id: LessonId,
@@ -221,7 +252,7 @@ export const StepCode = Schema.Struct({
 export type StepCode = typeof StepCode.Type
 
 export const HomePage = Schema.Struct({
-  /** The one worked on last comes first, and finished ones after the others. */
+  /** All of the catalog, joined or not. The one worked on last comes first, and finished ones after the others. */
   courses: Schema.Array(CourseSummary),
   /** What is in the first course. The rest is about it too. */
   modules: Schema.Array(ModuleOverview),
@@ -238,8 +269,7 @@ export const CourseOverview = Schema.Struct({
   technology: Schema.String,
   summary: Doc,
   attribution: Schema.NullOr(SourceCredit),
-  /** Null for a visitor who is not signed in: the page is public, progress is not. */
-  progress: Schema.NullOr(Schema.Struct({ tally: Tally, resume: Schema.NullOr(Resume) })),
+  progress: OwnProgress,
   modules: Schema.Array(ModuleOverview),
 })
 export type CourseOverview = typeof CourseOverview.Type
@@ -251,6 +281,7 @@ export type CourseName = typeof CourseName.Type
 /** The names of everything in a course, for finding a place in it. In course order, without progress. */
 export const CourseContents = Schema.Struct({
   ...CourseName.fields,
+  joined: Schema.Boolean,
   lessons: Schema.Array(
     Schema.Struct({
       id: LessonId,
@@ -271,11 +302,20 @@ export class Learning extends Context.Service<
   {
     /** Every course of this learner, and what to do next. */
     readonly home: (a: Authorized<"learn">) => Effect.Effect<HomePage>
-    /** Public. With a learner, their progress too. */
+    /**
+     * Every course there is. Public; with a learner, their enrolment and progress too, and in the order that
+     * serves them: joined and unfinished, the one worked on last first, then not joined, then finished.
+     */
+    readonly courses: (a: Authorized<"learn"> | null) => Effect.Effect<ReadonlyArray<CourseListing>>
+    /** Public. With a learner, their enrolment and progress too. */
     readonly course: (a: Authorized<"learn"> | null, id: CourseId) => Effect.Effect<CourseOverview, NotFound>
+    /** Doing it again changes nothing. After leaving, it brings everything back. */
+    readonly join: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<CourseStart, NotFound>
+    /** Progress and drafts stay. Never refused, so a course that has left the catalog can be left too. */
+    readonly leave: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<void>
     /** Public, as the course pages are. */
     readonly names: Effect.Effect<ReadonlyArray<CourseName>>
-    /** What the palette finds. The same for every learner. */
+    /** What the palette finds. The same for every learner, but for which courses they have joined. */
     readonly contents: (a: Authorized<"learn">) => Effect.Effect<ReadonlyArray<CourseContents>>
     /** Public: the works the courses adapt, for the credits page. */
     readonly credits: Effect.Effect<ReadonlyArray<SourceCredit>>
@@ -288,7 +328,8 @@ export class Learning extends Context.Service<
     ) => Effect.Effect<LessonPage, NotFound>
     /**
      * The single, kind-agnostic progress endpoint. `evidence` is decoded by the step's kind.
-     * Idempotent: replaying the same evidence yields the same state and status.
+     * Idempotent: replaying the same evidence yields the same state and status. Whoever works in a course
+     * has joined it, also after leaving; the same goes for `saveDraft`.
      */
     readonly record: (
       a: Authorized<"learn">,
@@ -589,6 +630,10 @@ export class SingleSignOn extends Context.Service<
 
 const RoleSchema = Schema.Literals(["admin", "user"])
 
+/** Of the courses of the catalog: how many are joined and not left, and how many of those are finished. */
+const CoursesJoined = Schema.Struct({ joined: Schema.Int, finished: Schema.Int })
+export type CoursesJoined = typeof CoursesJoined.Type
+
 export const UserSummary = Schema.Struct({
   id: UserId,
   username: Schema.String,
@@ -599,6 +644,7 @@ export const UserSummary = Schema.Struct({
   totp: Schema.Boolean,
   linked: Schema.Boolean,
   createdAt: Schema.Int,
+  courses: CoursesJoined,
 })
 export type UserSummary = typeof UserSummary.Type
 
@@ -623,6 +669,63 @@ export const AuditSummary = Schema.Struct({
 })
 export type AuditSummary = typeof AuditSummary.Type
 
+/**
+ * One learner in one course, as admins see it: how far, and since when. Nothing that the learner wrote or
+ * answered, and nothing about a check run.
+ */
+const Standing = {
+  joinedAt: Schema.Int,
+  /** Null: joined now. */
+  leftAt: Schema.NullOr(Schema.Int),
+  /** As the learner's own pages count it. */
+  tally: Tally,
+  /** Null: nothing done or saved yet. */
+  lastWorkedAt: Schema.NullOr(Schema.Int),
+}
+
+export const LearnerCourses = Schema.Struct({
+  learner: Schema.Struct({
+    id: UserId,
+    username: Schema.String,
+    displayName: Schema.String,
+    disabled: Schema.Boolean,
+  }),
+  /** The courses of the catalog they have joined. Those they have left come last. */
+  courses: Schema.Array(Schema.Struct({ id: CourseId, title: Schema.String, ...Standing })),
+})
+export type LearnerCourses = typeof LearnerCourses.Type
+
+/** One course of the catalog. The numbers are of the learners who have joined it and not left. */
+export const CourseReport = Schema.Struct({
+  id: CourseId,
+  title: Schema.String,
+  version: Schema.String,
+  joined: Schema.Int,
+  /** Of those, who did or saved something in it in the last 30 days. */
+  active: Schema.Int,
+  finished: Schema.Int,
+})
+export type CourseReport = typeof CourseReport.Type
+
+export const CourseLearner = Schema.Struct({
+  id: UserId,
+  username: Schema.String,
+  displayName: Schema.String,
+  disabled: Schema.Boolean,
+  ...Standing,
+})
+export type CourseLearner = typeof CourseLearner.Type
+
+/** One page of those who have joined a course. `total` counts all of them, `left` those who have left. */
+export const CourseLearners = Schema.Struct({
+  course: Schema.Struct({ id: CourseId, title: Schema.String, version: Schema.String }),
+  items: Schema.Array(CourseLearner),
+  total: Schema.Int,
+  left: Schema.Int,
+  next: Schema.NullOr(Schema.String),
+})
+export type CourseLearners = typeof CourseLearners.Type
+
 /** Part of a list that may be long. `next` asks for the part after it; null at the end. */
 export interface PageOf<A, C> {
   readonly items: ReadonlyArray<A>
@@ -631,7 +734,10 @@ export interface PageOf<A, C> {
   readonly next: C | null
 }
 
-/** For the admin pages. Links carry their token in the URL fragment; no email is sent. */
+/**
+ * For the admin pages. Links carry their token in the URL fragment; no email is sent. What it says of
+ * learning is read only: nothing here changes an enrolment.
+ */
 export class Administration extends Context.Service<
   Administration,
   {
@@ -639,6 +745,14 @@ export class Administration extends Context.Service<
       a: Authorized<"admin">,
       page: { readonly after: string | null; readonly search: string | null },
     ) => Effect.Effect<PageOf<UserSummary, string>>
+    readonly learner: (a: Authorized<"admin">, userId: UserId) => Effect.Effect<LearnerCourses, NotFound>
+    /** Every course of the catalog, in its order. */
+    readonly courses: (a: Authorized<"admin">) => Effect.Effect<ReadonlyArray<CourseReport>>
+    readonly courseLearners: (
+      a: Authorized<"admin">,
+      courseId: CourseId,
+      page: { readonly after: string | null },
+    ) => Effect.Effect<CourseLearners, NotFound>
     readonly invites: (a: Authorized<"admin">) => Effect.Effect<ReadonlyArray<InviteSummary>>
     readonly auditLog: (
       a: Authorized<"admin">,

@@ -340,8 +340,9 @@ Only the learner's browser executes code, so exercise results are self-attested
 - Hidden checks are hidden from view, not secret.
 - Quiz answer keys, explanations and option feedback stay on the server until the learner
   answers. Quiz completion is the one verified signal, though retries are unlimited.
-- The owner has decided: no grades, scores, certificates, leaderboards or cohort views. Admin
-  views label exercise completions as self-reported.
+- The owner has decided: no grades, scores, certificates or leaderboards. Admins see which courses
+  each learner has joined and how far they are (#120), and the pages that show it say that exercise
+  completions are self-reported.
 
 ## Sandbox threat model
 
@@ -572,7 +573,7 @@ the engine lacks or does otherwise.
 | Macros, registers, marks, `.`, counts | `q`, `@`, `@@`; named, appending, numbered, `-`, `.`, `:`, `/`, `+`, `_`; `m`, `'`, `` ` ``. `P` and `gc` leave the cursor where Neovim does, which is ours |
 | `:s` with ranges | `%`, `'<,'>`, line numbers, `g`, `c`, `i`, and `&` for the match (ours); also `:g`, `:v`, `:normal`, `:sort` |
 | `:w` saves the draft | at once, and says `"main.rs" 5L, 120B written`, or why not. `:q`, `:wq`, `:x`, `ZZ`, `ZQ` and their forms for all files save too, and close nothing. In a code block, which is never saved, it says that |
-| Folds | `zo zc za zR zM`, ours, on CodeMirror's folding: files start with their licence header folded, and it has to open without a mouse |
+| Folds | `zo zc za zR zM`, ours, on CodeMirror's folding: files start with only a leading licence comment folded (`Licence, N lines`), and it has to open without a mouse; manual folds keep `N lines folded` |
 
 **Folded code is not deleted unseen.** A command that would delete text in a closed fold opens the
 fold, deletes nothing, puts the cursor back and says so. Given again, it deletes. Two things pass:
@@ -580,8 +581,8 @@ deleting the whole text (`ggdG`, `:%d`), and replacing (`:s`), which opens the f
 
 **Other code in the editor** comes with "Start over", "Put it in the editor", "Restore my code" and the
 Undo of a message. `replaceText` (`editor/editor.ts`) changes the text from the first difference to the
-last, folds the licence header again and shows the first line that is the learner's. The change is one step of undo, with
-either set of keys, and the header stays folded after it.
+last, folds only a leading licence comment again, puts the cursor on the first line below it and scrolls
+to the top. The change is one step of undo, with either set of keys, and the licence stays folded after it.
 
 **Two editors on a page.** The engine has one state for the page. Registers, macros, search history,
 `:map` and what `.` repeats are shared, like buffers of one Neovim. Marks, jumps, undo, the search
@@ -665,6 +666,20 @@ them, and the ones that move or change something are off while Vim's keys are co
 - **Run and Check.** `Mod-Enter` runs and `Mod-Shift-Enter` checks, in every mode and in an open
   command line. They are caught on the editor's outer element, before anything in it. A click on the
   buttons leaves a mouse user in the editor, in the same mode.
+- **Next and back.** `Alt+Enter` goes on and `Alt+Shift+Enter` goes to the step before, `⌥ Enter` and
+  `⌥ ⇧ Enter` on a Mac. They belong to the keys the learner knows: Enter with `Ctrl` runs, with `Ctrl` and
+  `Shift` checks, with `Alt` goes on. Going on does what the button at the bottom right does, and at the end of a
+  lesson what its main button does. In a quiz it goes to the next question while there is one to go to, which is
+  after a right answer. On the first step there is nothing to go back to.
+  - They work in the editor in every mode, an open command line included. Tried in Chromium, neither the
+    standard keys nor Vim give them a meaning in the code, but Vim's `:` and `/` lines take them for `Enter` and
+    carry out what is typed. So here the page comes first: it takes them on the document before anything in
+    the editor sees them (`palette/palette.tsx`).
+  - On a link they stay the browser's, which opens or saves what is behind it. Behind a dialog, and while the key
+    is held down, nothing happens.
+  - Others would not do. `Ctrl+N`, `Ctrl+Tab` and `Ctrl+PageDown` never reach a page, `Alt+Left` and `Alt+Right`
+    are Back and Forward, `Ctrl+Alt` with an arrow changes the workspace on some Linux desktops, and Option with
+    a letter types a character on a Mac.
 - **Completion.** The popup's keys (arrows, `Enter`, `Tab`) act only while it is open. In Vim mode
   nothing is chosen until the learner chooses, so `Enter` stays a new line; `Tab` takes the first
   word, and `<C-p>` works, as does `<C-n>` where the browser lets go of it. One `Escape` leaves
@@ -677,6 +692,9 @@ them, and the ones that move or change something are off while Vim's keys are co
   `Escape` passes through and arms the escape, so from insert mode it is `Escape`, `Escape`,
   `Tab`. The editor's accessible description says so, and so does the list of keys in the settings. In
   standard mode a line in the editor says it too while the focus is there.
+- **Back and Forward.** `Alt+Left` and `Alt+Right` are the browser's on Windows and Linux, also with the focus
+  in the code, where an exercise begins. CodeMirror moves over a piece of syntax with them. It keeps them in
+  Vim's insert mode only, and on a Mac, where it uses `⌃ ←` and `⌃ →` for that.
 - **Search.** With Vim on, `/` is the only search. CodeMirror's panel does not open.
 - **The palette.** `Ctrl+K`, `⌘ K` on a Mac, opens the search for lessons and actions. The editor comes
   first: the page takes the key only when nothing in the editor has used it (`palette/palette.tsx` listens
@@ -709,6 +727,7 @@ them, and the ones that move or change something are off while Vim's keys are co
   | Action | Windows, Linux | Mac |
   | --- | --- | --- |
   | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
+  | Next step or question, step before | `Alt+Enter`, `Alt+Shift+Enter` | `⌥ Enter`, `⌥ ⇧ Enter` |
   | Search lessons and actions | `Ctrl+K` | `⌘ K` |
   | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
   | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
@@ -812,21 +831,21 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 - **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
   changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
   menu. In a lesson that is the course and the lesson's name, which opens the menu of its steps, elsewhere
-  Home and up to three courses. On a phone it is a line of its own that wraps: nothing in the header is ever
-  cut off, so the button says "Account" and the menu has the name.
+  Home and Courses. Who is signed out has Courses alone. On a phone it is a line of its own that wraps: nothing
+  in the header is ever cut off, so the button says "Account" and the menu has the name.
 - **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
   takes no clicks, and the new page has the focus on its heading before it has finished fading
-  (`lib/page-start.ts`). There is none between the steps of a lesson: the learner is at work there, and an
+  (`lib/page-start.ts`). An exercise goes on from there into its code, see "The lesson". There is none between the steps of a lesson: the learner is at work there, and an
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
 
 ### The lesson
 
 `lesson.css` arranges it; the parts are in `apps/web/src/lesson/` and `steps/`. Every step stands between
 the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on.
-Every step is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right. The line
-between the two is in the same place in all of them.
+A step with work in it is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right.
+The line between the two is in the same place in all of them. A step that is only text is an article, below.
 
-| Window | An exercise | An explainer | A quiz |
+| Window | An exercise | An explainer with examples | A quiz |
 | --- | --- | --- | --- |
 | from 1600 px | three columns; the output has its own | the same | question and its code, then the answers |
 | from 1100 px | two columns, the output under the code. The desk fills the window and each panel scrolls by itself | the same | the same |
@@ -839,6 +858,13 @@ between the two is in the same place in all of them.
 - **The state of the steps** is held once, by `OpenLessonProvider` in the root route, above the header and the
   page (ADR 0008). The header's menu, the bottom bar and the step read it from there with `useOpenLesson`, so
   a passed check shows in all three at the same moment.
+- **Where a step begins** is decided in `lib/page-start.ts`: at its heading, or, in an exercise, in the code, so
+  that one can type at once. That holds from step to step, from page to page, from the palette and when the page
+  is loaded, but only where the code is in view beside the instructions (from 1100 px), can be changed, and is
+  used with a mouse: on a touch screen the keyboard would cover the task. The editor often arrives later than the
+  page. It takes the focus then only if that is still on nothing or on the heading, never from the palette, a
+  menu or anything else the learner has gone to. The heading is skipped, so the editor's accessible description
+  begins with the title of the step. Explainers and quizzes begin at their heading: there the text comes first.
 - **Panels** (`lib/panels.ts`, `components/ui/splitter.tsx`) are resized by mouse, finger, arrow keys, `Home`
   and `End`. A double click gives a panel its own size back, `Escape` ends a move, and the palette resets all
   of them. The size is a share of the room there is, kept in this browser only. A script in the head sets it
@@ -848,8 +874,17 @@ between the two is in the same place in all of them.
 - **Examples** (`lesson/examples.tsx`) stand in the HTML at their place in the text. In a wide window
   `lesson.css` puts them beside the text and shows one: the one the learner chose, pointed at or scrolled to.
   Tabs over the editor name them, and a button at each place in the text brings that one. Those in "More to
-  explore" stay there. A text without an example has its title and first paragraph on the left and the rest on
-  the right, in two columns when there is room and it is short.
+  explore" stay there.
+- **An article** is an explainer without an example: one column from the left edge of the page, read from top to
+  bottom. The page itself scrolls, so `Space` and the arrow keys work at once. Its type is larger than beside
+  code and grows with the window, so a line has 65 to 80 characters wherever there is room for them. It had the
+  desk of an exercise once, with the rest of the text in columns on the right, and nobody could tell where to
+  go on reading.
+- **Beside an article** (`lesson/lesson-side.tsx`), from 1100 px, stand the steps of the lesson with their
+  state, on a ground of their own that fills the rest of the window and stays while the text scrolls. The
+  credits are below them, and at the first step what one can do after the lesson is above. In the HTML all of it
+  comes after the text. Below 1100 px only the credits are left, at the end of the text: the header's menu and
+  the bottom bar have the steps.
 - **The thread** (`lesson/thread.tsx`) goes from a link in the text (`CodeLink`) to its code, which is marked.
   The mouse, the focus and a tap bring it, and the focus also says the line to a screen reader. Below 1100 px
   there is no line to draw, and a tap scrolls to the code. A list in which every point is about one short piece
@@ -889,9 +924,9 @@ travels; it fades in.
 `apps/web/src/home/` and `apps/web/src/course/`. Both use the whole window. What they have in common, such as
 the words for a state or a duration, is in `course/words.ts`.
 
-- **One answer for all of Home.** `Learning.home` reads three times, however many courses there are: all progress
-  of the learner, when they last saved code, and their code in one lesson. What the page says is worked out from that in
-  `packages/app/src/overview.ts`, which is pure.
+- **One answer for all of Home.** `Learning.home` reads four times, however many courses there are: all progress of
+  the learner, when they last saved code, which courses they have joined, and their code in one lesson. What the
+  page says is worked out from that in `packages/app/src/overview.ts`, which is pure.
 - **The card** shows the course worked on last. Saving code counts as work, and a finished course comes after the
   others. The step in it is the first one that is not done.
 - **The code in the card** is the learner's own, or what the exercise starts with. A step without code shows what
@@ -905,8 +940,34 @@ the words for a state or a duration, is in `course/words.ts`.
 - **A course of up to ten rows** is open and says what each lesson teaches. In a longer one the module to go on with
   is open, and a link to a module opens that one. From 1280 px the list of modules stays in view.
 - **A high window** gets higher rows, larger code and a higher card, so its lower part is not empty.
+- **"Start course"** joins the course and opens the first step that is not done, in one press. Somebody who has
+  joined has the way on in its place, and "Leave course" below it (`course/use-enrolment.ts`). Leaving asks first,
+  keeps code and progress, and "Start course" brings both back. The focus goes to the card then. The palette has
+  whichever of the two the page has. A lesson opens by its link without joining, and the first work saved there
+  joins ([ADR 0011](adr/0011-enrolment-is-stored-and-work-in-a-course-joins-it.md)).
 - **Who is signed out** sees the course without a state, and signing in leads back to it. The credits are
   below the lessons, and a link at the top of the page leads there.
+
+### The page of all courses
+
+`/courses`, in `apps/web/src/routes/courses/index.tsx`. Public; what the learner joined and did is only in their own
+answer.
+
+- **One read for all of it.** `Learning.courses` reads three times, however many courses there are, and works out the
+  states and the order in `packages/app/src/overview.ts`: joined and unfinished ones first, the last worked on at the
+  top, then those not joined, then the finished ones. For a visitor it reads nothing.
+- **A card** (`course/course-card.tsx`) has one main action and, as its title, a link to the course page that covers
+  the rest of it. It takes the room its list gives it, by a container query, so any page can use it. Its cloth has the
+  colour of the state, and the state is always an icon and a word too. The pattern (`course/ornament.tsx`) is cross
+  stitch worked out from the id of the course, so a course needs no picture and always has the same one.
+- **Up to six courses** fill the window at every width, and a high window makes them higher. From seven on there are
+  filters (`course/choice.ts`): the learner's own, each technology when there are several, and a text field. The page
+  has every course already, so a filter asks the server nothing. The address has the choice: going back undoes it, a
+  link can be sent, and it works as a form and links before any script has loaded.
+- **A left course with work in it** is "Not joined" and says how many steps are kept. Leaving is on the course page
+  alone.
+- **Starting** is one function (`course/start-course.ts`) for the card, the course page and the palette. The server
+  answers a join with the step to begin at, so a page that is out of date leads to the right one too.
 
 ### Account, settings and admin pages
 
@@ -915,6 +976,13 @@ the words for a state or a duration, is in `course/words.ts`.
 - **Settings and credits** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
   the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
   stays as wide as what one types into it, and the page is as wide as the window.
+- **Who has joined what** is on three admin pages: a column of the users with a page for each of them
+  (`/admin/users/<id>`), and `/admin/courses` ("Course progress") with a page for the learners of each
+  course. `Administration` reads for them through the port `LearnerReports`, whose every method is one
+  query or two, however many learners and courses there are, and counts in `packages/app/src/report.ts`
+  with the functions of the learner's own pages. The numbers are of the courses in the catalog. A course
+  somebody has left is not counted and is still shown, with the day they left. What the browser gets is
+  only what stands on the page: no step, so no code, answer or check result. The pages change nothing.
 - **The admin lists** (`admin/table.tsx`) are tables from 1024 px. Below that every row is a card with the names of the
   columns in it, so every action is in view and nothing scrolls sideways. It is one piece of HTML with table
   roles, so a screen reader hears a table at every size.
@@ -942,10 +1010,11 @@ refusal the focus is on the first field with a problem. We tried TanStack Form 1
 signing out, and what the open page can do.
 
 - **What it finds is data.** `getContents` gives the names of all lessons and steps of the learner's courses
-  to whoever may learn, without progress. It is asked once, when the palette first opens, and not at
-  all for somebody who is signed out. The names of the courses come with the visitor, for the header. The
+  to whoever may learn, without progress but with which courses are joined. It is asked when the palette first
+  opens, again after a course was joined or left, and not at all for somebody who is signed out. The
   admin pages are listed for admins only; the pages themselves check again.
 - **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step.
+- **"Start course"** is there for every course that is not joined, on every page, once something is typed.
 - **Nothing is listed until all of it is there**, so `Enter` never means something else a moment later. If
   the lessons do not load, the rest is listed and the palette says what is missing.
 - **It is loaded when it opens.** Every page has only the key, the dialog and a plain field, which has the
@@ -962,7 +1031,9 @@ keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.t
 editor against what is painted behind it: selection, matches, current line, errors.
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
 included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
-five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `accounts-pages.test.ts`,
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it for the page
+of all courses with one, three and thirty of them, and joins, goes on and filters by keyboard. `enrolment.test.ts`
+joins and leaves by keyboard. `accounts-pages.test.ts`,
 `settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
 and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
 parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
@@ -1001,7 +1072,7 @@ and read the code under the mark of a thread from what is drawn. `pnpm check:siz
 - CSRF: every non-GET needs `Sec-Fetch-Site: same-origin` (or, when absent, `Origin` equal to
   `PUBLIC_ORIGIN`) and the custom header from `packages/brand`. The client adds the header to
   every server-function call.
-- Public without sign-in: the course page, the credits page, `/licenses/*.txt`, and the ways in:
+- Public without sign-in: the page of all courses, the course page, the credits page, `/licenses/*.txt`, and the ways in:
   signing in, signing out, the setup, invite and reset pages, and `/api/oidc/callback`, where the
   identity provider sends a visitor back to. Everything else needs a session (or
   the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read as a
@@ -1029,7 +1100,8 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Admins work at `/admin`: users (disable, enable, change the role, a reset link, TOTP off), invites (make
+- Admins work at `/admin`: who has joined which course and how far they are (to read only, and every
+  account page says so), users (disable, enable, change the role, a reset link, TOTP off), invites (make
   one with a role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
   once. Their data and actions are in `apps/web/src/admin`, apart from the markup.
 - Disabling a user ends their sessions and deletes the unused links they made. No admin action may
@@ -1183,8 +1255,10 @@ SQLite under `DATA_DIR`, WAL, `foreign_keys=ON`, `STRICT` tables, epoch-millisec
 Migrations are numbered Effect programs run at boot in a transaction. They only add, so the previous
 version can use the schema of the next one ([the rule](OPERATIONS.md#migrations)). Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
 indexes that let expired sessions and links be deleted whenever a new one is made,
-`0003_single_sign_on.ts` the rule of one identity of each issuer for an account, and
-`0004_audit_filters.ts` the indexes behind the filters of the audit log.
+`0003_single_sign_on.ts` the rule of one identity of each issuer for an account,
+`0004_audit_filters.ts` the indexes behind the filters of the audit log, `0005_enrolments.ts` the table of
+enrolments, with everybody who had worked in a course, and `0006_enrolments_by_course.ts` the index behind the
+learners of one course.
 
 | Table | Key | Holds |
 | --- | --- | --- |
@@ -1192,6 +1266,7 @@ indexes that let expired sessions and links be deleted whenever a new one is mad
 | `identities` | (provider, subject) | linked OIDC identities |
 | `sessions` | token hash | user, method (`password` or `oidc`), created, expires |
 | `one_time_links` | token hash | purpose (`invite`, `reset`, `setup`), target user or role, creator, expiry, used |
+| `enrolments` | (user, course) | when the learner first joined, and when they left or null; kept after leaving |
 | `step_progress` | (user, course, step) | kind, kind-owned state JSON (16 KiB cap), first completed at, updated at |
 | `drafts` | (user, course, step) | the learner's files (256 KiB cap, more as JSON) |
 | `learner_settings` | user | Vim mode on or off; absent means defaults |
@@ -1200,7 +1275,7 @@ indexes that let expired sessions and links be deleted whenever a new one is mad
 | `compile_jobs` | id | user, cache key, artifact, purpose, step, outcome, cached, duration; no source; pruned after 90 days |
 | `audit_events` | id | auth and admin events: action, actor, subject, network prefix, detail without secrets; pruned after a year |
 
-Content is not in the database, so there are no foreign keys from progress to content.
+Content is not in the database, so there are no foreign keys from progress or enrolments to content.
 Roll-ups iterate the course index, never the rows, so orphaned rows cannot inflate totals.
 The artifact cache is a byte-bounded LRU on disk under `DATA_DIR/artifacts`; it is
 disposable and not backed up.

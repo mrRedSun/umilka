@@ -25,6 +25,16 @@ export const freePort = () =>
     })
   })
 
+/**
+ * What the browser says about a page change that lost only its fade. The next page came before the last one
+ * had faded in, or the browser's own drawing got no processor for 4 s: the update itself waits for nothing
+ * (slow-page-change.test.ts).
+ */
+const lostFades = [
+  "Transition was skipped. New ViewTransition started",
+  "Transition was aborted because of timeout in DOM update. DOM update timed out",
+]
+
 export interface Exchange {
   readonly url: string
   readonly status: number
@@ -147,8 +157,7 @@ export const useApp = ({
         if (["error", "warning"].includes(message.type())) complaints.push(message.text())
       })
       page.on("pageerror", ({ message }) => {
-        // How the browser says that the next page came before the last one had faded in. Nothing is lost.
-        if (message !== "Transition was skipped. New ViewTransition started") complaints.push(`uncaught: ${message}`)
+        if (!lostFades.includes(message)) complaints.push(`uncaught: ${message}`)
       })
       page.on("response", (response) => {
         const url = new URL(response.url())

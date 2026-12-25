@@ -65,9 +65,14 @@ function Settings() {
       intro={
         <>
           {account !== null && (
-            <p className="wrap-anywhere mt-2">
-              {account.displayName}, signed in as <strong>{account.username}</strong>.
-            </p>
+            <>
+              <p className="wrap-anywhere mt-2">
+                {account.displayName}, signed in as <strong>{account.username}</strong>.
+              </p>
+              <p className="mt-2 text-muted-foreground">
+                Admins can see which courses you have joined and how far you are in them.
+              </p>
+            </>
           )}
           {problem !== undefined && (
             <Notice tone="problem" className="mt-6 max-w-2xl">

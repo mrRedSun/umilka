@@ -39,7 +39,7 @@ const pages = [
 ] as const
 
 describe("with the keyboard alone", () => {
-  it.each(pages)("the header of $name leads home, to the course, the settings and the admin pages", async (from) => {
+  it.each(pages)("the header of $name leads home, to the courses, the settings and the admin pages", async (from) => {
     const { page } = await signedIn(from.path)
     const back = async () => {
       await page.goto(`${app.server().origin}${from.path}`)
@@ -62,9 +62,11 @@ describe("with the keyboard alone", () => {
     await heading(page, "Your courses")
 
     await back()
-    await tabTo(page, "Rust fundamentals")
+    // In a lesson the header has the name of its course.
+    const courses = from.name === "a lesson" ? "Rust fundamentals" : "Courses"
+    await tabTo(page, courses)
     await page.keyboard.press("Enter")
-    await heading(page, "Rust fundamentals")
+    await heading(page, courses)
 
     await back()
     await choose("Settings")
@@ -103,7 +105,7 @@ describe("who sees what", () => {
     await page.getByRole("menuitemradio", { name: "Dark" }).click()
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark")
     await page.keyboard.press("Escape")
-    expect(await header(page).getByRole("link").allInnerTexts()).toEqual(["", "Sign in"])
+    expect(await header(page).getByRole("link").allInnerTexts()).toEqual(["", "Courses", "Sign in"])
     await header(page).getByRole("link", { name: "Sign in" }).click()
     await heading(page, "Sign in")
   })
@@ -177,12 +179,12 @@ describe("every page has one header", () => {
     await page.goto(app.server().origin)
     await page.waitForLoadState("networkidle")
     await page.route("**/_serverFn/**", (route) => route.abort())
-    await header(page).getByRole("link", { name: "Rust fundamentals" }).click()
+    await header(page).getByRole("link", { name: "Courses" }).click()
     await heading(page, "This page did not load")
     expect(await header(page).count()).toBe(1)
     await page.unroute("**/_serverFn/**")
     await page.getByRole("button", { name: "Try again" }).click()
-    await heading(page, "Rust fundamentals")
+    await heading(page, "Courses")
     expect(await header(page).count()).toBe(1)
     complaints.splice(0)
   })
@@ -228,10 +230,10 @@ describe("changing the page", () => {
     async (reducedMotion) => {
       const { page } = await signedIn("/", "user", { reducedMotion })
       await watchTransitions(page)
-      await header(page).getByRole("link", { name: "Rust fundamentals" }).click()
+      await header(page).getByRole("link", { name: "Courses" }).click()
       // The link has the same words.
       await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("H1")
-      expect(await focused(page)).toBe("Rust fundamentals")
+      expect(await focused(page)).toBe("Courses")
       const { started, focusedWhileMoving, moves } = await seenBy(page)
       expect(started).toBe(1)
       expect(focusedWhileMoving).toBe(true)
