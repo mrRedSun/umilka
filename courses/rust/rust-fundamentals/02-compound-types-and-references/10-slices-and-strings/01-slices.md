@@ -28,5 +28,8 @@ of elements in `a`, as a `usize`.
 
 The type of `s`, `&[i32]`, no longer mentions a length, so one function can take slices of any size.
 Where a slice is expected, a reference to a whole array will do as well: `&a` means the same as
-`&a[..]` there. A slice cannot grow: it does not own the elements and does not know what lies beyond
+`&a[..]` there. What works on the array works on the slice too: `s.len()` is 2, `&s[1..]` is a slice
+of the slice, and `for n in s` goes through its elements, where each `n` is a reference, `&i32`.
+
+A slice cannot grow: it does not own the elements and does not know what lies beyond
 them. For a larger slice, go back to the array and slice it again.
