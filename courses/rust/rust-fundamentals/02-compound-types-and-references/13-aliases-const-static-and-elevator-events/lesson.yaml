@@ -30,7 +30,9 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [elevator-events]
-    changes: The expected output names the variants; added checks that compare debug output, and hints.
+    changes: >-
+      The task says what the starter has and that the names are fixed; the expected output names the
+      variants; added checks that compare debug output, and hints.
   - path: src/user-defined-types/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
