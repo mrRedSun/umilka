@@ -40,7 +40,7 @@ const Steps = ({ lesson: { page, statusOf }, current }: OpenLesson) => {
                   search={{ step: slot.view.id }}
                   {...(slot === current ? { "aria-current": "page" as const } : {})}
                 >
-                  <span className="min-w-[1.25em] text-muted-foreground">{index + 1}</span>
+                  <span className="text-muted-foreground">{index + 1}</span>
                   <span className="step-title">{slot.view.title}</span>
                   <span className="step-state">
                     <span className="text-muted-foreground">{kindWords[slot.view._tag]}</span>
