@@ -98,7 +98,7 @@ describe("the server does not start", () => {
 
   it("and never prints a secret when it refuses", async () => {
     const { stderr } = await start({ COMPILER_TOKEN: "a-short-secret", SECRET_KEY: "another-secret" })
-    expect(stderr).toContain("COMPILER_TOKEN must be at least 32 characters")
+    expect(stderr).toContain("COMPILER_TOKEN must be at least 33 characters")
     expect(stderr).not.toMatch(/a-short-secret|another-secret/)
   })
 })
