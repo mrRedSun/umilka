@@ -6,8 +6,8 @@ title: Strings
 
 Now the two string types in Rust make sense:
 
-- `&str` is a slice of UTF-8 encoded bytes, much like `&[u8]`.
-- `String` is an owned buffer of UTF-8 encoded bytes, much like `Vec<T>`, which comes later.
+- `&str` is a slice of text: a reference to text that is stored somewhere else.
+- `String` holds text of its own, so it can change and grow.
 
 ```rust,editable
 # // Copyright 2024 Google LLC
@@ -30,11 +30,13 @@ fn main() {
 ```
 
 A string literal such as `"World"` is a `&str` whose bytes are stored in the program itself.
-`String::from` makes a `String` from one, and `String::new()` makes an empty one; `push` and
-`push_str` add to it. `format!` makes a `String` too.
+`String::from` makes a `String` from one, and `String::new()` makes an empty one. In such a name, the
+type that the function belongs to stands before `::`. `format!` makes a `String` too. `push_str` adds
+text to the end of a `String`, and `push` adds one character.
 
 A `&str` can be borrowed from a `String` with `&`, and a range picks part of it. The range counts
-bytes, not characters, and a range that ends in the middle of a character panics.
+bytes, not characters. Rust stores text in a form called UTF-8, in which `a` takes one byte, `é` takes
+two and an emoji takes four. A range that ends in the middle of a character panics.
 
 :::details{summary="More to explore"}
 If you know C++, `&str` is like `std::string_view`, except that it always points at a valid
