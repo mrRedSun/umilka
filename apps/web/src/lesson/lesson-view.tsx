@@ -11,12 +11,16 @@ import { StepHost } from "../steps/index.tsx"
 import { foreseen, isDone, kindWords } from "../steps/types.ts"
 import { LessonEnd } from "./lesson-end.tsx"
 import { LessonPlace } from "./lesson-place.tsx"
+import { Objectives } from "./objectives.tsx"
 import type { OpenLesson } from "./open-lesson.tsx"
 import { progressOf, statusWords } from "./status.tsx"
 import { TechnologyProvider } from "./technology.tsx"
 import type { Lesson } from "./use-lesson.ts"
 
-/** The heading of what is open now: where a new step begins, for eyes, keyboards and screen readers alike. */
+/**
+ * The heading of what is open now: where a new step begins, for eyes, keyboards and screen readers alike. The
+ * code of an exercise takes over from it when it is there (lib/page-start.ts).
+ */
 const useTitle = (id: StepId | null) => {
   const title = useRef<HTMLHeadingElement>(null)
   const shown = useRef(id)
@@ -105,16 +109,7 @@ const StepView = ({
           This step has changed since you finished it. It still counts as done. Do it again if you like.
         </p>
       )}
-      {index === 0 && page.lesson.objectives.length > 0 && (
-        <section aria-labelledby="objectives" className="mt-6">
-          <h2 id="objectives">After this lesson you can</h2>
-          <ul className="mt-2 list-disc space-y-1.5 pl-5.5 text-muted-foreground">
-            {page.lesson.objectives.map((objective) => (
-              <li key={objective}>{objective}</li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {index === 0 && <Objectives of={page.lesson} className="mt-6" />}
     </header>
   )
 

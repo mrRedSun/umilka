@@ -1,5 +1,5 @@
 /**
- * Learning service: courses, lessons, evidence and drafts. `record` is the step-kind extension
+ * Learning service: courses, enrolments, lessons, evidence and drafts. `record` is the step-kind extension
  * point seen from the server: it knows no kind, except that a check run also leaves an attempt.
  */
 
@@ -182,6 +182,7 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
             const index = yield* courseIndex(id)
             const { course } = index
             const tally = a === null ? null : yield* tallyFor(a, index)
+            const joinedAt = a === null ? null : ((yield* store.enrolments(a.userId)).get(id) ?? null)
             const overview: CourseOverview = {
               id: course.id,
               title: course.title,
@@ -192,16 +193,24 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
               }),
               summary: course.summary,
               attribution: course.attribution === null ? null : sourceCredit(course.attribution),
-              progress: tally === null ? null : { tally: tally.course, resume: resumeOf({ index, tally }) },
+              progress: tally === null ? null : { joinedAt, tally: tally.course, resume: resumeOf({ index, tally }) },
               modules: modulesOf(index, tally),
             }
             return overview
           }),
 
+        join: (a, id) => Effect.andThen(courseIndex(id), store.join(a.userId, id)),
+
+        leave: (a, id) => store.leave(a.userId, id),
+
         home: (a) =>
           Effect.gen(function* () {
-            const [records, draftTimes] = yield* Effect.all([store.allRecords(a.userId), store.draftTimes(a.userId)])
-            const courses = byLastWork(catalog.values(), records, draftTimes)
+            const [records, draftTimes, enrolments] = yield* Effect.all([
+              store.allRecords(a.userId),
+              store.draftTimes(a.userId),
+              store.enrolments(a.userId),
+            ])
+            const courses = byLastWork(catalog.values(), records, draftTimes, enrolments)
             const [first] = courses
             if (first === undefined) return { courses: [], modules: [], code: null, upNext: [] }
             const { index, tally } = first

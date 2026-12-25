@@ -1,5 +1,5 @@
 ---
-title: main prints the two picks
+title: main prints both queues
 visibility: visible
 ---
-222 R
+(2, 3, 1) ('b', 'c', 'a')

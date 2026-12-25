@@ -13,7 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 // Modified from Comprehensive Rust (src/tuples-and-arrays/exercise.rs): the clippy attribute, the
-// mdbook ANCHOR markers and the test are removed.
+// mdbook ANCHOR markers and the test are removed; the comment about rustfmt became one about the row.
 
 fn transpose(matrix: [[i32; 3]; 3]) -> [[i32; 3]; 3] {
     let mut result = [[0; 3]; 3];
@@ -27,7 +27,7 @@ fn transpose(matrix: [[i32; 3]; 3]) -> [[i32; 3]; 3] {
 
 fn main() {
     let matrix = [
-        [101, 102, 103], // <-- the comment makes rustfmt add a newline
+        [101, 102, 103], // the first row
         [201, 202, 203],
         [301, 302, 303],
     ];

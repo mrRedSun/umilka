@@ -18,8 +18,8 @@ fn main() {
 }
 ```
 
-Each parameter is followed by its type, the reverse of some languages, and `->` gives the return
-type.
+This function calls itself to find the largest number that divides both `a` and `b`. Each parameter is
+followed by its type, and `->` gives the return type.
 
 The last expression in a function body becomes its return value: leave out the `;` after it.
 `return` is for returning early. The earlier lessons used `return` at the end too, which works,
@@ -27,6 +27,24 @@ but the bare value is the usual style. Try rewriting `gcd` with `return` to see 
 
 A function with no return type returns the unit type, `()`. `main` is one.
 
-Rust has no overloading: each function has one implementation, with a fixed number of parameters
-of fixed types, and no default arguments. Macros can take a varying number of arguments, and
-parameter types can be generic, which a later module covers.
+A parameter is a variable of the function. Like any other, it can change only when it is `mut`:
+
+```rust,editable
+# // Original to this course.
+fn count_down(mut from: u32) {
+    while from > 0 {
+        println!("{from}");
+        from -= 1;
+    }
+}
+
+fn main() {
+    let start = 3;
+    count_down(start);
+    println!("start is still {start}");
+}
+```
+
+The call copies the number, so the function changes its own copy, and `start` stays as it was.
+
+There is only one function of each name, and a call has to give a value for every parameter.

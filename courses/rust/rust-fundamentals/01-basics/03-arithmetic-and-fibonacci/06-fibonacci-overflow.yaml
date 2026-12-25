@@ -25,20 +25,20 @@ questions:
       The result is too large for its type, so the type has to be wider. The panic is there to tell
       you: a wrapped number looks like any other result, and nobody would notice that it is wrong.
       `u32` has a limit as well, so choose a type by the largest value you expect.
-  - id: literal-too-large
+  - id: too-large-on-the-way
     type: does-it-compile
-    prompt: The largest `u8` is 255. Does this program compile?
+    prompt: The largest `u8` is 255, and half of 300 is 150. Does this program compile?
     code: |
       # // Original to this course.
       fn main() {
-          let x: u8 = 256;
-          println!("{x}");
+          let half: u8 = 300 / 2;
+          println!("{half}");
       }
     answer: false
     explanation: |
-      `256` does not fit in a `u8` (0 to 255). The compiler rejects an out-of-range literal
-      outright, through the deny-by-default `overflowing_literals` lint. Overflow you can see
-      at compile time is a compile error; overflow at run time is a panic.
+      `half` is a `u8`, and Rust converts no number by itself, so the numbers it is worked out from are
+      `u8`s too. `300` is not one. That the result would fit does not help. With `let half: u16`, all of
+      them fit.
   - id: inferred-from-call
     type: predict-output
     prompt: The largest `i32` is 2,147,483,647. What does this program print?

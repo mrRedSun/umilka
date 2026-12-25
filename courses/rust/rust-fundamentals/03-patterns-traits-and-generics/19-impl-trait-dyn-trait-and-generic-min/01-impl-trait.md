@@ -31,10 +31,14 @@ fn main() {
 }
 ```
 
+`Into<i32>` is the trait of the types that can be turned into an `i32`, and `x.into()` does it. The
+comment above the function shows the longer way to write the same.
+
 In a parameter, `impl Trait` is a generic parameter with a bound that has no name: the caller
 chooses the type. In the return type, it means "one particular type that implements the trait,
 which I will not name": the function chooses the type, and the caller knows only the trait. That
-is handy for types whose names are long or cannot be written at all, and keeps them out of a
-public API.
+is handy for types whose names are long or cannot be written at all.
 
 What is the type of `debuggable`? Write `let debuggable: () = pair_of(27);` and read the error.
+It speaks of an _opaque type_: the compiler knows which type it is, but tells you no more than
+`pair_of` promises, which is `impl Debug`.

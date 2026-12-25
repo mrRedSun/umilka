@@ -2,38 +2,42 @@ id: deriving-quiz
 kind: quiz
 title: Deriving
 questions:
-  - id: default-debug
+  - id: default-inside-default
     type: predict-output
     prompt: What does this program print?
     code: |
-      # // Copyright 2023 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/methods-and-traits/deriving.md): only the default
-      # // player, printed.
-      #[derive(Debug, Clone, Default)]
-      struct Player {
-          name: String,
-          strength: u8,
-          hit_points: u8,
+      # // Original to this course.
+      #[derive(Debug, Default)]
+      struct Position {
+          x: i32,
+          y: i32,
+      }
+
+      #[derive(Debug, Default)]
+      struct Robot {
+          at: Position,
+          steps: u32,
       }
 
       fn main() {
-          let p1 = Player::default();
-          println!("{p1:?}");
+          let mut robot = Robot::default();
+          robot.at.x += 3;
+          println!("{:?} {}", robot.at, robot.steps);
       }
     options:
       - id: a
-        text: "Player"
-        feedback: The derived `Debug` prints every field, with its name.
+        text: "It does not compile: nothing says where the robot begins"
+        feedback: "`Robot::default()` needs a value for `at`. Which trait does `Position` derive?"
       - id: b
-        text: 'Player { name: "", strength: 0, hit_points: 0 }'
+        text: "Position { x: 3, y: 0 } 0"
       - id: c
-        text: 'Player { name: None, strength: 0, hit_points: 0 }'
-        feedback: The default `String` is an empty string, not `None`.
+        text: "Position { x: 3 } 0"
+        feedback: The derived `Debug` prints every field, changed or not.
     answer: b
     explanation: |
-      `Default` gives each field its own default: an empty `String` and 0 for the numbers. The
-      derived `Debug` prints the struct's name and every field, with strings in quotes.
+      `Robot::default()` asks each field for its own default. `Position` derives `Default` too, so `at`
+      begins as `x: 0, y: 0`, and then `x` becomes 3. The derived `Debug` writes the struct's name and all
+      its fields.
   - id: field-without-trait
     type: does-it-compile
     prompt: Does this program compile?

@@ -34,8 +34,8 @@ describe("an explainer", () => {
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
     expect(new URL(page.url()).search).toBe("?step=two-lines")
     await page.getByText("5 left").waitFor()
-    // The keyboard follows: the new step's heading has the focus.
-    expect(await page.evaluate(() => document.activeElement?.textContent)).toBe("Print two lines")
+    // The keyboard follows, into the code.
+    await expect.poll(() => exercise(page).editor.evaluate((editor) => editor === document.activeElement)).toBe(true)
   })
 })
 
@@ -47,9 +47,9 @@ describe("text with links to its code, and with a task", () => {
       "Functions are introduced with fn.",
       "The main function is the entry point of the program.",
       "Blocks are delimited by curly braces like in C and C++.",
-      "Statements end with ;.",
-      "println is a macro, indicated by the ! in the invocation.",
-      "Rust strings are UTF-8 encoded and can contain any Unicode character.",
+      "Statements end with ;, and run one after the other.",
+      "println is a macro, as the ! says. Each call prints a line of its own.",
+      "Text in double quotes is called a string. It can contain any character.",
     ])
     expect(await list.locator("code").allInnerTexts()).toEqual(["fn", "main", ";", "println", "!"])
     expect(await page.locator(".prose a:not(.code-link)").count()).toBe(0)
@@ -63,7 +63,7 @@ describe("text with links to its code, and with a task", () => {
     const { page } = await app.visit(step("arithmetic", "fibonacci"))
     const instructions = page.getByRole("region", { name: "Instructions" })
     expect(await instructions.locator(".prose").first().innerText()).toMatch(
-      /^The Fibonacci sequence begins with \[0, 1\]\.[^#]+previous two\.$/,
+      /^The Fibonacci sequence begins with \[0, 1\]\.[^#]+without another call\.$/,
     )
     expect(await instructions.getByRole("region", { name: "Task" }).innerText()).toMatch(
       /^Task\s+Write a function fib\(n\)/,

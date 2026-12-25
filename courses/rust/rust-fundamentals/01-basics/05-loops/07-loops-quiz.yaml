@@ -2,29 +2,34 @@ id: loops-quiz
 kind: quiz
 title: Loops
 questions:
-  - id: half-open-range
-    type: predict-output
-    prompt: What does this program print?
-    code: |
+  - id: one-month-short
+    type: single-choice
+    prompt: |
+      The rent is 100 a month. This loop should add up the rent of a year, which is 1,200, but `total` is
+      1,100 at the end:
+
+      ```rust,ignore
       # // Original to this course.
-      fn main() {
-          let mut total = 0;
-          for x in 1..5 {
-              total += x;
-          }
-          println!("{total}");
+      let mut total = 0;
+      for month in 1..12 {
+          total += 100;
       }
+      ```
+
+      Which range makes it right?
     options:
       - id: a
-        text: "15"
-        feedback: "`1..5` stops before 5. `1..=5` would include it."
+        text: "`1..=12`"
       - id: b
-        text: "10"
+        text: "`0..=12`"
+        feedback: Both ends are in this range. How many rounds are there from 0 to 12?
       - id: c
-        text: "14"
-        feedback: The range starts at 1 and includes it.
-    answer: b
-    explanation: "`1..5` is 1, 2, 3 and 4, which add up to 10."
+        text: "`0..11`"
+        feedback: This starts one month earlier, and stops one month earlier too.
+    answer: a
+    explanation: |
+      `1..12` stops before 12, so the loop runs 11 times. `1..=12` includes its end, and `1..13` or
+      `0..12` would also give 12 rounds.
   - id: while-with-value
     type: does-it-compile
     prompt: Does this program compile?
@@ -41,37 +46,41 @@ questions:
                   break i;
               }
           };
-          println!("{found:?}");
+          dbg!(found);
       }
     answer: false
     explanation: |
       Only `loop` can `break` with a value. A `while` loop can also end because its condition
       fails, and then there would be no value, so the compiler refuses `break i` here.
-  - id: break-value
+  - id: break-in-inner-loop
     type: predict-output
     prompt: What does this program print?
+    codeTitle: Counting seats
     code: |
       # // Original to this course.
       fn main() {
-          let mut i = 1;
-          let n = loop {
-              i *= 3;
-              if i > 20 {
-                  break i - 1;
+          let mut count = 0;
+          for row in 1..=3 {
+              for seat in 1..=4 {
+                  if seat == row {
+                      break;
+                  }
+                  count += 1;
               }
-          };
-          println!("{n}");
+          }
+          println!("{count}");
       }
     options:
       - id: a
-        text: "26"
+        text: "0"
+        feedback: The `break` runs in row 1 already. Which of the two loops does it leave?
       - id: b
-        text: "27"
-        feedback: The loop's value is what comes after `break`, worked out at that moment.
+        text: "9"
+        feedback: That would be right for `continue`, which leaves out one seat and goes on with the next.
       - id: c
-        text: "8"
-        feedback: The `if` is checked after `i *= 3`, so the loop goes on past 9.
-    answer: a
+        text: "3"
+    answer: c
     explanation: |
-      `i` becomes 3, 9 and then 27, the first value past 20. `break i - 1` leaves the loop with 26,
-      and that is the value of the whole `loop`, which `n` takes.
+      Without a label, `break` leaves only the loop it stands in. So the inner loop counts 0 seats in
+      row 1, 1 in row 2 and 2 in row 3, and the outer loop goes on each time. To leave both loops, the
+      outer one needs a label.

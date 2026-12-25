@@ -11,20 +11,26 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [arithmetic]
-    changes: The overflow suggestion from the instructor notes became a second, runnable example.
+    changes: >-
+      The overflow suggestion from the instructor notes became a second, runnable example; terms put
+      in plain words; added the parts of a function, `{}`, the largest values of three types, and
+      a literal that is too large.
   - path: src/types-and-values/inference.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [type-inference, one-type-per-variable, fibonacci-overflow]
     changes: >-
-      The compile_fail example moved from the instructor notes into the step; passing one
+      The compile_fail example moved from the instructor notes into the step, with a sentence on
+      `assert_eq!`; terms put in plain words; passing one
       variable to both functions became an exercise; a call that decides the type of a
       variable became a quiz question.
   - path: src/types-and-values/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [fibonacci]
-    changes: Added checks and hints; the panic question was left out.
+    changes: >-
+      Added checks, hints, and an introduction to `if`, `todo!` and recursion with an example of its
+      own; the panic question was left out.
   - path: src/types-and-values/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0

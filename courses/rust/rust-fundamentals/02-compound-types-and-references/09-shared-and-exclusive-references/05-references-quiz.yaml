@@ -2,26 +2,25 @@ id: references-quiz
 kind: quiz
 title: References
 questions:
-  - id: used-while-borrowed
+  - id: one-after-the-other
     type: does-it-compile
-    prompt: Does this program compile?
+    prompt: "`bonus` and `penalty` are both exclusive references to `lives`. Does this program compile?"
     code: |
-      # // Copyright 2023 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/references/exclusive.md): `point` is printed while
-      # // `x_coord` is still in use, as the instructor notes suggest trying.
+      # // Original to this course.
       fn main() {
-          let mut point = (1, 2);
-          let x_coord = &mut point.0;
-          println!("point: {point:?}");
-          *x_coord = 20;
+          let mut lives = 3;
+          let bonus = &mut lives;
+          *bonus += 1;
+          let penalty = &mut lives;
+          *penalty -= 2;
+          println!("{lives}");
       }
-    answer: false
+    answer: true
     explanation: |
-      `x_coord` is used after the `println!`, so the exclusive borrow is still alive when
-      `point` is printed. Nothing else may use `point` while it is, so the compiler refuses.
-      Move the `println!` after the assignment and it compiles.
-  - id: two-increments
+      `bonus` is used for the last time before `penalty` is made, so the two are never in use at the same
+      time. By the last line neither is, and `lives` can be printed. If `*bonus += 1;` stood below the
+      `let penalty` line, the compiler would refuse.
+  - id: double-the-copy
     type: predict-output
     prompt: What does this program print?
     code: |
@@ -31,35 +30,50 @@ questions:
       }
 
       fn main() {
-          let mut n = 3;
-          double(&mut n);
-          double(&mut n);
-          println!("{n}");
+          let first = 3;
+          let mut second = first;
+          double(&mut second);
+          println!("{first} {second}");
       }
     options:
       - id: a
-        text: "6"
-        feedback: Both calls change `n` itself, so the second one doubles 6.
+        text: "6 6"
+        feedback: Is `second` a reference to `first`? Look for a `&` in its line.
       - id: b
-        text: "12"
+        text: "3 6"
       - id: c
-        text: "3"
-        feedback: "`double` gets an exclusive reference to `n`, so it changes `n`, not a copy."
+        text: "3 3"
+        feedback: "`double` is given a reference. Whose value does it change?"
     answer: b
-    explanation: "Each call doubles `n` through the reference: 3, then 6, then 12."
-  - id: where-mut-goes
-    type: single-choice
-    prompt: "What can you do with `x` after `let mut x: &i32 = &a;`?"
+    explanation: |
+      `let mut second = first;` copies the number, so there are two variables with a 3 each. `double`
+      changes the one that its reference refers to, which is `second`.
+  - id: follow-the-largest
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let a = 3;
+          let b = 8;
+          let mut largest = &a;
+          if b > *largest {
+              largest = &b;
+          }
+          println!("{a} {b} {largest}");
+      }
     options:
       - id: a
-        text: Change `a` through `x`
-        feedback: "`&i32` is a shared reference, so it only reads. That would need `&mut i32`."
+        text: "8 8 8"
+        feedback: >-
+          That would take `*largest = b`, which writes to `a`. What does the line without the `*`
+          change?
       - id: b
-        text: Both
-        feedback: The `mut` belongs to the variable `x`, not to the reference.
+        text: "3 8 3"
+        feedback: 8 is more than 3, so the block of the `if` runs.
       - id: c
-        text: Point `x` at another `i32`
+        text: "3 8 8"
     answer: c
     explanation: |
-      `let mut x: &i32` makes the variable `x` mutable, so `x = &b;` is allowed. The reference is
-      still shared and read-only. To change `a` through it, write `let x: &mut i32 = &mut a;`.
+      `largest = &b` points `largest` at `b`, and `a` stays 3. The `mut` in `let mut largest` allows just
+      that: the variable may refer to something else, while the reference itself is shared and only reads.

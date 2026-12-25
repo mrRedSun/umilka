@@ -10,14 +10,16 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [functions]
-    changes: Instructor notes became prose, with a pointer back to the `return` of earlier lessons.
+    changes: >-
+      Instructor notes became prose, with a pointer back to the `return` of earlier lessons; the note on
+      overloading was shortened; added a parameter that is `mut`, with an example.
   - path: src/control-flow-basics/macros.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [macros, fizzbuzz]
     changes: >-
-      Added where `dbg!` output shows here; the `fizzbuzz` left as `todo!()` became an exercise
-      that returns a `String`.
+      Added where `dbg!` output shows here, and what the standard library and a `String` are; the
+      `fizzbuzz` left as `todo!()` became an exercise that returns a `String`.
   - path: src/control-flow-basics/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0

@@ -140,7 +140,7 @@ export const stepsOf = (catalog: string, courseId: string): ReadonlyArray<string
     ({ lessons }) => lessons.flatMap(({ steps }) => steps.map(({ id }) => id)),
   )
 
-/** The one learner there is has done the first `count` steps of a course. They have to have been here once. */
+/** The one learner there is has joined a course and done its first `count` steps. They have to have been here once. */
 export const finishSteps = (app: TestApp, catalog: string, courseId: string, count = Number.POSITIVE_INFINITY) =>
   withDatabase(app, (database) => {
     const add = database.prepare(
@@ -150,5 +150,11 @@ export const finishSteps = (app: TestApp, catalog: string, courseId: string, cou
     const { course } = Schema.decodeUnknownSync(Bundle)(readFileSync(join(catalog, `${courseId}.json`), "utf8"))
     const steps = course.modules.flatMap(({ lessons }) => lessons.flatMap(({ steps }) => steps))
     const now = Date.now()
+    database
+      .prepare(
+        `INSERT INTO enrolments (user_id, course_id, joined_at) SELECT id, ?, ? FROM users WHERE true
+         ON CONFLICT DO UPDATE SET left_at = NULL`,
+      )
+      .run(courseId, now)
     for (const { id, _tag } of steps.slice(0, count)) add.run(courseId, id, _tag, now, now)
   })

@@ -84,13 +84,29 @@ export const GetContents = contract({
   errors: Forbidden,
 })
 
-/** The course page. Holds progress only for a learner. */
+/** The course page. Holds enrolment and progress only for a learner. */
 export const GetCourse = contract({
   name: "GetCourse",
   capability: "public",
   input: Schema.Struct({ courseId: CourseId }),
   success: CourseOverview,
   errors: NotFound,
+})
+
+export const JoinCourse = contract({
+  name: "JoinCourse",
+  capability: "learn",
+  input: Schema.Struct({ courseId: CourseId }),
+  success: Schema.Null,
+  errors: Schema.Union([NotFound, Forbidden]),
+})
+
+export const LeaveCourse = contract({
+  name: "LeaveCourse",
+  capability: "learn",
+  input: Schema.Struct({ courseId: CourseId }),
+  success: Schema.Null,
+  errors: Forbidden,
 })
 
 /** Somebody else's work that we distribute. `url` is where its licence text is. */

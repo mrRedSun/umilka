@@ -10,22 +10,29 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [aliases-and-const]
-    changes: Merged with `const` into one step; a hidden empty `main` lets the example run.
+    changes: >-
+      Merged with `const` into one step; added a sentence on the long type and on `use`; a hidden
+      empty `main` lets the example run.
   - path: src/user-defined-types/const.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
     steps: [aliases-and-const]
-    changes: Merged with type aliases into one step; added a sentence on reading the example.
+    changes: >-
+      Merged with type aliases into one step, in plain words; added a sentence on reading the
+      example.
   - path: src/user-defined-types/static.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
     steps: [static]
-    changes: Instructor notes became prose; added why a plain `static` cannot change.
+    changes: >-
+      Rewritten in plain words, with the instructor notes; added why a plain `static` cannot change.
   - path: src/user-defined-types/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [elevator-events]
-    changes: The expected output names the variants; added checks that compare debug output, and hints.
+    changes: >-
+      The task says what the starter has and that the names are fixed; the expected output names the
+      variants; added checks that compare debug output, and hints.
   - path: src/user-defined-types/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
