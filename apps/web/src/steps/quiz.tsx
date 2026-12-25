@@ -213,7 +213,8 @@ const QuestionView = ({
         </>
       }
     >
-      <div className="answers">
+      {/* It scrolls, and what is in it can be focused: -1 keeps Firefox from giving it a Tab stop of its own. */}
+      <div className="answers outline-none" tabIndex={-1}>
         <form onSubmit={submit} noValidate>
           <h2 id={`${id}how`}>{several ? "Choose every answer that is right" : "Choose one answer"}</h2>
           <fieldset

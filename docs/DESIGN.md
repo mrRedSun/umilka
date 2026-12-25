@@ -523,6 +523,8 @@ interface is held to it:
 - When something opens, closes or goes away, the focus is where the work goes on. It is never taken from a place
   the learner has gone to.
 - A new key takes nothing from Vim, the browser or a screen reader. "Keys that meet" has the ones that are taken.
+- A column that scrolls and has things to focus in it takes `tabindex="-1"`. Firefox would otherwise make the
+  column a Tab stop of its own, where the arrow keys scroll it instead of choosing an answer.
 - A test does it with real keys.
 
 What is still missing is in [#110](https://github.com/mrRedSun/umilka/issues/110).

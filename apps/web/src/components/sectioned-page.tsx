@@ -44,7 +44,9 @@ const Contents = ({ sections }: { readonly sections: ReadonlyArray<PageSection> 
   return (
     <nav
       aria-label="On this page"
-      className="sticky top-6 -ml-3 max-h-[calc(100dvh-3rem)] self-start overflow-y-auto max-xl:hidden"
+      // No Tab stop of its own when it scrolls, which Firefox would give it: its links are the stops.
+      tabIndex={-1}
+      className="sticky top-6 -ml-3 max-h-[calc(100dvh-3rem)] self-start overflow-y-auto outline-none max-xl:hidden"
     >
       <ul>
         {sections.map(({ id, title }) => (

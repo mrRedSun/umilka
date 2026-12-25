@@ -45,7 +45,9 @@ export const CourseContents = ({
     <div className="mt-11 grid gap-x-14 xl:grid-cols-[15rem_minmax(0,1fr)] 2xl:grid-cols-[17rem_minmax(0,1fr)]">
       <nav
         aria-labelledby="modules"
-        className="sticky top-6 max-h-[calc(100dvh-3rem)] -ml-3 self-start overflow-y-auto max-xl:hidden"
+        // No Tab stop of its own when it scrolls, which Firefox would give it: its links are the stops.
+        tabIndex={-1}
+        className="sticky top-6 max-h-[calc(100dvh-3rem)] -ml-3 self-start overflow-y-auto outline-none max-xl:hidden"
       >
         <h2 id="modules" className="mb-2 flex min-h-9 items-center pl-3">
           Modules
