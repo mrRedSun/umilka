@@ -128,7 +128,7 @@ id: rust-fundamentals
 technology: rust
 title: Rust fundamentals
 version: 0.1.0            # SemVer, see "Versions and progress"
-summary: summary.md       # Markdown file next to course.yaml
+summary: summary.md       # Markdown file next to course.yaml. Its first paragraph is also on the course's card.
 attribution:              # required when any lesson has adaptedFrom
   source:
     title: Comprehensive Rust

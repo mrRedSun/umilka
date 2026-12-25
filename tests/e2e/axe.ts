@@ -2,7 +2,8 @@
 import AxeBuilder from "@axe-core/playwright"
 import type { Page } from "playwright"
 
-const problems = async (page: Page) => {
+/** As the page is now. */
+export const problems = async (page: Page): Promise<ReadonlyArray<string>> => {
   const { violations } = await new AxeBuilder({ page })
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"])
     .analyze()

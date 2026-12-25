@@ -833,8 +833,8 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 - **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
   changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
   menu. In a lesson that is the course and the lesson's name, which opens the menu of its steps, elsewhere
-  Home and up to three courses. On a phone it is a line of its own that wraps: nothing in the header is ever
-  cut off, so the button says "Account" and the menu has the name.
+  Home and Courses. Who is signed out has Courses alone. On a phone it is a line of its own that wraps: nothing
+  in the header is ever cut off, so the button says "Account" and the menu has the name.
 - **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
   takes no clicks, and the new page has the focus on its heading before it has finished fading
   (`lib/page-start.ts`). An exercise goes on from there into its code, see "The lesson". There is none between the steps of a lesson: the learner is at work there, and an
@@ -950,6 +950,27 @@ the words for a state or a duration, is in `course/words.ts`.
 - **Who is signed out** sees the course without a state, and signing in leads back to it. The credits are
   below the lessons, and a link at the top of the page leads there.
 
+### The page of all courses
+
+`/courses`, in `apps/web/src/routes/courses/index.tsx`. Public; what the learner joined and did is only in their own
+answer.
+
+- **One read for all of it.** `Learning.courses` reads three times, however many courses there are, and works out the
+  states and the order in `packages/app/src/overview.ts`: joined and unfinished ones first, the last worked on at the
+  top, then those not joined, then the finished ones. For a visitor it reads nothing.
+- **A card** (`course/course-card.tsx`) has one main action and, as its title, a link to the course page that covers
+  the rest of it. It takes the room its list gives it, by a container query, so any page can use it. Its cloth has the
+  colour of the state, and the state is always an icon and a word too. The pattern (`course/ornament.tsx`) is cross
+  stitch worked out from the id of the course, so a course needs no picture and always has the same one.
+- **Up to six courses** fill the window at every width, and a high window makes them higher. From seven on there are
+  filters (`course/choice.ts`): the learner's own, each technology when there are several, and a text field. The page
+  has every course already, so a filter asks the server nothing. The address has the choice: going back undoes it, a
+  link can be sent, and it works as a form and links before any script has loaded.
+- **A left course with work in it** is "Not joined" and says how many steps are kept. Leaving is on the course page
+  alone.
+- **Starting** is one function (`course/start-course.ts`) for the card, the course page and the palette. The server
+  answers a join with the step to begin at, so a page that is out of date leads to the right one too.
+
 ### Account, settings and admin pages
 
 - **Sign-in, invites, setup and resets** share `account/entrance.tsx`: the form on the left, and what umilka is on
@@ -991,10 +1012,11 @@ refusal the focus is on the first field with a problem. We tried TanStack Form 1
 signing out, and what the open page can do.
 
 - **What it finds is data.** `getContents` gives the names of all lessons and steps of the learner's courses
-  to whoever may learn, without progress. It is asked once, when the palette first opens, and not at
-  all for somebody who is signed out. The names of the courses come with the visitor, for the header. The
+  to whoever may learn, without progress but with which courses are joined. It is asked when the palette first
+  opens, again after a course was joined or left, and not at all for somebody who is signed out. The
   admin pages are listed for admins only; the pages themselves check again.
 - **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step.
+- **"Start course"** is there for every course that is not joined, on every page, once something is typed.
 - **Nothing is listed until all of it is there**, so `Enter` never means something else a moment later. If
   the lessons do not load, the rest is listed and the palette says what is missing.
 - **It is loaded when it opens.** Every page has only the key, the dialog and a plain field, which has the
@@ -1011,8 +1033,9 @@ keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.t
 editor against what is painted behind it: selection, matches, current line, errors.
 `tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
 included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
-five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `enrolment.test.ts` joins and leaves
-by keyboard. `accounts-pages.test.ts`,
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it for the page
+of all courses with one, three and thirty of them, and joins, goes on and filters by keyboard. `enrolment.test.ts`
+joins and leaves by keyboard. `accounts-pages.test.ts`,
 `settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
 and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
 parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
@@ -1051,7 +1074,7 @@ and read the code under the mark of a thread from what is drawn. `pnpm check:siz
 - CSRF: every non-GET needs `Sec-Fetch-Site: same-origin` (or, when absent, `Origin` equal to
   `PUBLIC_ORIGIN`) and the custom header from `packages/brand`. The client adds the header to
   every server-function call.
-- Public without sign-in: the course page, the credits page, `/licenses/*.txt`, and the ways in:
+- Public without sign-in: the page of all courses, the course page, the credits page, `/licenses/*.txt`, and the ways in:
   signing in, signing out, the setup, invite and reset pages, and `/api/oidc/callback`, where the
   identity provider sends a visitor back to. Everything else needs a session (or
   the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read as a

@@ -23,6 +23,7 @@ describe("contracts", () => {
     expect(open.sort()).toEqual(
       [
         "GetCourse",
+        "GetCourses",
         "GetCredits",
         "GetVisitor",
         "SignIn",

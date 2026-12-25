@@ -100,6 +100,7 @@
   --muted-foreground: var(--current-foreground);
   --input: var(--current-foreground);
   --ring: var(--current-foreground);
+  --thread: light-dark(#1a1740, #ffc83a);
   background: var(--current);
   color: var(--current-foreground);
 }
@@ -110,6 +111,7 @@
   --ring: var(--done-foreground);
   --done-mark: var(--done-foreground);
   --destructive: var(--done-foreground);
+  --thread: var(--stitch-done);
   background: var(--done);
   color: var(--done-foreground);
 }

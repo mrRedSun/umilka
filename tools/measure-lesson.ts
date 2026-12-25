@@ -35,8 +35,14 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  *
  * "styles" raised for what admins see of who has joined what (issue #120): progress in the admin lists and
  * their navigation on a phone, under 0.1 kB, where 12 bytes were left.
+ *
+ * "styles", "total" and "lesson" raised for the page of all courses (issue #118): the card with its cloth, narrow and
+ * wide, and a list that fills every window, 0.55 kB of styles after a look for rules that nothing uses any
+ * more, which found none. The page, its patterns and "Start course" in the palette are 6.1 kB of scripts,
+ * 0.9 kB of them in a lesson. By little more than is needed: the keys to the next step (issue #112) and the
+ * admin pages (issue #120) had taken most of what was left.
  */
-const budgets = { total: 582_000, lesson: 296_000, styles: 15_700, fonts: 88_000 }
+const budgets = { total: 588_000, lesson: 297_000, styles: 16_200, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

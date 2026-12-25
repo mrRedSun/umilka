@@ -3,6 +3,7 @@
  * the key that opens it, the dialog, and a field that takes what is typed at once. What finds and lists
  * is loaded when somebody opens it (finder.tsx).
  */
+import { useParams } from "@tanstack/react-router"
 import {
   type ComponentType,
   createContext,
@@ -23,6 +24,7 @@ import type { Entry } from "./entries.ts"
 import { Field, fieldClass, Row } from "./field.tsx"
 import type { FinderProps } from "./finder.tsx"
 import { rememberFocus } from "./focus.ts"
+import { forgetUnlessJoined } from "./kept.ts"
 import { pageActions } from "./page-actions.ts"
 
 /** There Enter with a modifier is the browser's: it opens the link elsewhere, or saves what is behind it. */
@@ -49,6 +51,11 @@ export const PaletteProvider = ({ children }: { readonly children: ReactNode }) 
   /** Counted, so that one opened again while it still fades out begins anew. */
   const [opening, setOpening] = useState(0)
   const backToAsker = useRef(() => {})
+  const { courseId, lessonId } = useParams({ strict: false })
+  useEffect(
+    () => (courseId === undefined || lessonId === undefined ? undefined : () => forgetUnlessJoined(courseId)),
+    [courseId, lessonId],
+  )
 
   const [palette] = useState(() => ({
     show: () => {
