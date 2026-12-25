@@ -19,7 +19,7 @@ adaptedFrom:
     steps: [geometry]
     changes: >-
       Added checks that compare with a tolerance, hints, and an example of a loop over an exclusive
-      reference.
+      reference; the task refers to `main` for the parameters.
   - path: src/references/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
