@@ -488,21 +488,16 @@ describe("keys that Vim leaves alone", () => {
 })
 
 describe("Back and Forward of the browser", () => {
-  it.each(["Alt+ArrowLeft", "Alt+ArrowRight"])("%s is left alone, but for insert mode", async (keysPressed) => {
-    for (const [vim, before] of [
-      [false, ""],
-      [true, ""],
-      [true, "v"],
-    ] as const) {
-      await open("foo(b¦ar, 1)", { vim })
-      await keys(before)
-      expect(await isUsed(keysPressed), `${vim} ${before}`).toBe(false)
-      expect(await shown()).toBe("foo(b¦ar, 1)")
-      await keys("<Esc>")
-    }
-    await open("foo(b¦ar, 1)")
-    await keys("i")
-    expect(await isUsed(keysPressed)).toBe(true)
+  it.each([
+    ["the standard keys", false, "", false],
+    ["normal mode", true, "", false],
+    ["visual mode", true, "v", false],
+    ["insert mode", true, "i", true],
+  ])("in %s", async (_name, vim, before, used) => {
+    await open("foo(b¦ar, 1)", { vim })
+    await keys(before)
+    for (const arrow of ["Alt+ArrowRight", "Alt+ArrowLeft"]) expect(await isUsed(arrow), arrow).toBe(used)
+    if (!used) expect(await shown()).toBe("foo(b¦ar, 1)")
   })
 })
 
