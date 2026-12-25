@@ -167,7 +167,7 @@ Before a lesson is written, check the licence header of every upstream page it u
 | 15 | Let control flow and expression evaluation | `pattern-matching/{let-control-flow,let-control-flow/if-let,let-control-flow/while-let,let-control-flow/let-else,exercise,solution}` | E X E X G | 28 | X: rewrite a `match` as `if let`; rewrite `hex_or_die_trying` with `let else` (A). G: expression evaluation; upstream `#[test]`s become checks; division by zero returns `Err`. |
 | 16 | Methods and traits | `methods-and-traits/{methods,traits,traits/implementing,traits/supertraits,traits/associated-types}` | E X E X E X Q | 22 | X: add a method; implement a trait; use an associated type. |
 | 17 | Deriving and the logger trait | `methods-and-traits/{deriving,exercise,solution}` | E X G Q | 24 | X: derive `Debug` and `PartialEq` so a check compiles. G: logger trait, captured through a `Vec<String>` logger. |
-| 18 | Generic functions and data | `generics/{generic-functions,trait-bounds,generic-data,generic-traits}` | E X E X E X | 20 | X: make one generic function of two; add the missing bound (A); a generic `Pair<T>`. |
+| 18 | Generic functions and data | `generics/{generic-functions,trait-bounds,generic-data,generic-traits}` | E X E X E X | 20 | X: make one generic function of two; add the missing bound (A); a generic range, `Bounds<T>`. |
 | 19 | impl Trait, dyn Trait and generic min | `generics/{impl-trait,dyn-trait,exercise,solution}` | E X E X G Q | 26 | X: return `impl Iterator`; a `Vec<Box<dyn Shape>>`. G: generic `min`. `dyn` sizes use wasm32 numbers. |
 
 ### Module 4: Closures and the standard library (Day 2 afternoon)

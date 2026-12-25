@@ -4,10 +4,9 @@ kind: explainer
 title: Generic data types and traits
 ---
 
-Structs can be generic too. Here is a logger like the one from the last lesson, in upstream's
-version, whose `log` takes `&self` and prints; the filter is now generic over the logger inside it.
-With the last lesson's `&mut self` trait the generic filter works the same way, with `&mut self`
-in its `log` too.
+Structs can be generic too. These loggers are like the one from the last lesson, except that they
+print each message at once and keep nothing, so `&self` is enough for `log`. The filter is now generic
+over the logger inside it. With a `log` that takes `&mut self` it would work in the same way.
 
 ```rust,editable
 # // Copyright 2023 Google LLC
@@ -75,26 +74,21 @@ struct Labelled<T> {
     value: T,
 }
 
-impl<T: std::fmt::Debug> Labelled<T> {
-    fn show(&self) -> String {
-        format!("{}: {:?}", self.label, self.value)
-    }
-
-    fn value(&self) -> &T {
-        &self.value
+impl<T: PartialEq> Labelled<T> {
+    fn holds(&self, other: &T) -> bool {
+        self.value == *other
     }
 }
 
 fn main() {
     let size = Labelled { label: String::from("size"), value: 42 };
-    println!("{}", size.show());
-    println!("{}", size.value());
+    println!("{} is 40: {}", size.label, size.holds(&40));
 }
 ```
 
-`show` and `value` exist for every `Labelled<T>` whose `T` can be printed with `{:?}`. `value` returns a
-reference, `&T`: with `&self` a method only borrows the `Labelled`, so it cannot give the field itself
-away.
+`holds` exists for every `Labelled<T>` whose `T` can be compared with `==`. It takes a reference, so the
+caller keeps its value, and `&40` is a reference to a number written on the spot. `*other` is the value
+itself. Comparing only looks at it, so this works for a `String` too.
 
 Traits can be generic as well. The standard `From<T>` trait, for instance, converts from `T`:
 
