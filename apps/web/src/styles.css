@@ -356,7 +356,14 @@
   }
 }
 
-/* Courses beside each other (routes/courses/index.tsx): as many as the window has room for. */
+/* Two columns in the narrow one of the page: a long word has to fit beside the code. */
+@media (min-width: 64rem) and (max-width: 79.9375rem) {
+  .home-card .title {
+    font-size: 1.625rem;
+  }
+}
+
+/* Courses beside each other (course/course-cards.tsx): as many as the window has room for. */
 .course-cards {
   display: grid;
   gap: 1.5rem;

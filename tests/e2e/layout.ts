@@ -27,10 +27,15 @@ export const badlySet = (page: Page) =>
   page.evaluate(() => {
     const { scrollWidth, offsetWidth } = document.documentElement
     const found = scrollWidth > offsetWidth ? ["the page scrolls sideways"] : []
-    for (const part of document.querySelectorAll("main :is(h1, h2, p, a, button, input:not([type=hidden]), label)")) {
+    for (const part of document.querySelectorAll(
+      "main :is(h1, h2, h3, p, a, button, input:not([type=hidden]), label)",
+    )) {
       const { left, right, top, bottom, width } = part.getBoundingClientRect()
       if (width <= 1) continue
-      const room = part.closest("article, .my-course")?.getBoundingClientRect() ?? { left: 0, right: offsetWidth }
+      const room = part.closest("article, .my-course, .home-card > *")?.getBoundingClientRect() ?? {
+        left: 0,
+        right: offsetWidth,
+      }
       const isOut = left < room.left || right > room.right
       const isBelow = room instanceof DOMRect && (top < room.top || bottom > room.bottom)
       if (isOut || isBelow || part.scrollWidth > Math.ceil(width) + 1) found.push(`cut off: ${part.textContent}`)
@@ -72,6 +77,11 @@ export const lowerEnd = (page: Page) =>
 /** The same at every size in both themes, with nothing cut off and the whole width in use. */
 export const expectFullLooks = async (page: Page) => {
   await page.waitForLoadState("networkidle")
+  // Where the columns are narrowest, in a low and in a high window.
+  for (const height of [768, 1366]) {
+    await page.setViewportSize({ width: 1024, height })
+    expect(await badlySet(page), `1024 x ${height}`).toEqual([])
+  }
   for (const [width, height] of sizes) {
     await page.setViewportSize({ width, height })
     for (const colorScheme of ["light", "dark"] as const) {
