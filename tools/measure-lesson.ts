@@ -60,8 +60,11 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * "lesson" and "total" raised for Tab and screen readers in a narrow window (issue #141): the checks, the words about an
  * error and the header are put in the order one sees, 0.4 kB, where a lesson had 13 bytes left. No browser but
  * Chromium has CSS for it, and Chromium's was not enough.
+ *
+ * "total" raised for an editor in a part of the page that moves (issue #160): what moves around it stands still while
+ * it measures. The code comes with the editor, and is 0.16 kB more than were left.
  */
-const budgets = { total: 591_200, lesson: 298_600, styles: 16_400, fonts: 88_000 }
+const budgets = { total: 591_400, lesson: 298_600, styles: 16_400, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
