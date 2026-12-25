@@ -935,10 +935,10 @@ the words for a state or a duration, is in `course/words.ts`.
 - **The card** shows the joined course worked on last. Saving code counts as work, and a finished course comes after
   the others. Of those not begun the one joined last comes first. The step in it is the first one that is not done.
 - **"My courses"** (`home/my-courses.tsx`) has every joined course with its cloth, state, stitches, next step and a
-  button that goes on with it. Up to six stand beside the card, and more get the width of the page below it. What is
-  in the first course stays on the page: below the list, or with more than three courses in the other column.
+  button that goes on with it. Up to six stand beside the card, and more get the width of the page below it. Where
+  the contents of the first course stand depends on that too (`home/arrangement.ts`).
 - **Two keys into any course.** While the focus is in that list each course shows a key, from `1` to `9` and then
-  from `a`. It brings the focus to the button of its course, and `Enter` goes in. The keys do nothing
+  from `a`, enough for 35. It brings the focus to the button of its course, and `Enter` goes in. The keys do nothing
   elsewhere, so they take none from a screen reader or the browser. The palette finds every course too.
 - **"Find another course"** and the welcome (`home/more-courses.tsx`) are the cards of the page of all courses, and
   start a course in one press. In a catalog of one course that is the main button.
