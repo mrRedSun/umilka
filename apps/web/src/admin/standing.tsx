@@ -10,7 +10,7 @@ import type { Column } from "./table.tsx"
 export type Standing = Pick<CourseLearner, "joinedAt" | "leftAt" | "tally" | "lastWorkedAt">
 
 /** Said under the title of every page with progress on it. */
-export const selfReported = "Exercises count as done when the learner's own browser says so: that is self-reported."
+export const selfReported = "Exercise results are self-reported: they come from the learner's own browser."
 
 export const standingColumns: ReadonlyArray<Column<Standing>> = [
   {

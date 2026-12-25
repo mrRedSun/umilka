@@ -42,7 +42,7 @@ function Courses() {
       title="Course progress"
       about={
         <>
-          <p>Counted are the learners who have joined a course and not left it.</p>
+          <p>These numbers count only learners who are in the course now.</p>
           <p className="mt-1">{selfReported}</p>
         </>
       }
