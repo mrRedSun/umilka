@@ -152,7 +152,8 @@ if (import.meta.main) {
   await main(() => {
     const files = process.argv.slice(2)
     if (files[0] === "--result") {
-      const found = failures(JSON.parse(process.env["NEEDS"] ?? "null"))
+      const { NEEDS = "null" } = process.env
+      const found = failures(JSON.parse(NEEDS))
       if (found.length > 0) throw new Error(found.join("\n"))
       process.stdout.write("every job passed, or was left out on purpose\n")
       return
