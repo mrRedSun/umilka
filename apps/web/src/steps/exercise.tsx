@@ -204,6 +204,10 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
               <h2 id={`${id}task`}>Task</h2>
               <DocView doc={task} className="mt-2.5" />
             </section>
+          </>
+        }
+        afterWork={
+          <>
             <Checks checks={view.checks} graded={graded} running={checksRun} goTo={goTo} section={checks}>
               <Help
                 {...props}
@@ -254,22 +258,26 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
             </>
           }
           isTurn={!goOn}
-          strip={
-            <>
-              <RunButton working={working} ready={ready && !sending} run={startRun} stop={stop} />
-              <Button
-                ref={checkButton}
-                className="min-w-32"
-                variant={goOn ? "outline" : "primary"}
-                inactive={!ready || busy}
-                onMouseDown={keepsEditorFocus}
-                onClick={() => void startCheck()}
-                aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
-              >
-                {checking && <Spinner />}
-                {checking ? "Checking" : "Check"}
-                <KeyHint of="check" />
-              </Button>
+          strip={{
+            buttons: (
+              <>
+                <RunButton working={working} ready={ready && !sending} run={startRun} stop={stop} />
+                <Button
+                  ref={checkButton}
+                  className="min-w-32"
+                  variant={goOn ? "outline" : "primary"}
+                  inactive={!ready || busy}
+                  onMouseDown={keepsEditorFocus}
+                  onClick={() => void startCheck()}
+                  aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
+                >
+                  {checking && <Spinner />}
+                  {checking ? "Checking" : "Check"}
+                  <KeyHint of="check" />
+                </Button>
+              </>
+            ),
+            words: (
               <div className="strip-words">
                 {problem !== null ? (
                   <Problem>{problem}</Problem>
@@ -285,8 +293,8 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
                   error !== null && <CompileError error={error} goTo={goTo} />
                 )}
               </div>
-            </>
-          }
+            ),
+          }}
           output={{
             activity,
             idle: "Press Run to see what your program prints, or Check to test it.",

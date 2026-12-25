@@ -64,6 +64,10 @@ body:has(> .lesson) {
   scrollbar-width: thin;
   scrollbar-color: var(--input) transparent;
 }
+/* Only there to be moved (lesson/desk.tsx). Its parts are placed as if it were not. */
+.after-work {
+  display: contents;
+}
 .code-pane {
   display: flex;
   flex-direction: column;
@@ -112,8 +116,6 @@ body:has(> .lesson) {
     flex: 1;
     grid-template-columns: minmax(0, 1fr);
     align-content: start;
-    /* The keyboard follows the order on screen, where a browser can. */
-    reading-flow: grid-order;
   }
   .reading,
   .desk > .work {
@@ -127,6 +129,10 @@ body:has(> .lesson) {
   .desk .credits {
     padding: 1.5rem var(--edge);
   }
+  /*
+   * Below, `order` says where the parts are seen from the first paint on. As soon as the page is live, the
+   * document has the same order, which is the one of the Tab key (useAfterWork in lesson/desk.tsx).
+   */
   .answers {
     order: 1;
   }

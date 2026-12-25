@@ -906,8 +906,17 @@ The line between the two is in the same place in all of them. A step that is onl
 | below | one page in the order of the work: task, code, Run and Check, output, checks | the same | the same |
 
 - **One markup for all of it.** Below 1100 px the two sides dissolve (`display: contents`) and `order` puts
-  their parts in a row. `reading-flow` makes the Tab key follow what is seen. Only Chromium has it so far;
-  elsewhere Tab goes through the text and the checks first, then the code.
+  their parts in a row.
+- **Tab and screen readers go in the order one sees**, which is the order of the document at every width
+  (`lib/beside.ts`, `tests/e2e/lesson-tab-order.test.ts`). The server does not know the width and sends the order
+  of a wide window. As soon as the page is live, and whenever the window passes 1100 px, the checks with the hints
+  and the credits are moved: beside the code they end the instructions, in a narrow window they come after the
+  output (`useAfterWork` in `lesson/desk.tsx`). CSS alone says where they are seen, so nothing moves on the screen,
+  and it is the same element, so folds, hints and the focus stay. Below 760 px the words about a compile error
+  stand above Run and Check, and on a phone the name of the lesson is below the other buttons of the header.
+  These are siblings, and React puts them in order. `reading-flow` was not enough: Firefox and WebKit do not have
+  it, and in Chromium it kept the checks with the instructions, before the code. In a wide window the examples of
+  an explainer keep their place in the text, also for Tab.
 - **The state of the steps** is held once, by `OpenLessonProvider` in the root route, above the header and the
   page (ADR 0008). The header's menu, the bottom bar and the step read it from there with `useOpenLesson`, so
   a passed check shows in all three at the same moment.

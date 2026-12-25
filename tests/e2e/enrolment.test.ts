@@ -3,7 +3,7 @@ import { rmSync } from "node:fs"
 import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
 import { confirm, withDatabase } from "./accounts.ts"
-import { exercise, step, useApp } from "./app.ts"
+import { exercise, failures, step, takeComplaints, useApp } from "./app.ts"
 import { finishSteps, makeCatalog, shortCourse } from "./courses.ts"
 import { right } from "./programs.ts"
 import { serverFunctions } from "./raw.ts"
@@ -145,5 +145,5 @@ it("says so when joining or leaving did not work, and nothing has changed", asyn
   await failed.waitFor()
   await leaveCourse(page).waitFor()
   expect(joined()).toEqual(["async-rust"])
-  complaints.splice(0)
+  await takeComplaints(complaints, failures.lost(2))
 })

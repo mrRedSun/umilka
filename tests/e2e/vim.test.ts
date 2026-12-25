@@ -3,7 +3,7 @@ import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { engine } from "../support/engine.ts"
 import { press } from "../support/vim-keys.ts"
-import { exercise, fromAccountMenu, setVim, step, useApp } from "./app.ts"
+import { exercise, failures, fromAccountMenu, setVim, step, takeComplaints, useApp } from "./app.ts"
 
 const app = useApp()
 
@@ -119,8 +119,7 @@ describe("the setting", () => {
     const words = page.getByText("This was not saved.")
     await words.waitFor()
     await mode(lesson).waitFor()
-    // Only Chromium puts a request that never arrived in the console.
-    expect(visit.complaints.splice(0).length > 0).toBe(engine === "chromium")
+    await takeComplaints(visit.complaints, failures.lost())
     await page.unroute("**/_serverFn/**")
     await page.getByRole("button", { name: "Save it again" }).click()
     await words.waitFor({ state: "detached" })
