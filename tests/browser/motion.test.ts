@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest"
 import type { EditorApi } from "../../apps/web/test/editor-page.ts"
+import { engine } from "../support/engine.ts"
 import { useEditor } from "../support/vim-editor.ts"
 import { press } from "../support/vim-keys.ts"
 
@@ -60,54 +61,75 @@ const pollFor = <A>(read: () => Promise<A>) => expect.poll(read, { timeout: 2_00
 
 /** Notes every frame of one editor from now on. */
 const watch = (id = "main.rs") =>
-  page().evaluate((id) => {
-    const view = api.view(id)
-    const root = view.scrollDOM
-    window.seen = []
-    window.watching = true
-    const boxOf = (element: Element): Box => {
-      const { left, top, right, bottom } = element.getBoundingClientRect()
-      return [left, top, right, bottom]
-    }
-    const shapeOf = (element: Element, clipPath = getComputedStyle(element).clipPath): Box => {
-      const { left, top } = element.getBoundingClientRect()
-      const numbers = clipPath.match(/-?[\d.]+(?:e-?\d+)?(?=px)/g)?.map(Number) ?? []
-      const xs = numbers.filter((_, i) => i % 2 === 0).map((x) => x + left)
-      const ys = numbers.filter((_, i) => i % 2 === 1).map((y) => y + top)
-      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-    }
-    // Measured where the browser asks for sizes: after the work of a frame, before it is painted.
-    const probe = document.body.appendChild(document.createElement("div"))
-    probe.style.position = "fixed"
-    const frame = () => {
-      probe.style.width = probe.style.width === "1px" ? "2px" : "1px"
-      if (window.watching) requestAnimationFrame(frame)
-      else probe.remove()
-    }
-    new ResizeObserver(() => {
-      const drawn = [...root.querySelectorAll(".cm-motionCursor")].filter(
-        (element) => getComputedStyle(element).visibility === "visible",
-      )
-      const real = [...root.querySelectorAll(".cm-cursorLayer > *")].filter(
-        (element) => element.getBoundingClientRect().height > 0,
-      )
-      const [first] = root.querySelectorAll(".cm-motionCursor")
-      const last = (first?.getAnimations()[0]?.effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)
-      const slide = Number(getComputedStyle(view.contentDOM).translate.split(" ")[1]?.replace("px", "") ?? 0)
-      const line = root.querySelector(".cm-lineNumbers .cm-activeLineGutter")
-      window.seen.push({
-        ms: Number(document.timeline.currentTime),
-        drawn: drawn.map((element) => shapeOf(element)),
-        goal: first && last ? shapeOf(first, String(last.clipPath)) : null,
-        real: real.filter((element) => getComputedStyle(element).opacity !== "0").map(boxOf),
-        home: real.map(boxOf).map(([left, top, right, bottom]) => [left, top - slide, right, bottom - slide]),
-        slide,
-        scrollTop: root.scrollTop,
-        line: line?.getBoundingClientRect().top ?? Number.NaN,
-      })
-    }).observe(probe)
-    requestAnimationFrame(frame)
-  }, id)
+  page().evaluate(
+    ([id, webkit]) => {
+      const view = api.view(id)
+      const root = view.scrollDOM
+      window.seen = []
+      window.watching = true
+      const boxOf = (element: Element): Box => {
+        const { left, top, right, bottom } = element.getBoundingClientRect()
+        return [left, top, right, bottom]
+      }
+      const shapeOf = (element: Element, clipPath = getComputedStyle(element).clipPath): Box => {
+        const { left, top } = element.getBoundingClientRect()
+        const numbers = clipPath.match(/-?[\d.]+(?:e-?\d+)?(?=px)/g)?.map(Number) ?? []
+        const xs = numbers.filter((_, i) => i % 2 === 0).map((x) => x + left)
+        const ys = numbers.filter((_, i) => i % 2 === 1).map((y) => y + top)
+        return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+      }
+      // Measured where the browser asks for sizes: after the work of a frame, before it is painted.
+      const probe = document.body.appendChild(document.createElement("div"))
+      probe.style.position = "fixed"
+      const frame = () => {
+        probe.style.width = probe.style.width === "1px" ? "2px" : "1px"
+        if (window.watching) requestAnimationFrame(frame)
+        else probe.remove()
+      }
+      // WebKit answers each question about a running animation for the moment it is asked, so a frame noted
+      // there holds the clock while it is read. The others have one time for the whole frame.
+      const hold = () => {
+        const at = Number(document.timeline.currentTime)
+        const held = document.getAnimations().filter((animation) => !(animation instanceof CSSAnimation))
+        const starts = held.map((animation) => Number(animation.startTime))
+        held.forEach((animation, i) => {
+          animation.pause()
+          animation.currentTime = at - (starts[i] ?? at)
+        })
+        return () =>
+          held.forEach((animation, i) => {
+            animation.play()
+            animation.startTime = starts[i] ?? at
+          })
+      }
+      new ResizeObserver(() => {
+        const release = webkit ? hold() : null
+        const drawn = [...root.querySelectorAll(".cm-motionCursor")].filter(
+          (element) => getComputedStyle(element).visibility === "visible",
+        )
+        const real = [...root.querySelectorAll(".cm-cursorLayer > *")].filter(
+          (element) => element.getBoundingClientRect().height > 0,
+        )
+        const [first] = root.querySelectorAll(".cm-motionCursor")
+        const last = (first?.getAnimations()[0]?.effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)
+        const slide = Number(getComputedStyle(view.contentDOM).translate.split(" ")[1]?.replace("px", "") ?? 0)
+        const line = root.querySelector(".cm-lineNumbers .cm-activeLineGutter")
+        window.seen.push({
+          ms: Number(document.timeline.currentTime),
+          drawn: drawn.map((element) => shapeOf(element)),
+          goal: first && last ? shapeOf(first, String(last.clipPath)) : null,
+          real: real.filter((element) => getComputedStyle(element).opacity !== "0").map(boxOf),
+          home: real.map(boxOf).map(([left, top, right, bottom]) => [left, top - slide, right, bottom - slide]),
+          slide,
+          scrollTop: root.scrollTop,
+          line: line?.getBoundingClientRect().top ?? Number.NaN,
+        })
+        release?.()
+      }).observe(probe)
+      requestAnimationFrame(frame)
+    },
+    [id, engine === "webkit"] as const,
+  )
 const watched = () =>
   page().evaluate(() => {
     window.watching = false
@@ -235,6 +257,8 @@ describe("the cursor", () => {
     await open("¦one two three four", { height: 200 })
     await pause(300)
     await keys("$")
+    // It is drawn with the next frame, which WebKit does not always get to before it answers.
+    await frames(2)
     expect(await page().evaluate(() => document.querySelector(".cm-motionCursor")?.textContent)).toBe(
       "one two three four",
     )
