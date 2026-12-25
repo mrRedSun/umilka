@@ -49,8 +49,12 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * "lesson" and "total" raised for the keys that scroll the text and the output from the code (issue #137), and the
  * ways between them in the palette: 0.8 kB, all of it in a lesson, where 0.3 kB were left. A look for what could go
  * first found one media query that was there twice.
+ *
+ * "lesson" and "total" raised for Firefox, Safari and browsers that cannot run code (issue #21): the words for
+ * such a browser and the look for what it lacks, and what WebKit needs for Vim's scrolling and for a drag of
+ * the line between two panels. 0.45 kB of scripts, 0.2 kB of them in a lesson, where 0.2 kB were left in each.
  */
-const budgets = { total: 590_300, lesson: 297_800, styles: 16_400, fonts: 88_000 }
+const budgets = { total: 590_700, lesson: 298_000, styles: 16_400, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
