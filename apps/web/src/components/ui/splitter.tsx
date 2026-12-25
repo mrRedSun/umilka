@@ -27,6 +27,12 @@ const measure = (axis: "x" | "y", panel: HTMLElement | null, line: HTMLElement |
     : { size: box?.height ?? 0, whole: around?.clientHeight ?? 0 }
 }
 
+/**
+ * For as long as the line is held. WebKit begins a selection under a drag whatever the style says, and the
+ * focus follows it into the editor, where Escape does not take the move back.
+ */
+const noSelection = (event: Event) => event.preventDefault()
+
 export const Splitter = ({
   panel,
   controls,
@@ -70,6 +76,7 @@ export const Splitter = ({
   const start = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
+    document.addEventListener("selectstart", noSelection)
     drag.current = { at: place(event), size: sizes().size, before: shownPanel(panel) }
   }
   const move = (event: PointerEvent) => {
@@ -121,6 +128,7 @@ export const Splitter = ({
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={cancel}
+      onLostPointerCapture={() => document.removeEventListener("selectstart", noSelection)}
       onKeyDown={press}
       onDoubleClick={() => keepPanel(panel, null)}
     />
