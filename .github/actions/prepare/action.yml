@@ -25,6 +25,7 @@ runs:
       shell: bash
       run: |
         corepack enable
+        mkdir -p .kept
         {
           echo "store=$(pnpm store path --silent)"
           if [[ -n "$BROWSER" ]]; then echo "browser=$(tools/ci/browser.sh key "$BROWSER")"; fi
@@ -34,6 +35,17 @@ runs:
         BROWSER: ${{ inputs.browser }}
         COMPILER: ${{ inputs.compiler }}
         COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    # Only the job `compiler` writes it. Docker takes up to 20 seconds to load it, so that goes on beside the steps
+    # below, and the last one waits for it.
+    - if: inputs.compiler != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: .kept/compiler
+        key: ${{ steps.names.outputs.compiler }}
+    - if: inputs.compiler == 'load'
+      shell: bash
+      run: |
+        { node tools/kept-compiler.ts load .kept/compiler && echo loaded || echo failed; } > .kept/load.txt 2>&1 &
     # GitHub keeps what a pull request writes for that pull request alone: neither `main` nor a tag can read it.
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -44,19 +56,18 @@ runs:
     - if: inputs.browser != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: .kept/browser
+        path: |
+          ~/.cache/ms-playwright
+          .kept/browser
         key: ${{ steps.names.outputs.browser }}
     - if: inputs.browser != ''
       shell: bash
       run: tools/ci/browser.sh put "$BROWSER" .kept/browser
       env:
         BROWSER: ${{ inputs.browser }}
-    # Only the job `compiler` writes it.
-    - if: inputs.compiler != ''
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: .kept/compiler
-        key: ${{ steps.names.outputs.compiler }}
     - if: inputs.compiler == 'load'
       shell: bash
-      run: node tools/kept-compiler.ts load .kept/compiler
+      run: |
+        until grep -qxE 'loaded|failed' .kept/load.txt; do sleep 0.2; done
+        cat .kept/load.txt
+        grep -qx loaded .kept/load.txt
