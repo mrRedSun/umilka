@@ -71,10 +71,27 @@ const doStep = async (page: Page): Promise<boolean> => {
   return !last
 }
 
-/** `count` steps from where the learner stopped, or the rest of that lesson. */
-export const goOn = async (page: Page, count = Number.POSITIVE_INFINITY): Promise<void> => {
-  await page.goto("/")
-  await page.getByRole("link", { name: /^(Start|Resume|Continue)$/ }).click()
+/** `count` steps from the one that is open, or the rest of its lesson. */
+const doSteps = async (page: Page, count: number): Promise<void> => {
   await page.waitForURL(/step=/)
   for (let done = 0; done < count; done++) if (!(await doStep(page))) return
+}
+
+/** A learner who has joined nothing starts the course from the welcome, and does `count` steps or its first lesson. */
+export const begin = async (page: Page, count = Number.POSITIVE_INFINITY): Promise<void> => {
+  await page.goto("/")
+  const course = page.getByRole("article", { name: "Rust fundamentals", exact: true })
+  await course.getByRole("button", { name: /^Start course/ }).click()
+  await doSteps(page, count)
+}
+
+/**
+ * `count` steps from where the learner stopped, or the rest of that lesson. Only from the large card: Home shows it to
+ * somebody with a course they have worked in, so a learner whose course or progress is gone does not get past here.
+ */
+export const goOn = async (page: Page, count = Number.POSITIVE_INFINITY): Promise<void> => {
+  await page.goto("/")
+  const card = page.getByRole("region", { name: "Pick up where you left off", exact: true })
+  await card.getByRole("link", { name: "Continue", exact: true }).click()
+  await doSteps(page, count)
 }

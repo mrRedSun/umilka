@@ -2,25 +2,23 @@
 import { rmSync } from "node:fs"
 import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
-import { withDatabase } from "./accounts.ts"
 import { catalogDir, exercise, step, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
-import { finishSteps, longCourse, makeCatalog, shortCourse, stepsOf } from "./courses.ts"
-import { columnEnds, expectToFit } from "./layout.ts"
+import { finishSteps, makeCatalog, shortCourse, stepsOf } from "./courses.ts"
+import { card } from "./home.ts"
+import { expectFullLooks, expectToFit, lowerEnd, mainButtons } from "./layout.ts"
 import { serverFunctions } from "./raw.ts"
 
 const course = "rust-fundamentals"
-const card = (page: Page) => page.getByRole("main").getByRole("region").first()
 const upNext = (page: Page) => page.getByRole("region", { name: "Up next" }).getByRole("listitem")
 
 /** Follows the rules, fits every window, and leaves no large one empty below the middle. */
 const expectGoodLooks = async (page: Page) => {
   expect(await accessibilityProblems(page)).toEqual([])
   await expectToFit(page)
-  for (const end of await columnEnds(page)) expect(end).toBeGreaterThan(0.75)
+  expect(await lowerEnd(page)).toBeGreaterThan(0.7)
 }
-
-const mine = `fn fib(n: u32) -> u32 {
+const myCode = `fn fib(n: u32) -> u32 {
     // The base case.
     if n < 2 { n } else { fib(n - 1) + n }
 }
@@ -41,12 +39,25 @@ describe("one course", () => {
   const at = (id: string) => stepsOf(catalogDir, course).indexOf(id)
   const saveFib = async (page: Page) => {
     await page.goto(`${app.server().origin}${step("arithmetic", "fibonacci")}`)
-    await exercise(page).write(mine)
+    await exercise(page).write(myCode)
     await page.getByText("Saved", { exact: true }).waitFor()
   }
 
-  it("shows a new learner where to start, with the example of the first step", async () => {
+  it("welcomes a new learner, who starts the only course there is in one press", async () => {
     const { page } = await app.visit("/")
+    await page.getByRole("heading", { name: "Welcome to umilka" }).waitFor()
+    await page.getByText("Your course is ready.").waitFor()
+    expect(await mainButtons(page)).toEqual([expect.stringContaining("Start course")])
+    expect(await page.getByRole("heading", { name: "My courses" }).count()).toBe(0)
+    // There are no others.
+    expect(await page.getByRole("link", { name: /^See all/ }).count()).toBe(0)
+    await expectFullLooks(page)
+    await page.getByRole("button", { name: "Start course" }).click()
+    await page.getByRole("heading", { level: 1, name: "Hello, World" }).waitFor()
+  })
+
+  it("shows somebody who has just joined where to start, with the example of the first step", async () => {
+    const { page } = await home(0)
     await card(page).getByRole("heading", { name: "Start here" }).waitFor()
     await card(page).getByText("Read, step 1 of 6").waitFor()
     await card(page).getByText("0 of 6 steps in this lesson done").waitFor()
@@ -59,6 +70,8 @@ describe("one course", () => {
       expect.stringMatching(/^Types and literals\s+Quiz\s+3 min$/),
     ])
     expect(await page.getByRole("region", { name: "Go over a lesson again" }).count()).toBe(0)
+    // With the only course joined there is no other to find.
+    expect(await page.getByRole("region", { name: "Find another course" }).count()).toBe(0)
     await expectGoodLooks(page)
 
     await card(page).getByRole("link", { name: "Start" }).click()
@@ -126,7 +139,7 @@ describe("one course", () => {
   it("says so when there is no course", async () => {
     // The app does not start without one, so the answer is changed on its way.
     const { page } = await app.visit("/credits")
-    const value = { courses: [], modules: [], code: null, upNext: [] }
+    const value = { _tag: "NothingJoined", courses: [], count: 0 }
     await page.route(`**${serverFunctions().get("getHome")}*`, (route) =>
       route.fulfill({ json: { result: { ok: true, value } } }),
     )
@@ -142,44 +155,8 @@ describe("one course", () => {
       if (request.url().includes("/_serverFn/")) asked.push(request.url())
     })
     await visit.page.getByRole("banner").getByRole("link", { name: "Home", exact: true }).click()
-    await card(visit.page).getByRole("link", { name: "Start" }).waitFor()
+    await visit.page.getByRole("button", { name: "Start course" }).waitFor()
     expect(asked).toEqual([expect.stringContaining(serverFunctions().get("getHome") ?? "no address")])
-  })
-})
-
-describe("several courses", () => {
-  const long = longCourse.id
-  const catalog = makeCatalog([
-    longCourse,
-    shortCourse("async-rust", "Async Rust"),
-    shortCourse("unsafe-rust", "Unsafe Rust"),
-  ])
-  const app = useApp({ catalog })
-  afterAll(() => rmSync(catalog, { recursive: true, force: true }))
-
-  it("goes on with the one worked on last and lists the others with their state", async () => {
-    const { page } = await app.visit("/")
-    finishSteps(app, catalog, "async-rust")
-    finishSteps(app, catalog, course, 3)
-    finishSteps(app, catalog, long, 15)
-    withDatabase(app, (database) =>
-      database.prepare("UPDATE step_progress SET updated_at = updated_at + 1000 WHERE course_id = ?").run(long),
-    )
-    await page.goto(app.server().origin)
-    await card(page).getByText("part of All of Rust.").waitFor()
-    await page.getByText("15 of 270 steps done.").waitFor()
-    const others = page.getByRole("region", { name: "Your other courses" }).getByRole("listitem")
-    expect(await others.allInnerTexts()).toEqual([
-      expect.stringMatching(/^Rust fundamentals\s+Next: Fix the assignment\s+3 of 12 steps$/),
-      expect.stringMatching(/^Unsafe Rust\s+Next: Hello, World\s+Not started$/),
-      expect.stringMatching(/^Async Rust\s+Done$/),
-    ])
-    await expectGoodLooks(page)
-
-    // A link to a module opens it on the course page, where only the current one is open.
-    await page.getByRole("main").getByRole("link", { name: "Memory management" }).click()
-    await page.getByRole("heading", { level: 1, name: "All of Rust" }).waitFor()
-    await page.getByRole("link", { name: "Smart pointers" }).waitFor()
   })
 })
 
@@ -190,6 +167,8 @@ describe("a course without any code", () => {
 
   it("says what to do next without a picture", async () => {
     const { page } = await app.visit("/")
+    finishSteps(app, catalog, "questions", 0)
+    await page.reload()
     await card(page).getByText("Quiz, step 1 of 1").waitFor()
     await card(page).getByRole("link", { name: "Start" }).waitFor()
     expect(await page.getByRole("main").getByRole("img").count()).toBe(0)

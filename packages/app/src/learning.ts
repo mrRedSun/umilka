@@ -27,11 +27,13 @@ import type { Authorized } from "./authorized.ts"
 import { admitSource, locateExercise, locateStep } from "./locate.ts"
 import { measure } from "./metrics.ts"
 import {
-  byLastWork,
+  type CourseProgress,
+  type Enrolled,
   lessonAt,
   listingOf,
   modulesOf,
   resumeOf,
+  splitByJoined,
   startOf,
   stepCodeOf,
   summaryOf,
@@ -39,7 +41,10 @@ import {
   upNextOf,
 } from "./overview.ts"
 import { CodePictures, Courses, LearningStore, type ProgressKey, Technologies } from "./ports.ts"
-import { type CourseContents, type CourseOverview, Learning, type LessonPage, NotFound } from "./services.ts"
+import { type CourseContents, type CourseOverview, HomePage, Learning, type LessonPage, NotFound } from "./services.ts"
+
+/** Beside the learner's own courses on Home, and in their place. The page of all courses has the rest. */
+const [mostOthers, mostToBegin] = [3, 6]
 
 const decodeExerciseEvidence = Schema.decodeUnknownOption(Exercise.evidence)
 
@@ -89,6 +94,9 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
           onNone: () => technology,
           onSome: ({ displayName }) => displayName,
         })
+
+      const ownListingOf = (own: CourseProgress & Enrolled) =>
+        listingOf(own.index, nameOf(own.index.course.technology), own)
 
       /** Three reads, however many courses there are. */
       const storedOf = (a: Authorized<"learn">) =>
@@ -208,11 +216,7 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
             ? Effect.sync(() =>
                 [...catalog.values()].map((index) => listingOf(index, nameOf(index.course.technology), null)),
               )
-            : Effect.map(storedOf(a), (stored) =>
-                toChooseFrom(catalog.values(), stored).map((own) =>
-                  listingOf(own.index, nameOf(own.index.course.technology), own),
-                ),
-              ),
+            : Effect.map(storedOf(a), (stored) => toChooseFrom(catalog.values(), stored).map(ownListingOf)),
 
         course: (a, id) =>
           Effect.gen(function* () {
@@ -244,18 +248,26 @@ export const LearningLive: Layer.Layer<Learning, never, CodePictures | Courses |
 
         home: (a) =>
           Effect.gen(function* () {
-            const courses = byLastWork(catalog.values(), yield* storedOf(a))
-            const [first] = courses
-            if (first === undefined) return { courses: [], modules: [], code: null, upNext: [] }
+            const { joined, others } = splitByJoined(toChooseFrom(catalog.values(), yield* storedOf(a)))
+            const count = catalog.size
+            const [first, ...rest] = joined
+            if (first === undefined) {
+              return HomePage.cases.NothingJoined.make({
+                courses: others.slice(0, mostToBegin).map(ownListingOf),
+                count,
+              })
+            }
             const { index, tally } = first
             const steps = lessonAt(first)?.steps.map(({ id }) => id) ?? []
             const drafts = yield* store.drafts(a.userId, index.course.id, steps)
-            return {
-              courses: courses.map(summaryOf),
+            return HomePage.cases.Joined.make({
+              courses: [summaryOf(first), ...rest.map(summaryOf)],
               modules: modulesOf(index, tally),
               code: stepCodeOf(first, drafts, pictures.draw),
               upNext: upNextOf(first),
-            }
+              others: others.slice(0, mostOthers).map(ownListingOf),
+              count,
+            })
           }),
 
         names: Effect.succeed(contents.map(({ id, title }) => ({ id, title }))),

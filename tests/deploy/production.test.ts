@@ -9,7 +9,7 @@ import { promisify } from "node:util"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { heading } from "../e2e/accounts.ts"
 import { docker } from "../support/sandbox.ts"
-import { goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { begin, goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
 import { makeStack } from "./stack.ts"
 
 const run = promisify(execFile)
@@ -74,7 +74,7 @@ describe("the app in production", () => {
   it("lets a learner finish a lesson, and puts it back from last night's copy into an empty volume", async () => {
     const admin = await setUpAdmin(stack)
     const learner = await inviteLearner(stack)
-    await goOn(learner)
+    await begin(learner)
     const finished = await progress(learner)
     expect(finished).toMatch(/^6 of 12 steps done\./)
 

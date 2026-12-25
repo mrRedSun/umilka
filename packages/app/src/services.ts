@@ -172,10 +172,13 @@ export type Resume = typeof Resume.Type
 /** Since when the learner has joined a course. Null when they have not, or have left. */
 const JoinedAt = Schema.NullOr(Schema.Int)
 
+/** A course the learner has joined. */
 export const CourseSummary = Schema.Struct({
   id: CourseId,
   title: Schema.String,
-  joinedAt: JoinedAt,
+  /** Where somebody who has finished it goes over it again. */
+  firstLesson: LessonId,
+  joinedAt: Schema.Int,
   tally: Tally,
   /** Null when every step is done. */
   resume: Schema.NullOr(Resume),
@@ -251,14 +254,27 @@ export const StepCode = Schema.Struct({
 })
 export type StepCode = typeof StepCode.Type
 
-export const HomePage = Schema.Struct({
-  /** All of the catalog, joined or not. The one worked on last comes first, and finished ones after the others. */
-  courses: Schema.Array(CourseSummary),
-  /** What is in the first course. The rest is about it too. */
-  modules: Schema.Array(ModuleOverview),
-  code: Schema.NullOr(StepCode),
-  /** After the step to go on with. */
-  upNext: Schema.Array(UpNext),
+export const HomePage = Schema.TaggedUnion({
+  /** A learner who is new, or has left every course. */
+  NothingJoined: {
+    /** The first of the catalog. None on a server without courses. */
+    courses: Schema.Array(CourseListing),
+    /** How many courses the catalog has. */
+    count: Schema.Int,
+  },
+  Joined: {
+    /** All that are joined. The one worked on last comes first, and finished ones after the others. */
+    courses: Schema.NonEmptyArray(CourseSummary),
+    /** What is in the first course. `code` and `upNext` are about it too. */
+    modules: Schema.Array(ModuleOverview),
+    code: Schema.NullOr(StepCode),
+    /** After the step to go on with. */
+    upNext: Schema.Array(UpNext),
+    /** Some that are not joined. */
+    others: Schema.Array(CourseListing),
+    /** How many courses the catalog has. */
+    count: Schema.Int,
+  },
 })
 export type HomePage = typeof HomePage.Type
 
@@ -300,7 +316,7 @@ export type RecordResult = typeof RecordResult.Type
 export class Learning extends Context.Service<
   Learning,
   {
-    /** Every course of this learner, and what to do next. */
+    /** The courses this learner has joined and what to do next, or courses to begin with. */
     readonly home: (a: Authorized<"learn">) => Effect.Effect<HomePage>
     /**
      * Every course there is. Public; with a learner, their enrolment and progress too, and in the order that

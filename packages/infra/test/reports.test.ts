@@ -87,6 +87,7 @@ describe("how far somebody is", () => {
 
       const seen = yield* ofLearner(a, ada.userId)
       const own = yield* learning((l) => l.home(ada))
+      if (own._tag !== "Joined") throw new Error("nothing is joined")
       for (const course of seen.courses) {
         const theirs = own.courses.find(({ id }) => id === course.id)
         expect(course.tally, course.id).toEqual(theirs?.tally)
