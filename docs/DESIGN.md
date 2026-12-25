@@ -823,10 +823,10 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 
 `lesson.css` arranges it; the parts are in `apps/web/src/lesson/` and `steps/`. Every step stands between
 the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on.
-Every step is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right. The line
-between the two is in the same place in all of them.
+A step with work in it is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right.
+The line between the two is in the same place in all of them. A step that is only text is an article, below.
 
-| Window | An exercise | An explainer | A quiz |
+| Window | An exercise | An explainer with examples | A quiz |
 | --- | --- | --- | --- |
 | from 1600 px | three columns; the output has its own | the same | question and its code, then the answers |
 | from 1100 px | two columns, the output under the code. The desk fills the window and each panel scrolls by itself | the same | the same |
@@ -848,8 +848,11 @@ between the two is in the same place in all of them.
 - **Examples** (`lesson/examples.tsx`) stand in the HTML at their place in the text. In a wide window
   `lesson.css` puts them beside the text and shows one: the one the learner chose, pointed at or scrolled to.
   Tabs over the editor name them, and a button at each place in the text brings that one. Those in "More to
-  explore" stay there. A text without an example has its title and first paragraph on the left and the rest on
-  the right, in two columns when there is room and it is short.
+  explore" stay there.
+- **An article** is an explainer without an example: one column in the middle at every width, read from top to
+  bottom, with the credits at its end. The page itself scrolls, so `Space` and the arrow keys work at once. Its
+  type is larger than beside code, and a line has 80 characters at most. It had the desk of an exercise once,
+  with the rest of the text in columns on the right, and nobody could tell where to go on reading.
 - **The thread** (`lesson/thread.tsx`) goes from a link in the text (`CodeLink`) to its code, which is marked.
   The mouse, the focus and a tap bring it, and the focus also says the line to a screen reader. Below 1100 px
   there is no line to draw, and a tap scrolls to the code. A list in which every point is about one short piece

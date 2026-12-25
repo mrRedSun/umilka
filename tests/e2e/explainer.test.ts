@@ -2,7 +2,7 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
-import { setVim, step, useApp, type VisitOptions } from "./app.ts"
+import { openStep, setVim, step, useApp, type VisitOptions } from "./app.ts"
 import { boxOf, overflow } from "./boxes.ts"
 
 const app = useApp()
@@ -116,22 +116,53 @@ describe("the page of an explainer", () => {
   })
 
   it.each([
+    [390, 844],
+    [820, 1180],
     [1440, 900],
+    [1920, 1080],
     [2560, 1440],
-  ])("without code has its text on both halves of the window at %i px", async (width, height) => {
+  ])("without code is an article at %i px: one column, read from top to bottom", async (width, height) => {
     const { page } = await app.visit(none, { viewport: { width, height } })
-    const title = await boxOf(page.getByRole("heading", { level: 1 }))
-    const table = await boxOf(page.getByRole("table"))
-    expect(title.left).toBeLessThan(width * 0.1)
-    expect(table.left).toBeGreaterThan(width * 0.25)
-    expect(table.right).toBeGreaterThan(width * 0.6)
-    // The text begins at the top, and its lines stay short enough to read.
-    expect(table.top).toBeLessThan(height * 0.4)
-    for (const paragraph of await page.locator(".prose p").all()) {
-      expect((await boxOf(paragraph)).width).toBeLessThan(width === 1440 ? 760 : 900)
+    const parts = await page.locator(".article :is(header, .prose > *, footer)").all()
+    const boxes = await Promise.all(parts.map(boxOf))
+    expect(boxes.length).toBeGreaterThan(3)
+    for (const [index, box] of boxes.entries()) {
+      expect(box.top).toBeGreaterThanOrEqual(boxes[index - 1]?.bottom ?? 0)
+      expect(box.left).toBeCloseTo(boxes[0]?.left ?? 0, 0)
     }
-    expect(await page.getByRole("separator").count()).toBe(1)
+    const { left, right } = await boxOf(page.locator(".article > header"))
+    expect(Math.abs(left - (width - right))).toBeLessThanOrEqual(1)
+    // About 80 characters to a line are the most one reads well.
+    const longest = await page
+      .locator(".article .prose p")
+      .first()
+      .evaluate((paragraph) => {
+        const ruler = document.createElement("span")
+        ruler.textContent = "The quick brown fox jumps over the lazy dog and runs. ".repeat(2)
+        ruler.className = "fixed whitespace-pre"
+        paragraph.append(ruler)
+        const character = ruler.getBoundingClientRect().width / ruler.textContent.length
+        ruler.remove()
+        return paragraph.getBoundingClientRect().width / character
+      })
+    expect(longest).toBeLessThan(85)
+    expect(await page.getByRole("separator").count()).toBe(0)
     expect(await page.getByRole("button", { name: "Run" }).count()).toBe(0)
+  })
+
+  it("without code scrolls with the keyboard at once, and begins at its top after another step", async () => {
+    const { page } = await app.visit(none, { viewport: { width: 1440, height: 420 } })
+    await page.waitForLoadState("networkidle")
+    const down = () => page.evaluate(() => scrollY)
+    await page.keyboard.press("Space")
+    await expect.poll(down).toBeGreaterThan(100)
+    await openStep(page, "Fix the assignment")
+    await page.locator(".cm-content").first().waitFor()
+    await openStep(page, "Values")
+    await page.locator(".article").waitFor()
+    await expect.poll(down).toBe(0)
+    await page.keyboard.press("Space")
+    await expect.poll(down).toBeGreaterThan(100)
   })
 
   it("has “More to explore” closed, and opens it with the keyboard", async () => {

@@ -1,8 +1,8 @@
 /**
- * A text and the programs it is about, side by side like an exercise. A text without a program has the whole
- * window. Complete when the learner continues past it.
+ * A text and the programs it is about, side by side like an exercise. A text without a program is an article.
+ * Complete when the learner continues past it.
  */
-import { type Doc, docText } from "@workspace/domain"
+import type { Doc } from "@workspace/domain"
 import { type ReactNode, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Button } from "../components/ui/button.tsx"
@@ -77,36 +77,10 @@ const WithExamples = ({ body, heading, credits }: TextProps) => {
   )
 }
 
-/** In letters. A longer text in columns would send the reader down and up again, so it stays in one. */
-const longestInColumns = 2_500
-
-/** The first paragraph leads into the text and stands with the title. What it leads to has the rest of the window. */
-const WithoutExamples = ({ body, heading, credits }: TextProps) => {
-  const [first, ...rest] = body
-  const lead = first?._tag === "Paragraph" && rest.length > 0 ? [first] : []
-  const text = lead.length > 0 ? rest : body
-  return (
-    <Desk
-      label="Introduction"
-      className="for-text"
-      reading={
-        <>
-          <div className="about">
-            {heading}
-            {lead.length > 0 && <DocView doc={lead} />}
-          </div>
-          <div className="credits">{credits}</div>
-        </>
-      }
-    >
-      <section
-        aria-label="Text"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
-        tabIndex={0}
-        className="sheet"
-      >
-        <DocView doc={text} className={docText(text).length > longestInColumns ? "" : "in-columns"} />
-      </section>
-    </Desk>
-  )
-}
+const WithoutExamples = ({ body, heading, credits }: TextProps) => (
+  <article className="article lesson-content">
+    {heading}
+    <DocView doc={body} />
+    <footer className="credits">{credits}</footer>
+  </article>
+)
