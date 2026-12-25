@@ -454,9 +454,11 @@ unchanged.
 | ` ```rust,editable,group=garden,file=garden.rs ` | consecutive fences with one `group` form one program with several files (Modules lesson); the group needs a `main.rs` | as for the combined program |
 | ` ```rust,name=overflow ` | a name for links from the text; every technology's fences take it | nothing more |
 
-A line starting with `# ` (or a lone `#`) inside a Rust block is hidden: compiled, folded in
-the editor. A line starting with `##` shows as `#`. Licence headers and change notices are
-hidden lines. Fences in other languages render as plain preformatted text.
+A line starting with `# ` (or a lone `#`) inside a Rust block is marked hidden: compiled and
+shown unfolded in the editor (with the cursor starting below a leading header), skipped by
+links from the text and left out of small code pictures. A line starting with `##` shows as
+`#`. Licence headers and change notices use `# `. Fences in other languages render as plain
+preformatted text.
 
 ## Platform facts for Rust content
 
@@ -534,7 +536,7 @@ file the code is in: a `.md` page for a block written on the page, or the `.rs` 
 page builds the block with `{{#include}}`. Code from a `.rs` file carries the fourteen-line
 header, and is credited through an `adaptedFrom` entry for that file or for a page in the same
 directory, listed for the step. Check code derived from upstream tests is
-adapted code too. The editor may fold headers; nothing may drop them. Original steps carry
+adapted code too. Editors open headers unfolded; nothing may drop them. Original steps carry
 no upstream header. Expected-output files (`checks/*.out`) are data, not code, and are exempt.
 
 ### Prose (CC-BY-4.0)

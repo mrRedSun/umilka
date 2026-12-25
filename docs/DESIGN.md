@@ -572,7 +572,7 @@ the engine lacks or does otherwise.
 | Macros, registers, marks, `.`, counts | `q`, `@`, `@@`; named, appending, numbered, `-`, `.`, `:`, `/`, `+`, `_`; `m`, `'`, `` ` ``. `P` and `gc` leave the cursor where Neovim does, which is ours |
 | `:s` with ranges | `%`, `'<,'>`, line numbers, `g`, `c`, `i`, and `&` for the match (ours); also `:g`, `:v`, `:normal`, `:sort` |
 | `:w` saves the draft | at once, and says `"main.rs" 5L, 120B written`, or why not. `:q`, `:wq`, `:x`, `ZZ`, `ZQ` and their forms for all files save too, and close nothing. In a code block, which is never saved, it says that |
-| Folds | `zo zc za zR zM`, ours, on CodeMirror's folding: files start with their licence header folded, and it has to open without a mouse |
+| Folds | `zo zc za zR zM`, ours, on CodeMirror's folding. Files open unfolded, licence comments included, with the cursor below a leading header; folding is by hand |
 
 **Folded code is not deleted unseen.** A command that would delete text in a closed fold opens the
 fold, deletes nothing, puts the cursor back and says so. Given again, it deletes. Two things pass:
@@ -580,8 +580,8 @@ deleting the whole text (`ggdG`, `:%d`), and replacing (`:s`), which opens the f
 
 **Other code in the editor** comes with "Start over", "Put it in the editor", "Restore my code" and the
 Undo of a message. `replaceText` (`editor/editor.ts`) changes the text from the first difference to the
-last, folds the licence header again and shows the first line that is the learner's. The change is one step of undo, with
-either set of keys, and the header stays folded after it.
+last, opens every fold, puts the cursor on the first line below a leading header and scrolls to the top.
+The change is one step of undo, with either set of keys.
 
 **Two editors on a page.** The engine has one state for the page. Registers, macros, search history,
 `:map` and what `.` repeats are shared, like buffers of one Neovim. Marks, jumps, undo, the search

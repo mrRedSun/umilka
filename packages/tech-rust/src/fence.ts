@@ -61,8 +61,9 @@ const applyFlag = (flags: Flags, flag: string): string | null => {
 }
 
 /**
- * mdbook's hidden lines: `# ` or a lone `#`, after any indentation, is compiled but folded in
- * the editor. `##` is how a visible line starts with `#`.
+ * mdbook's hidden lines: `# ` or a lone `#`, after any indentation, is compiled and recorded in
+ * `hidden` (shown unfolded in the editor, skipped by text links and code pictures). `##` is how
+ * a line starts with `#`.
  */
 const hiddenLines = (body: string) => {
   const hidden: Array<[number, number]> = []
