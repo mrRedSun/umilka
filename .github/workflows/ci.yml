@@ -1,8 +1,10 @@
 name: CI
 
-# The job `check` runs first and decides which of the others a change needs: tools/ci.ts has the rule. A job
-# is left out only when the rule said `skip`. When the rule or `check` fails, the others run. The job `result`
-# runs last and is the one answer for the whole run.
+# The job `plan` takes a few seconds and decides which of the others a change needs: tools/ci.ts has the rule. All of
+# them run beside each other. A job is left out only when the rule said `skip`; when the rule fails, they run. The job
+# `result` runs last and is the one answer for the whole run. docs/DESIGN.md, "The pipeline", says how it is laid out.
+#
+# GitHub runs 20 jobs at once for this account, and a full run has exactly that many between `plan` and `result`.
 on:
   pull_request:
     # A draft runs `check` alone, so the rest has to start when it is marked ready.
@@ -28,14 +30,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  plan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 5
     permissions:
       contents: read
       # To see what an earlier run passed.
       actions: read
     outputs:
+      tree: ${{ steps.plan.outputs.tree }}
+      compiler: ${{ steps.plan.outputs.compiler }}
+      check: ${{ steps.plan.outputs.check }}
       sandbox: ${{ steps.plan.outputs.sandbox }}
       nsjail: ${{ steps.plan.outputs.nsjail }}
       browser: ${{ steps.plan.outputs.browser }}
@@ -48,130 +53,171 @@ jobs:
           persist-credentials: false
           # The rule compares with earlier commits.
           fetch-depth: 0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Any Node 24 runs the rule, and GitHub's image has one: nothing is downloaded.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
+          node-version: 24
+          package-manager-cache: false
+      - id: name
+        run: echo "compiler=$(node tools/kept-compiler.ts key)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .kept/compiler
+          key: ${{ steps.name.outputs.compiler }}
+          lookup-only: true
       - id: plan
         name: Which jobs this change needs
-        # Not through a pipe, which would hide a failure.
-        run: |
-          node tools/ci.ts > "$RUNNER_TEMP/plan.txt"
-          cat "$RUNNER_TEMP/plan.txt"
+        run: node tools/ci.ts
         env:
           DRAFT: ${{ github.event.pull_request.draft }}
+          COMPILER_KEPT: ${{ steps.kept.outputs.cache-hit }}
           GH_TOKEN: ${{ github.token }}
+
+  # The stages of the compiler's image that five of the jobs below need, built once and kept in GitHub's cache. Runs
+  # only when a file they are made from has changed (tools/kept-compiler.ts). The others wait for it.
+  compiler:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.compiler != 'skip' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: name
+        run: echo "compiler=$(node tools/kept-compiler.ts key)" >> "$GITHUB_OUTPUT"
+      - run: node tools/kept-compiler.ts save .kept/compiler
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .kept/compiler
+          key: ${{ steps.name.outputs.compiler }}
+
+  # Format, lint, types, tests with the layer test, course content, licences, advisories and the web build: the same
+  # command a developer runs.
+  check:
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.check != 'skip' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # The name says which files this run checks. After the merge, `main` looks for the name and does not
       # repeat what passed. Without it `main` runs everything, so a failure here is no failure of the change.
+      - if: github.event_name == 'pull_request'
+        run: echo "$TREE" > "$RUNNER_TEMP/tree.txt"
+        env:
+          TREE: ${{ needs.plan.outputs.tree }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'pull_request'
         continue-on-error: true
         with:
-          name: tree-${{ steps.plan.outputs.tree }}
-          path: ${{ runner.temp }}/plan.txt
+          name: tree-${{ needs.plan.outputs.tree }}
+          path: ${{ runner.temp }}/tree.txt
           overwrite: true
           retention-days: 7
-      - id: install
-        if: steps.plan.outputs.check != 'skip'
-        run: pnpm install --frozen-lockfile
-      # Format, lint, types, tests with the layer test, course content, licences, advisories and
-      # the web build: the same command a developer runs.
-      - if: steps.plan.outputs.check != 'skip'
-        run: pnpm check
+      - id: prepare
+        uses: ./.github/actions/prepare
+      - run: pnpm check
       # The runner's image has it.
-      - if: steps.plan.outputs.check != 'skip'
-        run: shellcheck deploy/compiler/*.sh tests/compile-machine/*.sh tests/guide/*.sh
+      - run: shellcheck deploy/compiler/*.sh tests/compile-machine/*.sh tests/guide/*.sh tools/ci/*.sh
       # Attribution against the pinned upstream commit needs the network. It has a step of its own, which
       # runs after a failure too, so neither hides the result of the other.
-      - if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+      - if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: pnpm content upstream
 
   # Builds the compiler image and runs the escape suite, the Rust harness, content verify and the
   # shutdown tests against it. Nothing is published.
   sandbox:
-    needs: check
-    if: ${{ !cancelled() && needs.check.outputs.sandbox != 'skip' }}
+    needs: [plan, compiler]
+    if: ${{ !cancelled() && needs.plan.outputs.sandbox != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      TEST_COMPILER_IMAGE: umilka-kept/compiler:sandbox
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/prepare
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          compiler: load
       - run: pnpm check:sandbox
 
   # The same suite against the jail production uses, and its own probes. The containers get exactly
   # what deploy/compiler/compose.yaml gives them: nothing is privileged.
   nsjail:
-    needs: check
-    if: ${{ !cancelled() && needs.check.outputs.nsjail != 'skip' }}
+    name: nsjail (${{ matrix.name }})
+    needs: [plan, compiler]
+    if: ${{ !cancelled() && needs.plan.outputs.nsjail != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      TEST_COMPILER_IMAGE: umilka-kept/compiler:sandbox
     strategy:
       fail-fast: false
       matrix:
-        # Side by side, because each takes minutes. jail:cost only prints, and needs a quiet machine.
-        run: ["check:nsjail --project bombs --project sandbox", "check:nsjail --project broken-jail", "jail:cost"]
+        include:
+          - name: a job
+            run: pnpm check:nsjail --project sandbox
+          # Each of them wants the machine for itself: the bombs, then the broken jails. jail:cost only prints.
+          - name: bombs, broken jails, cost
+            run: pnpm check:nsjail --project bombs --project broken-jail && pnpm jail:cost
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/prepare
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          compiler: load
       - name: Load the jail's AppArmor profile, as the VM does
         run: |
           uname -r; docker version --format 'Docker {{.Server.Version}}'; docker info --format '{{.SecurityOptions}} cgroup v{{.CgroupVersion}}'
           sysctl kernel.apparmor_restrict_unprivileged_userns user.max_user_namespaces
           sudo apparmor_parser --replace deploy/compiler/apparmor.profile
-      - run: pnpm ${{ matrix.run }}
+      - run: ${{ matrix.run }}
       - name: What the kernel refused
         if: failure()
         run: sudo dmesg | grep -E 'apparmor="DENIED"|seccomp|oom-kill|Memory cgroup' | tail -60
 
-  # The browser executor, the Vim keys and motion in a real browser, one job for each engine.
+  # The browser executor, the Vim keys and motion in a real browser, two parts for each engine
+  # (tests/support/parts.ts).
   browser:
-    name: browser (${{ matrix.engine }})
-    needs: check
-    if: ${{ !cancelled() && needs.check.outputs.browser != 'skip' }}
+    name: browser (${{ matrix.engine }} ${{ matrix.part }})
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.outputs.browser != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         engine: [chromium, firefox, webkit]
+        part: [1/2, 2/2]
     env:
       TEST_BROWSER: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/prepare
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
-      - run: pnpm check:browser
+          browser: ${{ matrix.engine }}
+      - run: pnpm check:browser --shard=${{ matrix.part }}
 
   # The built app, the sandbox and a browser together: both sample lessons, the raw traffic,
   # accessibility, shutdown. Chromium runs every file, the other engines what a learner does in a lesson.
-  # Chromium's files take three times as long as the rest of a run, so they are in three parts that run side
-  # by side; tests/e2e/parts.ts says which file is in which.
+  # Chromium's files are in parts that run side by side; tests/support/parts.ts says which file is in which. The
+  # tests wait more than they compute, so there are more workers than processors.
   e2e:
     name: e2e (${{ matrix.engine }} ${{ matrix.part }})
-    needs: check
-    if: ${{ !cancelled() && needs.check.outputs.e2e != 'skip' }}
+    needs: [plan, compiler]
+    if: ${{ !cancelled() && needs.plan.outputs.e2e != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -179,11 +225,13 @@ jobs:
       matrix:
         include:
           - engine: chromium
-            part: 1/3
+            part: 1/4
           - engine: chromium
-            part: 2/3
+            part: 2/4
           - engine: chromium
-            part: 3/3
+            part: 3/4
+          - engine: chromium
+            part: 4/4
           - engine: firefox
             part: 1/1
             files: whole-lessons lesson start-in-code next-step unsupported
@@ -192,47 +240,49 @@ jobs:
             files: whole-lessons lesson start-in-code next-step unsupported
     env:
       TEST_BROWSER: ${{ matrix.engine }}
+      TEST_COMPILER_IMAGE: umilka-kept/compiler:sandbox
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/prepare
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps ${{ matrix.engine }}
-      - run: pnpm check:e2e --shard=${{ matrix.part }} ${{ matrix.files }}
+          browser: ${{ matrix.engine }}
+          compiler: load
+      - run: pnpm check:e2e --shard=${{ matrix.part }} --maxWorkers=5 ${{ matrix.files }}
 
   # The app's image as deploy/app/compose.yaml starts it, behind TLS and with an nsjail compiler: a
   # lesson, backup and restore, an upgrade and the way back. Nothing is published.
   deploy:
-    needs: check
-    if: ${{ !cancelled() && needs.check.outputs.deploy != 'skip' }}
+    name: deploy (${{ matrix.part }})
+    needs: [plan, compiler]
+    if: ${{ !cancelled() && needs.plan.outputs.deploy != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
+    env:
+      TEST_KEPT_STAGES: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/prepare
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
+          browser: chromium
+          compiler: load
       - name: Load the jail's AppArmor profile, as the VM does
         run: sudo apparmor_parser --replace deploy/compiler/apparmor.profile
-      - run: pnpm check:deploy
+      - run: pnpm check:deploy --shard=${{ matrix.part }}
 
   # The images as a release publishes them: built with the licence notices of everything in them, their
   # source code fetched, scanned, and pushed to a registry that lives in this job. A release publishes the
   # files this job made. Nothing here may write to a package.
   images:
-    needs: check
-    if: ${{ !cancelled() && needs.check.outputs.images != 'skip' }}
+    needs: [plan, compiler]
+    if: ${{ !cancelled() && needs.plan.outputs.images != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -241,28 +291,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/prepare
         with:
-          node-version-file: .nvmrc
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - name: Build
+          # A release and the weekly run build everything anew.
+          compiler: ${{ inputs.version == '' && github.event_name != 'schedule' && 'fetch' || '' }}
+      - name: Build, and fetch the scanner's database
         run: |
           REVISION="$(git rev-parse HEAD)"
-          export REVISION
           echo "REVISION=$REVISION" >> "$GITHUB_ENV"
-          docker buildx create --name release --driver docker-container --driver-opt "image=$BUILDKIT"
-          docker buildx bake --builder release --progress plain release
-          # The scan's database needs the room that the layers of the build take.
-          docker buildx rm release
-          ls -l images; df -h .
+          REVISION="$REVISION" tools/ci/images.sh build
         env:
           BUILDKIT: docker.io/moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
-      - name: Scan
-        run: node tools/release/scan.ts images/app.tar images/compiler.tar && df -h .
-      - name: Rehearse the push
-        run: RELEASE_IMAGES="$PWD/images" pnpm check:release
+      - name: Scan, and rehearse the push
+        run: tools/ci/images.sh check
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: inputs.version != ''
         with:
@@ -276,7 +317,7 @@ jobs:
   # One answer for the run: red when a job, or one of its parts, failed, was cancelled, or was skipped and
   # the rule had not said so (tools/ci.ts).
   result:
-    needs: [check, sandbox, nsjail, browser, e2e, deploy, images]
+    needs: [plan, compiler, check, sandbox, nsjail, browser, e2e, deploy, images]
     # Also after a failure or a cancellation: GitHub counts a skipped job as passed.
     if: ${{ always() }}
     runs-on: ubuntu-24.04
@@ -287,7 +328,8 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: .nvmrc
+          node-version: 24
+          package-manager-cache: false
       - run: node tools/ci.ts --result
         env:
           NEEDS: ${{ toJSON(needs) }}
