@@ -1,10 +1,18 @@
-/** The editor in Chromium for the Vim tests: opens it, presses keys, and says how it looks. */
+/** The editor in a browser for the Vim tests: opens it, presses keys, and says how it looks. */
 import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest"
 import type { EditorApi, OpenOptions } from "../../apps/web/test/editor-page.ts"
 import { openPage, type TestPage } from "./browser.ts"
+import { engine, isAdvice } from "./engine.ts"
 import { press } from "./vim-keys.ts"
 
 declare const api: EditorApi
+
+/** What a test has to allow before the page may use the clipboard. Each engine knows other names. */
+const clipboardPermissions = {
+  chromium: ["clipboard-read", "clipboard-write"],
+  firefox: [],
+  webkit: ["clipboard-read"],
+}[engine]
 
 /** `¦` in a text is the cursor: before the character it is on. */
 export const mark = "¦"
@@ -14,9 +22,9 @@ export const useEditor = ({ platform }: { readonly platform?: string } = {}) => 
   const complaints: Array<string> = []
   beforeAll(async () => {
     test = await openPage(undefined, "../../apps/web/test/editor-page.ts", platform)
-    await test.page.context().grantPermissions(["clipboard-read", "clipboard-write"])
+    await test.page.context().grantPermissions(clipboardPermissions)
     test.page.on("console", (message) => {
-      if (["error", "warning"].includes(message.type())) complaints.push(message.text())
+      if (["error", "warning"].includes(message.type()) && !isAdvice(message.text())) complaints.push(message.text())
     })
     test.page.on("pageerror", (error) => complaints.push(`uncaught: ${error.message}`))
   })

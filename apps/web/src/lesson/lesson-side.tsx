@@ -14,7 +14,8 @@ export const LessonSide = ({ credits }: { readonly credits: ReactNode }) => {
   const open = useOpenLesson()
   return (
     <div className="lesson-side">
-      <div className="lesson-side-content">
+      {/* It scrolls, and what is in it can be focused: -1 keeps Firefox from giving it a Tab stop of its own. */}
+      <div className="lesson-side-content outline-none" tabIndex={-1}>
         {open !== null && <Steps {...open} />}
         <div className="credits">{credits}</div>
       </div>

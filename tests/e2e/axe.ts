@@ -2,6 +2,19 @@
 import AxeBuilder from "@axe-core/playwright"
 import type { Page } from "playwright"
 
+/**
+ * Waits for the end of every animation of something that is rendered. Firefox starts a transition also for what
+ * is not, such as the inside of a closed <details>, and leaves it waiting for ever.
+ */
+export const animationsOver = (page: Page, which: "all" | "transitions" = "all"): Promise<unknown> =>
+  page.evaluate((which) => {
+    const rendered = document.getAnimations().filter((each) => {
+      const target = each.effect instanceof KeyframeEffect ? each.effect.target : null
+      return target?.checkVisibility() !== false && (which === "all" || each instanceof CSSTransition)
+    })
+    return Promise.allSettled(rendered.map(({ finished }) => finished))
+  }, which)
+
 /** As the page is now. */
 export const problems = async (page: Page): Promise<ReadonlyArray<string>> => {
   const { violations } = await new AxeBuilder({ page })
@@ -24,11 +37,7 @@ export const accessibilityProblems = async (page: Page): Promise<ReadonlyArray<s
     await page.setViewportSize({ width, height: 844 })
     await page.waitForTimeout(250)
     // The colours fade into the other theme, and on a busy machine that begins late.
-    await page.evaluate(() =>
-      Promise.allSettled(
-        document.getAnimations().flatMap((each) => (each instanceof CSSTransition ? [each.finished] : [])),
-      ),
-    )
+    await animationsOver(page, "transitions")
     found.push(...(await problems(page)).map((problem) => `${theme} ${width}: ${problem}`))
   }
   return found

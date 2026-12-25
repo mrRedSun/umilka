@@ -1,9 +1,10 @@
 /** Automated WCAG 2.2 AA rules on every sort of page, in both themes and at both widths. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { press } from "../support/vim-keys.ts"
 import { withDatabase } from "./accounts.ts"
-import { exercise, setVim, step, useApp } from "./app.ts"
+import { exercise, failures, setVim, step, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
 import { right } from "./programs.ts"
 
@@ -184,6 +185,9 @@ describe.each(states)("%s", (name, path, prepare) => {
     const found = await accessibilityProblems(page)
     expect(found).toEqual([])
     // A page that is not there is a 404, which the browser mentions.
-    if (name === "not found") expect(visit.complaints.splice(0)).toEqual([expect.stringContaining("404")])
+    // WebKit does not tell a test what is said of the page that a new tab begins with.
+    if (name === "not found") {
+      expect(visit.complaints.splice(0)).toEqual(engine === "webkit" ? [] : failures.answered(404))
+    }
   })
 })

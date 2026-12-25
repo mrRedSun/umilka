@@ -32,6 +32,25 @@ SQLite.
 Stack: TypeScript, Effect v4, TanStack Start (React SSR), shadcn/ui on Tailwind, CodeMirror
 6, SQLite.
 
+## Supported browsers
+
+A current Chrome, Edge, Firefox or Safari on a computer. The tests drive the builds that Playwright ships,
+on Linux:
+
+| Engine | Version tested | Of |
+| --- | --- | --- |
+| Chromium | 161 | Chrome, Edge |
+| Firefox | 162 | Firefox |
+| WebKit | 27.2 | Safari |
+
+Not tested yet: phones and tablets, with their on-screen keyboards; Safari and the other browsers on a real Mac,
+and their shortcuts; Windows; screen readers; older versions
+([#21](https://github.com/mrRedSun/umilka/issues/21)).
+
+Running code needs WebAssembly and workers that are JavaScript modules. A browser without them, or with them
+switched off by a protected mode, says so on the lesson page: there a learner can read, write code and answer
+quizzes, but not run or check.
+
 ## Development
 
 Requires Node 24 and pnpm 12.
@@ -63,7 +82,7 @@ pnpm content   # the course CLI: validate, verify, lock, check-lock, notice, ups
 
 pnpm check:sandbox   # real compiler container: escape suite, harness, content verify; needs Docker
 pnpm check:nsjail    # the same against the production jail; needs Docker 28 and cgroup v2
-pnpm check:e2e       # the built app, the sandbox and Chromium together; needs both of the above
+pnpm check:e2e       # the built app, the sandbox and a browser together; needs both of the above
 pnpm check:deploy    # both images as production starts them; needs Docker, nsjail's needs, openssl, Chromium, systemd
 pnpm check:release   # the push of a release, to a registry on this machine; needs Docker
 pnpm check:browser   # browser executor, Vim keys and motion; first: pnpm exec playwright install chromium
@@ -77,6 +96,9 @@ On one machine, run `check:sandbox`, `check:e2e` and `check:deploy` one after th
 the last add and remove Docker networks, and Chromium drops its open requests whenever that happens
 (`net::ERR_NETWORK_CHANGED`). At its end `check:sandbox` also looks for containers left behind, and
 would find those of the others. CI gives each suite a machine of its own.
+
+`check:browser` and `check:e2e` run in Chromium. `TEST_BROWSER=firefox` or `TEST_BROWSER=webkit` picks another
+engine, which `pnpm exec playwright install firefox webkit` fetches.
 
 CI runs a suite only when a change touches something it tests. [tools/ci.ts](tools/ci.ts) has the rule, and
 says what a change starts: `node tools/ci.ts courses/rust/x.md apps/web/src/y.tsx`. A file it does not know

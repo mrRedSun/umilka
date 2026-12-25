@@ -1,6 +1,7 @@
 /** Both sample lessons from the first step to the last: by keyboard alone, on a phone, and unwatched layout. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { exercise, useApp } from "./app.ts"
 import { answers, right } from "./programs.ts"
 
@@ -125,7 +126,8 @@ describe("the whole course", () => {
     }
   })
 
-  it("moves nothing when the editor loads or the output arrives", async () => {
+  // Only Chromium measures layout shifts, which is all this looks at.
+  it.skipIf(engine !== "chromium")("moves nothing when the editor loads or the output arrives", async () => {
     const { page } = await app.visit("/learn/rust-fundamentals/types-and-values?step=hello-world")
     await page.evaluate(() => {
       const shifts: Array<number> = []

@@ -18,7 +18,7 @@ import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@cod
 import { CodeMirror, type CodeMirrorV, type ExParams, getCM, Vim, vim } from "@replit/codemirror-vim"
 import { inWords, isPressed, type Keyboard } from "../lib/keyboard.ts"
 import { commanding, completion } from "./editor.ts"
-import { beforeScroll, lightRanges, lightSelection, modeChanged } from "./motion/motion.ts"
+import { beforeScroll, lightRanges, lightSelection, modeChanged, readAsItIs } from "./motion/motion.ts"
 import { defineCommands } from "./vim/commands.ts"
 import { defineFoldCommands, foldedCode, foldsOpened, keepOutOfFolds, lookAtFolds } from "./vim/folds.ts"
 import { jumpLists } from "./vim/jumps.ts"
@@ -114,6 +114,16 @@ class Editor {
       beforeScroll(view)
       scrollTo(x, y)
     }
+
+    // Each of these compares places in the text, and the engine compares their answers. None may have a slide
+    // in it: WebKit answers each question for the moment it is asked, so they would not fit together.
+    const asItIs =
+      <A extends Array<unknown>, R>(read: (...args: A) => R) =>
+      (...args: A): R =>
+        readAsItIs(view, () => read(...args))
+    cm.charCoords = asItIs(cm.charCoords.bind(cm))
+    cm.coordsChar = asItIs(cm.coordsChar.bind(cm))
+    cm.findPosV = asItIs(cm.findPosV.bind(cm))
 
     cm.on("vim-mode-change", () => modeChanged(view))
     for (const event of ["vim-mode-change", "dialog"]) cm.on(event, this.sync)

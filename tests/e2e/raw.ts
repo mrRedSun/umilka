@@ -17,7 +17,8 @@ export const raw = (
   options: { method?: string; headers?: Record<string, string>; body?: string } = {},
 ) =>
   new Promise<RawAnswer>((resolve, reject) => {
-    const { host, port } = new URL(app.server().origin)
+    const { host } = new URL(app.server().origin)
+    const port = app.port()
     const { method = "GET", headers = {}, body } = options
     const sent = request({ host: "127.0.0.1", port, path, method, headers: { host, ...headers } }, (response) => {
       let text = ""

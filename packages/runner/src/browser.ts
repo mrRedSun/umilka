@@ -10,6 +10,31 @@ import type { WorkerReply } from "./core.ts"
 import { makeExecutor } from "./executor.ts"
 import type { WasiExecutor } from "./index.ts"
 
+/** Only a browser that knows module workers asks how the script is to be loaded. */
+const knowsModuleWorkers = (): boolean => {
+  if (typeof Worker !== "function") return false
+  let asked = false
+  const options = {
+    get type(): WorkerType {
+      asked = true
+      return "module"
+    },
+  }
+  try {
+    // The address is none, so no worker starts and nothing is fetched.
+    new Worker("http://[", options).terminate()
+  } catch {
+    // About the address.
+  }
+  return asked
+}
+
+/**
+ * Whether this browser has what the executor needs: WebAssembly, which a protected mode may switch off, and
+ * workers that are modules.
+ */
+export const canExecute = (): boolean => typeof WebAssembly === "object" && knowsModuleWorkers()
+
 /**
  * At most this many workers terminated mid-run may still be winding down. A new exec waits
  * until fewer remain, so one page never uses more than `max + 1` cores. The wait is visible

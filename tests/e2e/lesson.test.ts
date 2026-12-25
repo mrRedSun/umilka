@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { exercise, openStep, step, useApp } from "./app.ts"
+import { engine } from "../support/engine.ts"
+import { exercise, failures, forgetCutShort, openStep, step, useApp } from "./app.ts"
 import { fib, right } from "./programs.ts"
 
 const app = useApp()
@@ -330,35 +331,39 @@ describe("progress", () => {
     await page.getByRole("button", { name: "Continue" }).click()
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
     // The lost request is the one complaint we asked for.
-    expect(visit.complaints.splice(0)).toEqual([expect.stringContaining("ERR_FAILED")])
+    expect(visit.complaints.splice(0)).toEqual(failures.lost())
   })
 })
 
 describe("a slow connection", () => {
   it("shows buttons as not ready until they work, so no click is lost", async () => {
-    const { page } = await app.visit("/credits")
+    const { page, complaints } = await app.visit("/credits")
     let release = () => {}
     const held = new Promise<void>((resolve) => {
       release = resolve
     })
-    await page.route("**/assets/*.js", async (route) => {
+    await page.context().route("**/assets/*.js", async (route) => {
       await held
       await route.continue()
     })
+    let tab = page
     for (const [path, name] of [
       [step("arithmetic", "fibonacci"), "Show a hint (1 of 2)"],
       [step("values", "values-quiz"), "Check answer"],
       [step("values", "hello-world"), "Continue"],
     ] as const) {
-      await page.goto(`${app.server().origin}${path}`, { waitUntil: "commit" })
-      const button = page.getByRole("button", { name, exact: true })
+      // Safari reloads a page that is left before its code has come (#148), so there each has a tab of its own.
+      if (engine === "webkit") tab = await page.context().newPage()
+      await tab.goto(`${app.server().origin}${path}`, { waitUntil: "commit" })
+      const button = tab.getByRole("button", { name, exact: true })
       expect(await button.getAttribute("aria-disabled")).toBe("true")
       await button.click({ force: true })
-      expect(page.url()).toBe(`${app.server().origin}${path}`)
+      expect(tab.url()).toBe(`${app.server().origin}${path}`)
     }
     release()
-    await page.getByRole("button", { name: "Continue" }).click()
-    await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+    await tab.getByRole("button", { name: "Continue" }).click()
+    await tab.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+    forgetCutShort(complaints)
   })
 })
 
@@ -407,21 +412,26 @@ describe("the logo", () => {
 
   it("is the tab's icon in the colours of the system, under the page's policy", async () => {
     const { page } = await app.visit("/")
+    // Firefox draws an SVG that names no size into a canvas as into a box twice as wide as it is high,
+    // in the middle of it, so the stem of the u is further in.
+    const stem = engine === "firefox" ? 5 : 2
     const drawn = () =>
-      page.evaluate(async () => {
+      page.evaluate(async (stem) => {
         const image = new Image()
         image.src = document.querySelector<HTMLLinkElement>("link[rel=icon]")?.href ?? ""
         await image.decode()
         const canvas = new OffscreenCanvas(16, 16).getContext("2d", { willReadFrequently: true })
         canvas?.drawImage(image, 0, 0, 16, 16)
         const at = (x: number, y: number) => [...(canvas?.getImageData(x, y, 1, 1).data ?? [])].slice(0, 3)
-        return [at(2, 5), at(10, 5)]
-      })
+        return [at(stem, 5), at(10, 5)]
+      }, stem)
     await page.emulateMedia({ colorScheme: "light" })
     expect(await drawn()).toEqual([
       [26, 23, 64],
       [11, 138, 104],
     ])
+    // Firefox draws the icon into a canvas as for a light system, whatever the system is.
+    if (engine === "firefox") return
     await page.emulateMedia({ colorScheme: "dark" })
     expect(await drawn()).toEqual([
       [243, 240, 255],

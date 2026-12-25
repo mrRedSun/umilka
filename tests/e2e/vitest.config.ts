@@ -1,4 +1,7 @@
-/** `pnpm check:e2e`: the real app, sandbox and Chromium. Needs Docker and `pnpm exec playwright install chromium`. */
+/**
+ * `pnpm check:e2e`: the real app, sandbox and browser, Chromium unless `TEST_BROWSER` names firefox or webkit.
+ * Needs Docker and `pnpm exec playwright install` with the same name.
+ */
 import { defineConfig } from "vitest/config"
 
 export default defineConfig({

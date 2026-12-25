@@ -233,8 +233,13 @@ before some of them.
 
 **Failures in words.** Rust prints nothing useful when a program runs out of stack, and the
 browser's error text means nothing to a learner. `harness.explain` turns both kinds of stack
-exhaustion into "Stack overflow" and a failed allocation into "Out of memory: programs here can
-use 64 MiB".
+exhaustion, which each engine words its own way, into "Stack overflow" and a failed allocation into
+"Out of memory: programs here can use 64 MiB".
+
+**A browser that cannot run programs.** Running needs WebAssembly, which a protected mode may switch
+off, and module workers. The page looks for both, not for the browser's name (`canExecute`). Without
+them the technology has no runtime: the lesson page says so, Run and Check are off, and the text, the
+editor and the quizzes work as ever.
 
 ## Run and Check
 
@@ -520,6 +525,8 @@ interface is held to it:
 - When something opens, closes or goes away, the focus is where the work goes on. It is never taken from a place
   the learner has gone to.
 - A new key takes nothing from Vim, the browser or a screen reader. "Keys that meet" has the ones that are taken.
+- A column that scrolls and has things to focus in it takes `tabindex="-1"`. Firefox would otherwise make the
+  column a Tab stop of its own, where the arrow keys scroll it instead of choosing an answer.
 - A test does it with real keys.
 
 What each action takes, page by page, was measured for
@@ -663,6 +670,10 @@ of the page's CPU time at full speed, which is why it stops when keys queue up.
 what is drawn for the truth. Without that method the plugin stops and the editor works without motion.
 The versions are pinned; the motion tests show whether an update still fits.
 
+The same holds for the Vim engine, which asks where characters are and compares the answers. A slide is
+set aside while it asks (`readAsItIs`). WebKit would otherwise answer each question for the moment it is
+asked, and `<C-d>` in the middle of a slide would stop short.
+
 ### Keys that meet
 
 CodeMirror runs all its keymaps in one handler, whatever their precedence, so Vim is put before all of
@@ -799,7 +810,8 @@ them, and the ones that move or change something are off while Vim's keys are co
 
 ### Tests
 
-`pnpm check:browser` presses real keys in Chromium on the app's own editor.
+`pnpm check:browser` presses real keys on the app's own editor, in Chromium, Firefox or WebKit
+(`TEST_BROWSER`). What a test cannot do in an engine is skipped there, with the reason beside it.
 `tests/browser/vim-keys.test.ts` has about 190 rows of text, keys and result, for motions, operators,
 text objects, repeating, registers, visual mode, search and `:s`; `¦` marks the cursor.
 `tests/browser/vim.test.ts` has the rest, and `tests/browser/mac-keys.test.ts` presses every key that is
@@ -1372,10 +1384,10 @@ with its name. Production refuses insecure combinations instead of warning.
 | Single sign-on | against an issuer of our own (`packages/infra/test/issuer.ts`): the good flow; wrong state, nonce, audience, issuer and signature, an expired token, a code used twice, new keys, an issuer that is down, silent or wrong; then linking, unlinking and invites on SQLite | vitest, `packages/infra/test/{oidc,single-sign-on,administration}.test.ts` | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
 | Drafts | what each answer says and whether another try is made, pauses between tries, one save at a time, what a flush waits for, a crash buffer of any size, a second device before and during an exercise | `@effect/vitest` with a test clock, `apps/web/test/{workspace,save-problem}.test.ts`; two tabs, two browsers and a step that is gone in `tests/e2e/drafts.test.ts` |
-| Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, `pnpm check:browser` |
-| Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
+| Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, Firefox and WebKit, `pnpm check:browser` |
+| Runner | browser executor in a real browser: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's three engines, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
-| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
+| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots. WebKit takes no `Secure` cookie over http, so for it alone the app is behind https with a certificate made for the run (`tests/e2e/https.ts`). Chromium runs every file; CI runs Firefox and WebKit on what a learner does in a lesson |
 | Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to the nsjail compiler's own https: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused, a renewed certificate, one of two compile workers stopped and killed during a compile, no secret in `docker inspect`; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
 | Compile machines | the commands of DEPLOY.md and COMPILE-MACHINE.md, on two fresh Ubuntu 24.04 in QEMU that reach nothing: install, restart, a second machine, a new token, a certificate that ends soon, upgrade, going back, again from nothing | `tests/compile-machine/try.sh`, a workflow that runs by hand or when `deploy/compiler` changes |
 | Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
@@ -1385,7 +1397,8 @@ with its name. Production refuses insecure combinations instead of warning.
 CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
 licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
 release does, scans them and rehearses the push. The sandbox and browser suites are
-CI jobs of their own, because they need Docker and Chromium. `tools/ci.ts` decides which of these jobs a
+CI jobs of their own, because they need Docker and a browser; `browser` and `e2e` have one for each
+engine, side by side. `tools/ci.ts` decides which of these jobs a
 change needs. It leaves a job out only when it is certain; a release and the weekly run have all of them.
 
 ## Deployment

@@ -1,7 +1,7 @@
 /** The admin pages in a browser, on a server where an admin needs no single sign-on. */
 import { describe, expect, it } from "vitest"
 import { carry, command, confirm, forms, heading, local, seed, withDatabase } from "./accounts.ts"
-import { step, useApp } from "./app.ts"
+import { failures, step, useApp } from "./app.ts"
 
 describe("the admin pages", () => {
   const app = useApp({ authMode: "accounts" })
@@ -106,7 +106,7 @@ describe("the admin pages", () => {
     await page.getByRole("link", { name: "Audit log" }).click()
     await page.getByRole("cell", { name: "now an admin" }).waitFor()
     await page.getByRole("cell", { name: "now a learner" }).waitFor()
-    expect(complaints.splice(0)).toEqual(Array(6).fill(expect.stringContaining("404")))
+    expect(complaints.splice(0)).toEqual(failures.answered(404, 6))
   })
 
   it("show long lists a page at a time, as wide as the window", async () => {

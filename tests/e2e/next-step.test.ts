@@ -1,8 +1,9 @@
 /** Alt+Enter goes on and Alt+Shift+Enter goes back, from wherever the focus is. Real key presses. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { press } from "../support/vim-keys.ts"
-import { catalogDir, exercise, lessons, setVim, step, useApp } from "./app.ts"
+import { catalogDir, exercise, lessons, live, setVim, step, useApp } from "./app.ts"
 import { boxOf, overflow } from "./boxes.ts"
 import { finishSteps } from "./courses.ts"
 import { answers, right } from "./programs.ts"
@@ -23,6 +24,7 @@ const at = (page: Page, place: string) => expect.poll(() => where(page)).toBe(pl
 const shown = async (page: Page, title: string) => {
   await page.getByRole("heading", { level: 1, name: title }).waitFor()
   await page.waitForLoadState("networkidle")
+  await live(page)
 }
 const question = (page: Page) => page.getByRole("heading", { name: /^Question \d of \d$/ })
 const onHeading = (page: Page) => page.evaluate(() => document.activeElement?.tagName === "H1")
@@ -270,6 +272,10 @@ describe("where it does nothing", () => {
     const { page } = await app.visit(step("values", "variables"))
     await shown(page, "Variables")
     await watchKeys(page)
+    // WebKit follows a link with Alt+Enter. It is told not to here, or the page the keys went to is gone.
+    if (engine === "webkit") {
+      await page.evaluate(() => document.addEventListener("click", (event) => event.preventDefault(), true))
+    }
     for (const combination of [next, back]) {
       await page.getByRole("link", { name: "Back", exact: true }).focus()
       await page.keyboard.press(combination)
@@ -287,9 +293,16 @@ describe("where it does nothing", () => {
     await page.locator(".cm-vimMode-name").first().waitFor()
     await editor.click()
     await press(page, ":help<CR>")
-    await page.getByRole("dialog", { name: "Keys in Vim mode" }).waitFor()
+    const dialog = page.getByRole("dialog", { name: "Keys in Vim mode" })
+    await dialog.waitFor()
     await watchKeys(page)
     for (const combination of [next, back]) {
+      // Firefox presses the button that has the focus with Alt+Enter too, which here is Close.
+      if (engine === "firefox" && !(await dialog.isVisible())) {
+        await press(page, ":help<CR>")
+        await dialog.waitFor()
+        await used(page)
+      }
       await page.keyboard.press(combination)
       expect(await used(page)).toEqual([false])
     }

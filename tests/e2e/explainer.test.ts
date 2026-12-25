@@ -1,6 +1,7 @@
 /** An explainer in the frame of a lesson: the text, its examples beside it, and the thread between the two. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { rounding } from "../support/engine.ts"
 import { press } from "../support/vim-keys.ts"
 import { openStep, setVim, step, useApp, type VisitOptions } from "./app.ts"
 import { boxOf, overflow } from "./boxes.ts"
@@ -127,7 +128,7 @@ describe("the page of an explainer", () => {
     const boxes = await Promise.all(parts.map(boxOf))
     expect(boxes.length).toBeGreaterThan(3)
     for (const [index, box] of boxes.entries()) {
-      expect(box.top).toBeGreaterThanOrEqual(boxes[index - 1]?.bottom ?? 0)
+      expect(box.top).toBeGreaterThanOrEqual((boxes[index - 1]?.bottom ?? 0) - rounding)
       expect(box.left).toBeCloseTo(boxes[0]?.left ?? 0, 0)
     }
     expect(boxes[0]?.left).toBeLessThan(40)

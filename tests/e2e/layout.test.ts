@@ -1,6 +1,6 @@
 /** An exercise in the frame of a lesson: where its parts are at every width, and what they show in every state. */
 import { describe, expect, it } from "vitest"
-import { exercise, setVim, step, useApp } from "./app.ts"
+import { exercise, live, savedFilesAreIn, setVim, step, useApp } from "./app.ts"
 import { boxesOf, boxOf, overflow, whenQuiet } from "./boxes.ts"
 import { fib, right } from "./programs.ts"
 
@@ -182,6 +182,7 @@ describe("the licence lines", () => {
     const visit = await app.visit(path)
     await visit.page.locator(".cm-content").first().waitFor()
     await visit.page.waitForLoadState("networkidle")
+    await live(visit.page)
     return visit
   }
 
@@ -255,6 +256,7 @@ describe("the licence lines", () => {
       expect(await before.getByText(/\d+ lines? folded/).count(), path).toBe(0)
 
       const { page: after } = await loaded(path)
+      if (label === "main.rs") await savedFilesAreIn(after)
       const scroller = after.locator(".cm-scroller").first()
       const editorMetrics = await scroller.evaluate((element) => {
         const rows = [...element.querySelectorAll(".cm-line")].map((line) => line.textContent ?? "")

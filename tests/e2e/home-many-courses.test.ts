@@ -63,6 +63,8 @@ describe("fourteen courses", () => {
     await page.keyboard.press("2")
     await page.keyboard.press("Enter")
     await page.waitForURL("**/learn/more-**")
+    // Its address is there before the lesson is. Firefox logs an error when a page is left while it loads.
+    await page.getByRole("navigation", { name: "Lesson progress" }).waitFor()
 
     // Outside the list the same key does nothing, and the palette finds the course from anywhere.
     await reload(page)

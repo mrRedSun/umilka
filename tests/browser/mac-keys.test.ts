@@ -147,7 +147,10 @@ describe("Vim's keys", () => {
       target?.dispatchEvent(press)
       const clipboardData = new DataTransfer()
       clipboardData.setData("text/plain", "one ")
-      target?.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }))
+      const paste = new ClipboardEvent("paste", { bubbles: true, cancelable: true })
+      // Firefox's constructor takes no `clipboardData`.
+      Object.defineProperty(paste, "clipboardData", { value: clipboardData })
+      target?.dispatchEvent(paste)
       return press.defaultPrevented
     })
     expect(prevented).toBe(false)

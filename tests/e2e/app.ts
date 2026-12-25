@@ -6,9 +6,11 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright"
+import type { Browser, BrowserContextOptions, Page } from "playwright"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest"
 import { type App, startApp } from "../../tools/dev-stack.ts"
+import { engine, isAdvice, launch } from "../support/engine.ts"
+import { httpsInFront } from "./https.ts"
 
 /** In this checkout, so two of them can be tested at once. */
 export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
@@ -34,6 +36,24 @@ const lostFades = [
   "Transition was aborted because of timeout in DOM update. DOM update timed out",
 ]
 
+/**
+ * What the console says of requests that failed, which each test that makes one fail expects. Chromium
+ * reports one answered with an error and one that never arrived, WebKit only the first, Firefox neither.
+ */
+export const failures = {
+  answered: (status: number, times = 1): Array<unknown> =>
+    engine === "firefox" ? [] : Array(times).fill(expect.stringContaining(String(status))),
+  lost: (times = 1): Array<unknown> =>
+    engine === "chromium" ? Array(times).fill(expect.stringContaining("ERR_FAILED")) : [],
+}
+
+/** Firefox says of each module still on its way when its page is left that it failed to load. */
+export const forgetCutShort = (complaints: Array<string>) => {
+  if (engine !== "firefox") return
+  const others = complaints.filter((complaint) => !complaint.includes("Loading failed for the module"))
+  complaints.splice(0, complaints.length, ...others)
+}
+
 export interface Exchange {
   readonly url: string
   readonly status: number
@@ -55,6 +75,8 @@ export interface VisitOptions extends BrowserContextOptions {
 
 export interface TestApp {
   readonly server: () => App
+  /** Where the app itself listens, over plain http: not where the browser goes, in WebKit. */
+  readonly port: () => number
   readonly logs: ReadonlyArray<string>
   readonly dataDir: string
   /** A new browser profile: no storage, no cache. */
@@ -82,6 +104,8 @@ export const useApp = ({
   readonly scrollbars?: boolean
 } = {}): TestApp => {
   let server: App | undefined
+  let listening = 0
+  let front: Awaited<ReturnType<typeof httpsInFront>> | undefined
   let browser: Browser | undefined
   let visits: Array<Visit> = []
   let used = false
@@ -94,12 +118,15 @@ export const useApp = ({
 
   beforeAll(async () => {
     const port = await freePort()
+    listening = port
+    // WebKit takes no `Secure` cookie over http, so it gets the app over https (https.ts).
+    front = engine === "webkit" ? await httpsInFront(port) : undefined
     const [started, launched] = await Promise.all([
       startApp({
         ...{
           host: "127.0.0.1",
           port,
-          publicOrigin: `http://localhost:${port}`,
+          publicOrigin: front?.origin ?? `http://localhost:${port}`,
           dataDir,
           catalogDir: catalog,
           authMode,
@@ -108,7 +135,8 @@ export const useApp = ({
         compiler: inject(compiler),
         onLog: (line) => logs.push(line),
       }),
-      chromium.launch(scrollbars ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
+      // Only Chromium has to be told not to hide them.
+      launch(scrollbars && engine === "chromium" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
     ])
     server = started
     browser = launched
@@ -116,6 +144,7 @@ export const useApp = ({
   afterAll(async () => {
     await browser?.close()
     await server?.stop()
+    await front?.close()
     rmSync(dataDir, { recursive: true, force: true })
   })
   beforeEach(async () => {
@@ -131,11 +160,22 @@ export const useApp = ({
 
   return {
     server: running,
+    port: () => listening,
     logs,
     dataDir,
     visit: async (path, { platform, ...options } = {}) => {
       if (browser === undefined) throw new Error("the browser is not running")
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options })
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        // Nobody signed the certificate of https.ts.
+        ignoreHTTPSErrors: front !== undefined,
+        // Playwright's WebKit says that it is Safari on a Mac, while `navigator.platform`, which the editor
+        // goes by, is this machine's. The app would name Mac keys that the editor does not take.
+        ...(engine === "webkit" && {
+          userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${browser.version()} Safari/605.1.15`,
+        }),
+        ...options,
+      })
       const page = await context.newPage()
       page.setDefaultTimeout(15_000)
       const complaints: Array<string> = []
@@ -152,7 +192,7 @@ export const useApp = ({
         })
       })
       page.on("console", (message) => {
-        if (["error", "warning"].includes(message.type())) complaints.push(message.text())
+        if (["error", "warning"].includes(message.type()) && !isAdvice(message.text())) complaints.push(message.text())
       })
       page.on("pageerror", ({ message }) => {
         if (!lostFades.includes(message)) complaints.push(`uncaught: ${message}`)
@@ -177,6 +217,15 @@ export const lessons = {
 } as const
 
 export const step = (lesson: keyof typeof lessons, id: string) => `${lessons[lesson]}?step=${id}`
+
+/** React has taken the server's page over, and keys are heard. WebKit calls the network idle before that. */
+export const live = (page: Page) => expect.poll(() => page.locator(".arriving").count()).toBe(0)
+
+/**
+ * An exercise's editor is made anew once the learner's saved files are read, and only the new one starts
+ * in the code. What is measured before that is measured on an editor that is about to be gone.
+ */
+export const savedFilesAreIn = (page: Page) => page.locator("[data-start] .cm-content").first().waitFor()
 
 /** Goes to another step of the lesson with the bar at the bottom. */
 export const openStep = (page: Page, title: string): Promise<void> =>
