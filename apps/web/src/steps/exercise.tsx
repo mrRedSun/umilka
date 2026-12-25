@@ -21,7 +21,7 @@ import { FileTabs } from "../lesson/file-tabs.tsx"
 import { diagnosticsOf } from "../lesson/output.tsx"
 import { KeyHint, RunButton } from "../lesson/run-button.tsx"
 import { saveWords } from "../lesson/save-problem.ts"
-import { Onward, Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
+import { OnwardButton, Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
 import { useTechnology } from "../lesson/technology.tsx"
 import { useExecution } from "../lesson/use-execution.ts"
 import { useWorkspace } from "../lesson/use-workspace.ts"
@@ -172,7 +172,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
           ]
         : []),
     ...(errorAt === null ? [] : [{ title: goToWords(errorAt), run: () => goTo(errorAt.file, errorAt.line) }]),
-    { title: onward, run: next.go },
+    { title: onward, shortcut: "next", run: next.go },
     ...(changed ? [{ title: "Start over", run: startOver }] : []),
     ...(snapshot.backup === null ? [] : [{ title: "Restore my code", run: restore }]),
     ...(panelsMoved ? [{ title: "Reset the panels to their own size", run: resetPanels }] : []),
@@ -289,9 +289,9 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
       </Desk>
 
       <StepBar place={place} done={goOn} spreadsFrom={justPassed ? checkButton : null}>
-        <Button variant={goOn ? "primary" : "outline"} className="max-sm:px-4" onClick={next.go}>
-          <Onward>{onward}</Onward>
-        </Button>
+        <OnwardButton variant={goOn ? "primary" : "outline"} onClick={next.go}>
+          {onward}
+        </OnwardButton>
       </StepBar>
     </>
   )
