@@ -182,6 +182,33 @@ export const CourseSummary = Schema.Struct({
 })
 export type CourseSummary = typeof CourseSummary.Type
 
+/** Enrolment and progress in one course. Null for a visitor who is not signed in: the pages of courses are public. */
+const Standing = Schema.NullOr(Schema.Struct({ joinedAt: JoinedAt, tally: Tally, resume: Schema.NullOr(Resume) }))
+
+/** A course among the others: what it teaches, how long it is, and how far the learner is. */
+export const CourseListing = Schema.Struct({
+  id: CourseId,
+  title: Schema.String,
+  technology: Schema.Struct({ id: TechnologyId, name: Schema.String }),
+  /** The first paragraph of the summary. */
+  intro: Doc,
+  /** How many it has. */
+  lessons: Schema.Int,
+  minutes: Schema.Int,
+  /** Where somebody who has finished it goes over it again. */
+  firstLesson: LessonId,
+  progress: Standing,
+})
+export type CourseListing = typeof CourseListing.Type
+
+/** Where a learner who starts a course begins. */
+export const CourseStart = Schema.Struct({
+  lessonId: LessonId,
+  /** The first step that is not done. Null when all of them are. */
+  stepId: Schema.NullOr(StepId),
+})
+export type CourseStart = typeof CourseStart.Type
+
 export const LessonOverview = Schema.Struct({
   id: LessonId,
   title: Schema.String,
@@ -242,8 +269,7 @@ export const CourseOverview = Schema.Struct({
   technology: Schema.String,
   summary: Doc,
   attribution: Schema.NullOr(SourceCredit),
-  /** Null for a visitor who is not signed in: the page is public, enrolment and progress are not. */
-  progress: Schema.NullOr(Schema.Struct({ joinedAt: JoinedAt, tally: Tally, resume: Schema.NullOr(Resume) })),
+  progress: Standing,
   modules: Schema.Array(ModuleOverview),
 })
 export type CourseOverview = typeof CourseOverview.Type
@@ -255,6 +281,7 @@ export type CourseName = typeof CourseName.Type
 /** The names of everything in a course, for finding a place in it. In course order, without progress. */
 export const CourseContents = Schema.Struct({
   ...CourseName.fields,
+  joined: Schema.Boolean,
   lessons: Schema.Array(
     Schema.Struct({
       id: LessonId,
@@ -275,15 +302,20 @@ export class Learning extends Context.Service<
   {
     /** Every course of this learner, and what to do next. */
     readonly home: (a: Authorized<"learn">) => Effect.Effect<HomePage>
+    /**
+     * Every course there is. Public; with a learner, their enrolment and progress too, and in the order that
+     * serves them: joined and unfinished, the one worked on last first, then not joined, then finished.
+     */
+    readonly courses: (a: Authorized<"learn"> | null) => Effect.Effect<ReadonlyArray<CourseListing>>
     /** Public. With a learner, their enrolment and progress too. */
     readonly course: (a: Authorized<"learn"> | null, id: CourseId) => Effect.Effect<CourseOverview, NotFound>
     /** Doing it again changes nothing. After leaving, it brings everything back. */
-    readonly join: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<void, NotFound>
+    readonly join: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<CourseStart, NotFound>
     /** Progress and drafts stay. Never refused, so a course that has left the catalog can be left too. */
     readonly leave: (a: Authorized<"learn">, id: CourseId) => Effect.Effect<void>
     /** Public, as the course pages are. */
     readonly names: Effect.Effect<ReadonlyArray<CourseName>>
-    /** What the palette finds. The same for every learner. */
+    /** What the palette finds. The same for every learner, but for which courses they have joined. */
     readonly contents: (a: Authorized<"learn">) => Effect.Effect<ReadonlyArray<CourseContents>>
     /** Public: the works the courses adapt, for the credits page. */
     readonly credits: Effect.Effect<ReadonlyArray<SourceCredit>>

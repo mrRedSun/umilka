@@ -22,6 +22,7 @@ const files = { "main.rs": "fn main() {}\n" }
 const inputs: Readonly<Record<ContractName, unknown>> = {
   GetHome: {},
   GetContents: {},
+  GetCourses: {},
   GetCourse: course,
   JoinCourse: course,
   LeaveCourse: course,
@@ -76,6 +77,7 @@ const pages: Readonly<
 > = {
   "/": ["/", 307, 200],
   "/credits": ["/credits", 200, 200],
+  "/courses": ["/courses", 200, 200],
   "/courses/$courseId": ["/courses/rust-fundamentals", 200, 200],
   "/learn/$courseId/$lessonId": ["/learn/rust-fundamentals/types-and-values", 307, 200],
   "/sign-in": ["/sign-in", 200, 307],
