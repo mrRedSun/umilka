@@ -26,7 +26,13 @@ it("keeps the old page in use while everything for the next one is on its way", 
   await page.getByRole("menu").waitFor({ state: "detached" })
   expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Credits and licences")
 
-  await page.getByRole("heading", { level: 2, name: "Start here" }).waitFor()
+  // The next page takes its place at once, with nothing empty in between.
+  const next = await page.waitForFunction(() => {
+    const heading = document.querySelector("h1")
+    const title = heading?.checkVisibility() ? heading.textContent : "no page"
+    return title !== "Credits and licences" && title
+  })
+  expect(await next.jsonValue()).toBe("Your courses")
   await page.evaluate(() => Promise.all(document.getAnimations().map(({ finished }) => finished)))
   expect(errors).toEqual([])
 })
