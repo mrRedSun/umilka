@@ -10,8 +10,9 @@ fn add_ten(numbers: &mut [i32; 3]) {
 }
 ```
 
-Over a shared reference, `&[i32; 3]`, the loop can only read them. In arithmetic, such as
-`number * number`, references work like the numbers they refer to.
+Over a shared reference, `&[i32; 3]`, the loop can only read them. In arithmetic, a shared reference
+works like the number it refers to, so `number * number` is right. An exclusive one needs its `*` there
+too: `*number = *number - 1`.
 
 ## Task
 
