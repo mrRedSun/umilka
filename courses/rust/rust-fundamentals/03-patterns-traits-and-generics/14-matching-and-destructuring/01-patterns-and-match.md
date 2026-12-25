@@ -36,8 +36,8 @@ gives it a name, `_` matches anything and throws it away, and `..` skips several
 as in `let (first, .., last) = tuple;`. Patterns know their type: add an element to the tuple and
 the compiler points out every pattern that no longer fits.
 
-`match` checks a value against patterns that need not always match. They can be single values,
-as with `switch` in C, but also much more:
+`match` checks a value against patterns that need not always match. They can be single values, but also
+much more:
 
 ```rust,editable
 # // Copyright 2024 Google LLC
@@ -60,7 +60,8 @@ fn main() {
 `|` means "or", and `'0'..='9'` is an inclusive range. A variable in a pattern, `key` here, gives
 the matched value a name for that arm. `if key.is_lowercase()` is a _match guard_: the arm matches
 only if the condition is true, and otherwise the next arms are tried. That is different from an
-`if` after the `=>`, which runs only once its arm has been chosen.
+`if` after the `=>`, which runs only once its arm has been chosen. (`#[rustfmt::skip]` tells the tool
+that formats Rust code to leave these columns as they are.)
 
 :::warning
 A variable name in a pattern always makes a new variable. It never compares with a variable of

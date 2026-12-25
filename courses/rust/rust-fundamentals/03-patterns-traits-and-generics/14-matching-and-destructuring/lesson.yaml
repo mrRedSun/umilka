@@ -28,5 +28,6 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [destructuring-enums, matching-quiz]
     changes: >-
-      Instructor notes became prose; a match that misses a variant became a quiz question.
+      Instructor notes became prose; added matching through a reference; a match that misses a
+      variant became a quiz question.
 # Original to this course: sign-of-a-number, manhattan-distance and shape-area.
