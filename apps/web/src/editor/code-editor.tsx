@@ -5,9 +5,10 @@ import type { CodeFile, Diagnostic } from "@workspace/domain"
 import { type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef } from "react"
 import { useTechnology } from "../lesson/technology.tsx"
 import { cn } from "../lib/cn.ts"
+import { startInCode } from "../lib/page-start.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import type { Box } from "./editor.ts"
-import { hiddenLinesLabel, plainRows } from "./hidden-lines.ts"
+import { licenceLabel, plainRows } from "./hidden-lines.ts"
 import type { EditorSession } from "./session.ts"
 import { useVimMode } from "./vim-mode.tsx"
 
@@ -32,6 +33,7 @@ export const CodeEditor = ({
   session,
   readOnly,
   example = false,
+  startOf,
   label,
   diagnostics = noDiagnostics,
   revision = 0,
@@ -44,6 +46,8 @@ export const CodeEditor = ({
   readonly readOnly: boolean
   /** Code to read, not an editor: Vim has no business in it. */
   readonly example?: boolean
+  /** The title of the step that begins in this code. Whoever starts here has not heard the heading. */
+  readonly startOf?: string | undefined
   readonly label: string
   readonly diagnostics?: ReadonlyArray<Diagnostic>
   /** Grows when `file.source` was replaced from outside and has to be loaded again. */
@@ -59,6 +63,7 @@ export const CodeEditor = ({
   const latest = useRef(file)
   latest.current = file
   const { path } = file
+  const isStart = startOf !== undefined
 
   const { keyboard } = useVisitor()
   const { vim, settled, help: showKeys } = useVimMode()
@@ -96,12 +101,13 @@ export const CodeEditor = ({
     view.current = mounted
     if (session.takesFocus) mounted.focus()
     session.takesFocus = false
+    if (isStart) startInCode()
     return () => {
       session.states.set(path, mounted.state)
       mounted.destroy()
       view.current = null
     }
-  }, [kit, ready, session, path, label, readOnly, nonce, help])
+  }, [kit, ready, session, path, label, readOnly, nonce, help, isStart])
 
   // In place, so text, cursor, undo and scroll position stay.
   useLayoutEffect(() => {
@@ -140,8 +146,9 @@ export const CodeEditor = ({
   }))
 
   return (
-    <div className={cn("group relative min-h-0 overflow-hidden bg-code", className)}>
+    <div data-start={isStart || undefined} className={cn("group relative min-h-0 overflow-hidden bg-code", className)}>
       <p id={help} className="sr-only">
+        {isStart && `${startOf}. `}
         {readOnly && "Read only."}
         {!readOnly && keys === null && "Tab indents. To leave the editor, press Escape, then Tab."}
         {!readOnly && keys !== null && "Vim keys. To leave the editor from insert mode, press Escape twice, then Tab."}
@@ -154,20 +161,20 @@ export const CodeEditor = ({
           Escape, then Tab, leaves the editor
         </p>
       )}
-      {!ready ? <PlainCode file={file} label={label} /> : <div ref={host} className="h-full" />}
+      {!ready ? <PlainCode source={file.source} label={label} /> : <div ref={host} className="h-full" />}
     </div>
   )
 }
 
 /** Same type, same lines, same height as the editor, so nothing moves when it takes over. */
-const PlainCode = ({ file, label }: { readonly file: Pick<CodeFile, "source" | "hidden">; readonly label: string }) => (
+const PlainCode = ({ source, label }: { readonly source: string; readonly label: string }) => (
   <section
     aria-label={label}
     // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
     tabIndex={0}
     className="h-full overflow-auto py-3 font-mono text-(--code-foreground) text-mono -outline-offset-3"
   >
-    {plainRows(file).map((row) => (
+    {plainRows(source).map((row) => (
       <div key={row.number} className="flex whitespace-pre">
         <span aria-hidden="true" className="w-10 shrink-0 pr-2 text-right text-(--code-muted)">
           {row.number}
@@ -176,9 +183,7 @@ const PlainCode = ({ file, label }: { readonly file: Pick<CodeFile, "source" | "
           {row._tag === "Line" ? (
             `${row.text}\n`
           ) : (
-            <span className="text-(--code-muted) underline underline-offset-[0.2em]">
-              {hiddenLinesLabel(row.count)}
-            </span>
+            <span className="text-(--code-muted) underline underline-offset-[0.2em]">{licenceLabel(row.count)}</span>
           )}
         </span>
       </div>

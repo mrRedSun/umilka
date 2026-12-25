@@ -23,9 +23,11 @@ const joined = () =>
     database.prepare("SELECT course_id AS id FROM enrolments WHERE left_at IS NULL ORDER BY course_id").all(),
   ).map(({ id }) => id)
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.textContent ?? "")
+/** By its accessible name: a button may also show its key, which is no part of that. */
 const tabTo = async (page: Page, name: string) => {
+  const reached = page.getByRole("button", { name, exact: true }).and(page.locator(":focus"))
   for (let i = 0; i < 40; i++) {
-    if ((await focused(page)) === name) return
+    if ((await reached.count()) === 1) return
     await page.keyboard.press("Tab")
   }
   throw new Error(`the Tab key never reached ${name}; it is on ${await focused(page)}`)

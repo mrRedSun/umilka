@@ -572,7 +572,7 @@ the engine lacks or does otherwise.
 | Macros, registers, marks, `.`, counts | `q`, `@`, `@@`; named, appending, numbered, `-`, `.`, `:`, `/`, `+`, `_`; `m`, `'`, `` ` ``. `P` and `gc` leave the cursor where Neovim does, which is ours |
 | `:s` with ranges | `%`, `'<,'>`, line numbers, `g`, `c`, `i`, and `&` for the match (ours); also `:g`, `:v`, `:normal`, `:sort` |
 | `:w` saves the draft | at once, and says `"main.rs" 5L, 120B written`, or why not. `:q`, `:wq`, `:x`, `ZZ`, `ZQ` and their forms for all files save too, and close nothing. In a code block, which is never saved, it says that |
-| Folds | `zo zc za zR zM`, ours, on CodeMirror's folding: files start with their licence header folded, and it has to open without a mouse |
+| Folds | `zo zc za zR zM`, ours, on CodeMirror's folding: files start with only a leading licence comment folded (`Licence, N lines`), and it has to open without a mouse; manual folds keep `N lines folded` |
 
 **Folded code is not deleted unseen.** A command that would delete text in a closed fold opens the
 fold, deletes nothing, puts the cursor back and says so. Given again, it deletes. Two things pass:
@@ -580,8 +580,8 @@ deleting the whole text (`ggdG`, `:%d`), and replacing (`:s`), which opens the f
 
 **Other code in the editor** comes with "Start over", "Put it in the editor", "Restore my code" and the
 Undo of a message. `replaceText` (`editor/editor.ts`) changes the text from the first difference to the
-last, folds the licence header again and shows the first line that is the learner's. The change is one step of undo, with
-either set of keys, and the header stays folded after it.
+last, folds only a leading licence comment again, puts the cursor on the first line below it and scrolls
+to the top. The change is one step of undo, with either set of keys, and the licence stays folded after it.
 
 **Two editors on a page.** The engine has one state for the page. Registers, macros, search history,
 `:map` and what `.` repeats are shared, like buffers of one Neovim. Marks, jumps, undo, the search
@@ -665,6 +665,20 @@ them, and the ones that move or change something are off while Vim's keys are co
 - **Run and Check.** `Mod-Enter` runs and `Mod-Shift-Enter` checks, in every mode and in an open
   command line. They are caught on the editor's outer element, before anything in it. A click on the
   buttons leaves a mouse user in the editor, in the same mode.
+- **Next and back.** `Alt+Enter` goes on and `Alt+Shift+Enter` goes to the step before, `⌥ Enter` and
+  `⌥ ⇧ Enter` on a Mac. They belong to the keys the learner knows: Enter with `Ctrl` runs, with `Ctrl` and
+  `Shift` checks, with `Alt` goes on. Going on does what the button at the bottom right does, and at the end of a
+  lesson what its main button does. In a quiz it goes to the next question while there is one to go to, which is
+  after a right answer. On the first step there is nothing to go back to.
+  - They work in the editor in every mode, an open command line included. Tried in Chromium, neither the
+    standard keys nor Vim give them a meaning in the code, but Vim's `:` and `/` lines take them for `Enter` and
+    carry out what is typed. So here the page comes first: it takes them on the document before anything in
+    the editor sees them (`palette/palette.tsx`).
+  - On a link they stay the browser's, which opens or saves what is behind it. Behind a dialog, and while the key
+    is held down, nothing happens.
+  - Others would not do. `Ctrl+N`, `Ctrl+Tab` and `Ctrl+PageDown` never reach a page, `Alt+Left` and `Alt+Right`
+    are Back and Forward, `Ctrl+Alt` with an arrow changes the workspace on some Linux desktops, and Option with
+    a letter types a character on a Mac.
 - **Completion.** The popup's keys (arrows, `Enter`, `Tab`) act only while it is open. In Vim mode
   nothing is chosen until the learner chooses, so `Enter` stays a new line; `Tab` takes the first
   word, and `<C-p>` works, as does `<C-n>` where the browser lets go of it. One `Escape` leaves
@@ -677,6 +691,9 @@ them, and the ones that move or change something are off while Vim's keys are co
   `Escape` passes through and arms the escape, so from insert mode it is `Escape`, `Escape`,
   `Tab`. The editor's accessible description says so, and so does the list of keys in the settings. In
   standard mode a line in the editor says it too while the focus is there.
+- **Back and Forward.** `Alt+Left` and `Alt+Right` are the browser's on Windows and Linux, also with the focus
+  in the code, where an exercise begins. CodeMirror moves over a piece of syntax with them. It keeps them in
+  Vim's insert mode only, and on a Mac, where it uses `⌃ ←` and `⌃ →` for that.
 - **Search.** With Vim on, `/` is the only search. CodeMirror's panel does not open.
 - **The palette.** `Ctrl+K`, `⌘ K` on a Mac, opens the search for lessons and actions. The editor comes
   first: the page takes the key only when nothing in the editor has used it (`palette/palette.tsx` listens
@@ -709,6 +726,7 @@ them, and the ones that move or change something are off while Vim's keys are co
   | Action | Windows, Linux | Mac |
   | --- | --- | --- |
   | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
+  | Next step or question, step before | `Alt+Enter`, `Alt+Shift+Enter` | `⌥ Enter`, `⌥ ⇧ Enter` |
   | Search lessons and actions | `Ctrl+K` | `⌘ K` |
   | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
   | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
@@ -816,7 +834,7 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   in the header is ever cut off, so the button says "Account" and the menu has the name.
 - **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
   takes no clicks, and the new page has the focus on its heading before it has finished fading
-  (`lib/page-start.ts`). There is none between the steps of a lesson: the learner is at work there, and an
+  (`lib/page-start.ts`). An exercise goes on from there into its code, see "The lesson". There is none between the steps of a lesson: the learner is at work there, and an
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
 
 ### The lesson
@@ -839,6 +857,13 @@ The line between the two is in the same place in all of them. A step that is onl
 - **The state of the steps** is held once, by `OpenLessonProvider` in the root route, above the header and the
   page (ADR 0008). The header's menu, the bottom bar and the step read it from there with `useOpenLesson`, so
   a passed check shows in all three at the same moment.
+- **Where a step begins** is decided in `lib/page-start.ts`: at its heading, or, in an exercise, in the code, so
+  that one can type at once. That holds from step to step, from page to page, from the palette and when the page
+  is loaded, but only where the code is in view beside the instructions (from 1100 px), can be changed, and is
+  used with a mouse: on a touch screen the keyboard would cover the task. The editor often arrives later than the
+  page. It takes the focus then only if that is still on nothing or on the heading, never from the palette, a
+  menu or anything else the learner has gone to. The heading is skipped, so the editor's accessible description
+  begins with the title of the step. Explainers and quizzes begin at their heading: there the text comes first.
 - **Panels** (`lib/panels.ts`, `components/ui/splitter.tsx`) are resized by mouse, finger, arrow keys, `Home`
   and `End`. A double click gives a panel its own size back, `Escape` ends a move, and the palette resets all
   of them. The size is a share of the room there is, kept in this browser only. A script in the head sets it

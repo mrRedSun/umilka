@@ -178,51 +178,148 @@ describe("an exercise", () => {
 })
 
 describe("the licence lines", () => {
-  it.each([
-    ["the standard keys", false],
-    ["Vim", true],
-  ])("are folded, and the learner's part is in view, after each way to bring other code, with %s", async (_n, vim) => {
-    const { page } = await open(fibonacci)
-    if (vim) {
-      await setVim(page, true)
-      await page.locator(".cm-vimMode-name").first().waitFor()
-    }
-    const { editor } = exercise(page)
-    const button = (name: string) => page.getByRole("button", { name, exact: true })
-    const folded = async (text: string) => {
-      await expect.poll(() => editor.innerText()).toContain(text)
-      expect(await editor.locator(".cm-line").first().innerText()).toMatch(/^\d+ lines folded$/)
-      expect(await editor.innerText()).not.toContain("Copyright")
-      const [first, pane] = await Promise.all([
-        boxOf(editor.getByText("fib").first()),
-        boxOf(page.getByRole("region", { name: "Your code" }).locator(".cm-scroller")),
-      ])
-      expect(first.top).toBeGreaterThanOrEqual(pane.top)
-      expect(first.bottom).toBeLessThanOrEqual(pane.bottom)
-    }
-    /** The learner's own words at the end, with the header still in the file. */
-    const mine = async () => {
-      await editor.click()
-      await page.keyboard.press("Control+End")
-      if (vim) await page.keyboard.type("Go")
-      await page.keyboard.insertText(`${"\n".repeat(40)}// mine`)
-      if (vim) await page.keyboard.press("Escape")
-    }
-    await folded("todo!")
-    await mine()
-    await button("Start over").click()
-    await folded("todo!")
-    await button("Undo").click()
-    // It is theirs again when there is something to start over from.
-    await button("Start over").waitFor()
-    await folded("todo!")
+  const loaded = async (path: string) => {
+    const visit = await app.visit(path)
+    await visit.page.locator(".cm-content").first().waitFor()
+    await visit.page.waitForLoadState("networkidle")
+    return visit
+  }
 
-    await button("Show the solution").click()
-    await page.getByRole("alertdialog").getByRole("button", { name: "Show the solution" }).click()
-    await button("Put it in the editor").click()
-    await folded("return")
-    await button("Restore my code").click()
-    await folded("todo!")
-    await expect.poll(() => button("Restore my code").count()).toBe(0)
+  it("are folded as Licence, N lines on exercises, examples, quizzes and solutions, and nothing else is folded", async () => {
+    for (const [path, first] of [
+      [fibonacci, "Licence, 19 lines"],
+      [step("values", "variables"), "Licence, 3 lines"],
+      [step("arithmetic", "arithmetic"), "Licence, 3 lines"],
+    ] as const) {
+      const { page } = await loaded(path)
+      expect(await page.locator(".cm-line").first().innerText(), path).toBe(first)
+      expect(await page.getByText(/\d+ lines? folded/).count(), path).toBe(0)
+    }
+
+    // Example 2 in arithmetic also has only its licence folded.
+    const { page: arithmetic } = await loaded(step("arithmetic", "arithmetic"))
+    await arithmetic.getByRole("tab", { name: "Example 2" }).click()
+    const example2 = arithmetic.getByRole("region", { name: "Example 2" })
+    expect(await example2.locator(".cm-line").first().innerText()).toBe("Licence, 4 lines")
+    expect(await example2.locator(".cm-foldPlaceholder").count()).toBe(1)
+
+    // Original exercise without a licence has nothing folded.
+    const { page: original } = await loaded(step("values", "two-lines"))
+    expect(await original.locator(".cm-line").first().innerText()).toBe("fn main() {")
+    expect(await original.locator(".cm-foldPlaceholder").count()).toBe(0)
+
+    // Revealed solution folds only its licence.
+    const { page: solutionPage } = await loaded(fibonacci)
+    await solutionPage.getByRole("button", { name: "Show the solution" }).click()
+    await solutionPage.getByRole("alertdialog").getByRole("button", { name: "Show the solution" }).click()
+    const solution = solutionPage.locator(".given").last()
+    await expect.poll(() => solution.locator(".cm-line").first().innerText()).toBe("Licence, 16 lines")
+    expect(await solution.locator(".cm-foldPlaceholder").count()).toBe(1)
+
+    // One-line origin note in a quiz stays open.
+    const { page: valuesQuiz } = await app.visit(step("values", "values-quiz"))
+    await valuesQuiz.getByRole("radio", { name: "let temperature: f64 = 20.0;" }).check()
+    await valuesQuiz.getByRole("button", { name: "Check answer" }).click()
+    await valuesQuiz.getByRole("button", { name: "Next question" }).click()
+    const program = valuesQuiz.getByRole("region", { name: "The program" })
+    await expect.poll(() => program.locator(".cm-line").first().innerText()).toBe("// Original to this course.")
+    expect(await program.locator(".cm-foldPlaceholder").count()).toBe(0)
+
+    // Multi-line licence in a quiz is folded as Licence, N lines.
+    const { page: fibQuiz } = await app.visit(step("arithmetic", "fibonacci-overflow"))
+    await fibQuiz.getByRole("radio", { name: /^Return a u32/ }).check()
+    await fibQuiz.getByRole("button", { name: "Check answer" }).click()
+    await fibQuiz.getByRole("button", { name: "Next question" }).click()
+    await fibQuiz.getByRole("radio", { name: "No" }).check()
+    await fibQuiz.getByRole("button", { name: "Check answer" }).click()
+    await fibQuiz.getByRole("button", { name: "Next question" }).click()
+    const doubled = fibQuiz.getByRole("region", { name: "Doubling a size in bytes" })
+    await expect.poll(() => doubled.locator(".cm-line").first().innerText()).toBe("Licence, 4 lines")
+    expect(await doubled.locator(".cm-foldPlaceholder").count()).toBe(1)
   })
+
+  it("have the same lines and the same height before and after the editor loads", async () => {
+    for (const [path, label, first] of [
+      [step("values", "make-it-mutable"), "main.rs", "Licence, 4 lines"],
+      [step("values", "variables"), "Code", "Licence, 3 lines"],
+      [fibonacci, "main.rs", "Licence, 19 lines"],
+    ] as const) {
+      const { page: before } = await app.visit(path, { javaScriptEnabled: false })
+      const plain = before.locator(`section[aria-label="${label}"]`)
+      const plainMetrics = await plain.evaluate((element) => {
+        const rows = [...element.children].map((row) => (row.lastElementChild?.textContent ?? "").replace(/\n$/, ""))
+        const { height } = element.getBoundingClientRect()
+        return { rows, height, scrollHeight: element.scrollHeight }
+      })
+      expect(plainMetrics.rows[0], path).toBe(first)
+      expect(await before.getByText(/\d+ lines? folded/).count(), path).toBe(0)
+
+      const { page: after } = await loaded(path)
+      const scroller = after.locator(".cm-scroller").first()
+      const editorMetrics = await scroller.evaluate((element) => {
+        const rows = [...element.querySelectorAll(".cm-line")].map((line) => line.textContent ?? "")
+        const { height } = element.getBoundingClientRect()
+        return { rows, height, scrollHeight: element.scrollHeight }
+      })
+      expect(editorMetrics.rows, path).toEqual(plainMetrics.rows)
+      expect(editorMetrics.height, path).toBeCloseTo(plainMetrics.height, 0)
+      expect(editorMetrics.scrollHeight, path).toBeCloseTo(plainMetrics.scrollHeight, 0)
+    }
+  })
+
+  it.each([
+    [1440, 900, "the standard keys", false],
+    [1440, 900, "Vim", true],
+    [1366, 768, "the standard keys", false],
+    [1366, 768, "Vim", true],
+    [390, 844, "the standard keys", false],
+    [390, 844, "Vim", true],
+  ])(
+    "at %i x %i are folded, and the learner's part is in view, after each way to bring other code, with %s",
+    async (width, height, _n, vim) => {
+      const { page } = await open(fibonacci, { viewport: { width, height } })
+      if (vim) {
+        await setVim(page, true)
+        await page.locator(".cm-vimMode-name").first().waitFor()
+      }
+      const { editor } = exercise(page)
+      const scroller = page.getByRole("region", { name: "Your code" }).locator(".cm-scroller")
+      const button = (name: string) => page.getByRole("button", { name, exact: true })
+      const folded = async (text: string, licenceLines: number, cursorLine: number) => {
+        await expect.poll(() => editor.innerText()).toContain(text)
+        expect(await editor.locator(".cm-line").first().innerText()).toBe(`Licence, ${licenceLines} lines`)
+        expect(await editor.locator(".cm-foldPlaceholder").count()).toBe(1)
+        expect(await editor.innerText()).not.toContain("Copyright")
+        expect(await page.locator(".cm-lineNumbers .cm-activeLineGutter").innerText()).toBe(String(cursorLine))
+        expect(await scroller.evaluate((element) => element.scrollTop)).toBe(0)
+        const [first, pane] = await Promise.all([boxOf(editor.getByText("fib").first()), boxOf(scroller)])
+        expect(first.top).toBeGreaterThanOrEqual(pane.top)
+        expect(first.bottom).toBeLessThanOrEqual(pane.bottom)
+      }
+      /** The learner's own words at the end, with the header still in the file. */
+      const mine = async () => {
+        await editor.click()
+        await page.keyboard.press("Control+End")
+        if (vim) await page.keyboard.type("Go")
+        await page.keyboard.insertText(`${"\n".repeat(40)}// mine`)
+        if (vim) await page.keyboard.press("Escape")
+      }
+      await folded("todo!", 19, 20)
+      await mine()
+      await button("Start over").click()
+      await folded("todo!", 19, 20)
+      await button("Undo").click()
+      // It is theirs again when there is something to start over from.
+      await button("Start over").waitFor()
+      await folded("todo!", 19, 20)
+
+      await button("Show the solution").click()
+      await page.getByRole("alertdialog").getByRole("button", { name: "Show the solution" }).click()
+      await button("Put it in the editor").click()
+      await folded("return", 16, 17)
+      await button("Restore my code").click()
+      await folded("todo!", 19, 20)
+      await expect.poll(() => button("Restore my code").count()).toBe(0)
+    },
+  )
 })

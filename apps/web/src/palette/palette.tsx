@@ -27,6 +27,9 @@ import { rememberFocus } from "./focus.ts"
 import { forgetUnlessJoined } from "./kept.ts"
 import { pageActions } from "./page-actions.ts"
 
+/** There Enter with a modifier is the browser's: it opens the link elsewhere, or saves what is behind it. */
+const isOnLink = (): boolean => document.activeElement?.closest("a[href]") != null
+
 const Palette = createContext({ show: () => {} })
 export const usePalette = () => useContext(Palette)
 
@@ -80,6 +83,20 @@ export const PaletteProvider = ({ children }: { readonly children: ReactNode }) 
   )
 
   useEffect(() => {
+    /**
+     * The keys to another step. Neither the standard keys nor Vim mean anything by them, but Vim's `:` and `/`
+     * lines take them for Enter. So the page takes them before anything in the editor sees them.
+     */
+    const onStepKey = (event: KeyboardEvent) => {
+      const step = (["next", "back"] as const).find((shortcut) => isPressed(event, shortcut, keyboard))
+      if (step === undefined || event.isComposing || isBehindDialog() || isOnLink()) return
+      const action = pageActions().find(({ shortcut }) => shortcut === step)
+      // In the editor they are used up also where there is nowhere to go, so that no command is carried out.
+      if (action === undefined && !(event.target instanceof Element && event.target.closest(".cm-editor"))) return
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) action?.run()
+    }
     // The code comes first: what the editor has used does not get here, or is marked as used.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return
@@ -93,13 +110,16 @@ export const PaletteProvider = ({ children }: { readonly children: ReactNode }) 
       const action = pageActions().find(
         ({ shortcut }) => shortcut !== undefined && isPressed(event, shortcut, keyboard),
       )
-      // On a link the same keys open it in another tab.
-      if (action === undefined || document.activeElement?.closest("a[href]") != null) return
+      if (action === undefined || isOnLink()) return
       event.preventDefault()
       action.run()
     }
+    document.addEventListener("keydown", onStepKey, { capture: true })
     document.addEventListener("keydown", onKeyDown)
-    return () => document.removeEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("keydown", onStepKey, { capture: true })
+      document.removeEventListener("keydown", onKeyDown)
+    }
   }, [keyboard, open, palette, close])
 
   return (

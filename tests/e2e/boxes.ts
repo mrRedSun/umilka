@@ -9,7 +9,8 @@ export const boxOf = async (part: Locator) => {
 }
 
 export const boxesOf = async (page: Page) => {
-  const { editor, output, run, check, checks } = exercise(page)
+  const { output, run, check, checks } = exercise(page)
+  const editor = page.getByRole("region", { name: "Your code" }).locator(".cm-editor")
   const task = page.getByRole("region", { name: "Task" })
   return {
     editor: await boxOf(editor),

@@ -30,6 +30,9 @@ export const keyboardOf = (headers: Pick<Headers, "get">): Keyboard =>
 const shortcuts = {
   run: { pc: ["Ctrl-Enter"], mac: ["Cmd-Enter"] },
   check: { pc: ["Ctrl-Shift-Enter"], mac: ["Shift-Cmd-Enter"] },
+  /** On to the next step or question, and back to the step before. */
+  next: { pc: ["Alt-Enter"], mac: ["Alt-Enter"] },
+  back: { pc: ["Alt-Shift-Enter"], mac: ["Alt-Shift-Enter"] },
   /** Search for a lesson, a step or an action. On a Mac Ctrl-K belongs to every field of text. */
   palette: { pc: ["Ctrl-K"], mac: ["Cmd-K"] },
   search: { pc: ["Ctrl-F"], mac: ["Cmd-F"] },
