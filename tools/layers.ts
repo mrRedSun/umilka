@@ -30,7 +30,12 @@ export const layers: Readonly<Record<string, Layer>> = {
   },
   "@workspace/compiler-protocol": {
     uses: { "@workspace/domain": "anywhere" },
-    outside: { effect: "anywhere", "effect/http-api": "anywhere" },
+    outside: {
+      effect: "anywhere",
+      "effect/http-api": "anywhere",
+      // Both ends of the protocol, the app and the service, have to tell a lost connection from an answer.
+      "effect/http": ["src/loss.ts"],
+    },
   },
   "@workspace/runner": {
     uses: { "@workspace/domain": "anywhere" },
