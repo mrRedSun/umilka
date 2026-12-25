@@ -1,7 +1,7 @@
 /**
- * Lines an editor folds at first: a code block's hidden lines, and the licence header of an
- * exercise file. Folded, never dropped: the learner can open them, and errors keep their real
- * line numbers.
+ * Leading licence comments of an exercise file and `# ` lines of a code block. Editors open
+ * unfolded and place the cursor below a leading header; small pictures of code leave these lines
+ * out.
  */
 import type { CodeFile } from "@workspace/domain"
 
@@ -25,18 +25,10 @@ export const hiddenRanges = ({
 
 export const hiddenLinesLabel = (count: number): string => (count === 1 ? "1 line folded" : `${count} lines folded`)
 
-/** One row of the text as it looks before the editor has loaded: a line, or a fold. */
-export type PlainRow =
-  | { readonly _tag: "Line"; readonly number: number; readonly text: string }
-  | { readonly _tag: "Fold"; readonly number: number; readonly count: number }
-
-export const plainRows = (file: Pick<CodeFile, "source" | "hidden">): ReadonlyArray<PlainRow> => {
+/** Every line of a file except its hidden lines and licence header, for small pictures of code. */
+export const withoutHiddenLines = (file: Pick<CodeFile, "source" | "hidden">): ReadonlyArray<string> => {
   const ranges = hiddenRanges(file)
-  // The editor shows the empty line after a final newline, so this does too.
-  return file.source.split("\n").flatMap((text, index): ReadonlyArray<PlainRow> => {
-    const number = index + 1
-    const range = ranges.find(([first, last]) => first <= number && number <= last)
-    if (range === undefined) return [{ _tag: "Line", number, text }]
-    return range[0] === number ? [{ _tag: "Fold", number, count: range[1] - range[0] + 1 }] : []
-  })
+  return file.source
+    .split("\n")
+    .filter((_, index) => !ranges.some(([first, last]) => first <= index + 1 && index + 1 <= last))
 }

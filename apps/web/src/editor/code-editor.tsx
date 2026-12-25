@@ -7,7 +7,6 @@ import { useTechnology } from "../lesson/technology.tsx"
 import { cn } from "../lib/cn.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import type { Box } from "./editor.ts"
-import { hiddenLinesLabel, plainRows } from "./hidden-lines.ts"
 import type { EditorSession } from "./session.ts"
 import { useVimMode } from "./vim-mode.tsx"
 
@@ -154,34 +153,30 @@ export const CodeEditor = ({
           Escape, then Tab, leaves the editor
         </p>
       )}
-      {!ready ? <PlainCode file={file} label={label} /> : <div ref={host} className="h-full" />}
+      {!ready ? <PlainCode source={file.source} label={label} /> : <div ref={host} className="h-full" />}
     </div>
   )
 }
 
 /** Same type, same lines, same height as the editor, so nothing moves when it takes over. */
-const PlainCode = ({ file, label }: { readonly file: Pick<CodeFile, "source" | "hidden">; readonly label: string }) => (
-  <section
-    aria-label={label}
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
-    tabIndex={0}
-    className="h-full overflow-auto py-3 font-mono text-(--code-foreground) text-mono -outline-offset-3"
-  >
-    {plainRows(file).map((row) => (
-      <div key={row.number} className="flex whitespace-pre">
-        <span aria-hidden="true" className="w-10 shrink-0 pr-2 text-right text-(--code-muted)">
-          {row.number}
-        </span>
-        <span className="pr-4 pl-5">
-          {row._tag === "Line" ? (
-            `${row.text}\n`
-          ) : (
-            <span className="text-(--code-muted) underline underline-offset-[0.2em]">
-              {hiddenLinesLabel(row.count)}
-            </span>
-          )}
-        </span>
-      </div>
-    ))}
-  </section>
-)
+const PlainCode = ({ source, label }: { readonly source: string; readonly label: string }) => {
+  // The editor shows the empty line after a final newline, so this does too.
+  const lines = source.split("\n").map((text, index) => ({ number: index + 1, text }))
+  return (
+    <section
+      aria-label={label}
+      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling area has to be reachable by keyboard
+      tabIndex={0}
+      className="h-full overflow-auto py-3 font-mono text-(--code-foreground) text-mono -outline-offset-3"
+    >
+      {lines.map(({ number, text }) => (
+        <div key={number} className="flex whitespace-pre">
+          <span aria-hidden="true" className="w-10 shrink-0 pr-2 text-right text-(--code-muted)">
+            {number}
+          </span>
+          <span className="pr-4 pl-5">{`${text}\n`}</span>
+        </div>
+      ))}
+    </section>
+  )
+}
