@@ -25,6 +25,8 @@ const advice: Record<Engine, ReadonlyArray<string>> = {
     "preloaded with link preload was not used within a few seconds",
     // Playwright's own script measuring a page that is still loading.
     "Layout was forced before the page was fully loaded",
+    // The tests' identity provider sends the browser on at once, so nobody has ever used its page.
+    "has been classified as a bounce tracker",
   ],
   // The pages send Cross-Origin-Opener-Policy alone: nothing here needs isolation.
   webkit: ["This document is not cross-origin isolated"],

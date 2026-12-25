@@ -46,6 +46,13 @@ export const failures = {
     engine === "chromium" ? Array(times).fill(expect.stringContaining("ERR_FAILED")) : [],
 }
 
+/** Firefox says of each module still on its way when its page is left that it failed to load. */
+export const forgetCutShort = (complaints: Array<string>) => {
+  if (engine !== "firefox") return
+  const others = complaints.filter((complaint) => !complaint.includes("Loading failed for the module"))
+  complaints.splice(0, complaints.length, ...others)
+}
+
 export interface Exchange {
   readonly url: string
   readonly status: number

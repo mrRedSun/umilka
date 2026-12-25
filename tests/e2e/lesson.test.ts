@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { engine } from "../support/engine.ts"
-import { exercise, failures, openStep, step, useApp } from "./app.ts"
+import { exercise, failures, forgetCutShort, openStep, step, useApp } from "./app.ts"
 import { fib, right } from "./programs.ts"
 
 const app = useApp()
@@ -360,10 +360,7 @@ describe("a slow connection", () => {
     release()
     await page.getByRole("button", { name: "Continue" }).click()
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
-    // Firefox says of each module still held when its page was left that it failed to load.
-    if (engine === "firefox") {
-      for (const complaint of complaints.splice(0)) expect(complaint).toContain("Loading failed for the module")
-    }
+    forgetCutShort(complaints)
   })
 })
 

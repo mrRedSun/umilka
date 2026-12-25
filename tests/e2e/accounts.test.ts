@@ -1,6 +1,7 @@
 /** Accounts from the first start on, the way people use them. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import {
   authenticator,
   carry,
@@ -13,7 +14,7 @@ import {
   setupLink,
   withDatabase,
 } from "./accounts.ts"
-import { exercise, fromAccountMenu, step, useApp } from "./app.ts"
+import { exercise, failures, forgetCutShort, fromAccountMenu, step, useApp } from "./app.ts"
 import { right } from "./programs.ts"
 import { raw } from "./raw.ts"
 
@@ -46,9 +47,10 @@ describe("from an empty server", () => {
     await page.getByText("That name is taken.").waitFor()
     await newAccount("Bob", "bob")
     await heading(page, "Your courses").waitFor()
-    // The used link is out of the browser's history: before this page there is only the empty tab.
+    // The used link is out of the browser's history: before this page there is only the empty tab, which
+    // Firefox does not keep.
     await page.goBack()
-    expect(page.url()).toBe("about:blank")
+    expect(page.url()).toBe(engine === "firefox" ? `${app.server().origin}/` : "about:blank")
     const first = await cookieOf(page)
     expect(first).toMatchObject({ httpOnly: true, secure: true, sameSite: "Lax", path: "/", domain: "localhost" })
     expect((first?.expires ?? 0) * 1000 - Date.now()).toBeGreaterThan(29.9 * 86_400_000)
@@ -215,7 +217,8 @@ describe("a session that ends in the middle of an exercise", () => {
         db.prepare("SELECT u.username, d.files_json FROM drafts d JOIN users u ON u.id = d.user_id").all(),
       )
     expect(drafts()).toHaveLength(1)
-    await notice(page).getByRole("link").click()
+    // The link loads the page anew, and the editor to wait for is that one's, not the one still here.
+    await Promise.all([page.waitForEvent("load"), notice(page).getByRole("link").click()])
     // Bob is signed in, so the page opens as his: without ada's code.
     await work.editor.waitFor()
     await page.getByRole("button", { name: "Account" }).click()
@@ -229,7 +232,7 @@ describe("a session that ends in the middle of an exercise", () => {
 describe("signing in", () => {
   it("goes to a page of this site, whatever the address says", async () => {
     seed(app, "ada")
-    const { page } = await app.visit("/sign-in")
+    const { page, complaints } = await app.visit("/sign-in")
     for (const [to, end] of [
       ["//evil.example/x", "/"],
       ["https://evil.example", "/"],
@@ -248,6 +251,7 @@ describe("signing in", () => {
     // Signed in already: the same rule, without a form.
     await page.goto(`${app.server().origin}/sign-in?to=${encodeURIComponent("//evil.example")}`)
     expect(page.url()).toBe(`${app.server().origin}/`)
+    forgetCutShort(complaints)
   }, 60_000)
 
   it("gives a new session, whatever the browser brought", async () => {
@@ -306,8 +310,11 @@ describe("signing in", () => {
     // The button does nothing yet, so this sends nothing. Were the form sent, its method keeps the
     // password out of the address, and the server refuses it.
     await page.keyboard.press("Enter")
+    const answered = page.waitForResponse((response) => response.request().method() === "POST")
     await page.locator("form").evaluate((form: HTMLFormElement) => form.submit())
-    await expect.poll(() => complaints.splice(0).join()).toContain("403")
+    expect((await answered).status()).toBe(403)
+    await expect.poll(() => complaints.length).toBe(failures.answered(403).length)
+    expect(complaints.splice(0)).toEqual(failures.answered(403))
     expect(asked).toEqual([`POST ${app.server().origin}/sign-in`])
   })
 })
