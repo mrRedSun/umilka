@@ -61,7 +61,9 @@ fn main() {
 
 `generic` is compiled once for `Cat` and once for `Dog`, and each version calls `talk` directly. That is
 _static dispatch_. There is only one `dynamic`: it looks up `talk` while the program runs, in a table of
-the methods of the value's type, called a _vtable_. That is _dynamic dispatch_.
+the methods of the value's type, called a _vtable_. That is _dynamic dispatch_. The comment also calls
+it _type erasure_: inside `dynamic` nobody knows any more whether the value is a `Cat` or a `Dog`, only
+that it is some `Pet`.
 
 The compiler cannot know the size of a `dyn Pet`, because a `Dog` and a `Cat` differ. So it always sits
 behind a pointer: a reference, as here, or a `Box`. A `Box` keeps its value in another place in memory,
@@ -69,7 +71,10 @@ and the value belongs to it, while a reference only borrows. `Box::new(dog)` mak
 
 A pointer to a `dyn Pet` has two parts, one address for the value and one for the vtable. On this
 platform pointers are 32 bits, so a `&Dog` is 4 bytes and a `&dyn Pet` is 8. On a 64-bit desktop they
-would be 8 and 16:
+would be 8 and 16.
+
+`std::mem::size_of::<T>()` gives the number of bytes that a `T` takes. It has no argument from which
+Rust could infer the type, so the call names it, between `::<` and `>`:
 
 ```rust,editable
 # // Original to this course.

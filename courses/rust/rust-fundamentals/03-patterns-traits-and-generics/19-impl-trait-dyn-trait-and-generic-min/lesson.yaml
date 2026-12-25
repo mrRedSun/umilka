@@ -17,15 +17,16 @@ adaptedFrom:
     steps: [dyn-trait, generics-quiz]
     changes: >-
       Instructor notes became prose, with the sizes of the pointers on wasm32 and an example that
-      prints them; the two kinds of dispatch in plain words; the trait object behind a pointer, and a
-      function that returns one of two types, became quiz questions.
+      prints them; the two kinds of dispatch, type erasure and `size_of` in plain words; the trait
+      object behind a pointer, and a function that returns one of two types, became quiz questions.
   - path: src/generics/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [generic-min]
     changes: >-
-      The tests became checks, with a `main` in their place; the `use` of `Ordering` moved to a
-      hint; the instructions say what `Ord` and `cmp` do.
+      The tests became checks, with a `main` in their place; the `use` of `Ordering` moved to
+      the instructions; the instructions say what `Ord` and `cmp` do, and how to write the
+      variants of `Ordering`.
   - path: src/generics/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
