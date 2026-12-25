@@ -108,6 +108,8 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
       ref={bench}
       id={exampleId(index)}
       label={name}
+      isShown={!beside || active === index}
+      which={several ? ` of${which}` : ""}
       className={cn(
         "example not-prose",
         active === index && "is-shown",
