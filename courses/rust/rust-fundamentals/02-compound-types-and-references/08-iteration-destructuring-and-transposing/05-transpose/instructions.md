@@ -10,6 +10,8 @@ let array = [[1, 2, 3], [4, 5, 6], [7, 8, 9]];
 
 What is the type of this variable?
 
+## Task
+
 Use an array like this one to write a function `transpose`, which transposes a matrix: it turns
 rows into columns.
 

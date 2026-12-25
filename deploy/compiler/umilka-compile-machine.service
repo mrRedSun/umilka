@@ -1,6 +1,6 @@
-# Updates, certificate and health of the compile machine. Install: docs/COMPILE-MACHINE.md, "Every night".
+# Updates, certificate and health of the compile machines. Install: docs/DEPLOY.md, "Every night".
 [Unit]
-Description=Look after the umilka compile machine
+Description=Look after the umilka compile machines
 Wants=network-online.target
 After=network-online.target docker.service
 

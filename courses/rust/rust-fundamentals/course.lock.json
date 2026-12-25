@@ -44,7 +44,7 @@
     },
     "blocks-if-match-quiz": {
       "kind": "quiz",
-      "fingerprint": "72285bed85b539991feb91323a901dd8341ab164cc5309c9ad8357fc2692bc58",
+      "fingerprint": "b95a4f2e468c7bdd70bb6cb237d1b9472084989596e7ab18fdacab5cb7363244",
       "status": "active"
     },
     "box-volume": {
@@ -254,7 +254,7 @@
     },
     "loops-quiz": {
       "kind": "quiz",
-      "fingerprint": "36a2c57cd2de216ff68b6f44378cea042a9c7dbcf975d0d876f79fbbbad67b29",
+      "fingerprint": "2c29e2589998c3274e353668084b50761227b85cb712e1094e55edcf77739795",
       "status": "active"
     },
     "macros": {
@@ -384,7 +384,7 @@
     },
     "rust-and-this-page-quiz": {
       "kind": "quiz",
-      "fingerprint": "4da605ff14b1612251ab16cd14e4277c7697459299ab1ab5299de4f584a1c645",
+      "fingerprint": "74c31fe30400d2562e07a6873e6fda90c0cea1c6860c9dba2601209d30fdf218",
       "status": "active"
     },
     "seconds-in-days": {

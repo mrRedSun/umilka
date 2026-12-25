@@ -20,11 +20,11 @@ questions:
         text: "2 20"
         feedback: The inner `x` is gone when its block ends. The outer `x` was never changed.
       - id: b
-        text: "1 20"
-      - id: c
         text: "1 10"
         feedback: Inside the block, the inner `x`, which is 2, shadows the outer one.
-    answer: b
+      - id: c
+        text: "1 20"
+    answer: c
     explanation: |
       The block's last expression, `x * 10`, uses the inner `x`, so `y` is 20. After the block
       the outer `x`, still 1, is the only `x` left.

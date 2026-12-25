@@ -47,22 +47,31 @@ questions:
     explanation: |
       Only `loop` can `break` with a value. A `while` loop can also end because its condition
       fails, and then there would be no value, so the compiler refuses `break i` here.
-  - id: which-has-a-value
-    type: single-choice
-    prompt: Which kind of loop can give a value with `break`?
+  - id: break-value
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let mut i = 1;
+          let n = loop {
+              i *= 3;
+              if i > 20 {
+                  break i - 1;
+              }
+          };
+          println!("{n}");
+      }
     options:
       - id: a
-        text: "`while`"
-        feedback: A `while` loop can end when its condition fails, with no `break` and so no value.
+        text: "26"
       - id: b
-        text: "`for`"
-        feedback: A `for` loop can end when its items run out, with no `break` and so no value.
+        text: "27"
+        feedback: The loop's value is what comes after `break`, worked out at that moment.
       - id: c
-        text: "`loop`"
-      - id: d
-        text: All three
-        feedback: Only one of them can end only through `break`.
-    answer: c
+        text: "8"
+        feedback: The `if` is checked after `i *= 3`, so the loop goes on past 9.
+    answer: a
     explanation: |
-      A `loop` ends only through `break`, so every way out can carry a value. That makes
-      `let x = loop { ... break value; };` possible.
+      `i` becomes 3, 9 and then 27, the first value past 20. `break i - 1` leaves the loop with 26,
+      and that is the value of the whole `loop`, which `n` takes.

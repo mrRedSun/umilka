@@ -6,6 +6,9 @@ import { exercise } from "../e2e/app.ts"
 import { answers, right } from "../e2e/programs.ts"
 import type { Stack } from "./stack.ts"
 
+/** What of the app these need: tests/guide has one on another machine. */
+type Site = Pick<Stack, "open" | "logs" | "compose">
+
 const linkIn = (text: string, path: string): string => {
   const link = new RegExp(`https://\\S+${path}#[\\w-]+`).exec(text)?.[0]
   if (link === undefined) throw new Error(`no ${path} link in:\n${text}`)
@@ -13,7 +16,7 @@ const linkIn = (text: string, path: string): string => {
 }
 
 /** The first account, through the link in the log and the identity provider. */
-export const setUpAdmin = async (stack: Stack): Promise<Page> => {
+export const setUpAdmin = async (stack: Site): Promise<Page> => {
   const page = await stack.open()
   await page.goto(linkIn(await stack.logs(), "/setup"))
   await forms(page).field("Your name").fill("Ada")
@@ -24,7 +27,7 @@ export const setUpAdmin = async (stack: Stack): Promise<Page> => {
 }
 
 /** A learner whom the owner invites with a command in the app's container. */
-export const inviteLearner = async (stack: Stack): Promise<Page> => {
+export const inviteLearner = async (stack: Site): Promise<Page> => {
   const said = await stack.compose("exec", "-T", "app", "/nodejs/bin/node", "commands/accounts.mjs", "invite")
   const page = await stack.open()
   await page.goto(linkIn(said, "/invite"))

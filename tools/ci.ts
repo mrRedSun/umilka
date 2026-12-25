@@ -33,8 +33,8 @@ const rules: ReadonlyArray<readonly [files: RegExp, jobs: ReadonlyArray<Job>]> =
   // The deployment suite uses the helpers of the end-to-end tests.
   [/^tests\/e2e\//, ["e2e", "deploy"]],
   [/^tests\/deploy\//, ["deploy"]],
-  // It has a workflow of its own, compile-machine.yml.
-  [/^tests\/compile-machine\//, []],
+  // They have a workflow of their own, compile-machine.yml.
+  [/^tests\/(compile-machine|guide)\//, []],
   [/^tests\/release\/|^tools\/release\//, ["images"]],
 ]
 

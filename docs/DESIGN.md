@@ -505,6 +505,22 @@ jail leaks is "not found" there. It adds a probe in the compiler's place, for sy
 that source code cannot reach, and starts broken jails, one wall missing in each, that must refuse to
 start. What is left for the VM is in PLAN.md, "To test on a real VM".
 
+## Keyboard first
+
+A priority of the owner's: all of umilka can be used with the keyboard, and quickly. Every change to the
+interface is held to it:
+
+- Every action can be reached and done without a mouse, and one always sees where the focus is.
+- What a learner does in every exercise has a key of its own, which works wherever the focus is, the editor
+  included. `lib/keyboard.ts` spells it, `usePageActions` registers it, and it stands beside its button and in
+  the palette.
+- When something opens, closes or goes away, the focus is where the work goes on. It is never taken from a place
+  the learner has gone to.
+- A new key takes nothing from Vim, the browser or a screen reader. "Keys that meet" has the ones that are taken.
+- A test does it with real keys.
+
+What is still missing is in [#110](https://github.com/mrRedSun/umilka/issues/110).
+
 ## Editor and Vim mode
 
 One editor (`apps/web/src/editor/editor.ts`) serves exercise editors and editable code blocks:
@@ -1118,18 +1134,9 @@ composition root (`AuthByMode` in `apps/web/src/server/runtime.ts`) and in no se
 
 ### Registering the app at a provider
 
-| What | Value |
-| --- | --- |
-| Redirect URI | `<PUBLIC_ORIGIN>/api/oidc/callback`, exactly, and no other |
-| Client | confidential, authenticated with `client_secret_basic` |
-| Flow | response type `code`, grant type `authorization_code`, response mode `query` |
-| PKCE | required, `S256` |
-| Scope | `openid` |
-| Claims | `sub`, which must never change for a person, in the ID token |
-| ID token | signed with a key the issuer publishes (RS256 or ES256, say), not encrypted, not `none` or HS256 |
-
-`OIDC_ISSUER` is the issuer as its own metadata names it. A second factor for admins is a rule at the
-provider. A certificate of a private CA is trusted through Node's `NODE_EXTRA_CA_CERTS`.
+[DEPLOY.md](DEPLOY.md#3-the-identity-provider) has the values. `OIDC_ISSUER` is the issuer as its own metadata names
+it. A second factor for admins is a rule at the provider. A certificate of a private CA is trusted through Node's
+`NODE_EXTRA_CA_CERTS` ([how](OPERATIONS.md#an-identity-provider-with-a-private-ca)).
 
 ## Licences and credits
 
@@ -1242,7 +1249,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
 | End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
 | Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to the nsjail compiler's own https: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused, a renewed certificate, one of two compile workers stopped and killed during a compile, no secret in `docker inspect`; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
-| Compile machine | COMPILE-MACHINE.md from its first line on a fresh Ubuntu 24.04 in QEMU that reaches nothing: install, restart, a new token, a certificate that ends soon, upgrade, going back, again from nothing | `tests/compile-machine/try.sh`, a workflow that runs by hand or when `deploy/compiler` changes |
+| Compile machines | the commands of DEPLOY.md and COMPILE-MACHINE.md, on two fresh Ubuntu 24.04 in QEMU that reach nothing: install, restart, a second machine, a new token, a certificate that ends soon, upgrade, going back, again from nothing | `tests/compile-machine/try.sh`, a workflow that runs by hand or when `deploy/compiler` changes |
 | Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
@@ -1284,8 +1291,9 @@ change needs. It leaves a job out only when it is certain; a release and the wee
 - Observability: JSON logs through Effect's logger. Compile queue depth, wait, duration, which worker had a job and how many are up, cache hits,
   refusals by reason and evidence rejections by reason are lines in that log
   (`packages/app/src/metrics.ts`), so there is no metrics port to keep private and nothing to scrape.
-- [OPERATIONS.md](OPERATIONS.md) is the operator's document for the app: install, reverse proxy, backup,
-  restore, upgrade, going back. [COMPILE-MACHINE.md](COMPILE-MACHINE.md) is the one for the compile VM.
+- [DEPLOY.md](DEPLOY.md) is the way from an empty server to a first learner. [OPERATIONS.md](OPERATIONS.md) looks
+  after the app: reverse proxy, backup, restore, upgrade, going back. [COMPILE-MACHINE.md](COMPILE-MACHINE.md) looks
+  after the compile VMs.
 
 ## Synthesis decision
 

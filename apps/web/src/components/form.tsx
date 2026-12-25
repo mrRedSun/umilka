@@ -24,6 +24,7 @@ import { cn } from "../lib/cn.ts"
 import { StateIcon } from "./state.tsx"
 import { Button, type ButtonVariant } from "./ui/button.tsx"
 import { Input } from "./ui/input.tsx"
+import { SameRoom } from "./ui/same-room.tsx"
 
 /** What is wrong, in words, by the name of the field. `form` is about all of it. */
 export type Problems = Readonly<Record<string, string>>
@@ -194,7 +195,7 @@ export const Field = ({ label, name, hint, type, ...input }: FieldProps) => {
               aria-pressed={shown}
               onClick={() => setShown(!shown)}
             >
-              {shown ? "Hide" : "Show"}
+              <SameRoom widest="Show">{shown ? "Hide" : "Show"}</SameRoom>
             </Button>
           )
         }

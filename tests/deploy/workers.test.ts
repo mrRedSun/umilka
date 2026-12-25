@@ -15,7 +15,7 @@ const { images, network, tokens, compiler } = inject("surroundings")
 let stack: Stack | undefined
 let second: Sandbox | undefined
 beforeAll(async () => {
-  // As docs/OPERATIONS.md says under "Add a compile worker": the same token, a certificate of the same CA.
+  // As docs/DEPLOY.md adds a second one: the same token, a certificate of the same CA.
   const joins = { network, as: names.secondCompiler }
   second = await startSandbox("nsjail", images.compiler, joins, {
     beside: { token: tokens.nsjail, directory: compiler.directory },

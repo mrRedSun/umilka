@@ -111,7 +111,8 @@ describe("the whole course", () => {
       "/learn/rust-fundamentals/arithmetic-and-fibonacci?step=one-type-per-variable",
       phone,
     )
-    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    const overflow = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.offsetWidth)
     const { run, output, status, editor } = exercise(page)
     await editor.waitFor()
     expect(await overflow()).toBe(0)

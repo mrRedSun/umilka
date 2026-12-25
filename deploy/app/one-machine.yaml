@@ -1,5 +1,5 @@
-# The app and one compile worker on the same machine, without a VM. docs/OPERATIONS.md, "Everything on one
-# machine", says how to install it, what you give up and for whom that is fine.
+# The app and one compile worker on the same machine, without a VM. docs/DEPLOY.md installs it, and
+# docs/OPERATIONS.md, "Everything on one machine", says what you give up and for whom that is fine.
 #
 # It is the third of three files, which .env names in this order. Then every command is the one that
 # compose.yaml names, and `docker compose up --detach --wait` starts all of it:
