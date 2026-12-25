@@ -8,24 +8,33 @@
 import type { AnyRouter } from "@tanstack/react-router"
 import { Effect } from "effect"
 
-/** Safari refuses every import until the next page is there, or is known not to come. */
+/**
+ * Between a failure and the next try. Safari refuses every import until the next page is there, or is known not
+ * to come. On the way back in the history it gives up the imports first and tells the page of it after that.
+ */
 const pause = "500 millis"
 
 /** `load` says whether the code has come. Ends when it has, or is missing from a page that stays. */
-export const loadUnlessLeft = (load: Effect.Effect<boolean>, isLeaving: () => boolean): Effect.Effect<void> =>
-  Effect.flatMap(load, (hasCome) =>
-    hasCome || !isLeaving() ? Effect.void : Effect.delay(loadUnlessLeft(load, isLeaving), pause),
-  )
+export const loadUnlessLeft = (load: Effect.Effect<boolean>, isLeaving: () => boolean): Effect.Effect<void> => {
+  const judge = Effect.suspend(() => (isLeaving() ? loadUnlessLeft(load, isLeaving) : Effect.void))
+  return Effect.flatMap(load, (hasCome) => (hasCome ? Effect.void : Effect.delay(judge, pause)))
+}
 
 /** In the browser only. */
 export const reloadOnlyWhenStaying = (router: AnyRouter): void => {
   let leaving = false
   let failures = 0
-  window.addEventListener("beforeunload", () => {
+  const leave = () => {
     leaving = true
+  }
+  window.addEventListener("beforeunload", leave)
+  // Safari on a phone has no `beforeunload` (https://webkit.org/b/219102), and this from 26.2 on. It does not
+  // come for the address bar. The types know no browser without it.
+  window.navigation?.addEventListener("navigate", ({ destination, downloadRequest }) => {
+    if (!destination.sameDocument && downloadRequest === null) leave()
   })
-  // Not every page that says so is left: the link was a download, or the learner chose to stay. From their next
-  // page change in here on, a file that fails is missing again.
+  // Not every page that is told so is left: the answer was a download, or the learner chose to stay. From their
+  // next page change in here on, a file that fails is missing again.
   router.subscribe("onBeforeNavigate", () => {
     leaving = false
   })

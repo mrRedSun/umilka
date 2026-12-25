@@ -16,12 +16,32 @@ describe("loadUnlessLeft", () => {
   it.effect.each([
     { what: "code that comes", answers: [true], leaving: false },
     { what: "code that comes to a page being left", answers: [true], leaving: true },
-    { what: "code that is missing from a page that stays", answers: [false], leaving: false },
   ])("ends at once with $what", ({ answers, leaving }) =>
     Effect.gen(function* () {
       const { state, loading } = page(answers, leaving)
       yield* loading
       expect(state.tries).toBe(1)
+    }),
+  )
+
+  it.effect("ends without another try when the code is missing from a page that stays", () =>
+    Effect.gen(function* () {
+      const { state, loading } = page([false], false)
+      const fiber = yield* Effect.forkChild(loading, { startImmediately: true })
+      yield* TestClock.adjust("500 millis")
+      yield* Fiber.join(fiber)
+      expect(state.tries).toBe(1)
+    }),
+  )
+
+  it.effect("tries again when it is told only after the failure that the page is being left", () =>
+    Effect.gen(function* () {
+      const { state, loading } = page([false, true], false)
+      const fiber = yield* Effect.forkChild(loading, { startImmediately: true })
+      state.leaving = true
+      yield* TestClock.adjust("500 millis")
+      yield* Fiber.join(fiber)
+      expect(state.tries).toBe(2)
     }),
   )
 
@@ -50,6 +70,7 @@ describe("loadUnlessLeft", () => {
     Effect.gen(function* () {
       const { state, loading } = page([false], true)
       const fiber = yield* Effect.forkChild(loading, { startImmediately: true })
+      yield* TestClock.adjust("500 millis")
       state.leaving = false
       yield* TestClock.adjust("500 millis")
       yield* Fiber.join(fiber)
