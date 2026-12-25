@@ -20,9 +20,11 @@ const card = (page: Page, name: string) => page.getByRole("article", { name, exa
 const titles = (page: Page) => cards(page).getByRole("heading").allInnerTexts()
 const focused = (page: Page) => page.evaluate(() => document.activeElement?.textContent ?? "")
 const address = (page: Page) => page.evaluate(() => location.pathname + location.search)
+/** By its words, or by its name: a button may also show its key, which is no part of that. */
 const tabTo = async (page: Page, name: string) => {
+  const reached = page.getByRole("button", { name, exact: true }).and(page.locator(":focus"))
   for (let i = 0; i < 90; i++) {
-    if ((await focused(page)) === name) return
+    if ((await focused(page)) === name || (await reached.count()) === 1) return
     // Tab indents in the editor; Escape first lets it out.
     if (await page.evaluate(() => document.activeElement?.closest(".cm-content") !== null)) {
       await page.keyboard.press("Escape")
