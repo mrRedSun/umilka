@@ -8,6 +8,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { TestProject } from "vitest/node"
+import { loadChangelog } from "../../apps/web/scripts/changelog-file.ts"
 import { docker, type Sandbox, startSandbox } from "../support/sandbox.ts"
 import { makeCertificates, names } from "./tls.ts"
 
@@ -35,6 +36,9 @@ declare module "vitest" {
 /** Finished images, such as those about to be published. The tests then take them as they are. */
 const { TEST_APP_IMAGE, TEST_COMPILER_IMAGE } = process.env
 
+/** What the images are told that they are. A version of the changelog, so that the app can mark it. */
+const VERSION = loadChangelog().versions[0]?.version ?? ""
+
 /** As CI builds them for a release, from the checkout in `directory`. */
 export const bake = async (directory: string, images: Readonly<Record<string, string>>) => {
   const names = Object.entries(images).flatMap(([target, tag]) => ["--set", `${target}.tags=${tag}`])
@@ -42,7 +46,9 @@ export const bake = async (directory: string, images: Readonly<Record<string, st
   const contexts = ["--set", `*.context=${directory}`]
   // Bake asks before it reads outside the directory it was started in.
   const allowed = `--allow=fs.read=${directory}`
-  await docker(["buildx", "bake", allowed, ...file, ...contexts, ...names, "--load", ...Object.keys(images)])
+  await docker(["buildx", "bake", allowed, ...file, ...contexts, ...names, "--load", ...Object.keys(images)], {
+    VERSION,
+  })
 }
 
 /** From a copy of this checkout, with packages/infra/test/next-migration.ts in the list of migrations. */
