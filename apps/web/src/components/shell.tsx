@@ -1,13 +1,20 @@
-/** What pages are made of below the header (site-header.tsx): the content and the credits. */
+/** What pages are made of below the header (site-header.tsx): the content and the footer. */
 import { Link } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { cn } from "../lib/cn.ts"
+import { useVisitor } from "../lib/visitor.ts"
 
-export const SiteFooter = ({ className }: { readonly className?: string }) => (
-  <footer className={cn("mx-auto w-full max-w-3xl px-4 py-10 text-muted-foreground sm:px-6", className)}>
+const SiteFooter = () => (
+  <footer className="flex flex-wrap gap-x-6 gap-y-2 px-4 py-8 text-muted-foreground sm:px-8">
     <Link to="/credits" className="link">
       Credits and licences
     </Link>
+    <span>
+      <Link to="/changes" className="link">
+        What's new
+      </Link>{" "}
+      {useVisitor().version}
+    </span>
   </footer>
 )
 
@@ -21,13 +28,13 @@ export const SkipLink = () => (
   </a>
 )
 
-/** A page that uses the whole window: its edges are the header's, and the credits are at the bottom of it. */
+/** A page that uses the whole window: its edges are the header's, and the footer is at the bottom of it. */
 export const FullPage = ({ children, className }: { readonly children: ReactNode; readonly className?: string }) => (
   <div className="flex min-h-[calc(100dvh-var(--header))] flex-col">
     <main id="main" tabIndex={-1} className={cn("w-full flex-1 px-4 pt-6 outline-none sm:px-8 sm:pt-8", className)}>
       {children}
     </main>
-    <SiteFooter className="max-w-none py-8 sm:px-8" />
+    <SiteFooter />
   </div>
 )
 

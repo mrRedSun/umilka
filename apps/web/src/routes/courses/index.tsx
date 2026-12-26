@@ -2,9 +2,11 @@
  * /courses?show=<mine, or a technology>&q=<words>: every course there is, which are the learner's, and how far
  * they are. Public; enrolment and progress are not.
  */
+
 import { createFileRoute, Link } from "@tanstack/react-router"
 import type { CourseListing } from "@workspace/app"
 import { useState } from "react"
+import { loadAnswer } from "../../account/visitor.ts"
 import { Filters, TextFilter } from "../../admin/filters.tsx"
 import { Nothing } from "../../admin/nothing.tsx"
 import { filterIn, foundWords } from "../../admin/search.ts"
@@ -15,8 +17,7 @@ import { type Choice, type CoursesSearch, choicesOf, chosenOf, mostWithoutFilter
 import { CourseCards, FewCourses } from "../../course/course-cards.tsx"
 import { NoCourses } from "../../course/no-courses.tsx"
 import { coursesWords } from "../../course/words.ts"
-import { pageTitle } from "../../lib/page-title.ts"
-import { call } from "../../server/call.ts"
+import { titled } from "../../lib/page-title.ts"
 import { GetCourses } from "../../server/contracts.ts"
 import { getCourses } from "../../server/functions.ts"
 
@@ -24,16 +25,12 @@ export const Route = createFileRoute("/courses/")({
   // Every key by name, also without a value, as on the admin pages (admin/load.ts).
   validateSearch: ({ show, q }: Record<string, unknown>): CoursesSearch => ({ show: filterIn(show), q: filterIn(q) }),
   // It does not depend on the filters: the page has all courses and chooses among them at once.
-  loader: async ({ abortController: { signal } }) => {
-    const result = await call(getCourses, GetCourses, {}, { signal })
-    if (result.ok) return result.value
-    throw new Error("the courses could not be loaded")
-  },
+  loader: loadAnswer(getCourses, GetCourses),
   // Progress changes on other pages, and an old order would move under the eye when the new one comes.
   staleTime: 0,
   preloadStaleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Courses") }] }),
+  head: titled("Courses"),
   component: Courses,
 })
 

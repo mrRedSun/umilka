@@ -69,6 +69,7 @@ describe("with accounts", () => {
     expect(await options(page).allInnerTexts()).toEqual([
       "Sign in",
       "Courses",
+      "What's new",
       "Credits and licences",
       "Light theme",
       "Dark theme",

@@ -5,7 +5,8 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type ServerResponse } from "node:http"
 import { join } from "node:path"
 import { promisify } from "node:util"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest"
+import { loadChangelog } from "../../apps/web/scripts/changelog-file.ts"
 import { heading } from "../e2e/accounts.ts"
 import { docker } from "../support/sandbox.ts"
 import { begin, feedbackCommand, goOn, inviteLearner, progress, sendFeedback, setUpAdmin } from "./learner.ts"
@@ -68,6 +69,20 @@ describe("the app in production", () => {
     await page.goto("/sign-in")
     await page.waitForLoadState("networkidle")
     expect(errors).toEqual([])
+  })
+
+  it("says which version it was built as, and what is new in it", async () => {
+    const label = '{{index .Config.Labels "org.opencontainers.image.version"}}'
+    const { images } = inject("surroundings")
+    // CI also tests images that it built as no version.
+    const version = (await docker(["image", "inspect", "--format", label, images.app])) || "development"
+    const page = await stack.open()
+    await page.goto("/changes")
+    expect(await page.getByRole("contentinfo").innerText()).toContain(`What's new ${version}`)
+    const titles = await page.locator("main section h2").allInnerTexts()
+    const known = loadChangelog().versions.map((each) => each.version)
+    // Without what is in no release yet.
+    expect(titles).toEqual(known.map((each) => (each === version ? `${each}, running now` : each)))
   })
 
   it("lets a learner finish a lesson, and puts it back from last night's copy into an empty volume", async () => {

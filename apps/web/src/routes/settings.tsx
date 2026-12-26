@@ -11,7 +11,7 @@ import { Button } from "../components/ui/button.tsx"
 import { Switch } from "../components/ui/switch.tsx"
 import { EditorKeys, keysTitle } from "../editor/editor-keys.tsx"
 import { useVimSetting } from "../editor/vim-setting.ts"
-import { pageTitle } from "../lib/page-title.ts"
+import { titled } from "../lib/page-title.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import { usePageActions } from "../palette/page-actions.ts"
 import { getAccount } from "../server/account-functions.ts"
@@ -40,7 +40,7 @@ export const Route = createFileRoute("/settings")({
   },
   staleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Settings") }] }),
+  head: titled("Settings"),
   component: Settings,
 })
 

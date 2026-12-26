@@ -7,8 +7,8 @@ it ([DEPLOY.md](DEPLOY.md)) and decides what the scan may let through.
 
 ## Make a release
 
-First [try the upgrade](#try-the-upgrade) from the last release. Then, on an up-to-date `main` whose CI has
-passed:
+First [say what is new](#say-what-is-new) and [try the upgrade](#try-the-upgrade) from the last release. Then,
+on an up-to-date `main` whose CI has passed:
 
 ```sh
 pnpm release 0.1.0
@@ -25,8 +25,8 @@ You choose the version, three numbers:
 - the second when a user or an operator notices something new;
 - the third for everything else.
 
-Before 1.0.0 the second number takes the place of the first. The tag is the only place with the version.
-`package.json` stays at 0.0.0.
+Before 1.0.0 the second number takes the place of the first. The tag decides the version.
+`package.json` stays at 0.0.0, and the changelog only describes it.
 
 About 20 minutes later there is a draft under Releases on GitHub. Read it, add what a person has to know, and
 publish it. The draft holds
@@ -35,6 +35,33 @@ publish it. The draft holds
 - what an operator has to do by hand: changed files under `deploy/`, new database migrations;
 - the pull requests since the last release;
 - the vulnerabilities somebody accepted, with the reason and the last day.
+
+## Say what is new
+
+[CHANGELOG.md](../CHANGELOG.md) is the page "What's new" (`/changes`), which everybody can read. It is for
+somebody who learns with umilka:
+
+```md
+# Changelog
+
+## Next
+
+- What is merged and in no release yet. Only development shows it.
+
+## 0.5.0 (2026-12-25)
+
+- One plain sentence about something that a learner can notice.
+```
+
+- A change that a learner can notice adds its line under `## Next`. Tests, CI, deployment and what an operator
+  has to do are not in here: that is for the release notes.
+- For a release, `## Next` becomes the version and the date of its tag. A version in which nobody could notice
+  anything says that in one line.
+- An entry is one sentence of at most 140 characters in one line, without links, code or the number of a pull
+  request. A version has 8 at most, and about 5 is the aim. The newest version comes first.
+
+[The reader](../apps/web/scripts/changelog.ts) refuses everything else. `pnpm check` and every build run it,
+and `pnpm check:changelog` runs it alone. It names the line.
 
 ## Try the upgrade
 

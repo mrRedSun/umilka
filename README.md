@@ -14,6 +14,7 @@ more are being written. Since 2026-12-24 a first test server runs with release 0
 ## Documents
 
 - [Deploy](docs/DEPLOY.md): from an empty server to the first learner.
+- [Changelog](CHANGELOG.md): what a learner can notice in each version.
 - [Design](docs/DESIGN.md): architecture, extension points, request flows, sandbox threat
   model, auth, persistence, testing and deployment.
 - [Operations](docs/OPERATIONS.md): looking after the app: reverse proxy, backups, restore, upgrade, going back.

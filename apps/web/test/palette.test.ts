@@ -48,7 +48,7 @@ const pages = (more: Partial<Around>) => titles(more).find(([label]) => label ==
 describe("what is offered", () => {
   it("is every page, lesson and setting of the learner", () => {
     expect(titles()).toEqual([
-      ["Go to", ["Home", "Courses", "Rust fundamentals", "Settings", "Credits and licences"]],
+      ["Go to", ["Home", "Courses", "Rust fundamentals", "Settings", "What's new", "Credits and licences"]],
       ["Lessons", ["Types and values", "Loops"]],
       ["Your settings", ["Light theme", "Dark theme", "Theme of your system", "Sign out"]],
     ])
@@ -63,7 +63,7 @@ describe("what is offered", () => {
   it("is only what is public for somebody who is signed out", () => {
     const visitor = { learner: null, accounts: true, courses: [] }
     expect(titles({ visitor, contents: [] })).toEqual([
-      ["Go to", ["Sign in", "Courses", "Credits and licences"]],
+      ["Go to", ["Sign in", "Courses", "What's new", "Credits and licences"]],
       ["Your settings", ["Light theme", "Dark theme", "Theme of your system"]],
     ])
   })

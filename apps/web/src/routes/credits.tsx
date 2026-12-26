@@ -3,22 +3,19 @@
  * that is part of every compiled program, the software in the browser bundle, and everything in the
  * two images of this release.
  */
+
 import { createFileRoute } from "@tanstack/react-router"
-import { SourceNotice } from "../components/attribution.tsx"
+import { loadAnswer } from "../account/visitor.ts"
+import { External, SourceNotice } from "../components/attribution.tsx"
 import { PartList } from "../components/part-list.tsx"
 import { type PageSection, SectionedPage } from "../components/sectioned-page.tsx"
-import { pageTitle } from "../lib/page-title.ts"
-import { call } from "../server/call.ts"
+import { titled } from "../lib/page-title.ts"
 import { GetCredits, type PartCredit } from "../server/contracts.ts"
 import { getCredits } from "../server/functions.ts"
 
 export const Route = createFileRoute("/credits")({
-  loader: async ({ abortController: { signal } }) => {
-    const result = await call(getCredits, GetCredits, {}, { signal })
-    if (result.ok) return result.value
-    throw new Error("the credits could not be loaded")
-  },
-  head: () => ({ meta: [{ title: pageTitle("Credits and licences") }] }),
+  loader: loadAnswer(getCredits, GetCredits),
+  head: titled("Credits and licences"),
   component: Credits,
 })
 
@@ -128,29 +125,23 @@ const Text = ({ href, children }: { readonly href: string; readonly children: st
   </a>
 )
 
-const Work = ({ href, children }: { readonly href: string; readonly children: string }) => (
-  <a href={href} className="link" rel="noopener noreferrer">
-    {children}
-  </a>
-)
-
 const Fonts = () => (
   <div className="max-w-prose space-y-3">
     <p>
-      <Work href="https://github.com/github/mona-sans">Mona Sans and Mona Sans Mono</Work>. Copyright 2022 The Mona Sans
-      Project Authors, with Reserved Font Name "Mona". Under the{" "}
+      <External href="https://github.com/github/mona-sans">Mona Sans and Mona Sans Mono</External>. Copyright 2022 The
+      Mona Sans Project Authors, with Reserved Font Name "Mona". Under the{" "}
       <Text href="/licenses/OFL-1.1-Mona-Sans.txt">SIL Open Font License 1.1 of Mona Sans</Text>.
     </p>
     <p>
-      <Work href="https://github.com/rosettatype/handjet">Handjet</Work>. Copyright 2018 The Handjet Project Authors.
-      Under the <Text href="/licenses/OFL-1.1-Handjet.txt">SIL Open Font License 1.1 of Handjet</Text>.
+      <External href="https://github.com/rosettatype/handjet">Handjet</External>. Copyright 2018 The Handjet Project
+      Authors. Under the <Text href="/licenses/OFL-1.1-Handjet.txt">SIL Open Font License 1.1 of Handjet</Text>.
     </p>
   </div>
 )
 
 const Components = () => (
   <p className="max-w-prose">
-    The buttons, dialogs and other controls began as <Work href="https://ui.shadcn.com">shadcn/ui</Work>, copyright 2023
-    shadcn, under the <Text href="/licenses/shadcn-ui.txt">MIT licence</Text>.
+    The buttons, dialogs and other controls began as <External href="https://ui.shadcn.com">shadcn/ui</External>,
+    copyright 2023 shadcn, under the <Text href="/licenses/shadcn-ui.txt">MIT licence</Text>.
   </p>
 )

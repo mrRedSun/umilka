@@ -16,7 +16,7 @@ import { useQuestion } from "../../components/question.tsx"
 import { ActionButton } from "../../components/ui/action-button.tsx"
 import { Button, buttonVariants } from "../../components/ui/button.tsx"
 import { useFocusHome } from "../../components/ui/focus.ts"
-import { pageTitle } from "../../lib/page-title.ts"
+import { titled } from "../../lib/page-title.ts"
 import { utcDay } from "../../lib/time.ts"
 import { useVisitor } from "../../lib/visitor.ts"
 
@@ -27,7 +27,7 @@ export const Route = createFileRoute("/admin/users")({
   loader: ({ deps, abortController }) => loadUsers(deps, { abortController }),
   staleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Users") }] }),
+  head: titled("Users"),
   component: Users,
 })
 
