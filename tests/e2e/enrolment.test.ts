@@ -28,6 +28,10 @@ const tabTo = async (page: Page, name: string) => {
   const reached = page.getByRole("button", { name, exact: true }).and(page.locator(":focus"))
   for (let i = 0; i < 40; i++) {
     if ((await reached.count()) === 1) return
+    // Tab indents in an editor, once it has loaded. Escape first lets it out.
+    if (await page.evaluate(() => document.activeElement?.closest(".cm-content") != null)) {
+      await page.keyboard.press("Escape")
+    }
     await page.keyboard.press("Tab")
   }
   throw new Error(`the Tab key never reached ${name}; it is on ${await focused(page)}`)
