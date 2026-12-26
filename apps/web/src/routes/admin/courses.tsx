@@ -6,14 +6,14 @@ import { AdminPage } from "../../admin/layout.tsx"
 import { loadCourseReports } from "../../admin/load.ts"
 import { selfReported } from "../../admin/standing.tsx"
 import { type Column, Table } from "../../admin/table.tsx"
-import { pageTitle } from "../../lib/page-title.ts"
+import { titled } from "../../lib/page-title.ts"
 
 export const Route = createFileRoute("/admin/courses")({
   beforeLoad: needAdmin,
   loader: ({ abortController }) => loadCourseReports({ abortController }),
   staleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Course progress") }] }),
+  head: titled("Course progress"),
   component: Courses,
 })
 

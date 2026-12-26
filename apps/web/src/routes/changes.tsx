@@ -3,13 +3,13 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { loadAnswer } from "../account/visitor.ts"
 import { SectionedPage } from "../components/sectioned-page.tsx"
-import { pageTitle } from "../lib/page-title.ts"
+import { titled } from "../lib/page-title.ts"
 import { GetChanges } from "../server/changes-contract.ts"
 import { getChanges } from "../server/changes-functions.ts"
 
 export const Route = createFileRoute("/changes")({
   loader: loadAnswer(getChanges, GetChanges),
-  head: () => ({ meta: [{ title: pageTitle("What's new") }] }),
+  head: titled("What's new"),
   component: Changes,
 })
 

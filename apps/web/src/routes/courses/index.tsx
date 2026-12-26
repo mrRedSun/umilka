@@ -17,7 +17,7 @@ import { type Choice, type CoursesSearch, choicesOf, chosenOf, mostWithoutFilter
 import { CourseCards, FewCourses } from "../../course/course-cards.tsx"
 import { NoCourses } from "../../course/no-courses.tsx"
 import { coursesWords } from "../../course/words.ts"
-import { pageTitle } from "../../lib/page-title.ts"
+import { titled } from "../../lib/page-title.ts"
 import { GetCourses } from "../../server/contracts.ts"
 import { getCourses } from "../../server/functions.ts"
 
@@ -30,7 +30,7 @@ export const Route = createFileRoute("/courses/")({
   staleTime: 0,
   preloadStaleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Courses") }] }),
+  head: titled("Courses"),
   component: Courses,
 })
 
