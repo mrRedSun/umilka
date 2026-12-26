@@ -229,7 +229,14 @@ describe("release notes", () => {
     ...{ version: "0.2.0", commit: "c".repeat(40), registry: { host: "ghcr.io", owner: "somebody" } },
     digests: { "umilka-app": "sha256:aa", "umilka-compiler": "sha256:bb", sources: "sha256:cc" },
     ...{ previous: "0.1.0", changed: [], merged: ["- fix: this (#7)"], accepted: [] },
+    news: ["Lessons can be printed.", "The editor is faster."],
   }
+
+  it("begin with what is new in their version", () => {
+    const first = "## What's new\n\n- Lessons can be printed.\n- The editor is faster.\n\n## Images\n"
+    expect(notes(facts).slice(0, first.length)).toBe(first)
+    expect(notes({ ...facts, news: [] })).toContain("CHANGELOG.md has no lines for 0.2.0.")
+  })
 
   it("have the line for each compose file", () => {
     expect(notes(facts)).toContain("\nAPP_IMAGE=ghcr.io/somebody/umilka-app:0.2.0@sha256:aa\n")
@@ -253,8 +260,9 @@ describe("release notes", () => {
       const file = join(work, "published.json")
       writeFileSync(file, JSON.stringify({ registry: facts.registry, digests: facts.digests }))
       const commit = run("git", ["rev-parse", "HEAD"])
-      const text = run("node", [join(import.meta.dirname, "notes.ts"), file, "999.0.0", commit])
-      expect(text).toContain("APP_IMAGE=ghcr.io/somebody/umilka-app:999.0.0@sha256:aa")
+      const text = run("node", [join(import.meta.dirname, "notes.ts"), file, "0.5.1", commit])
+      expect(text).toContain("- With the dark theme, the line you are on is marked in gold.\n\n## Images")
+      expect(text).toContain("APP_IMAGE=ghcr.io/somebody/umilka-app:0.5.1@sha256:aa")
       expect(text).toContain("## Changes")
     } finally {
       rmSync(work, { recursive: true, force: true })
