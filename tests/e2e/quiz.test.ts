@@ -283,6 +283,16 @@ describe("an answer ticked before the page is alive", () => {
     await expect.poll(said).toMatch(/^Right\./)
   })
 
+  it("is chosen and graded when the keyboard chose it, and Enter does no harm before the page is alive", async () => {
+    const { page, answer, said, comeAlive } = await early(step("values", "values-quiz"))
+    await answer("let temperature = 20;").focus()
+    for (const key of ["Space", "ArrowDown", "ArrowDown", "Enter"]) await page.keyboard.press(key)
+    await comeAlive()
+    expect(await answer("let temperature: f64 = 20.0;").isChecked()).toBe(true)
+    await page.keyboard.press("Enter")
+    await expect.poll(said).toMatch(/^Right\./)
+  })
+
   it("is chosen and graded, for several right answers, and not when it was taken back", async () => {
     const { page, answer, check, said, comeAlive } = await early(four)
     for (const name of ["let temperature = 20;", "let temperature = 20.0;", "let temperature = 20_f64;"]) {
