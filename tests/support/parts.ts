@@ -17,7 +17,6 @@ export type Suite = "e2e" | "browser" | "deploy" | "sandbox"
  */
 const measured: Readonly<Record<Suite, Readonly<Record<string, number>>>> = {
   e2e: {
-    "accounts-pages": 81,
     "courses-page": 78,
     layout: 77,
     quiz: 68,
@@ -29,6 +28,8 @@ const measured: Readonly<Record<Suite, Readonly<Record<string, number>>>> = {
     drafts: 53,
     "lesson-tab-order": 53,
     palette: 49,
+    "accounts-forms": 50,
+    "accounts-pages": 50,
     accounts: 48,
     "admin-progress": 48,
     explainer: 47,
