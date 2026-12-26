@@ -54,7 +54,7 @@ quizzes, but not run or check.
 
 ## Development
 
-Requires Node 24 and pnpm 12.
+Requires Node 24, at least the version in `.nvmrc`, and pnpm 12.
 
 Try it, with Docker running:
 
