@@ -1,7 +1,8 @@
 /**
  * `TEST_LATE_START=1500 pnpm check:e2e` starts React that many milliseconds late in every page, as a slow machine
  * would. The page loads and is shown as ever: only the app's entry module waits before it runs. A test that passes
- * only without it acts before the page listens.
+ * only without it acts before the page listens. A test that holds the scripts back itself decides alone when they
+ * run.
  */
 import type { BrowserContext } from "playwright"
 

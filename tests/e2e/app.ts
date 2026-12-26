@@ -259,7 +259,7 @@ export const live = async (page: Page): Promise<void> => {
     // The app's own mark of a button that does not listen yet (components/ui/button.tsx).
     if (document.querySelector(".arriving") !== null) return false
     // A licence text or an answer of the server: nothing there comes alive.
-    if (document.querySelector('script[src^="/assets/index-"]') === null) return true
+    if (document.querySelector('script[type="module"][src^="/assets/"]') === null) return true
     // Not every page has a button below its header. React puts its own keys on each element it has taken over.
     const content = document.querySelector("main")
     return content !== null && Object.keys(content).some((key) => key.startsWith("__reactProps$"))
