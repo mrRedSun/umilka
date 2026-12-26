@@ -1538,8 +1538,8 @@ Tried on 2026-12-25 and left off. None of these findings was a mistake:
 ### A slow machine
 
 No end-to-end test may depend on how soon a page comes alive: a slow machine makes the suite slower and nothing
-else. So `visit`, and each `goto`, `reload`, `goBack` and `goForward` of a page, waits until the page is alive
-(`live` in `tests/e2e/app.ts`), and so does `heading`, after a link or a form that loads a new document. A test
+else. So `visit`, and each `goto`, `reload`, `goBack` and `goForward` that loads a new document, waits until the
+page is alive (`live` in `tests/e2e/app.ts`), and so does `heading`, after a link or a form that loads one. A test
 that means to act before says what it waits for, with `waitUntil`.
 
 To try it, `TEST_LATE_START=1500 pnpm check:e2e` starts React 1.5 s late in every page

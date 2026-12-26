@@ -106,8 +106,8 @@ export interface TestApp {
   readonly logs: ReadonlyArray<string>
   readonly dataDir: string
   /**
-   * A new browser profile: no storage, no cache. The page is alive (`live`) when this resolves, and after every
-   * `goto`, `reload`, `goBack` and `goForward` of a page in it.
+   * A new browser profile: no storage, no cache. The page is alive (`live`) when this resolves, and so is every new
+   * document that a `goto`, `reload`, `goBack` or `goForward` of a page in it loads.
    */
   readonly visit: (path: string, options?: VisitOptions) => Promise<Visit>
 }
@@ -269,11 +269,14 @@ export const live = async (page: Page): Promise<void> => {
 /**
  * Every way to another page waits until the next one is alive, so that what a test does next is heard on a machine
  * of any speed. A test that means to be early says with `waitUntil` what it waits for, and gets just that.
+ *
+ * Only a new document has to come alive. A change within the app, as back and forward often are, answers with
+ * `null`, and a look at the page after one would only move what the test does next.
  */
 const waitForLife = (page: Page): void => {
   const after = async <A>(went: Promise<A>, waitUntil: Waited): Promise<A> => {
     const answer = await went
-    if (waitUntil === undefined) await live(page)
+    if (answer !== null && waitUntil === undefined) await live(page)
     return answer
   }
   const goto = page.goto.bind(page)
