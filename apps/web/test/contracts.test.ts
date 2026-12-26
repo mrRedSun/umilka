@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
+import * as changesContract from "../src/server/changes-contract.ts"
 import * as mostContracts from "../src/server/contracts.ts"
 import * as feedbackContract from "../src/server/feedback-contract.ts"
 import { technologyClientIds } from "../src/technologies.client.ts"
 import { parserIds } from "../src/technologies.server.ts"
 import { technologies } from "../src/technologies.ts"
 
-const all = Object.entries({ ...mostContracts, ...feedbackContract }).flatMap(([name, value]) =>
+const all = Object.entries({ ...mostContracts, ...feedbackContract, ...changesContract }).flatMap(([name, value]) =>
   typeof value === "object" && "capability" in value ? [[name, value] as const] : [],
 )
 
@@ -23,6 +24,7 @@ describe("contracts", () => {
     const open = all.filter(([, { capability }]) => capability === "public").map(([name]) => name)
     expect(open.sort()).toEqual(
       [
+        "GetChanges",
         "GetCourse",
         "GetCourses",
         "GetCredits",
@@ -41,7 +43,13 @@ describe("contracts", () => {
 
 describe("server functions", () => {
   it("decode and authorize with the same contract, one each", () => {
-    const text = ["functions.ts", "account-functions.ts", "admin-functions.ts", "feedback-functions.ts"]
+    const text = [
+      "functions.ts",
+      "account-functions.ts",
+      "admin-functions.ts",
+      "feedback-functions.ts",
+      "changes-functions.ts",
+    ]
       .map((file) => readFileSync(new URL(`../src/server/${file}`, import.meta.url), "utf8"))
       .join("\n")
     const functions = [

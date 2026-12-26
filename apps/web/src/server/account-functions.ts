@@ -22,6 +22,7 @@ import {
   Unlink,
 } from "./contracts.ts"
 import { type Door, decodeInput, serveAccount, serveDoor, serveVisitor } from "./rpc.server.ts"
+import { Release } from "./runtime.ts"
 
 const enter = (result: SignInResult, { setSession }: Door) =>
   result._tag === "SignedIn"
@@ -43,6 +44,7 @@ export const getVisitor = createServerFn({ method: "POST" })
           passwords: Option.exists(accounts, ({ passwordLogin }) => passwordLogin),
           signOn: Option.getOrNull(Option.map(signOn, ({ label }) => label)),
           keyboard,
+          version: yield* Release.use((release) => Effect.succeed(release.version)),
         }
       }),
     ),

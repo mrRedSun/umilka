@@ -6,7 +6,8 @@ import { Link } from "@tanstack/react-router"
 import type { LessonAttribution, SourceCredit } from "@workspace/app"
 import { WithCode } from "./with-code.tsx"
 
-const External = ({ href, children }: { readonly href: string; readonly children: string }) => (
+/** A link to somebody else's site. */
+export const External = ({ href, children }: { readonly href: string; readonly children: string }) => (
   <a href={href} className="link" rel="noopener noreferrer">
     {children}
   </a>

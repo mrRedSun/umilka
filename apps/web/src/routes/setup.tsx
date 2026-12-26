@@ -3,11 +3,11 @@ import { createFileRoute } from "@tanstack/react-router"
 import { WithLink } from "../account/link.tsx"
 import { NewAccount } from "../account/new-account.tsx"
 import { needAccounts } from "../account/visitor.ts"
-import { pageTitle } from "../lib/page-title.ts"
+import { titled } from "../lib/page-title.ts"
 
 export const Route = createFileRoute("/setup")({
   loader: needAccounts,
-  head: () => ({ meta: [{ title: pageTitle("Set up") }] }),
+  head: titled("Set up"),
   component: () => (
     <WithLink purpose="setup" newLink="Starting the server again writes a new one to its log, until there is an admin.">
       {(link) => (

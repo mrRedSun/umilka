@@ -3,13 +3,13 @@ import { createFileRoute } from "@tanstack/react-router"
 import { SignOn } from "../../account/sign-on.tsx"
 import { adminDoor } from "../../admin/access.ts"
 import { Message } from "../../components/shell.tsx"
-import { pageTitle } from "../../lib/page-title.ts"
+import { titled } from "../../lib/page-title.ts"
 
 export const Route = createFileRoute("/admin/")({
   loader: adminDoor,
   staleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Admin") }] }),
+  head: titled("Admin"),
   component: AdminDoor,
 })
 

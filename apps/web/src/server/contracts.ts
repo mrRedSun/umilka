@@ -232,6 +232,8 @@ export const GetVisitor = contract({
     signOn: Schema.NullOr(Schema.String),
     /** Read from the headers of the request, so the first HTML already names the right keys. */
     keyboard: Schema.Literals(["mac", "pc"]),
+    /** Of umilka, for the footer. "development" when no release runs. */
+    version: Schema.String,
   }),
   errors: Schema.Never,
 })

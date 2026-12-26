@@ -2,7 +2,7 @@
 import { createFileRoute } from "@tanstack/react-router"
 import type { HomePage } from "@workspace/app"
 import type { JSX } from "react"
-import { toSignIn } from "../account/visitor.ts"
+import { answerOf } from "../account/visitor.ts"
 import { FullPage } from "../components/shell.tsx"
 import { NoCourses } from "../course/no-courses.tsx"
 import { isShort, lessonState } from "../course/words.ts"
@@ -20,10 +20,7 @@ import { getHome } from "../server/functions.ts"
 
 export const Route = createFileRoute("/")({
   loader: async ({ location, abortController: { signal } }) => {
-    const result = await call(getHome, GetHome, {}, { signal })
-    if (result.ok) return result.value
-    if (result.error._tag === "Unauthenticated") throw toSignIn(location)
-    throw new Error("the courses could not be loaded")
+    return answerOf(await call(getHome, GetHome, {}, { signal }), location)
   },
   // Progress changes on other pages.
   staleTime: 0,

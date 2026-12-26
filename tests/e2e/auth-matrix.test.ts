@@ -5,6 +5,7 @@
  */
 import { afterAll, describe, expect, it } from "vitest"
 import { getRouter } from "../../apps/web/src/router.tsx"
+import * as changesContract from "../../apps/web/src/server/changes-contract.ts"
 import * as mostContracts from "../../apps/web/src/server/contracts.ts"
 import * as feedbackContract from "../../apps/web/src/server/feedback-contract.ts"
 import { client, startIssuer } from "../../packages/infra/test/issuer.ts"
@@ -12,7 +13,7 @@ import { password, seed, sessionCookie, withDatabase } from "./accounts.ts"
 import { type TestApp, useApp } from "./app.ts"
 import { bodyOf, own, raw, serverFunctions } from "./raw.ts"
 
-const contracts = { ...mostContracts, ...feedbackContract }
+const contracts = { ...mostContracts, ...feedbackContract, ...changesContract }
 type ContractName = {
   [K in keyof typeof contracts]: (typeof contracts)[K] extends { readonly capability: string } ? K : never
 }[keyof typeof contracts]
@@ -33,6 +34,7 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   JoinCourse: course,
   LeaveCourse: course,
   GetCredits: {},
+  GetChanges: {},
   GetLesson: { ...course, lessonId: "types-and-values" },
   RecordEvidence: { ...course, stepId: "hello-world", evidence: { _tag: "Continue" } },
   SaveDraft: { ...exercise, files },
@@ -86,6 +88,7 @@ const pages: Readonly<
   >
 > = {
   "/": ["/", 307, 200],
+  "/changes": ["/changes", 200, 200],
   "/credits": ["/credits", 200, 200],
   "/courses": ["/courses", 200, 200],
   "/courses/$courseId": ["/courses/rust-fundamentals", 200, 200],

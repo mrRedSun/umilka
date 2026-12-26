@@ -11,7 +11,7 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
 COPY --parents packages/*/package.json apps/web/package.json ./
 RUN pnpm install --frozen-lockfile --filter @workspace/web...
 COPY tools/notices tools/notices
-COPY --parents packages/*/src apps/web courses ./
+COPY --parents packages/*/src apps/web courses CHANGELOG.md ./
 # React's development half is slower and says more.
 ENV NODE_ENV=production
 RUN pnpm --filter @workspace/web build && node apps/web/scripts/content.ts build --out /catalog

@@ -72,8 +72,12 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * "styles" raised for the code on a dark page (issue #168): it has colours of its own now, where both themes shared
  * one set, and they are sent twice, for the system's choice and for the learner's. 0.23 kB, where 22 bytes were left,
  * after the look of a fold had moved here from the scripts. A look for rules that nothing uses found none.
+ *
+ * "total" raised for the page "What's new" (issue #170), by 0.3 kB, all of it needed: the page, its call and its
+ * address. The texts come from the server. A lesson's own budget stays, because the loaders of all pages now share
+ * what they do with an answer.
  */
-const budgets = { total: 597_400, lesson: 300_200, styles: 16_700, fonts: 88_000 }
+const budgets = { total: 597_700, lesson: 300_200, styles: 16_700, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
