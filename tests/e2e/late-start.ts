@@ -4,7 +4,7 @@
  * only without it acts before the page listens. A test that holds the scripts back itself decides alone when they
  * run.
  */
-import type { BrowserContext } from "playwright"
+import type { BrowserContext, Page } from "playwright"
 
 const parse = (text: string): number => {
   const late = Number(text)
@@ -30,4 +30,22 @@ export const startLate = async (context: BrowserContext): Promise<void> => {
       if (!route.request().frame().page().isClosed()) throw error
     }
   })
+}
+
+/**
+ * The app of this page does not start until the caller says so, however long the test takes: for what a learner
+ * does before the page is alive. It is for a page that has not had the app yet, as `arrange` of `visit` gets it:
+ * WebKit keeps a script that it has had and does not ask for it again. The test goes there with
+ * `waitUntil: "commit"`.
+ */
+export const holdStart = async (page: Page): Promise<() => void> => {
+  let start = () => {}
+  const started = new Promise<void>((resolve) => {
+    start = resolve
+  })
+  await page.route(entry, async (route) => {
+    await started
+    await route.fallback()
+  })
+  return start
 }

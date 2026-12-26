@@ -76,8 +76,11 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  * "total" raised for the page "What's new" (issue #170), by 0.3 kB, all of it needed: the page, its call and its
  * address. The texts come from the server. A lesson's own budget stays, because the loaders of all pages now share
  * what they do with an answer.
+ *
+ * "total" and "lesson" raised for an answer ticked before the page is alive (issue #187): the quiz takes over what is
+ * ticked, 0.2 kB, of it 0.12 kB in a lesson, where 41 bytes and 33 bytes were left.
  */
-const budgets = { total: 597_700, lesson: 300_200, styles: 16_700, fonts: 88_000 }
+const budgets = { total: 597_900, lesson: 300_320, styles: 16_700, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")

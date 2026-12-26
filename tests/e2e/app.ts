@@ -95,6 +95,8 @@ export interface VisitOptions extends BrowserContextOptions {
   readonly platform?: string
   /** For a test that means to act before the page is alive: what to wait for instead. */
   readonly waitUntil?: Waited
+  /** Done to the new page before it goes anywhere. */
+  readonly arrange?: (page: Page) => Promise<void>
 }
 
 type Waited = NonNullable<Parameters<Page["goto"]>[1]>["waitUntil"]
@@ -192,7 +194,7 @@ export const useApp = ({
     port: () => listening,
     logs,
     dataDir,
-    visit: async (path, { platform, waitUntil, ...options } = {}) => {
+    visit: async (path, { platform, waitUntil, arrange, ...options } = {}) => {
       if (browser === undefined) throw new Error("the browser is not running")
       const context = await browser.newContext({
         viewport: { width: 1440, height: 900 },
@@ -237,6 +239,7 @@ export const useApp = ({
       })
       const visit = { page, complaints, traffic: () => Promise.all(exchanges) }
       visits.push(visit)
+      await arrange?.(page)
       await page.goto(`${running().origin}${path}`, waitUntil === undefined ? {} : { waitUntil })
       return visit
     },

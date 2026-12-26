@@ -5,10 +5,11 @@ import { join } from "node:path"
 import { type Doc, OptionId, QuestionId, type Step } from "@workspace/domain"
 import type { Page } from "playwright"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { catalogDir, step, useApp, type VisitOptions } from "./app.ts"
+import { catalogDir, live, step, useApp, type VisitOptions } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
 import { boxOf, overflow } from "./boxes.ts"
 import { writeChanged } from "./courses.ts"
+import { holdStart } from "./late-start.ts"
 
 const catalog = mkdtempSync(join(tmpdir(), "umilka-e2e-quiz-"))
 
@@ -243,6 +244,105 @@ describe("an answered quiz", () => {
     expect(await answer("let temperature: f64 = 20.0;").isChecked()).toBe(true)
     expect(await said()).toMatch(/^Right\.\s+20 is an integer literal/)
     expect(await answer("let temperature = 20;").isChecked()).toBe(false)
+  })
+})
+
+describe("an answer ticked before the page is alive", () => {
+  /**
+   * The server's page of a quiz, in a browser that has never had the app and does not get it until `comeAlive`:
+   * what is done before that is done to the page as the server sent it.
+   */
+  const early = async (path: string) => {
+    let start = () => {}
+    const { page } = await app.visit(path, {
+      waitUntil: "commit",
+      arrange: async (page) => {
+        start = await holdStart(page)
+      },
+    })
+    /** The button of the answers does not listen yet (components/ui/button.tsx). */
+    const deaf = page.locator("form .arriving")
+    await deaf.waitFor()
+    const comeAlive = async () => {
+      // Everything before this was early.
+      expect(await deaf.count()).toBe(1)
+      start()
+      await live(page)
+    }
+    return { page, ...quiz(page), comeAlive }
+  }
+
+  it("is chosen and graded, for one right answer", async () => {
+    const { page, answer, check, said, comeAlive } = await early(step("values", "values-quiz"))
+    await answer("let temperature = 20;").check()
+    await answer("let temperature: f64 = 20.0;").check()
+    await comeAlive()
+    expect(await answer("let temperature: f64 = 20.0;").isChecked()).toBe(true)
+    await expect.poll(() => page.locator(".choice.on-current").innerText()).toMatch(/20\.0[\s\S]*Chosen/)
+    await check.click()
+    await expect.poll(said).toMatch(/^Right\./)
+  })
+
+  it("is chosen and graded when the keyboard chose it, and Enter does no harm before the page is alive", async () => {
+    const { page, answer, said, comeAlive } = await early(step("values", "values-quiz"))
+    await answer("let temperature = 20;").focus()
+    for (const key of ["Space", "ArrowDown", "ArrowDown", "Enter"]) await page.keyboard.press(key)
+    await comeAlive()
+    expect(await answer("let temperature: f64 = 20.0;").isChecked()).toBe(true)
+    await page.keyboard.press("Enter")
+    await expect.poll(said).toMatch(/^Right\./)
+  })
+
+  it("is chosen and graded, for several right answers, and not when it was taken back", async () => {
+    const { page, answer, check, said, comeAlive } = await early(four)
+    for (const name of ["let temperature = 20;", "let temperature = 20.0;", "let temperature = 20_f64;"]) {
+      await answer(name).check()
+    }
+    await answer("let temperature = 20;").uncheck()
+    await comeAlive()
+    await expect.poll(() => page.locator(".choice.on-current").count()).toBe(2)
+    expect(await answer("let temperature = 20;").isChecked()).toBe(false)
+    expect(await answer("let temperature = 20.0;").isChecked()).toBe(true)
+    expect(await answer("let temperature = 20_f64;").isChecked()).toBe(true)
+    await check.click()
+    await expect.poll(said).toMatch(/^Right\./)
+  })
+
+  it.each([
+    {
+      several: false,
+      path: step("values", "values-quiz"),
+      right: [["let temperature: f64 = 20.0;"], ["No"], ["u64"]],
+      stored: ["let temperature: f64 = 20.0;"],
+      other: "let temperature = 20;",
+      ticks: ["let temperature = 20;"],
+    },
+    {
+      several: true,
+      path: four,
+      right: [["let temperature = 20.0;", "let temperature = 20_f64;"], [/^Return a u32/], ["No"], ["6000000000"]],
+      stored: ["let temperature = 20.0;", "let temperature = 20_f64;"],
+      other: "let temperature = 20;",
+      // One more, and one of the stored answers taken back.
+      ticks: ["let temperature = 20;", "let temperature = 20.0;"],
+    },
+  ])("gives way to a stored right answer (several: $several)", async ({ path, right, stored, other, ticks }) => {
+    const alive = await open(path)
+    for (const [index, names] of right.entries()) {
+      for (const name of names) await alive.answer(name).check()
+      await alive.check.click()
+      await expect.poll(alive.said).toMatch(/^Right\./)
+      if (index + 1 < right.length) await alive.onward.click()
+    }
+    const { page, answer, said, comeAlive } = await early(path)
+    // A learner can click them, though they say that they take no other answer.
+    for (const name of ticks) await answer(name).click({ force: true })
+    expect(await answer(other).isChecked()).toBe(true)
+    await comeAlive()
+    await expect.poll(() => answer(other).isChecked()).toBe(false)
+    for (const name of stored) expect(await answer(name).isChecked()).toBe(true)
+    expect(await said()).toMatch(/^Right\./)
+    expect(await page.locator(".choice.on-done").count()).toBe(stored.length)
   })
 })
 

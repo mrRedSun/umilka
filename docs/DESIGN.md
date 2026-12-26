@@ -1135,6 +1135,11 @@ refusal the focus is on the first field with a problem. We tried TanStack Form 1
 - It would add 13.7 kB (gzip) to what the router loads already. The largest form here has three fields, and none
   depends on another. It is worth another look for a form with lists of fields or fields that depend on each other.
 
+**What is filled in before the page is live counts.** While React takes a page over it leaves `checked` and `value`
+as the browser has them, so a field that holds its own state loses nothing: those of the forms and of the admin
+lists. State in React has to be told. For the answers of a quiz `useTickedEarly` (`lib/hydration.tsx`) does that,
+and a stored right answer wins. An input whose state React holds needs the same when the server sends it.
+
 ### The palette
 
 `apps/web/src/palette/`. One field finds the pages, lessons and steps of the learner's courses, the theme,
