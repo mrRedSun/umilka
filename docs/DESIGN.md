@@ -920,6 +920,11 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   such a page asks again instead and stays as the server sent it (`lib/leaving.ts`). It learns that it is being
   left from `beforeunload`, or from the Navigation API in Safari on a phone, which has no such event. What that
   leaves open: there, a page left through the address bar, and any way out before 26.2.
+- **A page that is left while it starts** must not touch the next one. Safari still runs some of its callbacks, and
+  `window` in them is the next page's, so Start would remove what the next page has not read yet
+  (`$_TSR`), and that page would stay blank. The browser's entry (`client.tsx`) therefore ends a start only in its own
+  window. A page that cannot start at all stays as the server sent it, with links that work, and the reason is
+  in the browser's console. `tests/e2e/lesson-left-while-starting.test.ts` holds both.
 
 ### The lesson
 
