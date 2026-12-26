@@ -1,6 +1,7 @@
 /** What a learner sees after the last step of a lesson, and of the course. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { withDatabase } from "./accounts.ts"
 import { catalogDir, lessons, step, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
@@ -62,10 +63,21 @@ describe("the end of a lesson", () => {
 
   it("lets go at once, by mouse and by keyboard, while the mark is still being sewn", async () => {
     const { page, finish } = await arrive(step("values", "values-quiz"), 6)
-    // Whatever moves would need a minute now.
-    const cdp = await page.context().newCDPSession(page)
-    await cdp.send("Animation.enable")
-    await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.01 })
+    // Whatever moves would need a minute now. Chromium can be told so; elsewhere the page slows, frame by
+    // frame, whatever has begun to move.
+    if (engine === "chromium") {
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send("Animation.enable")
+      await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.01 })
+    } else {
+      await page.evaluate(() => {
+        const slow = () => {
+          for (const animation of document.getAnimations()) animation.updatePlaybackRate(0.01)
+          requestAnimationFrame(slow)
+        }
+        slow()
+      })
+    }
     await finish.click()
     await end(page).onward.waitFor()
     expect((await motion(page)).travels).toBe(true)
@@ -97,7 +109,8 @@ describe("the end of a lesson", () => {
     expect(await mark.getAttribute("class")).not.toContain("is-new")
     expect((await motion(page)).ends).toBe(0)
     await page.context().route("**/assets/*.js", (route) => route.fulfill({ contentType: "text/javascript", body: "" }))
-    await page.reload()
+    // The server's page is what is read here: with no script it never comes alive.
+    await page.reload({ waitUntil: "load" })
     expect(await title.innerText()).toBe("Lesson finished")
     expect(await onward.getAttribute("href")).toBe(lessons.arithmetic)
     expect((await boxOf(mark)).height).toBeGreaterThan(200)

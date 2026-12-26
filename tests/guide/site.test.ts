@@ -2,7 +2,7 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { chromium } from "playwright"
 import { expect, it } from "vitest"
-import { goOn, inviteLearner, progress, setUpAdmin } from "../deploy/learner.ts"
+import { begin, inviteLearner, progress, setUpAdmin } from "../deploy/learner.ts"
 
 /** Where this machine reaches the server, and a command that runs its arguments there, as root. */
 const { SERVER = "", ON_SERVER = "" } = process.env
@@ -31,7 +31,7 @@ it("makes the first admin, invites a learner, and the learner finishes the first
   await admin.getByRole("button", { name: "Invite a learner" }).click()
   await admin.getByText("/invite#").waitFor()
   const learner = await inviteLearner(site)
-  await goOn(learner)
+  await begin(learner)
   expect(await progress(learner)).toMatch(/^6 of 12 steps done\./)
 
   // What the guide says about the audit log. The visitor is this machine, as QEMU shows it to the server.

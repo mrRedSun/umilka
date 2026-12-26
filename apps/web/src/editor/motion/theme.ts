@@ -24,7 +24,7 @@ export const motionTheme = EditorView.theme({
   ".cm-motionCursor > span": { position: "absolute" },
   ".cm-motionRing": { outline: "2px solid var(--code-cursor)", borderRadius: "1px", opacity: "0" },
   ".cm-motionFlashes": { zIndex: "-1", pointerEvents: "none" },
-  ".cm-motionFlash": { backgroundColor: "color-mix(in srgb, var(--code-cursor) 18%, transparent)", opacity: "0" },
+  ".cm-motionFlash": { backgroundColor: "var(--code-lens)", opacity: "0" },
 
   ".cm-searchMatch": { animation: `cm-motionMatch ${matchMs}ms ease-out` },
   ".cm-tooltip-autocomplete": arrives,

@@ -9,7 +9,13 @@
  *   dev (dev-jail-main.ts, development only): jobs share that container. docs/DESIGN.md lists what it
  *     leaks.
  */
-import { type CompileJob, CompileLimit, type SandboxFault, type SandboxHealth } from "@workspace/compiler-protocol"
+import {
+  type CompileJob,
+  CompileLimit,
+  type JailLost,
+  type SandboxFault,
+  type SandboxHealth,
+} from "@workspace/compiler-protocol"
 import { Context, type Effect, Schema } from "effect"
 
 /** Per job. docs/DESIGN.md, "Sandbox threat model". */
@@ -61,7 +67,7 @@ export class Jail extends Context.Service<
   {
     readonly kind: SandboxHealth["jail"]
     /** Interrupting it kills the job and removes its directory before it returns. */
-    readonly run: (job: CompileJob) => Effect.Effect<JailExit, SandboxFault>
+    readonly run: (job: CompileJob) => Effect.Effect<JailExit, SandboxFault | JailLost>
     /** Succeeds when the jail can take a job. */
     readonly ready: Effect.Effect<void, SandboxFault>
   }

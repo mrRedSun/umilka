@@ -60,13 +60,13 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | --- | --- | --- |
 | `packages/brand` | shared | The product name, page title, cookie and header names. The only place the name is spelled. |
 | `packages/domain` | domain | Ids, code and check types, the Doc tree, the course model and bundle schema, the step-kind contract and registry, the three kinds, progress rules, the execution contract, `Principal`, the `Technology` interface. Pure: Effect and Schema only, no I/O. |
-| `packages/app` | application | Use cases (`Learning`, `Execution`, `Auth`, `Accounts`, `AccountsOwner`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
+| `packages/app` | application | Use cases (`Learning`, `Execution`, `Feedback`, `Auth`, `Accounts`, `AccountsOwner`), the development learner, the ports they need, `Authorized<C>`. No SQL, HTTP, React or TanStack. Its tests run on the real SQLite adapters, so they live in `packages/infra/test`. |
 | `packages/infra` | infrastructure | SQLite adapters and migrations, the artifact store, the compile workers (their client, and which of them is up), rate-limit tables, the cryptography (Node's OpenSSL), the catalog loader, validated configuration. |
-| `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health. |
+| `packages/compiler-protocol` | contract | The app-to-sandbox HttpApi: compile and health, and when a request counts as lost. |
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
 | `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading), its browser facet (`./client`: CodeMirror mode, runtime) and its grammar for the server (`./parser`). |
 | `packages/content` | build time | The content compiler, lock rules, NOTICE generation, the content CLI. |
-| `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the editor and its lazy Vim chunk, the credits page, the composition root (`src/server/runtime.ts`). |
+| `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the editor and its lazy Vim chunk, the credits page, "What's new" and the reader of its text, the composition root (`src/server/runtime.ts`). |
 | `apps/compiler` | sandbox service | The compile service that runs in the VM: HttpApi server, jail, toolchain profiles. |
 
 Dependencies point one way:
@@ -79,8 +79,8 @@ tech-rust <- apps/web/src/{technologies,technologies.server,technologies.client}
              packages/content/test/support.ts (fixture courses are Rust courses)
 content <- apps/web/scripts/content.ts   (the content CLI's composition root)
 app <- { infra, apps/web }
-infra <- apps/web/src/server/runtime.ts, apps/web/scripts/accounts.ts   (the composition roots of
-         the app and of the owner's command)
+infra <- apps/web/src/server/runtime.ts, apps/web/scripts/{accounts,feedback}.ts   (the composition
+         roots of the app and of the owner's two commands)
 compiler-protocol <- { infra, content, apps/compiler }
 ```
 
@@ -92,6 +92,8 @@ lists the outside modules that brand, domain, app, compiler-protocol, runner and
 import; the domain and application layers may import `effect` and nothing else. The four files of
 the application that handle passwords, tokens and codes may also import `effect/crypto` and
 `effect/encoding`, which are interfaces and arithmetic: infra provides what runs them.
+`compiler-protocol` describes its API with `effect/http-api`, and only its `src/loss.ts` may import
+`effect/http`: the app and the service both have to tell a lost connection from an answer.
 
 ## Layering
 
@@ -231,8 +233,13 @@ before some of them.
 
 **Failures in words.** Rust prints nothing useful when a program runs out of stack, and the
 browser's error text means nothing to a learner. `harness.explain` turns both kinds of stack
-exhaustion into "Stack overflow" and a failed allocation into "Out of memory: programs here can
-use 64 MiB".
+exhaustion, which each engine words its own way, into "Stack overflow" and a failed allocation into
+"Out of memory: programs here can use 64 MiB".
+
+**A browser that cannot run programs.** Running needs WebAssembly, which a protected mode may switch
+off, and module workers. The page looks for both, not for the browser's name (`canExecute`). Without
+them the technology has no runtime: the lesson page says so, Run and Check are off, and the text, the
+editor and the quizzes work as ever.
 
 ## Run and Check
 
@@ -266,7 +273,7 @@ reasons and the rules. What a learner and the operator see when something fails:
 | What happens | The job | The learner |
 | --- | --- | --- |
 | a worker is away before the job | goes to another one | notices nothing |
-| it is lost during the job | goes once to another one, or to the same one if that is back within 10 s | waits longer |
+| it, or only its jail, is lost during the job | goes once to another one, or to the same one if that is back within 10 s | waits longer |
 | it is lost a second time during the same job | ends | "The compiler does not answer. Your code is saved." |
 | it answers: compiled, compile error, a limit, a fault | is never repeated | gets that answer |
 | it has the job for longer than `COMPILE_TIMEOUT_MS` | is ended | "The compiler took too long to answer." |
@@ -340,8 +347,9 @@ Only the learner's browser executes code, so exercise results are self-attested
 - Hidden checks are hidden from view, not secret.
 - Quiz answer keys, explanations and option feedback stay on the server until the learner
   answers. Quiz completion is the one verified signal, though retries are unlimited.
-- The owner has decided: no grades, scores, certificates, leaderboards or cohort views. Admin
-  views label exercise completions as self-reported.
+- The owner has decided: no grades, scores, certificates or leaderboards. Admins see which courses
+  each learner has joined and how far they are (#120), and the pages that show it say that exercise
+  completions are self-reported.
 
 ## Sandbox threat model
 
@@ -444,10 +452,12 @@ jail's container. The suite asserts each one, so a change is noticed:
 - One job can find another running job through `/proc` and read its source.
 
 Every resource bomb failed closed, but jobs share one memory and one pids limit, so a bomb can
-also fail a job next to it. Also missing in dev: the design's seccomp allowlist, a kernel of its
-own (the LXC host kernel is shared), and the VM boundary. `/v1/health` reports `jail: "dev"`, the
-service refuses to start with it as `APP_ENV=production` (the default), and in production the app gives
-such a worker no job and does not start when it has no other.
+also fail a job next to it, and on an unprivileged LXC host one that uses up the memory now and
+then makes the jail start again (`oom_score_adj` in `deploy/dev/compose.yaml`). Also missing in
+dev: the design's seccomp allowlist, a kernel of its own (the LXC host kernel is shared), and the
+VM boundary. `/v1/health` reports `jail: "dev"`, the service refuses to start with it as
+`APP_ENV=production` (the default), and in production the app gives such a worker no job and does
+not start when it has no other.
 
 ### Production sandbox
 
@@ -517,9 +527,14 @@ interface is held to it:
 - When something opens, closes or goes away, the focus is where the work goes on. It is never taken from a place
   the learner has gone to.
 - A new key takes nothing from Vim, the browser or a screen reader. "Keys that meet" has the ones that are taken.
+- A column that scrolls and has things to focus in it takes `tabindex="-1"`. Firefox would otherwise make the
+  column a Tab stop of its own, where the arrow keys scroll it instead of choosing an answer.
 - A test does it with real keys.
 
-What is still missing is in [#110](https://github.com/mrRedSun/umilka/issues/110).
+What each action takes, page by page, was measured for
+[#113](https://github.com/mrRedSun/umilka/issues/113). `tests/e2e/key-presses.test.ts` holds the numbers for one
+whole exercise: a change that makes a way longer has to change them there. What is still missing is in
+[#110](https://github.com/mrRedSun/umilka/issues/110).
 
 ## Editor and Vim mode
 
@@ -547,8 +562,9 @@ the engine lacks or does otherwise.
   read-only ones included, or an editable code block. A block that is only there to read has no Vim.
   If the server does not take the setting, the settings page says so and offers to save it again, and
   the open pages keep it.
-- **Keys.** The settings list the keys of the mode that is on. `:help` (`:h`) shows the same list in a
-  dialog over the exercise, and closing it goes back to the code. Both name the keys of the learner's
+- **Keys.** The settings list the keys of the mode that is on. `:help` (`:h`), and in a lesson "Keys and
+  shortcuts" in the palette, with either set of keys, show the same list in a dialog over the exercise, and
+  closing it goes back to the code. Both name the keys of the learner's
   own computer ("Keys that meet").
 - **Loading.** The Vim code is a chunk of its own, 139 kB (42 kB with Brotli), imported only when the
   setting is on (`vim-mode.tsx` has the only import). When the page opens with Vim on, the code is
@@ -656,6 +672,16 @@ of the page's CPU time at full speed, which is why it stops when keys queue up.
 what is drawn for the truth. Without that method the plugin stops and the editor works without motion.
 The versions are pinned; the motion tests show whether an update still fits.
 
+The same holds for the Vim engine, which asks where characters are and compares the answers. A slide is
+set aside while it asks (`readAsItIs`). WebKit would otherwise answer each question for the moment it is
+asked, and `<C-d>` in the middle of a slide would stop short.
+
+A part of the page can also move with an editor in it, as the next question of a quiz does when it has a
+program. Its clock stands still while the editor measures (`holdAround`) and then goes on as if nothing had been.
+WebKit would otherwise give the editor another width at each question, in the last digits only, and CodeMirror
+would measure again and again until it gives up ([#160](https://github.com/mrRedSun/umilka/issues/160)).
+`tests/browser/measuring.test.ts` has the case.
+
 ### Keys that meet
 
 CodeMirror runs all its keymaps in one handler, whatever their precedence, so Vim is put before all of
@@ -679,13 +705,45 @@ them, and the ones that move or change something are off while Vim's keys are co
   - Others would not do. `Ctrl+N`, `Ctrl+Tab` and `Ctrl+PageDown` never reach a page, `Alt+Left` and `Alt+Right`
     are Back and Forward, `Ctrl+Alt` with an arrow changes the workspace on some Linux desktops, and Option with
     a letter types a character on a Mac.
+- **What is beside the code.** `Alt+PageDown` and `Alt+PageUp` scroll the instructions, with `Shift` too the
+  output, `⌥` and `⌥ ⇧` on a Mac. `PageDown` scrolls the code, and with `Alt` what is beside it. The focus stays
+  where it is, so there is no way back to take (`lesson/scroll-keys.ts`).
+  - They go by seven eighths of the height that is seen, and glide. Held down, and with `prefers-reduced-motion`,
+    they jump. They work wherever the focus is, in every mode of the editor, but not behind a dialog.
+  - In an explainer they scroll the text and the output of the example beside it, in a quiz the question. In an
+    article, where the page itself scrolls, the keys of the text scroll the page.
+  - **Below 1100 px** text and code are one page, so the keys of the text scroll that page. From the code nothing
+    else would: `PageDown` scrolls the code there. It matters most to whoever has zoomed in, which makes a window
+    this narrow. The output still scrolls by itself, but can be out of sight. Then the first press brings it, and
+    the next ones scroll it. In a text with several examples the one with the focus is meant, and without one the
+    keys of the output do nothing, as with Run.
+  - The page takes them before the editor sees them, as it does the keys to another step. Tried in Chromium with
+    the standard keys and in every Vim mode, also with CodeMirror's bindings for a Mac: nothing in the editor uses
+    them. The lists of keys of NVDA, JAWS, Chrome and macOS do not have them either. On real Windows and Mac
+    computers, and with a screen reader running, they are not tried yet
+    ([#21](https://github.com/mrRedSun/umilka/issues/21)).
+  - Scrolling helps the eyes only. For a screen reader, and to select text, the palette has "Go to the
+    instructions", "Go to the output" and "Go to the code", which move the focus.
+  - Others would not do. `F6` is the browser's way between its own areas and leads to a message at the bottom,
+    `Ctrl+PageDown` changes the tab, and `Ctrl+D` and the like are Vim's.
 - **Completion.** The popup's keys (arrows, `Enter`, `Tab`) act only while it is open. In Vim mode
   nothing is chosen until the learner chooses, so `Enter` stays a new line; `Tab` takes the first
   word, and `<C-p>` works, as does `<C-n>` where the browser lets go of it. One `Escape` leaves
   insert mode and closes the popup; in standard mode `Escape` closes the popup.
 - **Tab.** It indents the line. In Vim's insert mode it goes to the next stop of four, in normal mode
   it is `<C-i>`, and in a read-only file it moves on.
+- **Input methods.** Outside insert and Replace mode, text that an input method composes never gets into the
+  document, so text, selection, undo and registers have nothing to put back. No browser lets a page cancel a
+  composition: the editor refuses its text, as it does dictated text, and draws the line again. A single composed
+  letter is the key of that name, which is the engine's way, so `x` still deletes and `f` takes what a dead key
+  makes. The `:` and `/` lines take composed text like any text field.
 - **Escape.** The page never captures it. Dialogs close on `Escape` only when focus is in them.
+- **Sending feedback.** `Ctrl+Enter`, `⌘ Enter` on a Mac, sends what is in its field, as in most fields of several
+  lines. The keys of the lesson do nothing behind a dialog, so it does not run the code as well.
+- **Back in the code.** What gives the focus back to the editor goes through the editor (`giveFocus` in
+  `lib/keep-focus.ts`): the palette, the feedback dialog and the start of a page. When only the element gets the
+  focus, the browser puts its cursor at the start of the code, and a key pressed before the editor has corrected
+  that is typed there. In WebKit `view.focus()` leaves it so too, and `takeFocus` in `editor/editor.ts` puts it right.
 - **Leaving the editor.** `Escape` then `Tab` (or `Shift-Tab`) moves focus out, CodeMirror's
   tab-focus escape. In Vim mode `Escape` in insert mode returns to normal mode; in normal mode
   `Escape` passes through and arms the escape, so from insert mode it is `Escape`, `Escape`,
@@ -708,7 +766,11 @@ them, and the ones that move or change something are off while Vim's keys are co
   - On a Mac `⌘ K` means nothing to Vim, so it opens in every mode. `⌃ K` stays what it is in every text
     field there: delete to the end of the line.
 - **Run and Check outside the editor.** Their keys work on the whole page while an exercise is open, but not
-  behind a dialog and not on a link, where the same keys open a tab.
+  behind a dialog and not on a link, where the same keys open a tab. In an explainer the key of Run runs the
+  example that is beside the text. Below 1100 px the examples stand one under the other, none of them is the
+  one that is meant, and the key works only in their code.
+- **The next error.** `F8` is CodeMirror's own key, within the open file. The list names it for the standard keys
+  only: in Vim it selects what it goes to, which leaves the editor in visual mode.
 - **Going to a line.** A click on an error's place, or new text from outside, ends in normal mode.
   Choosing a file with the mouse puts the learner in it; with the arrow keys they stay on the tabs.
 - **Keys Chromium keeps.** A normal tab cannot intercept `Ctrl-W`, `Ctrl-N`, `Ctrl-T` (and
@@ -727,6 +789,8 @@ them, and the ones that move or change something are off while Vim's keys are co
   | --- | --- | --- |
   | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
   | Next step or question, step before | `Alt+Enter`, `Alt+Shift+Enter` | `⌥ Enter`, `⌥ ⇧ Enter` |
+  | Scroll the text beside the code | `Alt+PageDown`, `Alt+PageUp` | `⌥ PageDown`, `⌥ PageUp`; `fn ↓` is PageDown on a laptop |
+  | Scroll the output | `Alt+Shift+PageDown`, `Alt+Shift+PageUp` | `⌥ ⇧ PageDown`, `⌥ ⇧ PageUp` |
   | Search lessons and actions | `Ctrl+K` | `⌘ K` |
   | Search, standard keys | `Ctrl+F` | `⌘ F`; `Ctrl-F` moves the cursor there |
   | Suggest a word, standard keys | `Ctrl+Space` | `⌃ Space` |
@@ -765,11 +829,13 @@ them, and the ones that move or change something are off while Vim's keys are co
 
 ### Tests
 
-`pnpm check:browser` presses real keys in Chromium on the app's own editor.
+`pnpm check:browser` presses real keys on the app's own editor, in Chromium, Firefox or WebKit
+(`TEST_BROWSER`). What a test cannot do in an engine is skipped there, with the reason beside it.
 `tests/browser/vim-keys.test.ts` has about 190 rows of text, keys and result, for motions, operators,
 text objects, repeating, registers, visual mode, search and `:s`; `¦` marks the cursor.
-`tests/browser/vim.test.ts` has the rest, and `tests/browser/mac-keys.test.ts` presses every key that is
-named for a Mac, in an editor that believes it runs on one. Both have the cases of `Ctrl-K`. What to expect comes from Neovim's
+`tests/browser/compose.test.ts` composes text in every mode. `tests/browser/vim.test.ts` has the rest, and
+`tests/browser/mac-keys.test.ts` presses every key that is named for a Mac, in an editor that believes it runs
+on one. Both have the cases of `Ctrl-K`. What to expect comes from Neovim's
 documentation. These rows are the contract:
 
 | # | Buffer | Keys | Expect |
@@ -804,23 +870,34 @@ up to the same place as without motion, nothing runs when nothing moves.
 Rows 19 to 21 and 23 also run in the whole app (`tests/e2e/vim.test.ts`), with an exercise solved by
 keyboard alone, a failed download, the setting in a second browser, and the accessibility rules with
 Vim on. `tests/e2e/keys.test.ts` reads the lists of keys as a Mac, Windows and Linux get them, in the
-HTML from the server and after hydration.
+HTML from the server and after hydration. `tests/e2e/scroll-keys.test.ts` scrolls what is beside the code
+in every mode and compares the editor before and after.
 
 ## Look
 
 The app has the look of prototype C2 (issue #10), with more accent on the code.
 
-- **Colours** are CSS variables in `apps/web/src/tokens.css`, each with `light-dark()`: shadcn/ui's
-  names for the page, `--current`, `--done` and `--failed` for states, `--code-*` and `--syntax-*` for the
-  editor. A component names what a colour is for and never the colour itself.
+- **Colours** are CSS variables in `apps/web/src/tokens.css`: shadcn/ui's names for the page, `--current`,
+  `--done` and `--failed` for states, each with `light-dark()`, and `--code-*` and `--syntax-*` for the code. A
+  component names what a colour is for and never the colour itself.
 - **A colour says a state**: gold in progress, green done, red failed. It never says it alone:
   `components/state.tsx` puts an icon and a word with it. Gold is also the main button of the dark theme,
   the cursor, and the thread from a text to its code.
 - **Areas** `.on-code`, `.on-current`, `.on-done` and `.on-failed` (`styles.css`) give the variables
   other values, so what stands on them needs no variant.
-- **The editor** is a deep indigo surface in both themes. `.on-code` is always dark, so there is one set of
-  syntax colours. Search matches have a gold frame and no gold ground, because Vim's gold cursor stands
-  on them.
+- **The code** is a dark surface in both themes, the same in the editor, a quiz, a text and a picture of a
+  program. On a light page it is deep indigo. On a dark page it is ink (issue #168): an indigo that is almost
+  black, darker than the page, so that the words, the line of the cursor and the selection are what shines. The
+  area below a short program stays dark and empty on purpose. There the line of the cursor has a gold number and a
+  gold edge, a fold is a small label, Vim's normal mode is bold, and a line parts the title from the code.
+- **Each theme has its set of code colours.** `.on-code` has a dark `color-scheme` on every page, so
+  `light-dark()` would give a light page the ink. The second set stands once in `tokens.css`, under the variant
+  `dark-page`. What only ink has, such as the gold edge, is a variable too, and transparent on a light page.
+- **Words on the code** have a contrast of 4.5 or more on the bare ground, the line of the cursor, a selection, a
+  match, a bracket and the gold mark (`tests/e2e/contrast.test.ts`). The line of the cursor is tinted with the
+  selection's own colour, so it adds nothing where both meet. In ink, two kinds of words of the same weight also
+  differ for eyes with a red-green weakness. A mark that is itself selected is the one place with less.
+- **Search matches** have a gold frame and no gold ground, because Vim's gold cursor stands on them.
 - **Text** has three sizes and one for code. The root size grows with the window, so everything grows
   with it. `tools/fonts/subset.py` makes the fonts from pinned official files; the OFL reserves the
   name "Mona", so the subsets are called App Sans, App Mono and App Digits.
@@ -830,17 +907,30 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
 - **The header** (`components/site-header.tsx`) is part of the root route, so it stays while the page below
   changes, and a page that broke has it too. It has the logo, where the learner is, search and the account
   menu. In a lesson that is the course and the lesson's name, which opens the menu of its steps, elsewhere
-  Home and up to three courses. On a phone it is a line of its own that wraps: nothing in the header is ever
-  cut off, so the button says "Account" and the menu has the name.
+  Home and Courses. Who is signed out has Courses alone. On a phone it is a line of its own that wraps: nothing
+  in the header is ever cut off, so the button says "Account" and the menu has the name.
 - **From page to page** the browser fades with View Transitions (`router.tsx`, `styles.css`). The picture
   takes no clicks, and the new page has the focus on its heading before it has finished fading
   (`lib/page-start.ts`). An exercise goes on from there into its code, see "The lesson". There is none between the steps of a lesson: the learner is at work there, and an
   editor must not be a picture for even a moment. A browser that cannot tell the two apart gets none.
+  A page change asked for before React has taken over the page from the server loads at once and takes its
+  place right after that (`lib/hydration.tsx`).
+- **Code that does not come** makes the router load the page anew, once in a tab, because a new deployment may
+  have removed the file. Safari and Firefox report the same when a page is left before its code has come, so
+  such a page asks again instead and stays as the server sent it (`lib/leaving.ts`). It learns that it is being
+  left from `beforeunload`, or from the Navigation API in Safari on a phone, which has no such event. What that
+  leaves open: there, a page left through the address bar, and any way out before 26.2.
+- **A page that is left while it starts** must not touch the next one. Safari still runs some of its callbacks, and
+  `window` in them is the next page's, so Start would remove what the next page has not read yet
+  (`$_TSR`), and that page would stay blank. The browser's entry (`client.tsx`) therefore ends a start only in its own
+  window. A page that cannot start at all stays as the server sent it, with links that work, and the reason is
+  in the browser's console. `tests/e2e/lesson-left-while-starting.test.ts` holds both.
 
 ### The lesson
 
 `lesson.css` arranges it; the parts are in `apps/web/src/lesson/` and `steps/`. Every step stands between
-the header and the bottom bar, which has the way back, the seam with a link to each step, and the way on.
+the header and the bottom bar, which has the way back, "Something wrong?", the seam with a link to each step, and the
+way on.
 A step with work in it is a desk (`lesson/desk.tsx`): what there is to read on the left, the work on the right.
 The line between the two is in the same place in all of them. A step that is only text is an article, below.
 
@@ -852,8 +942,29 @@ The line between the two is in the same place in all of them. A step that is onl
 | below | one page in the order of the work: task, code, Run and Check, output, checks | the same | the same |
 
 - **One markup for all of it.** Below 1100 px the two sides dissolve (`display: contents`) and `order` puts
-  their parts in a row. `reading-flow` makes the Tab key follow what is seen. Only Chromium has it so far;
-  elsewhere Tab goes through the text and the checks first, then the code.
+  their parts in a row.
+- **Tab and screen readers go in the order one sees**, which is the order of the document at every width
+  (`lib/beside.ts`, `tests/e2e/lesson-tab-order.test.ts` and `lesson-tab-order-text.test.ts`). The server does
+  not know the width and sends the order of a wide window. As soon as the page is live, and whenever the
+  window passes 1100 px, the checks with the hints and the credits are moved: beside the code they end the
+  instructions, in a narrow window they come after the output (`useAfterWork` in `lesson/desk.tsx`). CSS alone
+  says where they are seen, so nothing moves on the screen, and it is the same element, so folds, hints and
+  the focus stay. Below 760 px the words about a compile error stand above Run and Check, and on a phone the
+  name of the lesson is below the other buttons of the header. These are siblings, and React puts them in
+  order. `reading-flow` was not enough: Firefox and WebKit do not have it, and in Chromium it kept the checks
+  with the instructions, before the code. In a wide window the examples of an explainer keep their place in
+  the text, also for Tab.
+- **Feedback** (`apps/web/src/feedback/`). "Something wrong?" stands beside the way back, away from the way on:
+  in words from 1280 px, as an icon with the same name below. On a phone "Back" is an arrow, which makes room for
+  it. The palette has it too, after what the step itself can do, and it has no key of its own. The page has the
+  button and an empty dialog. The form, its schemas and the call are loaded when somebody points at the button or
+  opens it.
+  - Each part of a step says what of it is on the screen (`useOnScreen`), so the dialog knows no kind of step. It
+    is asked when the dialog opens. A program that still runs behind it goes on, and its later output is not sent.
+  - One line in the dialog names what goes along. Text that was not sent stays for the step until the page is loaded
+    anew. Text over the limit is not cut in the field: the dialog says that it is too long.
+  - `step-screen.ts` cuts what is too large before it is sent, the longest first, and the server says no to what is
+    larger still. The page then sends the words without the screen, so that they are never lost because of it.
 - **The state of the steps** is held once, by `OpenLessonProvider` in the root route, above the header and the
   page (ADR 0008). The header's menu, the bottom bar and the step read it from there with `useOpenLesson`, so
   a passed check shows in all three at the same moment.
@@ -926,8 +1037,21 @@ the words for a state or a duration, is in `course/words.ts`.
 - **One answer for all of Home.** `Learning.home` reads four times, however many courses there are: all progress of
   the learner, when they last saved code, which courses they have joined, and their code in one lesson. What the
   page says is worked out from that in `packages/app/src/overview.ts`, which is pure.
-- **The card** shows the course worked on last. Saving code counts as work, and a finished course comes after the
-  others. The step in it is the first one that is not done.
+- **What the answer is** says which page there is (`HomePage`): `NothingJoined` has up to six courses to begin with,
+  `Joined` has the learner's own courses and up to three others. A course that is not joined is never among
+  the joined ones, and one that has left the catalog is in neither.
+- **The card** shows the joined course worked on last. Saving code counts as work, and a finished course comes after
+  the others. Of those not begun the one joined last comes first. The step in it is the first one that is not done.
+- **"My courses"** (`home/my-courses.tsx`) has every joined course with its cloth, state, stitches, next step and a
+  button that goes on with it. Up to six stand beside the card, and more get the width of the page below it. Where
+  the contents of the first course stand depends on that too (`home/arrangement.ts`).
+- **Two keys into any course.** While the focus is in that list each course shows a key, from `1` to `9` and then
+  from `a`, enough for 35. It brings the focus to the button of its course, and `Enter` goes in. The keys do nothing
+  elsewhere, so they take none from a screen reader or the browser. The palette finds every course too.
+- **"Find another course"** and the welcome (`home/more-courses.tsx`) are the cards of the page of all courses, and
+  start a course in one press. In a catalog of one course that is the main button.
+- **The rows** take their columns from the room of their list, by container queries, because the same list is in a
+  wide column with some courses and in a narrow one with others.
 - **The code in the card** is the learner's own, or what the exercise starts with. A step without code shows what
   they wrote last in the lesson, or else its last example. A solution is never shown.
 - **The server colours it** (`server/code-pictures.ts`, behind the port `CodePictures`) with the grammar the
@@ -947,13 +1071,49 @@ the words for a state or a duration, is in `course/words.ts`.
 - **Who is signed out** sees the course without a state, and signing in leads back to it. The credits are
   below the lessons, and a link at the top of the page leads there.
 
+### The page of all courses
+
+`/courses`, in `apps/web/src/routes/courses/index.tsx`. Public; what the learner joined and did is only in their own
+answer.
+
+- **One read for all of it.** `Learning.courses` reads three times, however many courses there are, and works out the
+  states and the order in `packages/app/src/overview.ts`: joined and unfinished ones first, the last worked on at the
+  top, then those not joined, then the finished ones. For a visitor it reads nothing.
+- **A card** (`course/course-card.tsx`) has one main action and, as its title, a link to the course page that covers
+  the rest of it. It takes the room its list gives it, by a container query, so any page can use it. Its cloth has the
+  colour of the state, and the state is always an icon and a word too. The pattern (`course/ornament.tsx`) is cross
+  stitch worked out from the id of the course, so a course needs no picture and always has the same one.
+- **The list** (`course/course-cards.tsx`) is the same on Home.
+- **Up to six courses** fill the window at every width, and a high window makes them higher. From seven on there are
+  filters (`course/choice.ts`): the learner's own, each technology when there are several, and a text field. The page
+  has every course already, so a filter asks the server nothing. The address has the choice: going back undoes it, a
+  link can be sent, and it works as a form and links before any script has loaded.
+- **A left course with work in it** is "Not joined" and says how many steps are kept. Leaving is on the course page
+  alone.
+- **Starting** is one function (`course/start-course.ts`) for the card, the course page and the palette. The server
+  answers a join with the step to begin at, so a page that is out of date leads to the right one too.
+
 ### Account, settings and admin pages
 
 - **Sign-in, invites, setup and resets** share `account/entrance.tsx`: the form on the left, and what umilka is on
-  the right. On a phone the form comes first.
-- **Settings and credits** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
-  the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
-  stays as wide as what one types into it, and the page is as wide as the window.
+  the right. On a phone the form comes first. Signing in begins in the first field, unless there is a problem to
+  read first.
+- **Settings, credits and "What's new"** are pages of sections (`components/sectioned-page.tsx`): what a
+  section is about on the left, what one does there on the right. From 1280 px the list of sections stays in
+  view. A field stays as wide as what one types into it, and the page is as wide as the window.
+- **What's new** (`/changes`, public) has every version with its day and what a learner could notice in it.
+  The one that runs says so, and the footer names it and leads there. Nothing else ever speaks of a new
+  version: no popup, no mark, no count. The text is [CHANGELOG.md](../CHANGELOG.md), whose rules are in
+  [RELEASES.md](RELEASES.md#say-what-is-new). The build reads it into the server's half (`vite.config.ts`), so
+  no script holds it, and only this page's own answer does. What is in no release yet is shown in development
+  alone.
+- **Who has joined what** is on three admin pages: a column of the users with a page for each of them
+  (`/admin/users/<id>`), and `/admin/courses` ("Course progress") with a page for the learners of each
+  course. `Administration` reads for them through the port `LearnerReports`, whose every method is one
+  query or two, however many learners and courses there are, and counts in `packages/app/src/report.ts`
+  with the functions of the learner's own pages. The numbers are of the courses in the catalog. A course
+  somebody has left is not counted and is still shown, with the day they left. What the browser gets is
+  only what stands on the page: no step, so no code, answer or check result. The pages change nothing.
 - **The admin lists** (`admin/table.tsx`) are tables from 1024 px. Below that every row is a card with the names of the
   columns in it, so every action is in view and nothing scrolls sideways. It is one piece of HTML with table
   roles, so a screen reader hears a table at every size.
@@ -975,16 +1135,24 @@ refusal the focus is on the first field with a problem. We tried TanStack Form 1
 - It would add 13.7 kB (gzip) to what the router loads already. The largest form here has three fields, and none
   depends on another. It is worth another look for a form with lists of fields or fields that depend on each other.
 
+**What is filled in before the page is live counts.** While React takes a page over it leaves `checked` and `value`
+as the browser has them, so a field that holds its own state loses nothing: those of the forms and of the admin
+lists. State in React has to be told. For the answers of a quiz `useTickedEarly` (`lib/hydration.tsx`) does that,
+and a stored right answer wins. An input whose state React holds needs the same when the server sends it.
+
 ### The palette
 
 `apps/web/src/palette/`. One field finds the pages, lessons and steps of the learner's courses, the theme,
 signing out, and what the open page can do.
 
 - **What it finds is data.** `getContents` gives the names of all lessons and steps of the learner's courses
-  to whoever may learn, without progress. It is asked once, when the palette first opens, and not at
-  all for somebody who is signed out. The names of the courses come with the visitor, for the header. The
+  to whoever may learn, without progress but with which courses are joined. It is asked when the palette first
+  opens, again after a course was joined or left, and not at all for somebody who is signed out. The
   admin pages are listed for admins only; the pages themselves check again.
-- **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step.
+- **What a page can do** it says itself, with `usePageActions`. The palette knows no kind of step. An exercise with
+  several files has "Open greet.rs" for each that is not open, which goes into its code. Every step with work in it
+  has the ways to its text, its code and its output.
+- **"Start course"** is there for every course that is not joined, on every page, once something is typed.
 - **Nothing is listed until all of it is there**, so `Enter` never means something else a moment later. If
   the lessons do not load, the rest is listed and the palette says what is missing.
 - **It is loaded when it opens.** Every page has only the key, the dialog and a plain field, which has the
@@ -999,16 +1167,19 @@ signing out, and what the open page can do.
 What holds it: `tests/browser/components.test.ts` opens every component under the real policy, by
 keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
 editor against what is painted behind it: selection, matches, current line, errors.
-`tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
-included. `tests/e2e/home.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
-five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `enrolment.test.ts` joins and leaves
-by keyboard. `accounts-pages.test.ts`,
-`settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
-and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
-parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
-page again. `explainer.test.ts`, `quiz.test.ts` and `lesson-end.test.ts` do the same for the other pages of a lesson,
-and read the code under the mark of a thread from what is drawn. `pnpm check:size`, part of
-`pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
+`tests/e2e/accessibility.test.ts` and `accessibility-steps.test.ts` do the same for the pages with axe, the
+open menu and the palette included. `tests/e2e/home.test.ts`, `home-courses.test.ts`,
+`home-many-courses.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it
+for the page of all courses with one, three and thirty of them, and joins, goes on and filters by keyboard.
+`enrolment.test.ts` joins and leaves by keyboard. `accounts-pages.test.ts`, `accounts-forms.test.ts`,
+`settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages.
+`tests/e2e/header.test.ts` and `palette.test.ts` go from every page to every other by keyboard.
+`tests/e2e/layout.test.ts` measures where the parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px,
+and `panels.test.ts` moves the panels and loads the page again. `explainer.test.ts`, `quiz.test.ts` and
+`lesson-end.test.ts` do the same for the other pages of a lesson, and read the code under the mark of a thread
+from what is drawn. `pnpm check:size`, part of `pnpm check`, fails when scripts, stylesheet or fonts are over
+the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
 
@@ -1016,10 +1187,11 @@ and read the code under the mark of a thread from what is drawn. `pnpm check:siz
   following, before any body is parsed and on every answer, Start's own errors included. Requests
   for another host name than `PUBLIC_ORIGIN`'s get 421, which stops DNS rebinding. A body Start
   cannot read gets a bare 400.
-- `apps/web/server/http.ts` is the socket: the build's files from memory with Brotli, `/healthz`
-  (200 when the database answers, 503 while stopping), a 1 MiB body limit, bounded timeouts, and a
-  stop that lets requests finish for 5 s and then aborts them, which interrupts their compiles. It
-  does not compress pages; the reverse proxy may.
+- `apps/web/server/http.ts` is the socket: the build's files from memory, which the build has
+  compressed with Brotli (`apps/web/scripts/compress.ts`), `/healthz` (200 when the database answers,
+  503 while stopping), a 1 MiB body limit, bounded timeouts, and a stop that lets requests finish for
+  5 s and then aborts them, which interrupts their compiles. It compresses nothing itself; the
+  reverse proxy may compress pages.
 - CSP on pages: `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'nonce-…';
   img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none';
   frame-ancestors 'none'; form-action 'self'`. The way to the identity provider is a navigation by
@@ -1041,11 +1213,11 @@ and read the code under the mark of a thread from what is drawn. `pnpm check:siz
 - CSRF: every non-GET needs `Sec-Fetch-Site: same-origin` (or, when absent, `Origin` equal to
   `PUBLIC_ORIGIN`) and the custom header from `packages/brand`. The client adds the header to
   every server-function call.
-- Public without sign-in: the course page, the credits page, `/licenses/*.txt`, and the ways in:
-  signing in, signing out, the setup, invite and reset pages, and `/api/oidc/callback`, where the
-  identity provider sends a visitor back to. Everything else needs a session (or
-  the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read as a
-  browser would read it, and one that leaves this site or is no page becomes `/`.
+- Public without sign-in: the page of all courses, the course page, the credits page, "What's new"
+  (`/changes`), `/licenses/*.txt`, and the ways in: signing in, signing out, the setup, invite and reset
+  pages, and `/api/oidc/callback`, where the identity provider sends a visitor back to. Everything else needs
+  a session (or the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read
+  as a browser would read it, and one that leaves this site or is no page becomes `/`.
 - Every call also names the learner its page was made for (a second header from `packages/brand`). If
   another learner has signed in since in the same browser, the call is refused as signed out, so one
   learner's tab never writes into the account of the next. A public page answers such a call as it
@@ -1069,7 +1241,8 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   hour, setup 24 hours), are consumed by one `UPDATE … RETURNING`, and carry the token in the URL
   fragment so it never reaches server logs, proxies or `Referer`; the page posts it. A new reset link
   ends the account's earlier one, and a password change ends them all.
-- Admins work at `/admin`: users (disable, enable, change the role, a reset link, TOTP off), invites (make
+- Admins work at `/admin`: who has joined which course and how far they are (to read only, and every
+  account page says so), users (disable, enable, change the role, a reset link, TOTP off), invites (make
   one with a role, list, revoke) and the audit log. For everybody else these pages do not exist. A link is shown
   once. Their data and actions are in `apps/web/src/admin`, apart from the markup.
 - Disabling a user ends their sessions and deletes the unused links they made. No admin action may
@@ -1084,7 +1257,8 @@ Adapted from redrop ([ADR 0007](adr/0007-auth-adapted-from-redrop.md)).
   The page offers no role change and no disabling for one's own account.
 - The server's owner has `pnpm accounts` (`apps/web/scripts/accounts.ts`), which runs the same service
   and store code on the server's database, also while the app runs. It has no such limits, and is the
-  way back when no admin can get in: `pnpm accounts invite --admin`.
+  way back when no admin can get in: `pnpm accounts invite --admin`. `pnpm feedback`
+  (`apps/web/scripts/feedback.ts`) reads and closes what learners say is wrong, in the same way.
 - Password sign-in, in this order: a name that fails the username rule is refused before any limiter
   or query; the network's budget (30 at once, then 2 a minute; one IPv4 address or one IPv6 /64); the
   account's backoff (5 free failures, then 1 s doubling to 15 min, forgotten after a day), applied to
@@ -1224,8 +1398,9 @@ Migrations are numbered Effect programs run at boot in a transaction. They only 
 version can use the schema of the next one ([the rule](OPERATIONS.md#migrations)). Full DDL: `packages/infra/src/migrations/0001_init.ts`; `0002_accounts.ts` adds the
 indexes that let expired sessions and links be deleted whenever a new one is made,
 `0003_single_sign_on.ts` the rule of one identity of each issuer for an account,
-`0004_audit_filters.ts` the indexes behind the filters of the audit log, and `0005_enrolments.ts` the table of
-enrolments, with everybody who had worked in a course.
+`0004_audit_filters.ts` the indexes behind the filters of the audit log, `0005_enrolments.ts` the table of
+enrolments, with everybody who had worked in a course, `0006_enrolments_by_course.ts` the index behind the
+learners of one course, and `0007_feedback.ts` the table of feedback.
 
 | Table | Key | Holds |
 | --- | --- | --- |
@@ -1237,6 +1412,7 @@ enrolments, with everybody who had worked in a course.
 | `step_progress` | (user, course, step) | kind, kind-owned state JSON (16 KiB cap), first completed at, updated at |
 | `drafts` | (user, course, step) | the learner's files (256 KiB cap, more as JSON) |
 | `learner_settings` | user | Vim mode on or off; absent means defaults |
+| `feedback` | id | user, course, lesson and step, when, the text (4,000 characters), what was on the screen as JSON, done at and note. A number is never given again; deleted with the account only |
 | `check_tickets` | id | user, course, step, fingerprint, issued at; pruned after 24 h on insert |
 | `check_attempts` | id | passed and total per check run, one per ticket; last 20 per learner and step |
 | `compile_jobs` | id | user, cache key, artifact, purpose, step, outcome, cached, duration; no source; pruned after 90 days |
@@ -1244,6 +1420,17 @@ enrolments, with everybody who had worked in a course.
 
 Content is not in the database, so there are no foreign keys from progress or enrolments to content.
 Roll-ups iterate the course index, never the rows, so orphaned rows cannot inflate totals.
+
+**Feedback** (`packages/app/src/feedback.ts`). `Feedback.send` takes who sent it from the session and the version and
+digest, the titles and the words of a quiz question from the catalog, never from the browser. The step must exist
+and be of the kind the browser says, or the answer is `NotFound` as everywhere, and nothing is stored. The
+titles are stored too, so feedback on a step that the course has lost can still be read. The schema
+(`packages/domain/src/feedback.ts`) limits every part: 64 KiB of files, 32 KiB of a result, 32 messages. Each
+says in `leftOut` how much of it was cut. Each learner can send 20 at once, then one every 30 seconds, from a budget of
+their own. The command lists in the order of the course; what is on a step the course no longer has comes last.
+A control character is printed as its escape (`\u001b`), and each line of a text begins with a bar, so none can pass
+for one of ours. `list --json` has everything that is stored.
+
 The artifact cache is a byte-bounded LRU on disk under `DATA_DIR/artifacts`; it is
 disposable and not backed up.
 
@@ -1255,6 +1442,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `APP_ENV` | `production` | `production` or `development` |
+| `APP_VERSION` | `unreleased` | the version of umilka, which is stored with feedback and stands in the footer. The image of a release has it set. Without it the footer says "development" |
 | `HOST`, `PORT` | `127.0.0.1`, 3000 | the address to listen on |
 | `AUTH_MODE` | `accounts` | `accounts` or `dev-learner`; `dev-learner` is refused in production. `accounts` needs an `https://` origin or localhost, because browsers keep its cookie nowhere else |
 | `PUBLIC_ORIGIN` | required | the address in the browser; requests for another host are refused; `https://` in production |
@@ -1274,6 +1462,61 @@ with its name. Production refuses insecure combinations instead of warning.
 | `COMPILE_TIMEOUT_MS` | 20000 | from the moment a worker has the job; the worker itself ends one after 15 s. Above 25000 the reverse proxy has to wait longer than 60 s |
 | `ARTIFACT_CACHE_BYTES` | 1 GiB | at least 64 MiB |
 
+## Rules for code
+
+`pnpm check` holds them, here and in CI's job `check`. Warnings fail it too. Fix the finding in the code. When a
+rule is wrong for one line, suppress that rule for that line, with the reason beside it:
+
+```ts
+// biome-ignore lint/nursery/noUnsafeTypeAssertion: `measure` is not in the public type, and is looked for below
+const inner = view as unknown as Measuring
+```
+
+| What fails | Held by |
+| --- | --- |
+| a `switch` without a `default` that misses a case of its union | `tools/types.ts` |
+| a promise that nobody awaits or whose failure nobody handles; one used as a condition; an async function given to what drops its promise; `await` on something else | `noFloatingPromises`, `noMisusedPromises`, `useAwaitThenable`, and `tools/types.ts` |
+| a cast other than `as const` without its reason | `noUnsafeTypeAssertion` |
+| in `apps` and `packages`, a type claimed for an `any`: in a declaration, a `return` or an argument | `tools/types.ts` |
+| a non-null assertion, and `any` | `noNonNullAssertion`, `noExplicitAny` |
+| a function that a package's `exports` hand out without a return type | `tools/types.ts` |
+| an error that is wrapped without its cause, thrown without being an error, or made and not thrown | `useErrorCause`, `useThrowOnlyError`, `noMissingThrow` |
+| a suppression without a reason, with nothing to suppress, for a whole file or for every rule; `@ts-ignore`; `@ts-expect-error` without a reason | Biome, `tools/suppressions.ts` |
+| a function that returns a value on some paths only, unreachable code, an import of a file that is not there | `tsconfig.base.json` |
+| syntax that is more than types, such as `enum` or a parameter property: Node runs these files as they are and cannot strip it | `erasableSyntaxOnly` |
+| an import across a layer | `tools/layers.ts` |
+
+**Casts.** There is no list of old ones to keep. Before you write one, try a schema, `instanceof`, `satisfies`, or a type
+annotation where the compiler checks it. It does not check one on an `any`, such as what `JSON.parse` returns: that is
+a cast without the word. So in code that ships an `any` may not be declared, returned or passed on as a type. Outside
+data goes through a schema; a library's `any` gets a check, or a cast with its reason. A cast that has to stay says why
+the compiler cannot know it. Tools and tests may annotate what `JSON.parse` gives them of our own files and of the
+programs they run: a wrong shape fails the run in front of whoever started it.
+
+**`void` before a promise** says that it is left alone on purpose, because it reports its own failure. It is no way
+to silence the rule: an async event handler belongs in a function that shows what went wrong.
+
+`tools/types.ts` asks the compiler, because Biome works types out without it: Biome misses a lost
+`Effect.runPromise`, an async function given to `addEventListener` or `.on`, and a missing case among errors made with
+`TaggedError`. It does not follow a named async function that is given away, such as `onClick={send}`.
+
+Tried on 2026-12-25 and left off. None of these findings was a mistake:
+
+| Rule | Findings | Why it is off |
+| --- | --- | --- |
+| `noPropertyAccessFromIndexSignature` | 55 | `noUncheckedIndexedAccess` already makes each of them possibly `undefined`. This one only asks for `env["PORT"]` |
+| `useExhaustiveSwitchCases` | 1 | that `switch` is complete, and the rule does not know our tagged errors: `tools/types.ts` does it |
+| `useExplicitReturnType` | 1874 | it cannot be limited to what a package exports: `tools/types.ts` does it |
+| `noUnnecessaryConditions` | 48 | takes a ref or a field that changes for a constant |
+| `useStrictBooleanExpressions` | 58 | booleans that may be absent, which read well as they are |
+| `noMixedReturns` | 96 | `return refuse(…)` to leave early. `noImplicitReturns` finds the return that was forgotten |
+| `noVoid` | 73 | `void` has the meaning above |
+| `useAtomicUpdates` | 9 | variables that only one function writes |
+| `noMisusedSpread`, `noMismatchedMapKey` | 8 | text is taken apart by code point on purpose; header names in another case are the same |
+| `noUnsafeMemberAccess`, `noUnsafeReturn` | 36 | `JSON.parse` in tests and tools, and types that Biome does not resolve |
+| a type claimed for an `any`, in tools and tests | 36 | `JSON.parse` of our own files and of a program's output, see Casts |
+| `noUnusedLocals`, `noUnusedParameters` | 0 | Biome's own rules have both |
+
 ## Testing
 
 | Level | What | How |
@@ -1286,21 +1529,74 @@ with its name. Production refuses insecure combinations instead of warning.
 | Single sign-on | against an issuer of our own (`packages/infra/test/issuer.ts`): the good flow; wrong state, nonce, audience, issuer and signature, an expired token, a code used twice, new keys, an issuer that is down, silent or wrong; then linking, unlinking and invites on SQLite | vitest, `packages/infra/test/{oidc,single-sign-on,administration}.test.ts` | `@effect/vitest` |
 | Web | bridge: decoding before authorization, typed errors encoded, defects opaque, every contract has a capability; CSRF (missing header, cross site); CSP snapshot; technology registries list the same ids; boot refuses `AUTH_MODE=dev-learner` with `APP_ENV=production`; the credits page and licence routes answer without a session | vitest |
 | Drafts | what each answer says and whether another try is made, pauses between tries, one save at a time, what a flush waits for, a crash buffer of any size, a second device before and during an exercise | `@effect/vitest` with a test clock, `apps/web/test/{workspace,save-problem}.test.ts`; two tabs, two browsers and a step that is gone in `tests/e2e/drafts.test.ts` |
-| Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, `pnpm check:browser` |
-| Runner | browser executor in real Chromium: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's Chromium, `pnpm check:browser` |
+| Feedback | who sent it, what is stored, limits and the rate; the store on a file, a database of 0.4.0 with progress; the command as a program; what the page cuts; each kind of step, the server away, focus and Vim mode | `packages/infra/test/feedback*.test.ts`, `apps/web/test/feedback-*.test.ts`, `tests/e2e/feedback.test.ts` |
+| Editor | the Vim tables above, undo steps, folds, two editors, the clipboard and its absence, the unload guard, motion | real keys in Playwright's Chromium, Firefox and WebKit, `pnpm check:browser` |
+| Runner | browser executor in a real browser: a trap fails one check only, a timeout replaces the worker, output before a timeout is kept, the output cap stops the instance, a third timeout in a row waits, stack overflow and out of memory are explained, the memory cap; Node executor on the same committed fixture `.wasm`, which the sandbox suite rebuilds and compares | vitest with Playwright's three engines, `pnpm check:browser` |
 | Sandbox | escape suite against the nsjail and dev jails: file reads, environment, macro bombs, huge statics, many files, path tricks, network probes; each must fail closed or be a listed dev-only leak; the harness, `verify` and the profile with the real compiler; for nsjail also system calls and broken jails | `pnpm check:sandbox` and `pnpm check:nsjail`, CI jobs with Docker, neither privileged |
-| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots |
+| End to end | from phase 4, as the development learner: lesson, run, failing check, fix, pass, course tally; quiz with retry; reveal; content edit making a step Outdated; attribution footer present; a CSP violation fails the test. With accounts: setup link, invite, sign-up, an exercise, sign out, TOTP, reset, a session that ends in the middle; every server function and route, read from the build, against no session, a forged, an expired and a disabled one, a user and an admin, each with a password and with single sign-on, and with and without `ADMIN_REQUIRE_SSO`. Single sign-on and the admin pages in a browser, against the same issuer | `pnpm check:e2e`: Playwright against the built app and the dev compose stack, an app and a browser per test file and one sandbox for all; also the raw traffic, accessibility rules, shutdown and refused boots. WebKit takes no `Secure` cookie over http, so for it alone the app is behind https with a certificate made for the run (`tests/e2e/https.ts`). Chromium runs every file; CI runs Firefox and WebKit on what a learner does in a lesson |
 | Deployment | the image as `deploy/app/compose.yaml` starts it, with a filled-in `.env.example`, a proxy in front, https to an issuer and to the nsjail compiler's own https: what the container may do, a lesson, a restore into an empty volume, an upgrade to a build with one more migration and the way back, the backup unit under the host's systemd with a monitor that answers and one that does not, a dev-jail compiler refused, a renewed certificate, one of two compile workers stopped and killed during a compile, no secret in `docker inspect`; the lists of parts against every file of both images, and all of it on `/credits` | `pnpm check:deploy`, a CI job of its own |
 | Compile machines | the commands of DEPLOY.md and COMPILE-MACHINE.md, on two fresh Ubuntu 24.04 in QEMU that reach nothing: install, restart, a second machine, a new token, a certificate that ends soon, upgrade, going back, again from nothing | `tests/compile-machine/try.sh`, a workflow that runs by hand or when `deploy/compiler` changes |
 | Release | a push to registries on this machine: every tag has the scanned digest, a second run goes on, another image under the same version, a public package and a wrong password are refused; what counts as serious; versions and notes | `pnpm check:release` and `tools/release/release.test.ts` |
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
-CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
-licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
-release does, scans them and rehearses the push. The sandbox and browser suites are
-CI jobs of their own, because they need Docker and Chromium. `tools/ci.ts` decides which of these jobs a
-change needs. It leaves a job out only when it is certain; a release and the weekly run have all of them.
+### A slow machine
+
+No end-to-end test may depend on how soon a page comes alive: a slow machine makes the suite slower and nothing
+else. So `visit`, and each `goto`, `reload`, `goBack` and `goForward` that loads a new document, waits until the
+page is alive (`live` in `tests/e2e/app.ts`), and so does `heading`, after a link or a form that loads one. A test
+that means to act before says what it waits for, with `waitUntil`.
+
+To try it, `TEST_LATE_START=1500 pnpm check:e2e` starts React 1.5 s late in every page
+(`tests/e2e/late-start.ts`). A test that passes only without it acts before the page listens, or takes what the
+server sent for the live page.
+
+### The pipeline
+
+`.github/workflows/ci.yml` runs all of this for a pull request, and is laid out to answer fast. GitHub runs 20
+jobs at once for this account, so a full run has 20 jobs side by side, of about the same length.
+
+| Job | What it does | Machines |
+| --- | --- | --- |
+| `plan` | asks `tools/ci.ts` which of the others the change needs. A few seconds | 1, before all others |
+| `compiler` | builds the two stages of the compiler's image that four jobs share. Only when a file they are made from changed | 0 or 1, before those four |
+| `check` | `pnpm check`: formatting, lint, `tsc`, tests with the layer test, content, licences, advisories, the web build. Also `shellcheck` and `pnpm content upstream` | 1 |
+| `sandbox` | the escape suite, the harness and `verify`: with the dev jail and then nsjail's bombs and broken jails on one machine, the rest with nsjail and `jail:cost` on the other | 2 |
+| `browser` | `pnpm check:browser` in each engine | 3 |
+| `e2e` | `pnpm check:e2e`: every file in Chromium, in six parts; what a learner does in a lesson in Firefox and in WebKit, in two parts each | 10 |
+| `deploy` | `pnpm check:deploy`, in three parts | 3 |
+| `images` | both images as a release builds them, the scan, and the push to a registry of its own | 1 |
+| `result` | the one answer for the run: red when a job or a part failed, was cancelled, never started, or was skipped without the rule having said so | 1, after all others |
+
+`tools/ci.ts` leaves a job out only when it is certain; the weekly run has all of them. A release builds its images
+and leaves out the rest when one full run passed it all with the same files
+([RELEASES.md](RELEASES.md#what-a-release-takes-over)). A draft
+runs `check` alone. `tools/ci.test.ts` holds the workflow to all of this.
+
+**Parts.** `tests/support/parts.ts` says how long each file of `e2e`, `browser`, `deploy` and `sandbox` takes.
+The longest start first, and the parts of `e2e` and `deploy` are even. `--shard=1/6` runs one part. Vitest's
+own split goes by a hash and leaves the parts far from even.
+
+**To add a test file**, put it next to the others of its suite. It is in a part at once, and counts as half a
+minute. After its first run in CI a notice on the run says how long it took, and which other times are out of
+date: write them into `tests/support/parts.ts`. A file in `e2e` that takes over a minute makes its part long,
+however the others are dealt out, so cut it in two. Firefox and WebKit run the files whose names contain one
+of the words in the job's matrix. A new directory of tests needs a line in `tools/ci.ts`; without one its
+files start everything.
+
+**What is kept.** The action `.github/actions/prepare` gets three things from GitHub's cache: pnpm's packages,
+the browsers with their system packages (`tools/ci/browser.sh`), and the two stages of the compiler's image
+(`tools/kept-compiler.ts`). The name of each is made of all that it depends on, so an old one is never taken
+for a new one, and a job that finds none makes its own. The files that the stages are made from are read from
+the Dockerfile, not listed a second time. The scanner's database is not kept: `images` fetches the newest on
+every run, while it builds. A release and the weekly run build the images from nothing. The suites on a release's
+finished images take the browser and the compiler's stages from the cache of `main`; no stage from there is published.
+
+**Who may write to the cache.** What a pull request writes, from a fork or not, GitHub shows to that pull
+request alone. `main` and a release read only what a run of `main` wrote, which is what
+`.github/workflows/keep.yml` is for: it fills the cache of `main` after a merge that needs it, and once a day.
+So no workflow here may use `pull_request_target` or `workflow_run`, which run with the rights and the cache
+of `main`.
 
 ## Deployment
 

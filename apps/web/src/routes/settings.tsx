@@ -9,9 +9,9 @@ import { Notice } from "../components/notice.tsx"
 import { type PageSection, SectionedPage } from "../components/sectioned-page.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { Switch } from "../components/ui/switch.tsx"
-import { EditorKeys } from "../editor/editor-keys.tsx"
+import { EditorKeys, keysTitle } from "../editor/editor-keys.tsx"
 import { useVimSetting } from "../editor/vim-setting.ts"
-import { pageTitle } from "../lib/page-title.ts"
+import { titled } from "../lib/page-title.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import { usePageActions } from "../palette/page-actions.ts"
 import { getAccount } from "../server/account-functions.ts"
@@ -40,7 +40,7 @@ export const Route = createFileRoute("/settings")({
   },
   staleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Settings") }] }),
+  head: titled("Settings"),
   component: Settings,
 })
 
@@ -65,9 +65,15 @@ function Settings() {
       intro={
         <>
           {account !== null && (
-            <p className="wrap-anywhere mt-2">
-              {account.displayName}, signed in as <strong>{account.username}</strong>.
-            </p>
+            <>
+              <p className="wrap-anywhere mt-2">
+                {account.displayName}, signed in as <strong>{account.username}</strong>.
+              </p>
+              <p className="mt-2 text-muted-foreground">
+                Admins can see which courses you have joined and how far you are in them. Feedback you send on a step is
+                read by the people who run this server, with the code that was on your screen.
+              </p>
+            </>
           )}
           {problem !== undefined && (
             <Notice tone="problem" className="mt-6 max-w-2xl">
@@ -130,7 +136,7 @@ const Editor = ({ wanted, unsaved, save }: ReturnType<typeof useVimSetting>) => 
           </Button>
         </Notice>
       )}
-      <h3 className="mt-6">{wanted ? "Keys in Vim mode" : "Keys in the editor"}</h3>
+      <h3 className="mt-6">{keysTitle(wanted)}</h3>
       <EditorKeys vim={wanted} />
     </>
   )

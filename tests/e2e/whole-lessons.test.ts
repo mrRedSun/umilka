@@ -1,6 +1,7 @@
 /** The whole course from the first step to the last: by keyboard alone, on a phone, and unwatched layout. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { exercise, fullCatalogDir, useApp } from "./app.ts"
 import { stepsOf } from "./courses.ts"
 import { answers, right } from "./programs.ts"
@@ -21,7 +22,8 @@ const currentStep = (page: Page) =>
   })
 const focused = (page: Page) =>
   page.evaluate(() => {
-    const element = document.activeElement?.cloneNode(true) as Element | undefined
+    const { activeElement } = document
+    const element = activeElement === null ? undefined : document.importNode(activeElement, true)
     // A button's name, without the keys that are written beside it.
     for (const keys of element?.querySelectorAll(".key-hint") ?? []) keys.remove()
     return element === undefined ? "" : `${element.getAttribute("aria-label") ?? ""}|${element.textContent}`
@@ -49,7 +51,7 @@ describe("the whole course", () => {
       await page.keyboard.press("Tab")
       expect(await focused(page)).toBe("|Skip to the content")
       await page.keyboard.press("Enter")
-      await tabTo(page, on("Start"))
+      await tabTo(page, on("Start course: Rust fundamentals"))
       await page.keyboard.press("Enter")
 
       const done: Array<string> = []
@@ -140,7 +142,8 @@ describe("the whole course", () => {
     }
   })
 
-  it("moves nothing when the editor loads or the output arrives", async () => {
+  // Only Chromium measures layout shifts, which is all this looks at.
+  it.skipIf(engine !== "chromium")("moves nothing when the editor loads or the output arrives", async () => {
     const { page } = await app.visit("/learn/rust-fundamentals/types-and-values?step=hello-world")
     await page.evaluate(() => {
       const shifts: Array<number> = []

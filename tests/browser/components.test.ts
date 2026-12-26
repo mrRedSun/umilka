@@ -1,14 +1,15 @@
 /**
- * The shared components, sent as HTML by a server and taken over in Chromium, under the app's content
+ * The shared components, sent as HTML by a server and taken over in the browser, under the app's content
  * security policy: nothing they do may need a style attribute, a <style> element or a script of its own.
  */
 import { randomBytes } from "node:crypto"
 import { createServer, type Server } from "node:http"
-import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright"
+import type { Browser, BrowserContextOptions, Page } from "playwright"
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { buildGallery } from "../../apps/web/test/gallery/build.ts"
 import { accessibilityProblems } from "../e2e/axe.ts"
 import { pageCsp } from "../support/browser.ts"
+import { engine, launch } from "../support/engine.ts"
 
 let html = ""
 let server: Server
@@ -28,9 +29,13 @@ beforeAll(async () => {
     const path = request.url ?? "/"
     if (path !== "/") {
       const file = gallery.files.get(path)
-      if (file === undefined) return response.writeHead(204).end()
+      if (file === undefined) {
+        response.writeHead(204).end()
+        return
+      }
       const held = path === gallery.script && !scriptComes
-      return response.setHeader("Content-Type", typeOf(path)).end(held ? "" : file)
+      response.setHeader("Content-Type", typeOf(path)).end(held ? "" : file)
+      return
     }
     const nonce = randomBytes(16).toString("base64")
     response.setHeader("Content-Security-Policy", pageCsp(nonce)).setHeader("Content-Type", "text/html; charset=utf-8")
@@ -39,7 +44,7 @@ beforeAll(async () => {
     )
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
-  browser = await chromium.launch()
+  browser = await launch()
 })
 afterAll(async () => {
   await browser?.close()
@@ -62,7 +67,10 @@ const open = async (options: BrowserContextOptions = {}) => {
   const address = server.address()
   if (typeof address !== "object" || address === null) throw new Error("no port")
   await page.goto(`http://127.0.0.1:${address.port}/`)
-  if (scriptComes) await expect.poll(() => button("Ask").getAttribute("aria-disabled")).not.toBe("true")
+  // The first page of a run takes Firefox longer than the second that a poll has by itself.
+  if (scriptComes) {
+    await expect.poll(() => button("Ask").getAttribute("aria-disabled"), { timeout: 10_000 }).not.toBe("true")
+  }
 }
 const button = (name: string) => page.getByRole("button", { name, exact: true })
 const answer = () => page.getByTestId("answer").innerText()
@@ -266,7 +274,8 @@ describe("the line between two panels", () => {
     expect(await chosen()).toBeNull()
   })
 
-  it("moves with a finger", async () => {
+  // Fingers are moved over the Chrome DevTools Protocol: Playwright itself can only tap.
+  it.skipIf(engine !== "chromium")("moves with a finger", async () => {
     await page.context().close()
     await open({ hasTouch: true })
     await line().scrollIntoViewIfNeeded()

@@ -39,7 +39,13 @@ export const RunButton = ({
   )
 
 /** The keys that do the same. A screen reader has them from `aria-keyshortcuts`, and a phone has none. */
-export const KeyHint = ({ of, className }: { readonly of: "run" | "check" | "next"; readonly className?: string }) => (
+export const KeyHint = ({
+  of,
+  className,
+}: {
+  readonly of: "run" | "check" | "next" | "send"
+  readonly className?: string
+}) => (
   <span aria-hidden="true" className={cn("key-hint", className)}>
     <Keys of={of} />
   </span>

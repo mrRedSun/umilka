@@ -2,7 +2,8 @@
 import { readFileSync } from "node:fs"
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { exercise, openStep, step, useApp } from "./app.ts"
+import { engine } from "../support/engine.ts"
+import { exercise, failures, forgetCutShort, openStep, step, useApp } from "./app.ts"
 import { fib, right } from "./programs.ts"
 
 const app = useApp()
@@ -248,8 +249,8 @@ describe("a draft", () => {
     await page.route("**/_serverFn/**", (route) => route.abort())
     await write("// two\n")
     page.on("dialog", (dialog) => void dialog.accept())
-    const complaints = page.reload()
-    await complaints
+    // The server is back before the new page is alive, so none of what that asks for fails.
+    await page.reload({ waitUntil: "commit" })
     await page.unroute("**/_serverFn/**")
     await expect.poll(() => editor.innerText()).toContain("// two")
     await page.getByText("Saved", { exact: true }).waitFor()
@@ -308,7 +309,7 @@ describe("progress", () => {
     await card.getByText("In the lesson Types and values, part of Rust fundamentals.").waitFor()
     await page.getByText("2 of 12 steps done.").waitFor()
     // The header has a link of the same name.
-    await page.getByRole("main").getByRole("link", { name: "Rust fundamentals" }).click()
+    await page.getByRole("main").getByRole("link", { name: "Rust fundamentals", exact: true }).click()
     const lesson = page.getByRole("listitem").filter({ has: page.getByRole("link", { name: "Types and values" }) })
     for (const words of ["18 min", "3 to read, 2 exercises, 1 quiz", "2 of 6 steps"])
       await lesson.getByText(words, { exact: true }).waitFor()
@@ -330,13 +331,13 @@ describe("progress", () => {
     await page.getByRole("button", { name: "Continue" }).click()
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
     // The lost request is the one complaint we asked for.
-    expect(visit.complaints.splice(0)).toEqual([expect.stringContaining("ERR_FAILED")])
+    expect(visit.complaints.splice(0)).toEqual(failures.lost())
   })
 })
 
 describe("a slow connection", () => {
   it("shows buttons as not ready until they work, so no click is lost", async () => {
-    const { page } = await app.visit("/credits")
+    const { page, complaints } = await app.visit("/credits")
     let release = () => {}
     const held = new Promise<void>((resolve) => {
       release = resolve
@@ -359,6 +360,7 @@ describe("a slow connection", () => {
     release()
     await page.getByRole("button", { name: "Continue" }).click()
     await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
+    forgetCutShort(complaints)
   })
 })
 
@@ -407,21 +409,26 @@ describe("the logo", () => {
 
   it("is the tab's icon in the colours of the system, under the page's policy", async () => {
     const { page } = await app.visit("/")
+    // Firefox draws an SVG that names no size into a canvas as into a box twice as wide as it is high,
+    // in the middle of it, so the stem of the u is further in.
+    const stem = engine === "firefox" ? 5 : 2
     const drawn = () =>
-      page.evaluate(async () => {
+      page.evaluate(async (stem) => {
         const image = new Image()
         image.src = document.querySelector<HTMLLinkElement>("link[rel=icon]")?.href ?? ""
         await image.decode()
         const canvas = new OffscreenCanvas(16, 16).getContext("2d", { willReadFrequently: true })
         canvas?.drawImage(image, 0, 0, 16, 16)
         const at = (x: number, y: number) => [...(canvas?.getImageData(x, y, 1, 1).data ?? [])].slice(0, 3)
-        return [at(2, 5), at(10, 5)]
-      })
+        return [at(stem, 5), at(10, 5)]
+      }, stem)
     await page.emulateMedia({ colorScheme: "light" })
     expect(await drawn()).toEqual([
       [26, 23, 64],
       [11, 138, 104],
     ])
+    // Firefox draws the icon into a canvas as for a light system, whatever the system is.
+    if (engine === "firefox") return
     await page.emulateMedia({ colorScheme: "dark" })
     expect(await drawn()).toEqual([
       [243, 240, 255],

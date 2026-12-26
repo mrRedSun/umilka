@@ -13,6 +13,7 @@ import { Toaster } from "../components/ui/toast.tsx"
 import mono from "../fonts/mono.woff2?url"
 import sans from "../fonts/sans.woff2?url"
 import { OpenLessonProvider } from "../lesson/open-lesson.tsx"
+import { HydrationMark } from "../lib/hydration.tsx"
 import { usePageStart } from "../lib/page-start.ts"
 import { pageTitle } from "../lib/page-title.ts"
 import { panelScript } from "../lib/panels.ts"
@@ -119,6 +120,7 @@ function RootDocument({ children }: { readonly children: ReactNode }) {
       <body>
         <SkipLink />
         {children}
+        <HydrationMark />
         <Scripts />
       </body>
     </html>

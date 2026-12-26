@@ -1,5 +1,5 @@
 /** How courses, modules and lessons are put into words, the same on Home and on the course page. */
-import type { CourseSummary, LessonOverview, ModuleOverview, Resume } from "@workspace/app"
+import type { CourseListing, CourseSummary, LessonOverview, ModuleOverview, Resume } from "@workspace/app"
 import type { StepKindTag } from "@workspace/domain"
 import type { Progress } from "../components/state.tsx"
 import { plural } from "../lib/plural.ts"
@@ -65,6 +65,42 @@ export const moduleState = ({ lessons }: Pick<ModuleOverview, "lessons">): State
 export const courseState = ({ tally: { done, total } }: Pick<CourseSummary, "tally">): StateWords => {
   if (done === 0) return notStarted
   return done === total ? finished : { is: "current", words: `${done} of ${total} steps` }
+}
+
+/** How a learner stands to a course. */
+export type Standing = "not-joined" | "not-started" | "in-progress" | "finished"
+
+export const standingOf = ({ joinedAt, tally: { done, total } }: NonNullable<CourseListing["progress"]>): Standing => {
+  if (joinedAt === null) return "not-joined"
+  if (done === 0) return "not-started"
+  return done === total ? "finished" : "in-progress"
+}
+
+/** Never 0 % of something begun, and never 100 % of something unfinished. */
+export const shareWords = ({ done, total }: CourseSummary["tally"]): string => {
+  const share = Math.round((done / total) * 100)
+  return `${done === total ? 100 : done === 0 ? 0 : Math.min(99, Math.max(1, share))}%`
+}
+
+export const standingWords: Readonly<Record<Standing, (tally: CourseSummary["tally"]) => string>> = {
+  "not-joined": () => "Not joined",
+  "not-started": () => "Not started",
+  "in-progress": (tally) => `In progress, ${shareWords(tally)}`,
+  finished: () => "Finished",
+}
+
+/** Under the title of the page of all courses: how many there are, and which part of them is the learner's. */
+export const coursesWords = (courses: ReadonlyArray<Pick<CourseListing, "progress">>): string => {
+  const count = plural(courses.length, "course")
+  const standings = courses.flatMap(({ progress }) => (progress === null ? [] : [standingOf(progress)]))
+  if (standings.length === 0) return `${count}. Sign in to start one and to keep your progress.`
+  const joined = standings.filter((standing) => standing !== "not-joined").length
+  const finished = standings.filter((standing) => standing === "finished").length
+  if (courses.length === 1) {
+    return `${count}. ${finished === 1 ? "You have finished it" : joined === 1 ? "You have joined it" : "You have not joined it yet"}.`
+  }
+  if (joined === 0) return `${count}. You have not joined any of them yet.`
+  return `${count}. You have joined ${joined}${finished === 0 ? "" : ` and finished ${finished}`}.`
 }
 
 /** A course that is seen at once when nothing of it is folded away. */

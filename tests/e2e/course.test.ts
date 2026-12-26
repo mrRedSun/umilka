@@ -4,7 +4,7 @@ import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
 import { confirm } from "./accounts.ts"
 import { catalogDir, useApp } from "./app.ts"
-import { accessibilityProblems } from "./axe.ts"
+import { accessibilityProblems, animationsOver } from "./axe.ts"
 import { finishSteps, longCourse, makeCatalog } from "./courses.ts"
 import { expectFinished, expectToFit } from "./layout.ts"
 
@@ -165,7 +165,7 @@ describe("a long course", () => {
     await page.getByRole("button", { name: "Open all modules" }).click()
     await expect.poll(() => shownLessons(page)).toBe(45)
     // A module above that is still opening would push away the one the link leads to.
-    await page.evaluate(() => Promise.allSettled(document.getAnimations().map(({ finished }) => finished)))
+    await animationsOver(page)
     await modules.getByRole("link", { name: "Borrowing and lifetimes" }).click()
     await page.getByRole("link", { name: "Elision" }).waitFor()
     await expect.poll(() => modules.locator("[aria-current]").innerText()).toBe("Borrowing and lifetimes")

@@ -2,6 +2,7 @@ import { Search } from "lucide-react"
 import { Keys } from "../components/keys.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { ariaKeys } from "../lib/keyboard.ts"
+import { soon } from "../lib/later.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import { loadFinder, usePalette } from "./palette.tsx"
 
@@ -9,7 +10,7 @@ export const SearchButton = () => {
   const { show } = usePalette()
   const { keyboard } = useVisitor()
   // It is on its way before the click.
-  const prepare = () => void loadFinder().catch(() => undefined)
+  const prepare = soon(loadFinder)
   return (
     <Button
       variant="ghost"

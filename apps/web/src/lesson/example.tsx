@@ -5,8 +5,11 @@ import { Button } from "../components/ui/button.tsx"
 import { CodeEditor } from "../editor/code-editor.tsx"
 import type { Box } from "../editor/editor.ts"
 import { VimTrouble } from "../editor/vim-trouble.tsx"
+import { useOnScreen } from "../feedback/on-screen.ts"
+import { areBeside, useBeside } from "../lib/beside.ts"
 import { behaviour } from "../lib/calm.ts"
 import { cn } from "../lib/cn.ts"
+import { usePageActions } from "../palette/page-actions.ts"
 import { CompileError, errorIn } from "./compile-error.tsx"
 import { Bench } from "./desk.tsx"
 import { exampleId, exampleName, useExamples } from "./examples.tsx"
@@ -23,7 +26,7 @@ const within = (box: Box, frame: Box): Box | null => {
 
 /** Where the text and the code are one under the other, a tap on a phrase goes to its code. */
 const scrollPageTo = ({ top, bottom }: Box) => {
-  if (window.matchMedia("(min-width: 68.75rem)").matches) return
+  if (areBeside()) return
   const [upper, lower] = [window.innerHeight * 0.2, window.innerHeight * 0.7]
   if (top < upper || bottom > lower) {
     window.scrollBy({ top: (top + bottom) / 2 - window.innerHeight * 0.4, behavior: behaviour() })
@@ -37,7 +40,26 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
   const { path, select, session, editor, ready, diagnostics } = program
   const name = exampleName(index, several)
 
+  // The key of Run, from the text too. Where they stand one under the other none of them is the one that is meant.
+  const beside = useBeside()
+  const isMeant = beside && active === index && runnable === true && ready
+  const which = several ? ` example ${index + 1}` : ""
+  usePageActions(
+    !isMeant
+      ? []
+      : program.working
+        ? [{ title: `Stop${which}`, run: program.stop }]
+        : [{ title: `Run${which}`, shortcut: "run", run: program.run }],
+  )
+
   const bench = useRef<HTMLElement>(null)
+  useOnScreen(() => {
+    const { top, bottom } = bench.current?.getBoundingClientRect() ?? { top: 0, bottom: 0 }
+    return {
+      ...{ _tag: "example", number: index + 1, name: block.name ?? null, ...program.onScreen() },
+      inView: beside ? active === index : bottom > 0 && top < window.innerHeight,
+    }
+  })
   const mine = thread?.example === index ? thread : null
   // biome-ignore lint/correctness/useExhaustiveDependencies: another file and a loaded editor are new places to look
   useEffect(() => {
@@ -48,7 +70,8 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
     const pane = () => bench.current?.querySelector(".code-pane")?.getBoundingClientRect() ?? null
     if (mine.code === null) {
       const whole = pane()
-      if (mine.taps > 0 && whole !== null) scrollPageTo({ ...whole.toJSON(), bottom: whole.top })
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: `toJSON` gives the numbers of the same box, and its type is any
+      if (mine.taps > 0 && whole !== null) scrollPageTo({ ...(whole.toJSON() as DOMRect), bottom: whole.top })
       report({
         thread: mine,
         line: undefined,
@@ -94,6 +117,8 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
       ref={bench}
       id={exampleId(index)}
       label={name}
+      isShown={!beside || active === index}
+      which={several ? ` of${which}` : ""}
       className={cn(
         "example not-prose",
         active === index && "is-shown",
@@ -125,18 +150,20 @@ export const Example = ({ block, index }: { readonly block: CodeBlock; readonly 
         </>
       }
       strip={
-        runnable ? (
-          <>
-            <RunButton {...program} />
-            <div className="strip-words text-muted-foreground">
-              {error !== null ? (
-                <CompileError error={error} goTo={program.goTo} isMeant={block.expect._tag === "CompileFails"} />
-              ) : (
-                (program.purpose ?? (editable && "Change it and run it again."))
-              )}
-            </div>
-          </>
-        ) : null
+        runnable
+          ? {
+              buttons: <RunButton {...program} />,
+              words: (
+                <div className="strip-words text-muted-foreground">
+                  {error !== null ? (
+                    <CompileError error={error} goTo={program.goTo} isMeant={block.expect._tag === "CompileFails"} />
+                  ) : (
+                    (program.purpose ?? (editable && "Change it and run it again."))
+                  )}
+                </div>
+              ),
+            }
+          : null
       }
       output={
         runnable

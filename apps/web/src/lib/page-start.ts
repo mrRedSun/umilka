@@ -5,6 +5,8 @@
  */
 import { useRouter } from "@tanstack/react-router"
 import { useEffect } from "react"
+import { areBeside } from "./beside.ts"
+import { giveFocus } from "./keep-focus.ts"
 
 /** Whether a dialog is open that keeps the page behind it. A toast is a dialog too, but does not. */
 export const isBehindDialog = (): boolean =>
@@ -12,8 +14,8 @@ export const isBehindDialog = (): boolean =>
     'dialog[open], :is([role="dialog"], [role="alertdialog"]):not([aria-modal="false"], [inert])',
   ) !== null
 
-/** From this width the code is beside the instructions (lesson.css). A finger would bring up a keyboard over them. */
-const codeIsInView = () => window.matchMedia("(min-width: 68.75rem) and (pointer: fine)").matches
+/** Beside the instructions. A finger would bring up a keyboard over them. */
+const codeIsInView = () => areBeside() && window.matchMedia("(pointer: fine)").matches
 
 /** The code of an exercise, where it is in view and can be changed. */
 const codeIn = (main: HTMLElement): HTMLElement | null =>
@@ -26,7 +28,7 @@ export const startOfPage = (): void => {
   const heading = main.querySelector<HTMLElement>("h1") ?? main
   heading.tabIndex = -1
   const start = codeIn(main) ?? heading
-  start.focus({ preventScroll: true })
+  giveFocus(start)
 }
 
 /** The editor has arrived. It takes the focus only from where the page put it: nowhere, or on the heading. */
@@ -34,7 +36,8 @@ export const startInCode = (): void => {
   const main = document.getElementById("main")
   const { activeElement } = document
   const isAtStart = activeElement === document.body || activeElement === main?.querySelector("h1")
-  if (main !== null && isAtStart && !isBehindDialog()) codeIn(main)?.focus({ preventScroll: true })
+  const code = main !== null && isAtStart && !isBehindDialog() ? codeIn(main) : null
+  if (code !== null) giveFocus(code)
 }
 
 export const usePageStart = (): void => {

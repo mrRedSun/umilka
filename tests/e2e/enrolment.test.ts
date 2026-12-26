@@ -3,7 +3,7 @@ import { rmSync } from "node:fs"
 import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
 import { confirm, withDatabase } from "./accounts.ts"
-import { exercise, step, useApp } from "./app.ts"
+import { exercise, failures, step, takeComplaints, useApp } from "./app.ts"
 import { finishSteps, makeCatalog, shortCourse } from "./courses.ts"
 import { right } from "./programs.ts"
 import { serverFunctions } from "./raw.ts"
@@ -28,6 +28,10 @@ const tabTo = async (page: Page, name: string) => {
   const reached = page.getByRole("button", { name, exact: true }).and(page.locator(":focus"))
   for (let i = 0; i < 40; i++) {
     if ((await reached.count()) === 1) return
+    // Tab indents in an editor, once it has loaded. Escape first lets it out.
+    if (await page.evaluate(() => document.activeElement?.closest(".cm-content") != null)) {
+      await page.keyboard.press("Escape")
+    }
     await page.keyboard.press("Tab")
   }
   throw new Error(`the Tab key never reached ${name}; it is on ${await focused(page)}`)
@@ -145,5 +149,5 @@ it("says so when joining or leaving did not work, and nothing has changed", asyn
   await failed.waitFor()
   await leaveCourse(page).waitFor()
   expect(joined()).toEqual(["async-rust"])
-  complaints.splice(0)
+  await takeComplaints(complaints, failures.lost(2))
 })

@@ -2,8 +2,9 @@
 import type { Page } from "playwright"
 import { it } from "vitest"
 import { carry, command, forms, seed, withDatabase } from "./accounts.ts"
-import { useApp } from "./app.ts"
+import { failures, takeComplaints, useApp } from "./app.ts"
 import { expectFinished } from "./layout.ts"
+import { serverFunctions } from "./raw.ts"
 
 const app = useApp({ authMode: "accounts" })
 /** With a learner and an invite in the lists. */
@@ -50,10 +51,11 @@ const states: ReadonlyArray<readonly [name: string, open: () => Promise<{ page: 
     "a user who was refused something",
     async () => {
       const visit = await busy("/admin/users")
-      await visit.page.route("**/_serverFn/**", (route) => route.abort())
+      // No other call: a link under the pointer has its page fetched ahead.
+      await visit.page.route(`**${serverFunctions().get("createReset")}*`, (route) => route.abort())
       await visit.page.getByRole("button", { name: "Reset link for bob" }).click()
       await visit.page.getByRole("alert").getByText("The server cannot be reached.").waitFor()
-      visit.complaints.splice(0)
+      await takeComplaints(visit.complaints, failures.lost())
       return visit
     },
   ],

@@ -277,6 +277,9 @@ importers:
       '@tanstack/react-start':
         specifier: 1.170.1
         version: 1.170.1(@types/react@19.3.4)(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.5.1)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@tanstack/start-client-core':
+        specifier: 1.170.40
+        version: 1.170.40
       '@workspace/app':
         specifier: workspace:*
         version: link:../../packages/app

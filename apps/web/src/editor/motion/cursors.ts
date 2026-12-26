@@ -262,8 +262,11 @@ export class Cursors {
     const [first, last] = a.offset < b.offset ? [a, b] : [b, a]
     const text = this.#view.state.sliceDoc(first.offset ?? 0, (last.offset ?? 0) + 1)
     const width = last.box[2] - last.box[0]
-    // Only where every character is as wide as the next: no tabs, no wide ones, left to right.
-    const even = Math.abs(last.box[0] - first.box[0] - (text.length - 1) * width) < 0.5
+    // Only where every character is as wide as the next: no tabs, no wide ones, left to right. WebKit says
+    // where a character is in whole pixels, so there each end may be off by half of one.
+    const span = last.box[0] - first.box[0]
+    const slack = Math.abs(span - Math.round(span)) < 0.01 ? 1 : 0.5
+    const even = Math.abs(span - (text.length - 1) * width) < slack
     const box: Box = [first.box[0], first.box[1], last.box[2], last.box[3]]
     return even && !text.includes("\n") ? { box, text, offset: first.offset } : null
   }

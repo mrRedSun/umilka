@@ -14,7 +14,9 @@ const say = (message: string, more: object = {}) =>
 // React and Start read it when they load, and their development modes are slower and say more.
 process.env.NODE_ENV = "production"
 
-const build: typeof import("../src/server.ts") = await import(new URL("../dist/server/server.js", import.meta.url).href)
+const { href } = new URL("../dist/server/server.js", import.meta.url)
+// biome-ignore lint/nursery/noUnsafeTypeAssertion: the build of that very module, which the compiler does not see
+const build = (await import(href)) as typeof import("../src/server.ts")
 
 const app = await build.startApp().catch((cause: unknown) => {
   process.stderr.write(`cannot start: ${cause instanceof Error ? cause.message : String(cause)}\n`)

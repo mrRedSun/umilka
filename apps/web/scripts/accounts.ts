@@ -3,7 +3,7 @@
  * database, also while the app runs, and prints a link once.
  */
 import { existsSync } from "node:fs"
-import { AccountsOwner, AccountsOwnerLive } from "@workspace/app"
+import { AccountsOwner, AccountsOwnerLive, NotFound } from "@workspace/app"
 import { AccountCryptoLive, AccountStoreSql, AuditLogSql, databaseFile, sqlLayer } from "@workspace/infra"
 import { Config, Effect, Layer, Redacted } from "effect"
 
@@ -70,7 +70,7 @@ const main = Effect.gen(function* () {
 })
 
 await Effect.runPromise(main).catch((cause: unknown) => {
-  const { _tag, message } = cause as { _tag?: string; message?: string }
-  process.stderr.write(`${_tag === "NotFound" ? "There is no account with that name." : message}\n`)
+  const message = cause instanceof Error ? cause.message : String(cause)
+  process.stderr.write(`${cause instanceof NotFound ? "There is no account with that name." : message}\n`)
   process.exitCode = 1
 })

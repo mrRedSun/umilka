@@ -1,0 +1,74 @@
+# Fills GitHub's cache for `main` with what the jobs of ci.yml would otherwise make for themselves: the browsers and
+# the compiler's image. A pull request reads what `main` has, and what it writes itself only it can read. So a run of
+# `main` has to do this, and `main` leaves out the jobs that a pull request passed.
+name: Keep
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/actions/prepare/**
+      - .github/workflows/keep.yml
+      - .nvmrc
+      - apps/compiler/**
+      - package.json
+      - packages/compiler-protocol/**
+      - packages/domain/**
+      - pnpm-lock.yaml
+      - tools/ci/**
+      - tools/kept-compiler.ts
+      - tools/notices/**
+  schedule:
+    # A new version of GitHub's image needs new archives of the browsers, and what nobody reads for a week is gone.
+    - cron: "41 4 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  browser:
+    name: browser (${{ matrix.engine }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/prepare
+        with:
+          browser: ${{ matrix.engine }}
+
+  compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: name
+        run: echo "compiler=$(node tools/kept-compiler.ts key)" >> "$GITHUB_OUTPUT"
+      - id: kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .kept/compiler
+          key: ${{ steps.name.outputs.compiler }}
+          lookup-only: true
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: node tools/kept-compiler.ts save .kept/compiler
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .kept/compiler
+          key: ${{ steps.name.outputs.compiler }}

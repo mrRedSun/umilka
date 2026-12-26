@@ -13,6 +13,7 @@ import { LessonEnd } from "./lesson-end.tsx"
 import { LessonPlace } from "./lesson-place.tsx"
 import { Objectives } from "./objectives.tsx"
 import type { OpenLesson } from "./open-lesson.tsx"
+import { useScrollKeys } from "./scroll-keys.ts"
 import { progressOf, statusWords } from "./status.tsx"
 import { TechnologyProvider } from "./technology.tsx"
 import type { Lesson } from "./use-lesson.ts"
@@ -35,6 +36,7 @@ const useTitle = (id: StepId | null) => {
 export const LessonView = ({ lesson, current }: OpenLesson) => {
   const { page } = lesson
   const title = useTitle(current?.view.id ?? null)
+  useScrollKeys()
   // What it offers to take back is in this lesson.
   useEffect(() => dismissToast, [])
   return (

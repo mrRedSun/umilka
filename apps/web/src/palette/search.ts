@@ -2,6 +2,7 @@
  * Finds entries by the words of a query. Every word has to be in the title or in the place beside it.
  * The better the match, the higher it stands: the start of the title, of a word, inside a word, the place.
  */
+import { fold, wordsOf } from "../lib/fold.ts"
 
 export interface Searchable {
   readonly title: string
@@ -36,13 +37,6 @@ export interface Results<E> {
 
 /** More is a longer list, not a better answer. */
 export const mostShown = 50
-
-/** One character for each, so a place in the result is the same place in the text. */
-const fold = (text: string): string =>
-  Array.from(text, (char) => {
-    const plain = char.normalize("NFD").charAt(0).toLowerCase()
-    return plain.length === char.length ? plain : char
-  }).join("")
 
 const isInWord = (text: string, index: number): boolean => /[\p{L}\p{N}]/u.test(text.charAt(index))
 
@@ -95,9 +89,7 @@ const rankOf = <E extends Searchable>(entry: E, words: ReadonlyArray<string>): R
 
 /** Without a query everything that is not `onlySearched`, in its own order. */
 export const search = <E extends Searchable>(groups: ReadonlyArray<Group<E>>, query: string): Results<E> => {
-  const words = fold(query)
-    .split(/\s+/)
-    .filter((word) => word !== "")
+  const words = wordsOf(query)
   const ranked = groups
     .filter(({ onlySearched = false }) => words.length > 0 || !onlySearched)
     .map(({ label, entries }) => ({

@@ -18,7 +18,7 @@ export const locateStep = (catalog: Catalog, courseId: CourseId, stepId: StepId)
   const location = index?.steps.get(stepId)
   return index === undefined || location === undefined
     ? Effect.fail(new NotFound({ what: "step" }))
-    : Effect.succeed({ course: index.course, step: location.step })
+    : Effect.succeed({ course: index.course, lesson: location.lesson, step: location.step })
 }
 
 type ExerciseStep = Extract<Step, { readonly _tag: "exercise" }>

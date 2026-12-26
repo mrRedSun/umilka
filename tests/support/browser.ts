@@ -1,10 +1,11 @@
-/** A page with the real executor, served with the headers docs/DESIGN.md gives the app, in Chromium. */
+/** A page with the real executor, served with the headers docs/DESIGN.md gives the app, in the suite's engine. */
 
 import { randomBytes } from "node:crypto"
-import { createServer } from "node:http"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { fileURLToPath } from "node:url"
 import { build } from "esbuild"
-import { chromium, type Page } from "playwright"
+import type { Page } from "playwright"
+import { engine, launch } from "./engine.ts"
 import { committedProbes } from "./fixtures.ts"
 
 export const pageCsp = (nonce: string) =>
@@ -28,7 +29,7 @@ export type Routes = (path: string, body: string) => Promise<string | Uint8Array
 
 export interface TestPage {
   readonly page: Page
-  /** Every CSP violation Chromium reported, from the page and its workers. */
+  /** Every CSP violation the browser reported, from the page and its workers. */
   readonly violations: ReadonlyArray<string>
   readonly close: () => Promise<void>
 }
@@ -49,7 +50,7 @@ export const openPage = async (
   }
   const probes = await committedProbes()
   const violations: Array<string> = []
-  const server = createServer(async (request, response) => {
+  const answer = async (request: IncomingMessage, response: ServerResponse) => {
     const path = request.url ?? "/"
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin")
     response.setHeader("X-Content-Type-Options", "nosniff")
@@ -79,13 +80,16 @@ export const openPage = async (
     }
     const extra = await routes(path, body).catch((error) => JSON.stringify({ error: String(error) }))
     return extra === null ? response.writeHead(404).end() : send("application/octet-stream", extra)
+  }
+  const server = createServer((request, response) => {
+    answer(request, response).catch(() => response.destroy())
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const address = server.address()
   const port = typeof address === "object" && address !== null ? address.port : 0
 
-  // The full browser, not the headless shell: the same engine learners have.
-  const browser = await chromium.launch({ channel: "chromium" })
+  // The full Chromium, not the headless shell: the same one learners have.
+  const browser = await launch(engine === "chromium" ? { channel: "chromium" } : {})
   const page = await browser.newPage()
   if (platform !== undefined) {
     await page.addInitScript((platform) => {

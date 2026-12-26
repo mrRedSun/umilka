@@ -1,8 +1,10 @@
 /**
- * `node tools/release/notes.ts <published.json> <version> <commit>` prints the release notes: the lines for
- * the two compose files, what whoever installs it has to do by hand, and what changed.
+ * `node tools/release/notes.ts <published.json> <version> <commit>` prints the release notes: what is new, as
+ * CHANGELOG.md of the commit says it, the lines for the two compose files, what whoever installs it has to do
+ * by hand, and the pull requests.
  */
 import { readFileSync } from "node:fs"
+import { problemLines, readChangelog } from "../../apps/web/scripts/changelog.ts"
 import type { Digests } from "./publish.ts"
 import { type Image, nameOf, type Registry } from "./registry.ts"
 import { type Accepted, accepted } from "./scan.ts"
@@ -12,6 +14,8 @@ import { latestVersion, versionOfTag } from "./version.ts"
 export interface Facts {
   readonly version: string
   readonly commit: string
+  /** The lines of the version in CHANGELOG.md. None when a tag was pushed without `pnpm release`. */
+  readonly news: ReadonlyArray<string>
   readonly registry: Registry
   readonly digests: Digests
   /** Undefined for the first release. */
@@ -45,6 +49,11 @@ export const notes = (facts: Facts): string => {
   ]
   const first = "The first release. Follow docs/DEPLOY.md from the start."
   return [
+    ...section(
+      "What's new",
+      facts.news.map((line) => `- ${line}`),
+      `CHANGELOG.md has no lines for ${version}.`,
+    ),
     ...["## Images", "", "In `.env` of the app, and of the compile service:", ""],
     ...["```sh", `APP_IMAGE=${pin("umilka-app")}`, `COMPILER_IMAGE=${pin("umilka-compiler")}`, "```", ""],
     ...[`Built from ${commit}. The same images have that commit as their tag.`, ""],
@@ -71,6 +80,12 @@ export const mergedLine = (entry: string): string | undefined => {
   return /\(#\d+\)$/.test(subject) ? `- ${subject}` : undefined
 }
 
+const newsOf = (changelog: string, version: string): ReadonlyArray<string> => {
+  const read = readChangelog(changelog)
+  if (read.kind === "refused") throw new Error(problemLines(read.problems).join("\n"))
+  return read.changelog.versions.find((entry) => entry.version === version)?.entries ?? []
+}
+
 if (import.meta.main) {
   await main(() => {
     const [file, version, commit] = process.argv.slice(2)
@@ -88,6 +103,7 @@ if (import.meta.main) {
       .split("\0")
       .flatMap((entry) => mergedLine(entry.trim()) ?? [])
     const changed = previous === undefined ? [] : git("diff", "--name-only", `v${previous}`, commit)
-    process.stdout.write(notes({ ...published, version, commit, previous, changed, merged, accepted }))
+    const news = newsOf(run("git", ["show", `${commit}:CHANGELOG.md`]), version)
+    process.stdout.write(notes({ ...published, version, commit, news, previous, changed, merged, accepted }))
   })
 }

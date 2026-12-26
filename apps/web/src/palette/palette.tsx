@@ -3,26 +3,19 @@
  * the key that opens it, the dialog, and a field that takes what is typed at once. What finds and lists
  * is loaded when somebody opens it (finder.tsx).
  */
-import {
-  type ComponentType,
-  createContext,
-  type ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-} from "react"
+import { useParams } from "@tanstack/react-router"
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import { Button } from "../components/ui/button.tsx"
 import { Dialog } from "../components/ui/dialog.tsx"
 import { isPressed } from "../lib/keyboard.ts"
+import { later, useLater } from "../lib/later.ts"
 import { isBehindDialog, startOfPage } from "../lib/page-start.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import type { Entry } from "./entries.ts"
 import { Field, fieldClass, Row } from "./field.tsx"
-import type { FinderProps } from "./finder.tsx"
 import { rememberFocus } from "./focus.ts"
+import { forgetUnlessJoined } from "./kept.ts"
 import { pageActions } from "./page-actions.ts"
 
 /** There Enter with a modifier is the browser's: it opens the link elsewhere, or saves what is behind it. */
@@ -31,17 +24,7 @@ const isOnLink = (): boolean => document.activeElement?.closest("a[href]") != nu
 const Palette = createContext({ show: () => {} })
 export const usePalette = () => useContext(Palette)
 
-let finder: Promise<ComponentType<FinderProps>> | null = null
-export const loadFinder = (): Promise<ComponentType<FinderProps>> => {
-  finder ??= import("./finder.tsx").then(
-    ({ Finder }) => Finder,
-    (cause: unknown) => {
-      finder = null
-      throw cause
-    },
-  )
-  return finder
-}
+export const loadFinder = later(() => import("./finder.tsx"))
 
 export const PaletteProvider = ({ children }: { readonly children: ReactNode }) => {
   const { keyboard } = useVisitor()
@@ -49,6 +32,11 @@ export const PaletteProvider = ({ children }: { readonly children: ReactNode }) 
   /** Counted, so that one opened again while it still fades out begins anew. */
   const [opening, setOpening] = useState(0)
   const backToAsker = useRef(() => {})
+  const { courseId, lessonId } = useParams({ strict: false })
+  useEffect(
+    () => (courseId === undefined || lessonId === undefined ? undefined : () => forgetUnlessJoined(courseId)),
+    [courseId, lessonId],
+  )
 
   const [palette] = useState(() => ({
     show: () => {
@@ -107,9 +95,19 @@ export const PaletteProvider = ({ children }: { readonly children: ReactNode }) 
       event.preventDefault()
       action.run()
     }
+    /**
+     * A menu takes the focus a frame after it has opened, also from a palette that came in between: Base UI cannot
+     * be told not to. The page itself never takes the focus from a dialog (lib/page-start.ts).
+     */
+    const onFocusIn = ({ target, relatedTarget }: FocusEvent) => {
+      if (open && target instanceof Element && target.closest('[role="menu"]') && relatedTarget instanceof HTMLElement)
+        relatedTarget.focus()
+    }
+    document.addEventListener("focusin", onFocusIn)
     document.addEventListener("keydown", onStepKey, { capture: true })
     document.addEventListener("keydown", onKeyDown)
     return () => {
+      document.removeEventListener("focusin", onFocusIn)
       document.removeEventListener("keydown", onStepKey, { capture: true })
       document.removeEventListener("keydown", onKeyDown)
     }
@@ -135,16 +133,9 @@ export const PaletteProvider = ({ children }: { readonly children: ReactNode }) 
 /** What is typed before the list has arrived is kept. */
 const Search = ({ choose, close }: { readonly choose: (entry: Entry) => void; readonly close: () => void }) => {
   const [query, setQuery] = useState("")
-  const [state, setState] = useState<{ readonly Finder: ComponentType<FinderProps> } | "loading" | "failed">("loading")
-  const load = useCallback(() => {
-    setState("loading")
-    loadFinder().then(
-      (Finder) => setState({ Finder }),
-      () => setState("failed"),
-    )
-  }, [])
-  useEffect(load, [load])
-  if (typeof state === "object") return <state.Finder query={query} setQuery={setQuery} choose={choose} close={close} />
+  const { state, retry } = useLater(loadFinder)
+  if (typeof state === "object")
+    return <state.part.Finder query={query} setQuery={setQuery} choose={choose} close={close} />
   return (
     <>
       <Field close={close}>
@@ -165,7 +156,7 @@ const Search = ({ choose, close }: { readonly choose: (entry: Entry) => void; re
       {state === "failed" ? (
         <Row>
           <p role="alert">The search did not load. Check your connection.</p>
-          <Button size="small" onClick={load}>
+          <Button size="small" onClick={retry}>
             Try again
           </Button>
         </Row>

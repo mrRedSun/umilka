@@ -11,7 +11,7 @@ import { useInviteActions } from "../../admin/use-actions.ts"
 import { useQuestion } from "../../components/question.tsx"
 import { ActionButton } from "../../components/ui/action-button.tsx"
 import { Button } from "../../components/ui/button.tsx"
-import { pageTitle } from "../../lib/page-title.ts"
+import { titled } from "../../lib/page-title.ts"
 import { utcMinute } from "../../lib/time.ts"
 import { usePageActions } from "../../palette/page-actions.ts"
 
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/admin/invites")({
   loader: loadInvites,
   staleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Invites") }] }),
+  head: titled("Invites"),
   component: Invites,
 })
 

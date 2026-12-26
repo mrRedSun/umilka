@@ -20,6 +20,8 @@ const pc = {
     ["Ctrl+Shift+Enter", "Check, in an exercise"],
     ["Alt+Enter", "Next step, or the next question of a quiz, in every mode"],
     ["Alt+Shift+Enter", "The step before, in every mode"],
+    ["Alt+PageDown, Alt+PageUp", "Scroll the text beside the code, in every mode"],
+    ["Alt+Shift+PageDown, Alt+Shift+PageUp", "Scroll the output, in every mode"],
     ["Ctrl+K", "Search lessons and actions, in normal mode"],
     ["Esc Esc Tab", "Leave the editor, from insert mode"],
     [":w", "Save now, in an exercise. Your code is also saved as you type."],
@@ -35,9 +37,12 @@ const pc = {
     ["Ctrl+Shift+Enter", "Check, in an exercise"],
     ["Alt+Enter", "Next step, or the next question of a quiz"],
     ["Alt+Shift+Enter", "The step before"],
+    ["Alt+PageDown, Alt+PageUp", "Scroll the text beside the code"],
+    ["Alt+Shift+PageDown, Alt+Shift+PageUp", "Scroll the output"],
     ["Ctrl+K", "Search lessons and actions"],
     ["Esc Tab", "Leave the editor"],
     ["Ctrl+F", "Search"],
+    ["F8", "Go to the next error in this file"],
     ["Ctrl+Space", "Suggest a word"],
   ],
 }
@@ -47,6 +52,8 @@ const mac: typeof pc = {
     ["⇧ ⌘ Enter", "Check, in an exercise"],
     ["⌥ Enter", "Next step, or the next question of a quiz, in every mode"],
     ["⌥ ⇧ Enter", "The step before, in every mode"],
+    ["⌥ PageDown, ⌥ PageUp", "Scroll the text beside the code, in every mode. PageDown is fn ↓ on a laptop."],
+    ["⌥ ⇧ PageDown, ⌥ ⇧ PageUp", "Scroll the output, in every mode"],
     ["⌘ K", "Search lessons and actions"],
     ["Esc Esc Tab", "Leave the editor, from insert mode"],
     [":w", "Save now, in an exercise. Your code is also saved as you type."],
@@ -62,9 +69,12 @@ const mac: typeof pc = {
     ["⇧ ⌘ Enter", "Check, in an exercise"],
     ["⌥ Enter", "Next step, or the next question of a quiz"],
     ["⌥ ⇧ Enter", "The step before"],
+    ["⌥ PageDown, ⌥ PageUp", "Scroll the text beside the code. PageDown is fn ↓ on a laptop."],
+    ["⌥ ⇧ PageDown, ⌥ ⇧ PageUp", "Scroll the output"],
     ["⌘ K", "Search lessons and actions"],
     ["Esc Tab", "Leave the editor"],
     ["⌘ F", "Search"],
+    ["F8", "Go to the next error in this file"],
     [
       "⌃ Space",
       "Suggest a word. If that changes the language of the keyboard, just type: words come up by themselves.",
@@ -76,7 +86,7 @@ const expected = { mac, windows: pc, linux: pc }
 /** The list as it is seen: without what is only there to be spoken. */
 const listed = (page: Page) =>
   page.locator("dl:has(kbd)").evaluate((list) => {
-    const seen = list.cloneNode(true) as HTMLElement
+    const seen = document.importNode(list, true)
     for (const spoken of seen.querySelectorAll(".sr-only")) spoken.remove()
     const terms = [...seen.querySelectorAll("dt")]
     return terms.map((term) => [term.textContent, term.nextElementSibling?.textContent])
@@ -88,7 +98,7 @@ const onTheBar = (page: Page) =>
     [...bar.querySelectorAll("[aria-keyshortcuts]")].map((button) => ({
       shortcuts: button.getAttribute("aria-keyshortcuts"),
       shown: [...button.querySelectorAll("kbd")].map((keys) => {
-        const seen = keys.cloneNode(true) as HTMLElement
+        const seen = document.importNode(keys, true)
         for (const spoken of seen.querySelectorAll(".sr-only")) spoken.remove()
         return seen.textContent
       }),

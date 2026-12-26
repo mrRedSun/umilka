@@ -206,7 +206,7 @@ describe("quiz", () => {
       expect(right.feedbackJson).toMatchObject({ _tag: "Correct", chosen: ["b", "a"] })
       expect(behaviorOf(quiz).recall(right.stateJson)).toMatchObject([{ questionId: "widths", chosen: ["b", "a"] }])
       const wrong = yield* run(quiz, [answer("widths", "a")])
-      expect(Object.keys(wrong.feedbackJson as object).sort()).toEqual(["_tag", "hint", "questionId"])
+      expect(Object.keys(Object(wrong.feedbackJson)).sort()).toEqual(["_tag", "hint", "questionId"])
     }),
   )
 

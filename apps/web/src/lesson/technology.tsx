@@ -15,7 +15,8 @@ import { gateway } from "./gateway.ts"
 
 export interface TechnologyKit {
   readonly language: Extension
-  readonly runtime: ExecutionRuntime
+  /** Null in a browser that cannot run programs. The code can still be read and written there. */
+  readonly runtime: ExecutionRuntime | null
   readonly editor: typeof import("../editor/editor.ts")
   readonly EditorView: typeof EditorView
 }
@@ -43,6 +44,12 @@ const load = (id: TechnologyId): Promise<TechnologyKit> => {
   return loading
 }
 
+const Alert = ({ children }: { readonly children: ReactNode }) => (
+  <p role="alert" className="on-failed px-4 py-3 text-center font-semibold">
+    {children}
+  </p>
+)
+
 export const TechnologyProvider = ({ id, children }: { readonly id: TechnologyId; readonly children: ReactNode }) => {
   const [kit, setKit] = useState<TechnologyKit | null>(null)
   const [failed, setFailed] = useState(false)
@@ -59,10 +66,12 @@ export const TechnologyProvider = ({ id, children }: { readonly id: TechnologyId
   return (
     <Id value={id}>
       <Kit value={kit}>
-        {failed && (
-          <p role="alert" className="on-failed px-4 py-3 text-center font-semibold">
-            The code editor did not load. Check your connection and reload the page.
-          </p>
+        {failed && <Alert>The code editor did not load. Check your connection and reload the page.</Alert>}
+        {kit !== null && kit.runtime === null && (
+          <Alert>
+            This browser cannot run code, so Run and Check are off. Use a current Firefox, Chrome, Edge or Safari. If it
+            has a protected mode, such as Lockdown Mode on an iPhone or a Mac, turn that off for this site.
+          </Alert>
         )}
         {children}
       </Kit>

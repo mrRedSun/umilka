@@ -2,12 +2,14 @@
 import { join } from "node:path"
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { Effect, Layer, Schema } from "effect"
-import { SqlClient, SqlError } from "effect/sql"
+import { type Migrator, SqlClient, SqlError } from "effect/sql"
 import init from "./migrations/0001_init.ts"
 import accounts from "./migrations/0002_accounts.ts"
 import singleSignOn from "./migrations/0003_single_sign_on.ts"
 import auditFilters from "./migrations/0004_audit_filters.ts"
 import enrolments from "./migrations/0005_enrolments.ts"
+import enrolmentsByCourse from "./migrations/0006_enrolments_by_course.ts"
+import feedback from "./migrations/0007_feedback.ts"
 
 /** Numbered in order. A released migration never changes; the next change is the next number. */
 export const migrations = {
@@ -16,6 +18,8 @@ export const migrations = {
   "0003_single_sign_on": singleSignOn,
   "0004_audit_filters": auditFilters,
   "0005_enrolments": enrolments,
+  "0006_enrolments_by_course": enrolmentsByCourse,
+  "0007_feedback": feedback,
 }
 
 const Migrated = SqliteMigrator.layer({ loader: SqliteMigrator.fromRecord(migrations) })
@@ -33,7 +37,9 @@ const Pragmas = Layer.effectDiscard(
 export const databaseFile = (dataDir: string): string => join(dataDir, "app.sqlite")
 
 /** `filename` is a path, or ":memory:" in tests. */
-export const sqlLayer = (filename: string) =>
+export const sqlLayer = (
+  filename: string,
+): Layer.Layer<SqliteClient.SqliteClient | SqlClient.SqlClient, Migrator.MigrationError | SqlError.SqlError> =>
   Layer.mergeAll(Migrated, Pragmas).pipe(
     Layer.provideMerge(SqliteClient.layer({ filename, busyTimeout: "5 seconds", disableWAL: filename === ":memory:" })),
   )
@@ -69,6 +75,7 @@ export const containing = (text: string): string => {
 /** The database failing is a defect; the caller's own errors pass through. */
 export const dieOnSqlError = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.catch(effect, (error) =>
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `instanceof` does not narrow a type parameter
     error instanceof SqlError.SqlError ? Effect.die(error) : Effect.fail(error as Exclude<E, SqlError.SqlError>),
   )
 

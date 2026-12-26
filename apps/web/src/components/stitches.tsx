@@ -33,14 +33,17 @@ export const stepStretches = ({ lessonSteps, stepNumber }: Resume): ReadonlyArra
 
 const courseColumns = 84
 
-/** A whole course. Something done is always seen, and so is something left. */
-export const courseStretches = ({ done, total }: CourseSummary["tally"]): ReadonlyArray<Stretch> => {
-  if (done === total) return [{ columns: courseColumns, is: "done" }]
-  const sewn = done === 0 ? 0 : Math.min(courseColumns - 2, Math.max(1, Math.round((done / total) * courseColumns)))
+/** A whole course, in `columns` stitches. Something done is always seen, and so is something left. */
+export const courseStretches = (
+  { done, total }: CourseSummary["tally"],
+  columns = courseColumns,
+): ReadonlyArray<Stretch> => {
+  if (done === total) return [{ columns, is: "done" }]
+  const sewn = done === 0 ? 0 : Math.min(columns - 2, Math.max(1, Math.round((done / total) * columns)))
   return [
     { columns: sewn, is: "done" },
     { columns: 1, is: "current" },
-    { columns: courseColumns - sewn - 1, is: "open" },
+    { columns: columns - sewn - 1, is: "open" },
   ]
 }
 

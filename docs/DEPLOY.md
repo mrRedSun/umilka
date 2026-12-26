@@ -437,7 +437,7 @@ You are the admin. The admin pages are at `https://umilka.example.com/admin`.
    for 7 days, and is not shown again.
 2. Send it to the learner, or open it yourself in a private window to try it.
 3. The learner enters a name, a username and a password, and sees "Your courses".
-4. Press "Start", go to the first program and press "Run". What it prints appears below it.
+4. Press "Start course", go to the first program and press "Run". What it prints appears below it.
 
 When that program ran, everything works together: the browser, nginx, the app and the compiler.
 

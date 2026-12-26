@@ -6,6 +6,7 @@ import { State, StateIcon } from "../components/state.tsx"
 import { Seam, stepColumns } from "../components/stitches.tsx"
 import { buttonVariants } from "../components/ui/button.tsx"
 import { Tooltip, TooltipProvider } from "../components/ui/tooltip.tsx"
+import { FeedbackButton } from "../feedback/feedback-button.tsx"
 import { cn } from "../lib/cn.ts"
 import { ariaKeys } from "../lib/keyboard.ts"
 import { useVisitor } from "../lib/visitor.ts"
@@ -35,30 +36,34 @@ export const LessonPlace = ({ lesson, current }: { readonly lesson: Lesson; read
           },
         ],
   )
-  const back = cn(buttonVariants(), "justify-self-start max-sm:px-4")
+  const back = cn(buttonVariants(), "max-md:w-11 max-md:px-0")
   const backWords = (
     <>
       <ArrowLeft aria-hidden="true" className="size-4.5" />
-      Back
+      {/* In a narrow window there is room for one word, and it is the one that leads on. */}
+      <span className="max-md:sr-only">Back</span>
     </>
   )
   return (
     <>
-      {before === undefined ? (
-        <Link to="/courses/$courseId" params={{ courseId: page.course.id }} className={back}>
-          {backWords}
-        </Link>
-      ) : (
-        <Link
-          to="/learn/$courseId/$lessonId"
-          params={params}
-          search={{ step: before.view.id }}
-          className={back}
-          aria-keyshortcuts={ariaKeys("back", keyboard)}
-        >
-          {backWords}
-        </Link>
-      )}
+      <div className="flex items-center gap-1 justify-self-start">
+        {before === undefined ? (
+          <Link to="/courses/$courseId" params={{ courseId: page.course.id }} className={back}>
+            {backWords}
+          </Link>
+        ) : (
+          <Link
+            to="/learn/$courseId/$lessonId"
+            params={params}
+            search={{ step: before.view.id }}
+            className={back}
+            aria-keyshortcuts={ariaKeys("back", keyboard)}
+          >
+            {backWords}
+          </Link>
+        )}
+        <FeedbackButton />
+      </div>
       <nav
         aria-label="Lesson progress"
         className="flex min-w-0 items-center gap-x-5 whitespace-nowrap font-semibold max-sm:flex-col max-sm:gap-y-1"

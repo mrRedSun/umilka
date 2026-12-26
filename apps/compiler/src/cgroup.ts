@@ -50,7 +50,8 @@ export const killCgroup = (cgroup: string): void => {
   try {
     writeFileSync(join(cgroup, "cgroup.kill"), "1")
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause
+    const isGone = cause instanceof Error && "code" in cause && cause.code === "ENOENT"
+    if (!isGone) throw cause
   }
 }
 

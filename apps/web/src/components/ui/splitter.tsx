@@ -27,6 +27,12 @@ const measure = (axis: "x" | "y", panel: HTMLElement | null, line: HTMLElement |
     : { size: box?.height ?? 0, whole: around?.clientHeight ?? 0 }
 }
 
+/**
+ * For as long as the line is held. WebKit begins a selection under a drag whatever the style says, and the
+ * focus follows it into the editor, where Escape does not take the move back.
+ */
+const noSelection = (event: Event) => event.preventDefault()
+
 export const Splitter = ({
   panel,
   controls,
@@ -46,6 +52,9 @@ export const Splitter = ({
   const line = useRef<HTMLDivElement>(null)
   const { axis, sign, larger, smaller } = grows[toward]
   const drag = useRef<{ readonly at: number; readonly size: number; readonly before: number | null } | null>(null)
+
+  // A line that goes away while it is held hears of nothing more.
+  useEffect(() => () => document.removeEventListener("selectstart", noSelection), [])
 
   const sizes = () => measure(axis, target.current, line.current)
   /** What it became, not what was asked for: the style sheet has the limits. */
@@ -70,6 +79,7 @@ export const Splitter = ({
   const start = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
+    document.addEventListener("selectstart", noSelection)
     drag.current = { at: place(event), size: sizes().size, before: shownPanel(panel) }
   }
   const move = (event: PointerEvent) => {
@@ -121,6 +131,7 @@ export const Splitter = ({
       onPointerMove={move}
       onPointerUp={end}
       onPointerCancel={cancel}
+      onLostPointerCapture={() => document.removeEventListener("selectstart", noSelection)}
       onKeyDown={press}
       onDoubleClick={() => keepPanel(panel, null)}
     />

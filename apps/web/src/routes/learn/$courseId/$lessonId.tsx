@@ -6,7 +6,7 @@
 import { createFileRoute, notFound } from "@tanstack/react-router"
 import { CourseId, LessonId, StepId } from "@workspace/domain"
 import { Option, Schema } from "effect"
-import { toSignIn } from "../../../account/visitor.ts"
+import { answerOf, named } from "../../../account/visitor.ts"
 import { LessonView } from "../../../lesson/lesson-view.tsx"
 import { useOpenLesson } from "../../../lesson/open-lesson.tsx"
 import { pageTitle } from "../../../lib/page-title.ts"
@@ -22,13 +22,7 @@ export const Route = createFileRoute("/learn/$courseId/$lessonId")({
   validateSearch: ({ step, end }: Record<string, unknown>): { step?: StepId; end?: true } =>
     end === true ? { end } : Option.match(decodeStep(step), { onNone: () => ({}), onSome: (id) => ({ step: id }) }),
   loader: async ({ params, location, abortController: { signal } }) => {
-    const input = Schema.decodeUnknownOption(Params)(params)
-    if (Option.isNone(input)) throw notFound()
-    const result = await call(getLesson, GetLesson, input.value, { signal })
-    if (result.ok) return result.value
-    if (result.error._tag === "NotFound") throw notFound()
-    if (result.error._tag === "Unauthenticated") throw toSignIn(location)
-    throw new Error("the lesson could not be loaded")
+    return answerOf(await call(getLesson, GetLesson, named(Params, params), { signal }), location)
   },
   // Loaded once per visit: moving between its steps asks for nothing, coming back asks again.
   staleTime: Number.POSITIVE_INFINITY,

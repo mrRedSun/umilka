@@ -1,6 +1,6 @@
 /** The lock rules as a table: which change needs which version bump. */
 import { describe, expect, it } from "@effect/vitest"
-import { type Course, type CourseLock, StepId } from "@workspace/domain"
+import { type Course, CourseId, type CourseLock, StepId } from "@workspace/domain"
 import { Effect, Result } from "effect"
 import { checkLock, nextLock, serializeLock } from "../src/rules/lock.ts"
 import {
@@ -202,7 +202,7 @@ ${title}    code: |
       expect(messages(withEntry({ kind: "quiz" }))).toEqual([
         '"first" was published as quiz: retire it and add the exercise under a new id',
       ])
-      expect(messages({ ...lock, course: "other" as CourseLock["course"] })).toEqual([
+      expect(messages({ ...lock, course: CourseId.make("other") })).toEqual([
         'the lock is for "other": a course id never changes, so restore "other"',
       ])
       expect(messages(lock, ["first"])).toEqual(['"first" is still in the course: remove the step before retiring it'])

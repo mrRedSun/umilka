@@ -1,7 +1,7 @@
 /** An exercise in the frame of a lesson: where its parts are at every width, and what they show in every state. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
-import { exercise, setVim, step, useApp } from "./app.ts"
+import { exercise, savedFilesAreIn, setVim, step, useApp } from "./app.ts"
 import { boxesOf, boxOf, overflow, whenQuiet } from "./boxes.ts"
 import { fib, right } from "./programs.ts"
 
@@ -166,6 +166,7 @@ describe("an exercise", () => {
       await stop.or(next).first().waitFor()
       await next.waitFor()
       await expect.poll(names).toEqual([])
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: put there above
       const seen = await page.evaluate(() => [...((window as unknown as { seen: Set<string> }).seen ?? [])])
       const moved = ["spread", "sew", "fall"].filter((name) => seen.includes(name))
       expect(moved).toEqual(reducedMotion === "reduce" ? [] : ["spread", "sew", "fall"])
@@ -266,6 +267,7 @@ describe("the licence lines", () => {
       expect(await before.getByText(/\d+ lines? folded/).count(), path).toBe(0)
 
       const { page: after } = await loaded(path)
+      if (label === "main.rs") await savedFilesAreIn(after)
       const scroller = editorOf(after, label).locator(".cm-scroller")
       const editorMetrics = await scroller.evaluate((element) => {
         const rows = [...element.querySelectorAll(".cm-line")].map((line) => line.textContent ?? "")

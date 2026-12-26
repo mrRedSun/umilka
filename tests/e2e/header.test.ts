@@ -2,7 +2,8 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { carry, cookieOf, heading, seed, withDatabase } from "./accounts.ts"
-import { fromAccountMenu, lessons, step, useApp } from "./app.ts"
+import { failures, fromAccountMenu, lessons, step, takeComplaints, useApp } from "./app.ts"
+import { serverFunctions } from "./raw.ts"
 
 const app = useApp({ authMode: "accounts" })
 
@@ -39,12 +40,10 @@ const pages = [
 ] as const
 
 describe("with the keyboard alone", () => {
-  it.each(pages)("the header of $name leads home, to the course, the settings and the admin pages", async (from) => {
+  it.each(pages)("the header of $name leads home, to the courses, the settings and the admin pages", async (from) => {
     const { page } = await signedIn(from.path)
     const back = async () => {
       await page.goto(`${app.server().origin}${from.path}`)
-      // A key pressed before the page is live opens no menu.
-      await page.waitForLoadState("networkidle")
     }
     const choose = async (item: string) => {
       await tabTo(page, "Account")
@@ -62,9 +61,11 @@ describe("with the keyboard alone", () => {
     await heading(page, "Your courses")
 
     await back()
-    await tabTo(page, "Rust fundamentals")
+    // In a lesson the header has the name of its course.
+    const courses = from.name === "a lesson" ? "Rust fundamentals" : "Courses"
+    await tabTo(page, courses)
     await page.keyboard.press("Enter")
-    await heading(page, "Rust fundamentals")
+    await heading(page, courses)
 
     await back()
     await choose("Settings")
@@ -103,19 +104,21 @@ describe("who sees what", () => {
     await page.getByRole("menuitemradio", { name: "Dark" }).click()
     expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe("dark")
     await page.keyboard.press("Escape")
-    expect(await header(page).getByRole("link").allInnerTexts()).toEqual(["", "Sign in"])
+    expect(await header(page).getByRole("link").allInnerTexts()).toEqual(["", "Courses", "Sign in"])
     await header(page).getByRole("link", { name: "Sign in" }).click()
     await heading(page, "Sign in")
   })
 
   it("Sign out ends the session, and says so when it could not", async () => {
     const { page, complaints } = await signedIn("/")
-    await page.route("**/_serverFn/**", (route) => route.abort())
+    // No other call: when the menu closes, the pointer can be over a link, whose page is then fetched ahead.
+    const signOut = `**${serverFunctions().get("signOut")}*`
+    await page.route(signOut, (route) => route.abort())
     await fromAccountMenu(page, "Sign out")
     await page.getByRole("dialog").getByText("The server cannot be reached.").waitFor()
     expect(await cookieOf(page)).toBeDefined()
-    complaints.splice(0)
-    await page.unroute("**/_serverFn/**")
+    await takeComplaints(complaints, failures.lost())
+    await page.unroute(signOut)
     await fromAccountMenu(page, "Sign out")
     await heading(page, "Sign in")
     expect(await cookieOf(page)).toBeUndefined()
@@ -177,12 +180,12 @@ describe("every page has one header", () => {
     await page.goto(app.server().origin)
     await page.waitForLoadState("networkidle")
     await page.route("**/_serverFn/**", (route) => route.abort())
-    await header(page).getByRole("link", { name: "Rust fundamentals" }).click()
+    await header(page).getByRole("link", { name: "Courses" }).click()
     await heading(page, "This page did not load")
     expect(await header(page).count()).toBe(1)
     await page.unroute("**/_serverFn/**")
     await page.getByRole("button", { name: "Try again" }).click()
-    await heading(page, "Rust fundamentals")
+    await heading(page, "Courses")
     expect(await header(page).count()).toBe(1)
     complaints.splice(0)
   })
@@ -191,7 +194,8 @@ describe("every page has one header", () => {
 /** Counts the transitions, and says whether one was still moving when the new page had the focus. */
 const watchTransitions = (page: Page) =>
   page.evaluate(() => {
-    const seen = { started: 0, focusedWhileMoving: false, moves: [] as Array<string> }
+    const moves: Array<string> = []
+    const seen = { started: 0, focusedWhileMoving: false, moves }
     const start = document.startViewTransition.bind(document)
     let moving = false
     document.startViewTransition = (options) => {
@@ -219,6 +223,7 @@ const watchTransitions = (page: Page) =>
   })
 const seenBy = (page: Page) =>
   page.evaluate(
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: `watchTransitions` has put it there
     () => (window as unknown as { seen: { started: number; focusedWhileMoving: boolean; moves: Array<string> } }).seen,
   )
 
@@ -228,10 +233,10 @@ describe("changing the page", () => {
     async (reducedMotion) => {
       const { page } = await signedIn("/", "user", { reducedMotion })
       await watchTransitions(page)
-      await header(page).getByRole("link", { name: "Rust fundamentals" }).click()
+      await header(page).getByRole("link", { name: "Courses" }).click()
       // The link has the same words.
       await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("H1")
-      expect(await focused(page)).toBe("Rust fundamentals")
+      expect(await focused(page)).toBe("Courses")
       const { started, focusedWhileMoving, moves } = await seenBy(page)
       expect(started).toBe(1)
       expect(focusedWhileMoving).toBe(true)

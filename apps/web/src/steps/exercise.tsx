@@ -5,7 +5,7 @@
  */
 import type { FilePath, SourceFiles, ViewOf } from "@workspace/domain"
 import { Effect } from "effect"
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
 import { Spinner } from "../components/state.tsx"
 import { Button } from "../components/ui/button.tsx"
@@ -14,11 +14,12 @@ import { CodeEditor, type CodeEditorHandle } from "../editor/code-editor.tsx"
 import { EditorSession } from "../editor/session.ts"
 import { useVimMode } from "../editor/vim-mode.tsx"
 import { VimTrouble } from "../editor/vim-trouble.tsx"
+import { useOnScreen } from "../feedback/on-screen.ts"
 import { Checks, type Graded } from "../lesson/checks.tsx"
 import { CompileError, errorIn, goToWords } from "../lesson/compile-error.tsx"
 import { Bench, Desk } from "../lesson/desk.tsx"
 import { FileTabs } from "../lesson/file-tabs.tsx"
-import { diagnosticsOf } from "../lesson/output.tsx"
+import { diagnosticsOf } from "../lesson/outcome.ts"
 import { KeyHint, RunButton } from "../lesson/run-button.tsx"
 import { saveWords } from "../lesson/save-problem.ts"
 import { OnwardButton, Passed, Problem, StepBar } from "../lesson/step-bar.tsx"
@@ -48,12 +49,15 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const { courseId, view, status, draft, send, next, heading, credits, place } = props
   const kit = useTechnology()
   const { desk, snapshot } = useWorkspace(courseId, view, draft)
-  const { activity, working, run, check, stop } = useExecution(kit?.runtime ?? null)
+  const runtime = kit?.runtime ?? null
+  const { activity, working, run, check, stop } = useExecution(runtime)
   const [sending, setSending] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [justPassed, setJustPassed] = useState(false)
   const [graded, setGraded] = useState<Graded | null>(null)
   const rounds = useRef(0)
+  /** What the last Run or Check began with. */
+  const ran = useRef<SourceFiles | null>(null)
 
   const paths = useMemo(() => orderedPaths(view), [view])
   const [active, setActive] = useState<FilePath>(paths[0])
@@ -66,7 +70,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const checks = useRef<HTMLElement>(null)
   const show = (part: HTMLElement | null) => part?.scrollIntoView({ block: "nearest", behavior: behaviour() })
 
-  const ready = kit !== null && desk !== null
+  const ready = runtime !== null && desk !== null
   const busy = working || sending
   const checksRun = activity._tag === "Working" && activity.task === "check"
   const checking = checksRun || sending
@@ -76,6 +80,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     setProblem(null)
     Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
+    ran.current = files
     show(output.current)
     void run((runtime, onEvent) => runtime.run({ files, mode: view.mode }, onEvent))
   }
@@ -87,6 +92,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     setGraded(null)
     Effect.runFork(desk.workspace.flush)
     const { files } = desk.workspace.snapshot()
+    ran.current = files
     show(checks.current)
     const report = await check((runtime, onEvent) => runtime.check({ courseId, stepId: view.id, files }, onEvent))
     if (report?._tag !== "Graded") return
@@ -103,9 +109,10 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     }
   }
 
-  // The editor's keys call whatever these do now.
+  // The editor's keys call whatever these do now. Set together with what the page says: after a plain effect a
+  // press could come first, and would still find the program running.
   const actions = useRef({ startRun, startCheck })
-  useEffect(() => {
+  useLayoutEffect(() => {
     actions.current = { startRun, startCheck }
   })
   useEffect(() => {
@@ -126,6 +133,11 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     const session = desk?.session
     // To Vim another file is another buffer, not a tab to stay on.
     if (session !== undefined) session.takesFocus = vim !== null && clicked && path !== active
+    setActive(path)
+  }
+  /** For who asks for the file by its name: into its code. */
+  const open = (path: FilePath) => {
+    if (desk !== null) desk.session.takesFocus = true
     setActive(path)
   }
   const restore = () => {
@@ -173,10 +185,13 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
         : []),
     ...(errorAt === null ? [] : [{ title: goToWords(errorAt), run: () => goTo(errorAt.file, errorAt.line) }]),
     { title: onward, shortcut: "next", run: next.go },
+    ...paths.filter((path) => path !== active).map((path) => ({ title: `Open ${path}`, run: () => open(path) })),
     ...(changed ? [{ title: "Start over", run: startOver }] : []),
     ...(snapshot.backup === null ? [] : [{ title: "Restore my code", run: restore }]),
     ...(panelsMoved ? [{ title: "Reset the panels to their own size", run: resetPanels }] : []),
   ])
+
+  useOnScreen(() => ({ _tag: "exercise", files: snapshot.files, open: active, activity, ran: ran.current }))
 
   const id = useId()
   const checkButton = useRef<HTMLButtonElement>(null)
@@ -196,6 +211,10 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
               <h2 id={`${id}task`}>Task</h2>
               <DocView doc={task} className="mt-2.5" />
             </section>
+          </>
+        }
+        afterWork={
+          <>
             <Checks checks={view.checks} graded={graded} running={checksRun} goTo={goTo} section={checks}>
               <Help
                 {...props}
@@ -246,22 +265,26 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
             </>
           }
           isTurn={!goOn}
-          strip={
-            <>
-              <RunButton working={working} ready={ready && !sending} run={startRun} stop={stop} />
-              <Button
-                ref={checkButton}
-                className="min-w-32"
-                variant={goOn ? "outline" : "primary"}
-                inactive={!ready || busy}
-                onMouseDown={keepsEditorFocus}
-                onClick={() => void startCheck()}
-                aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
-              >
-                {checking && <Spinner />}
-                {checking ? "Checking" : "Check"}
-                <KeyHint of="check" />
-              </Button>
+          strip={{
+            buttons: (
+              <>
+                <RunButton working={working} ready={ready && !sending} run={startRun} stop={stop} />
+                <Button
+                  ref={checkButton}
+                  className="min-w-32"
+                  variant={goOn ? "outline" : "primary"}
+                  inactive={!ready || busy}
+                  onMouseDown={keepsEditorFocus}
+                  onClick={() => void startCheck()}
+                  aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
+                >
+                  {checking && <Spinner />}
+                  {checking ? "Checking" : "Check"}
+                  <KeyHint of="check" />
+                </Button>
+              </>
+            ),
+            words: (
               <div className="strip-words">
                 {problem !== null ? (
                   <Problem>{problem}</Problem>
@@ -277,8 +300,8 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
                   error !== null && <CompileError error={error} goTo={goTo} />
                 )}
               </div>
-            </>
-          }
+            ),
+          }}
           output={{
             activity,
             idle: "Press Run to see what your program prints, or Check to test it.",

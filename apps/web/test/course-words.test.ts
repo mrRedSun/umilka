@@ -2,7 +2,17 @@ import type { LessonOverview, ModuleOverview, Resume } from "@workspace/app"
 import { LessonId, ModuleId, StepId } from "@workspace/domain"
 import { describe, expect, it } from "vitest"
 import { courseStretches, stepStretches } from "../src/components/stitches.tsx"
-import { courseState, duration, insideWords, lessonState, moduleState, tallyWords } from "../src/course/words.ts"
+import {
+  courseState,
+  coursesWords,
+  duration,
+  insideWords,
+  lessonState,
+  moduleState,
+  shareWords,
+  standingOf,
+  tallyWords,
+} from "../src/course/words.ts"
 
 const lesson = (done: number | null, steps: LessonOverview["steps"] = ["explainer", "quiz"]): LessonOverview => ({
   ...{ id: LessonId.make("one"), title: "One", minutes: 5, objectives: [] },
@@ -35,6 +45,39 @@ describe("the words for a course", () => {
     ])
     expect(tallyWords({ done: 3, total: 12 })).toBe("3 of 12 steps done.")
     expect(tallyWords({ done: 12, total: 12 })).toBe("All 12 steps done.")
+  })
+})
+
+describe("how a learner stands to a course", () => {
+  const own = (done: number, joinedAt: number | null = 0) => ({ joinedAt, tally: { done, total: 12 }, resume: null })
+
+  it("is not joined, whatever was done before, and else what the steps say", () => {
+    expect([own(0, null), own(12, null), own(0), own(1), own(12)].map(standingOf)).toEqual([
+      ...["not-joined", "not-joined", "not-started", "in-progress", "finished"],
+    ])
+  })
+
+  it("is a share that is never nothing after the first step and never all before the last one", () => {
+    const shares = [
+      [0, 9],
+      [1, 1000],
+      [1, 3],
+      [999, 1000],
+      [9, 9],
+    ] as const
+    expect(shares.map(([done, total]) => shareWords({ done, total }))).toEqual(["0%", "1%", "33%", "99%", "100%"])
+  })
+
+  it("is summed up for all of them, and for a visitor it is how to begin", () => {
+    const words = (...all: ReadonlyArray<ReturnType<typeof own> | null>) =>
+      coursesWords(all.map((progress) => ({ progress })))
+    expect(words(null, null)).toBe("2 courses. Sign in to start one and to keep your progress.")
+    expect(words(own(0, null))).toBe("1 course. You have not joined it yet.")
+    expect(words(own(3))).toBe("1 course. You have joined it.")
+    expect(words(own(12))).toBe("1 course. You have finished it.")
+    expect(words(own(0, null), own(3, null))).toBe("2 courses. You have not joined any of them yet.")
+    expect(words(own(0, null), own(3))).toBe("2 courses. You have joined 1.")
+    expect(words(own(12), own(3), own(0, null))).toBe("3 courses. You have joined 2 and finished 1.")
   })
 })
 

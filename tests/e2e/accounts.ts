@@ -5,7 +5,7 @@ import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 import { promisify } from "node:util"
 import type { Page } from "playwright"
-import type { TestApp } from "./app.ts"
+import { live, type TestApp } from "./app.ts"
 
 const script = join(import.meta.dirname, "../../apps/web/scripts/accounts.ts")
 
@@ -111,8 +111,11 @@ export const local = (link: string): string => {
   const { pathname, hash } = new URL(link)
   return `${pathname}${hash}`
 }
-export const heading = (page: Page, name: string): Promise<void> =>
-  page.getByRole("heading", { name, exact: true }).waitFor()
+/** Waits for the page with this heading. A link or a form may load it as a new document, which comes alive later. */
+export const heading = async (page: Page, name: string): Promise<void> => {
+  await page.getByRole("heading", { name, exact: true }).waitFor()
+  await live(page)
+}
 
 /** Says yes to the question that is open, which has to be this one. */
 export const confirm = async (page: Page, question: string, answer: string): Promise<void> => {

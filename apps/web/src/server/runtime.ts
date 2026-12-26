@@ -23,6 +23,7 @@ import {
   LearningLive,
   SingleSignOnLive,
 } from "@workspace/app"
+import { type Feedback, FeedbackLive } from "@workspace/app/feedback"
 import { brand } from "@workspace/brand"
 import {
   AccountCryptoLive,
@@ -35,8 +36,10 @@ import {
   CompileWorkersRemote,
   databaseAnswers,
   databaseFile,
+  FeedbackStoreSql,
   IdentityProviderOidc,
   LearnerDirectorySql,
+  LearnerReportsSql,
   LearningStoreSql,
   PasswordsLive,
   parseProxies,
@@ -50,10 +53,13 @@ import {
 } from "@workspace/infra"
 import { Effect, Layer, Logger, ManagedRuntime, Option, Redacted } from "effect"
 import { technologies } from "../technologies.ts"
+import { changelog } from "./changelog.ts"
 import { CodePicturesLive } from "./code-pictures.ts"
+import { Release, releaseOf } from "./release.ts"
 import { signOnCallback } from "./sign-on-path.ts"
 
 export { SiteFiles } from "@workspace/infra"
+export { Release } from "./release.ts"
 
 /** Every port, built from the validated settings. */
 const Ports = Layer.unwrap(
@@ -64,6 +70,8 @@ const Ports = Layer.unwrap(
         AccountStoreSql(settings.secretKey),
         AuditLogSql,
         LearningStoreSql,
+        LearnerReportsSql,
+        FeedbackStoreSql,
         CompileLogSql,
         ArtifactStoreFs({ directory: `${settings.dataDir}/artifacts`, maxBytes: settings.artifactCacheBytes }),
         CompileWorkersRemote({
@@ -110,9 +118,23 @@ const AuthByMode = Layer.unwrap(
 
 const ExecutionBySettings = Layer.unwrap(Settings.use(({ compiler }) => Effect.succeed(ExecutionLive(compiler))))
 
+const FeedbackBySettings = Layer.unwrap(Settings.use((settings) => Effect.succeed(FeedbackLive(settings))))
+
 const SiteFilesBySettings = Layer.unwrap(Settings.use((settings) => Effect.succeed(SiteFilesFromDisk(settings))))
 
-const AppLive = Layer.mergeAll(LearningLive, ExecutionBySettings, AuthByMode, SiteFilesBySettings).pipe(
+const ReleaseBySettings = Layer.effect(
+  Release,
+  Settings.use((settings) => Effect.succeed(releaseOf(changelog, settings))),
+)
+
+const AppLive = Layer.mergeAll(
+  LearningLive,
+  FeedbackBySettings,
+  ExecutionBySettings,
+  AuthByMode,
+  SiteFilesBySettings,
+  ReleaseBySettings,
+).pipe(
   Layer.provideMerge(Ports),
   Layer.provideMerge(SettingsLive),
   // Merged, not only provided: what runs on the runtime later logs with it too.
@@ -120,7 +142,7 @@ const AppLive = Layer.mergeAll(LearningLive, ExecutionBySettings, AuthByMode, Si
 )
 
 /** What server functions and routes may use. The runtime holds the ports too, for `health` alone. */
-export type AppServices = Learning | Execution | Auth | SiteFiles
+export type AppServices = Learning | Feedback | Execution | Auth | SiteFiles | Release
 
 const full = ManagedRuntime.make(AppLive)
 

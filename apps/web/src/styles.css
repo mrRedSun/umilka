@@ -161,6 +161,21 @@
   vertical-align: -0.03em;
 }
 
+/* A fold. The ground is wider than the words without moving them. The `div` puts it before CodeMirror's own look. */
+.on-code div .fold-label {
+  border-radius: 5px;
+  background: var(--code-trim);
+  box-shadow:
+    4px 0 var(--code-trim),
+    -4px 0 var(--code-trim);
+  color: var(--code-label);
+  text-decoration: underline var(--code-fold-line);
+  text-underline-offset: 0.2em;
+}
+.on-code button.fold-label:hover {
+  color: var(--code-foreground);
+  text-decoration-color: currentColor;
+}
 .on-code ::selection {
   background: var(--code-selection);
   /* The colours of the code stay. */
@@ -356,6 +371,176 @@
   }
 }
 
+/* Two columns in the narrow one of the page: a long word has to fit beside the code. */
+@media (min-width: 64rem) and (max-width: 79.9375rem) {
+  .home-card .title {
+    font-size: 1.625rem;
+  }
+}
+
+/* Courses beside each other (course/course-cards.tsx): as many as the window has room for. */
+.course-cards {
+  display: grid;
+  gap: 1.5rem;
+}
+.course-cards:not(.is-few) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr));
+}
+/* Only a few (.is-few) fill the width, and where they are the page a high window makes their cloth higher.
+   `--above` is what else stands over them. */
+@media (min-width: 48rem) {
+  .fills-window {
+    --cloth: clamp(9rem, 22dvh - var(--above, 0rem) / 3, 16rem);
+    --card: clamp(24rem, 100dvh - 21rem - var(--above, 0rem), 46rem);
+  }
+  .fills-window:has(> :only-child) {
+    --cloth: clamp(9rem, 34dvh - var(--above, 0rem) / 3, 26rem);
+  }
+}
+@media (min-width: 64rem) {
+  .fills-window {
+    --cloth: clamp(9rem, 100dvh - 40rem - var(--above, 0rem), 34rem);
+  }
+}
+
+/* A card says itself how wide it is, so it is at home in any list (course/course-card.tsx). */
+.course-card {
+  position: relative;
+  container-type: inline-size;
+  display: grid;
+  min-width: 0;
+  border-radius: 14px;
+  isolation: isolate;
+}
+.course-card-inside,
+.my-course {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  transition: border-color 120ms;
+}
+.course-card-cloth,
+.my-course-cloth {
+  position: relative;
+  flex: none;
+  height: var(--cloth, 7.5rem);
+  color: var(--thread, var(--stitch-open));
+}
+.course-card-words {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  padding: 1.125rem 1.375rem 1.375rem;
+}
+.course-card-title {
+  font-size: 1.3125rem;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+/* The whole card is the link, but for the button and links in the text. */
+.course-card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+}
+.course-card-link:focus-visible {
+  outline: none;
+}
+.course-card-link:focus-visible::after {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+/* Lines of 80 characters at most, however wide the card is. */
+.course-card .prose {
+  max-width: 34em;
+}
+.course-card .prose a {
+  position: relative;
+  z-index: 1;
+}
+@media (hover: hover) {
+  .course-card:has(.course-card-link:hover) .course-card-inside {
+    border-color: var(--foreground);
+  }
+  .course-card-link:hover {
+    text-decoration: underline;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.2em;
+  }
+}
+/* Words on the left and the cloth on the right, as in the card on Home. */
+@container (min-width: 60rem) {
+  .course-card-inside {
+    flex-direction: row-reverse;
+    min-height: var(--card, 24rem);
+  }
+  .course-card-cloth {
+    flex: 1 1 0;
+    height: auto;
+  }
+  .course-card-words {
+    flex: 1 1 0;
+    padding: 2rem 2.25rem 2.25rem;
+  }
+  .course-card-title {
+    margin-top: 1rem;
+    font-size: 2.2rem;
+    font-stretch: 125%;
+    font-weight: 850;
+    line-height: 1.1;
+    letter-spacing: -0.022em;
+  }
+  .ornament-cloth {
+    scale: 1.6;
+  }
+}
+/* In a high window the one wide card has the larger words of the card on Home. */
+@media (min-height: 64rem) {
+  @container (min-width: 80rem) {
+    .course-card-words {
+      padding: 3rem 3.5rem 3.5rem;
+    }
+    .course-card-title {
+      font-size: 3.25rem;
+    }
+    .course-card-words .prose {
+      font-size: 1.3125rem;
+      line-height: 1.5;
+    }
+  }
+}
+.ornament {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* A course of the learner's own on Home (home/my-courses.tsx): the card above, in one row. */
+.my-course {
+  flex-direction: row;
+}
+.my-course-cloth {
+  height: 100%;
+}
+/* Its key works while the focus is in the list, and only then is it shown. */
+.my-course-key {
+  position: absolute;
+  inset: 0.5rem auto auto 0.5rem;
+  color: var(--foreground);
+  visibility: hidden;
+}
+.my-courses:has(:focus-visible) .my-course-key {
+  visibility: visible;
+}
+
 /* A row of a list with one link in it, which is as wide as the row. */
 .row {
   position: relative;
@@ -512,6 +697,10 @@
 .admin-table td.is-empty {
   display: none;
 }
+.admin-table td.is-wide {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.25rem;
+}
 .column-name {
   color: var(--muted-foreground);
 }
@@ -546,7 +735,8 @@
   .admin-table :is(th, td),
   .admin-table td:is(.title-cell, .actions-cell, .is-empty) {
     display: table-cell;
-    padding: 0.625rem 1.5rem 0.625rem 0;
+    /* Closer together at 1024 px, which has no room to spare between the columns. */
+    padding: 0.625rem clamp(1rem, 4vw - 1.7rem, 1.5rem) 0.625rem 0;
     vertical-align: middle;
     white-space: nowrap;
   }

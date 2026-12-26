@@ -1,15 +1,41 @@
-/** What the admin pages show. */
+/** What the admin pages show. needAdmin came first, so a refusal here means something changed in between. */
 import type { AuditAction } from "@workspace/app"
-import type { Waiting } from "../account/visitor.ts"
-import { getAuditLog, getInvites, getUsers } from "../server/admin-functions.ts"
+import { CourseId, UserId } from "@workspace/domain"
+import { answerOf, loadAnswer, named, type Waiting } from "../account/visitor.ts"
+import {
+  getAuditLog,
+  getCourseLearners,
+  getCourseReports,
+  getInvites,
+  getLearner,
+  getUsers,
+} from "../server/admin-functions.ts"
 import { call } from "../server/call.ts"
-import { GetAuditLog, GetInvites, GetUsers } from "../server/contracts.ts"
+import {
+  GetAuditLog,
+  GetCourseLearners,
+  GetCourseReports,
+  GetInvites,
+  GetLearner,
+  GetUsers,
+} from "../server/contracts.ts"
 
-/** needAdmin came first, so a refusal here means something changed in between: the page says it broke. */
-const shown = <A>(result: { readonly ok: true; readonly value: A } | { readonly ok: false }): A => {
-  if (result.ok) return result.value
-  throw new Error("the admin page could not be loaded")
-}
+export const loadLearner = async (userId: string, { abortController: { signal } }: Waiting) =>
+  answerOf(await call(getLearner, GetLearner, { userId: named(UserId, userId) }, { signal }))
+export const loadCourseReports = loadAnswer(getCourseReports, GetCourseReports)
+export const loadCourseLearners = async (
+  courseId: string,
+  { after }: { readonly after?: string | undefined },
+  { abortController: { signal } }: Waiting,
+) =>
+  answerOf(
+    await call(
+      getCourseLearners,
+      GetCourseLearners,
+      { courseId: named(CourseId, courseId), after: after ?? null },
+      { signal },
+    ),
+  )
 
 /**
  * What the addresses of the two lists say. Their validators name every key, also without a value: for one
@@ -20,9 +46,8 @@ export interface UsersSearch {
   readonly after?: string | undefined
 }
 export const loadUsers = async ({ q, after }: UsersSearch, { abortController: { signal } }: Waiting) =>
-  shown(await call(getUsers, GetUsers, { search: q ?? null, after: after ?? null }, { signal }))
-export const loadInvites = async ({ abortController: { signal } }: Waiting) =>
-  shown(await call(getInvites, GetInvites, {}, { signal }))
+  answerOf(await call(getUsers, GetUsers, { search: q ?? null, after: after ?? null }, { signal }))
+export const loadInvites = loadAnswer(getInvites, GetInvites)
 
 export interface AuditSearch {
   readonly user?: string | undefined
@@ -30,7 +55,7 @@ export interface AuditSearch {
   readonly before?: number | undefined
 }
 export const loadAudit = async ({ user, action, before }: AuditSearch, { abortController: { signal } }: Waiting) =>
-  shown(
+  answerOf(
     await call(
       getAuditLog,
       GetAuditLog,

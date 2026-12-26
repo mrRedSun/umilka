@@ -10,7 +10,7 @@ import { Nothing } from "../../admin/nothing.tsx"
 import { filterIn, foundWords } from "../../admin/search.ts"
 import { type Column, Pager, Table } from "../../admin/table.tsx"
 import { buttonVariants } from "../../components/ui/button.tsx"
-import { pageTitle } from "../../lib/page-title.ts"
+import { titled } from "../../lib/page-title.ts"
 import { utcMinute } from "../../lib/time.ts"
 
 export const Route = createFileRoute("/admin/audit")({
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/admin/audit")({
   loader: ({ deps, abortController }) => loadAudit(deps, { abortController }),
   staleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Audit log") }] }),
+  head: titled("Audit log"),
   component: Audit,
 })
 

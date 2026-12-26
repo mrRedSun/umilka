@@ -10,10 +10,10 @@ import { Agent as HttpsAgent } from "node:https"
 import type { Socket } from "node:net"
 import * as NodeHttpClient from "@effect/platform-node/NodeHttpClient"
 import { CompilerUnavailable, CompileWorkers, WorkerLost } from "@workspace/app"
-import { CompilerApi, SandboxAuth, type SandboxHealth } from "@workspace/compiler-protocol"
+import { CompilerApi, lossOf, SandboxAuth, type SandboxHealth } from "@workspace/compiler-protocol"
 import type { CompileProfileId } from "@workspace/domain"
 import { Effect, Layer, Option, type Redacted } from "effect"
-import { HttpClient, HttpClientError, HttpClientRequest } from "effect/http"
+import { HttpClient, HttpClientRequest } from "effect/http"
 import { HttpApiClient, HttpApiMiddleware } from "effect/http-api"
 import { CompilerRefused, type CompileWorker, makeCompilePool } from "./compile-pool.ts"
 
@@ -38,23 +38,6 @@ const sandboxProblem = (
   return missing === undefined ? null : `the compile sandbox does not have the profile ${missing}`
 }
 
-/** Node's name for what happened to a connection, such as ECONNREFUSED. The message would have the address in it. */
-const codeOf = (cause: unknown): string | null =>
-  cause instanceof Error && "code" in cause && typeof cause.code === "string" ? cause.code : null
-
-/**
- * How a request ended without the worker's answer: there was no connection, it broke, also in the middle
- * of an answer, or the status is one that a server gives while it stops (this one's is an empty 503) or
- * a proxy with nobody behind it. Null for everything that the worker did say.
- */
-const lossOf = (error: unknown): string | null => {
-  if (!HttpClientError.isHttpClientError(error)) return null
-  const { reason } = error
-  if (reason._tag === "TransportError") return codeOf(reason.cause) ?? reason._tag
-  const status = error.response?.status ?? 0
-  return codeOf(reason.cause) ?? ([502, 503, 504].includes(status) ? `status ${status}` : null)
-}
-
 /** For the log. It names no address and quotes nothing that was sent. */
 const wordsOf = (error: { readonly _tag: string; readonly detail?: string }): string =>
   lossOf(error) ?? (error.detail === undefined ? error._tag : `${error._tag}: ${error.detail}`)
@@ -69,7 +52,9 @@ const quietMs = 2_000
  * long as for a slow compile, and then not know which of the two it was. The kernels settle it between
  * them: a small worker has one core, and needs it for the job.
  */
-const watched = (socket: Socket): Socket => {
+const watched = (connection: ReturnType<HttpAgent["createConnection"]>): Socket => {
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: Node's own agents open a socket and return it; the wider type is for agents that do not
+  const socket = connection as Socket
   const tooLate = setTimeout(
     () => socket.destroy(Object.assign(new Error("no connection in time"), { code: "ETIMEDOUT" })),
     connectMs,
@@ -84,12 +69,12 @@ const watched = (socket: Socket): Socket => {
 
 class WatchedHttp extends HttpAgent {
   override createConnection(...args: Parameters<HttpAgent["createConnection"]>) {
-    return watched(super.createConnection(...args) as Socket)
+    return watched(super.createConnection(...args))
   }
 }
 class WatchedHttps extends HttpsAgent {
   override createConnection(...args: Parameters<HttpsAgent["createConnection"]>) {
-    return watched(super.createConnection(...args) as Socket)
+    return watched(super.createConnection(...args))
   }
 }
 
@@ -134,7 +119,8 @@ const makeWorker = (url: URL, options: CompileWorkersOptions) =>
             : Effect.mapError(jobs.compile({ payload: { profile, output, entry, files } }), (error) => {
                 if (error._tag === "SandboxBusy") return error
                 const detail = wordsOf(error)
-                return lossOf(error) === null ? new CompilerUnavailable({ detail }) : new WorkerLost({ detail })
+                const isLost = error._tag === "JailLost" || lossOf(error) !== null
+                return isLost ? new WorkerLost({ detail }) : new CompilerUnavailable({ detail })
               }),
       }),
     ),

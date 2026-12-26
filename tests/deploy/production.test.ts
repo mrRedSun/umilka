@@ -3,13 +3,22 @@ import { execFile } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createServer, type ServerResponse } from "node:http"
-import type { AddressInfo } from "node:net"
 import { join } from "node:path"
 import { promisify } from "node:util"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest"
+import { loadChangelog } from "../../apps/web/scripts/changelog-file.ts"
 import { heading } from "../e2e/accounts.ts"
 import { docker } from "../support/sandbox.ts"
-import { goOn, inviteLearner, progress, setUpAdmin, stepsDone } from "./learner.ts"
+import {
+  begin,
+  feedbackCommand,
+  goOn,
+  inviteLearner,
+  progress,
+  sendFeedback,
+  setUpAdmin,
+  stepsDone,
+} from "./learner.ts"
 import { makeStack } from "./stack.ts"
 
 const run = promisify(execFile)
@@ -71,10 +80,24 @@ describe("the app in production", () => {
     expect(errors).toEqual([])
   })
 
+  it("says which version it was built as, and what is new in it", async () => {
+    const label = '{{index .Config.Labels "org.opencontainers.image.version"}}'
+    const { images } = inject("surroundings")
+    // CI also tests images that it built as no version.
+    const version = (await docker(["image", "inspect", "--format", label, images.app])) || "development"
+    const page = await stack.open()
+    await page.goto("/changes")
+    expect(await page.getByRole("contentinfo").innerText()).toContain(`What's new ${version}`)
+    const titles = await page.locator("main section h2").allInnerTexts()
+    const known = loadChangelog().versions.map((each) => each.version)
+    // Without what is in no release yet.
+    expect(titles).toEqual(known.map((each) => (each === version ? `${each}, running now` : each)))
+  })
+
   it("lets a learner finish a lesson, and puts it back from last night's copy into an empty volume", async () => {
     const admin = await setUpAdmin(stack)
     const learner = await inviteLearner(stack)
-    await goOn(learner)
+    await begin(learner)
     const finished = await progress(learner)
     expect(finished).toBe(await stepsDone(stack, "first lesson"))
 
@@ -83,6 +106,12 @@ describe("the app in production", () => {
     await admin.getByRole("cell", { name: "203.0.113.0/24" }).first().waitFor()
     // The compile went through the log's numbers on its way.
     expect(await stack.logs()).toMatch(/"message":"sandbox".*"outcome":"compiled"/)
+
+    // What is wrong with a step reaches the owner's command.
+    await sendFeedback(learner, "The first example is not explained.")
+    const [sent] = JSON.parse(await feedbackCommand(stack, "list", "--json"))
+    expect(sent).toMatchObject({ text: "The first example is not explained.", from: { username: "bob" }, done: null })
+    const listed = await feedbackCommand(stack, "list")
 
     expect(await stack.compose("run", "--rm", "backup")).toMatch(/^app-.*: \d+ bytes, checked/m)
     await goOn(learner, 1)
@@ -98,6 +127,7 @@ describe("the app in production", () => {
     expect(await stack.compose("run", "--rm", "backup", "restore", "latest")).toMatch(/is restored\./)
     await stack.up()
     expect(await progress(learner)).toBe(finished)
+    expect(await feedbackCommand(stack, "list")).toBe(listed)
     // It is a database to go on with, not only to look at.
     await goOn(learner, 1)
     expect(await progress(learner)).toBe(oneMore)
@@ -123,10 +153,15 @@ describe("the app in production", () => {
     const calls: Array<string | undefined> = []
     const processes: Array<string> = []
     let answer = (response: ServerResponse) => void response.end("ok")
-    const monitor = createServer(async (request, response) => {
+    const monitor = createServer((request, response) => {
       calls.push(request.url)
-      processes.push((await run("ps", ["-eo", "args"])).stdout)
-      answer(response)
+      run("ps", ["-eo", "args"]).then(
+        ({ stdout }) => {
+          processes.push(stdout)
+          answer(response)
+        },
+        () => response.destroy(),
+      )
     })
     await new Promise<void>((resolve) => monitor.listen(0, "127.0.0.1", resolve))
     const settings = join(stack.directory, "backup-monitor.conf")
@@ -152,8 +187,9 @@ describe("the app in production", () => {
       expect(without).toMatchObject({ result: "success", calls: [], log: expect.stringMatching(good) })
       expect(without.log).not.toMatch(complaint)
 
-      const { port } = monitor.address() as AddressInfo
-      writeFileSync(settings, `url = "http://127.0.0.1:${port}/${secret}"\n`, { mode: 0o600 })
+      const address = monitor.address()
+      if (address === null || typeof address === "string") throw new Error("no port")
+      writeFileSync(settings, `url = "http://127.0.0.1:${address.port}/${secret}"\n`, { mode: 0o600 })
       const told = await night()
       expect(told).toMatchObject({ result: "success", calls: [`/${secret}`], log: expect.stringMatching(good) })
       expect(told.log).not.toMatch(complaint)

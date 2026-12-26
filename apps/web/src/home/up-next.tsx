@@ -7,18 +7,18 @@ import { kindWords } from "../steps/types.ts"
 import { ListPart, Row, RowArrow } from "./rows.tsx"
 
 const NextRow = ({ courseId, item }: { readonly courseId: CourseId; readonly item: Item }) => (
-  <Row className="grid-cols-[1fr_auto] sm:grid-cols-[minmax(0,1fr)_6rem_5rem_1.25rem]">
+  <Row className="grid-cols-[1fr_auto] @md:grid-cols-[minmax(0,1fr)_6rem_5rem_1.25rem]">
     <Link
       to="/learn/$courseId/$lessonId"
       params={{ courseId, lessonId: item.lessonId }}
       search={item._tag === "Step" ? { step: item.stepId } : {}}
-      className="row-link max-sm:col-span-2"
+      className="row-link @max-md:col-span-2"
     >
       {item.title}
     </Link>
     <span>{item._tag === "Step" ? kindWords[item.kind] : "Lesson"}</span>
     <span className="text-muted-foreground">{duration(item.minutes)}</span>
-    <RowArrow className="max-sm:hidden" />
+    <RowArrow className="@max-md:hidden" />
   </Row>
 )
 

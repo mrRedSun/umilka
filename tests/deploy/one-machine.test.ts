@@ -1,7 +1,7 @@
 /** The app and its compile worker on one machine: a lesson done there, and what the worker sees of the app. */
 import { afterAll, beforeAll, expect, inject, it } from "vitest"
 import { docker } from "../support/sandbox.ts"
-import { goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { begin, goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
 import { makeStack } from "./stack.ts"
 
 const { compiler } = inject("surroundings")
@@ -16,7 +16,7 @@ const workers = ["compiler", "jail"]
 it("lets a learner finish a lesson, and goes on after the worker was killed", async () => {
   await setUpAdmin(stack)
   const learner = await inviteLearner(stack)
-  await goOn(learner)
+  await begin(learner)
   const compiled = async () => (await stack.logs()).match(/"message":"sandbox".*"outcome":"compiled"/g)?.length ?? 0
   const before = await compiled()
   expect(before).toBeGreaterThan(0)

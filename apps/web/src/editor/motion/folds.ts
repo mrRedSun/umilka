@@ -21,7 +21,7 @@ export class Folds {
       for (const effect of effects) {
         const opened = effect.is(unfoldEffect)
         if (!opened && !effect.is(foldEffect)) continue
-        const { from, to } = effect.value as { from: number; to: number }
+        const { from, to } = effect.value
         if (to > state.doc.length) continue
         const lines = state.doc.lineAt(to).number - state.doc.lineAt(from).number
         this.#turned = [...this.#turned, { opened, from, to, height: lines * view.defaultLineHeight }]

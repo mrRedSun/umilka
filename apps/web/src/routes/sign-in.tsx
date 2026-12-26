@@ -14,7 +14,7 @@ import { generalWords, signOnProblem, signOnWords, wrongCode } from "../account/
 import { Field, Form, type Problems } from "../components/form.tsx"
 import { Notice } from "../components/notice.tsx"
 import { Button } from "../components/ui/button.tsx"
-import { pageTitle } from "../lib/page-title.ts"
+import { titled } from "../lib/page-title.ts"
 import { returnPath } from "../lib/return-path.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import { signIn } from "../server/account-functions.ts"
@@ -48,7 +48,7 @@ export const Route = createFileRoute("/sign-in")({
   },
   staleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Sign in") }] }),
+  head: titled("Sign in"),
   component: SignInPage,
 })
 
@@ -115,7 +115,8 @@ function SignInPage() {
             return attempt({ username, password: Redacted.make(password) }, null, { password: wrong })
           }}
         >
-          <Field name="username" label="Username" autoComplete="username" />
+          {/* What went wrong is read first. */}
+          <Field name="username" label="Username" autoComplete="username" autoFocus={problem === undefined} />
           <Field name="password" label="Password" type="password" autoComplete="current-password" />
         </Form>
       )}

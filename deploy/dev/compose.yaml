@@ -72,6 +72,11 @@ services:
     # nsjail gives each job its own limits. Here all jobs and this container's own process share them.
     mem_limit: 768m
     memswap_limit: 768m
+    # Out of memory should end the compiler alone, which gives itself the worst score (limited.rs). The kernel can
+    # choose a second victim before it has all of the compiler's memory back, and it cannot choose what has -1000.
+    # Docker inside a container without rights over the machine, such as an unprivileged LXC container, ignores this
+    # setting. There the jail can still start again: seen in about 1 of 60 jobs that use up the memory.
+    oom_score_adj: -1000
     pids_limit: 96
     # At most 4 CPUs, as a quota: Docker refuses `cpus: 4` on a machine that has fewer.
     cpu_period: 100000

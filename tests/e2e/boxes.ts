@@ -1,6 +1,6 @@
 /** Where the parts of an exercise are on the screen. */
 import type { Locator, Page } from "playwright"
-import { exercise, type Visit } from "./app.ts"
+import { exercise, live, savedFilesAreIn, type Visit } from "./app.ts"
 
 export const boxOf = async (part: Locator) => {
   const box = await part.boundingBox()
@@ -30,5 +30,7 @@ export const overflow = (page: Page) =>
 export const whenQuiet = async (visit: Visit): Promise<Visit> => {
   await exercise(visit.page).editor.waitFor()
   await visit.page.waitForLoadState("networkidle")
+  await live(visit.page)
+  await savedFilesAreIn(visit.page)
   return visit
 }

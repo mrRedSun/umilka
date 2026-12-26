@@ -13,12 +13,12 @@ import {
   startCompletion,
 } from "@codemirror/autocomplete"
 import { indentUnit } from "@codemirror/language"
-import { EditorSelection, type Extension, Prec } from "@codemirror/state"
+import { EditorSelection, EditorState, type Extension, Prec } from "@codemirror/state"
 import { EditorView, keymap, showPanel, ViewPlugin, type ViewUpdate } from "@codemirror/view"
 import { CodeMirror, type CodeMirrorV, type ExParams, getCM, Vim, vim } from "@replit/codemirror-vim"
 import { inWords, isPressed, type Keyboard } from "../lib/keyboard.ts"
 import { commanding, completion } from "./editor.ts"
-import { beforeScroll, lightRanges, lightSelection, modeChanged } from "./motion/motion.ts"
+import { beforeScroll, lightRanges, lightSelection, modeChanged, readAsItIs } from "./motion/motion.ts"
 import { defineCommands } from "./vim/commands.ts"
 import { defineFoldCommands, foldedCode, foldsOpened, keepOutOfFolds, lookAtFolds } from "./vim/folds.ts"
 import { jumpLists } from "./vim/jumps.ts"
@@ -28,6 +28,7 @@ import { keepMarksCleared } from "./vim/search.ts"
 import { inNeovimsWords, StatusLine } from "./vim/status.ts"
 import { vimTheme } from "./vim/theme.ts"
 import { finishStep, redoStep, undoStep, undoSteps } from "./vim/undo.ts"
+import { viewOf } from "./vim/view.ts"
 
 type VimState = CodeMirrorV["state"]["vim"]
 
@@ -75,6 +76,7 @@ class Editor {
   readonly #holdPage = (event: BeforeUnloadEvent): void => event.preventDefault()
 
   constructor(view: EditorView, host: VimHost) {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: the Vim plugin has added its state by the time its host is made
     const cm = getCM(view) as CodeMirrorV | null
     if (cm === null) throw new Error("the Vim engine is not in this editor")
     this.#view = view
@@ -102,11 +104,13 @@ class Editor {
       }
       Object.assign(cm, { replaceRange: refuse, replaceSelection: refuse, replaceSelections: refuse })
       // Asked only when a command is about to insert.
-      const option = cm.getOption.bind(cm) as (name: string) => unknown
-      cm.getOption = ((name: string) => {
+      const option: (name: string) => unknown = cm.getOption.bind(cm)
+      const asked = (name: string) => {
         if (name === "readOnly") refuse()
         return option(name)
-      }) as CodeMirrorV["getOption"]
+      }
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: the type has a signature for each option, and this passes all of them on
+      cm.getOption = asked as CodeMirrorV["getOption"]
     }
 
     const scrollTo = cm.scrollTo.bind(cm)
@@ -114,6 +118,16 @@ class Editor {
       beforeScroll(view)
       scrollTo(x, y)
     }
+
+    // Each of these compares places in the text, and the engine compares their answers. None may have a slide
+    // in it: WebKit answers each question for the moment it is asked, so they would not fit together.
+    const asItIs =
+      <A extends Array<unknown>, R>(read: (...args: A) => R) =>
+      (...args: A): R =>
+        readAsItIs(view, () => read(...args))
+    cm.charCoords = asItIs(cm.charCoords.bind(cm))
+    cm.coordsChar = asItIs(cm.coordsChar.bind(cm))
+    cm.findPosV = asItIs(cm.findPosV.bind(cm))
 
     cm.on("vim-mode-change", () => modeChanged(view))
     for (const event of ["vim-mode-change", "dialog"]) cm.on(event, this.sync)
@@ -314,7 +328,7 @@ class Editor {
   }
 }
 
-const editorOf = (cm: CodeMirrorV): Editor | null => editors.get(cm.cm6) ?? null
+const editorOf = (cm: CodeMirrorV): Editor | null => editors.get(viewOf(cm)) ?? null
 const editors = new WeakMap<EditorView, Editor>()
 
 /** The commands that save, with their shortest forms. Quitting saves too, and closes nothing. */
@@ -324,7 +338,7 @@ const writes = {
 }
 
 /** Where `zt`, `zz` and `zb` put the cursor's line, as CodeMirror names it. */
-const placings = { top: "start", center: "center", bottom: "end" } as const
+const placings: Readonly<Record<string, "start" | "center" | "end">> = { top: "start", center: "center", bottom: "end" }
 
 /**
  * `zz`, `zt`, `zb` and their kin. The engine sets the scroll at once, from where the line is drawn
@@ -332,10 +346,10 @@ const placings = { top: "start", center: "center", bottom: "end" } as const
  * wins, so one of the two was lost. CodeMirror scrolls once, to the last place it was asked for.
  */
 const scrollToCursor = (cm: CodeMirrorV, args: { position?: string }): void => {
-  const y = placings[args.position as keyof typeof placings] ?? "center"
+  const y = placings[args.position ?? "center"] ?? "center"
   // After the scroll to the cursor that the engine asks for at the end of `z.`, which has a motion.
   queueMicrotask(() => {
-    const view = cm.cm6
+    const view = viewOf(cm)
     if (!view.dom.isConnected) return
     const at = view.state.doc.lineAt(view.state.selection.main.head).from
     view.dispatch({ effects: EditorView.scrollIntoView(at, { y, yMargin: 0 }) })
@@ -351,7 +365,7 @@ const yankLines = (cm: CodeMirrorV, params: ExParams): void => {
   const last =
     params.selectionLineEnd === undefined || Number.isNaN(params.selectionLineEnd) ? first : params.selectionLineEnd
   const [start, end] = first <= last ? [first, last] : [last, first]
-  const { doc } = cm.cm6.state
+  const { doc } = viewOf(cm).state
   // `:y [x] [count]`: a count yanks that many lines from the last line of the range, as in Vim.
   const args = params.args ?? []
   const counted = /^\d+$/.test(args.at(-1) ?? "") ? Number(args.at(-1)) : undefined
@@ -361,7 +375,7 @@ const yankLines = (cm: CodeMirrorV, params: ExParams): void => {
   const from = doc.line(top + 1).from
   const to = bottom + 1 < doc.lines ? doc.line(bottom + 2).from : doc.length
   Vim.getRegisterController().pushText(register, "yank", doc.sliceString(from, to), true, false)
-  lightRanges(cm.cm6, [{ from, to }])
+  lightRanges(viewOf(cm), [{ from, to }])
   editorOf(cm)?.status.say(inNeovimsWords(`${bottom - top + 1} lines yanked`, ""))
 }
 
@@ -378,14 +392,16 @@ const configure = (): void => {
   const history = (step: (view: EditorView) => boolean, atTheEnd: string) => (cm: CodeMirror) => {
     // The engine wants the cursor at the start of what changed.
     if (cm.curOp) delete cm.curOp.$changeStart
-    const any = step(cm.cm6)
+    const any = step(viewOf(cm))
     const start = cm.curOp?.$changeStart
-    if (start !== undefined) cm.cm6.dispatch({ selection: { anchor: start } })
-    if (!any) editors.get(cm.cm6)?.status.say(atTheEnd)
+    if (start !== undefined) viewOf(cm).dispatch({ selection: { anchor: start } })
+    if (!any) editors.get(viewOf(cm))?.status.say(atTheEnd)
   }
   CodeMirror.commands.undo = history(undoStep, "Already at oldest change")
   CodeMirror.commands.redo = history(redoStep, "Already at newest change")
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: the library has two types for its one adapter
   Vim.defineEx("undo", "u", (cm) => CodeMirror.commands.undo(cm as unknown as CodeMirror))
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: as above
   Vim.defineEx("redo", "red", (cm) => CodeMirror.commands.redo(cm as unknown as CodeMirror))
 
   const write = (cm: CodeMirrorV) => void editorOf(cm)?.write()
@@ -409,13 +425,41 @@ const editorPlugin = (host: VimHost) =>
     { eventObservers: { keydown: (event, view) => editors.get(view)?.key(event) } },
   )
 
-/** What the browser does with keys that Vim leaves alone, and with text that is not from a key. */
+/** Only while the editor hears that a composition begins, where Vim's keys are commands. */
+let composingBegins = false
+
+/**
+ * What the browser does with keys that Vim leaves alone, and with text that is not from a key. The page
+ * cannot cancel what an input method composes, but its text need not get into the document: CodeMirror
+ * then draws the line again as it was.
+ */
 const commandsAreNotText: Extension = [
   EditorView.domEventHandlers({
-    beforeinput: ({ inputType }, view) =>
-      commanding.has(view) && /^(?:delete|format|history|insertParagraph|insertLineBreak)/.test(inputType),
+    beforeinput: ({ inputType }, view) => {
+      if (!commanding.has(view)) return false
+      // Chromium would write the colour of what it replaces into a style attribute, which the page's policy
+      // blocks and reports. So it gets nothing to replace. The editor's own selection stays, and is drawn again.
+      if (view.compositionStarted) view.dom.ownerDocument.getSelection()?.collapseToEnd()
+      return /^(?:delete|format|history|insertParagraph|insertLineBreak)/.test(inputType)
+    },
   }),
-  EditorView.inputHandler.of((view) => commanding.has(view) && !view.composing && !getCM(view)?.curOp?.isVimOp),
+  EditorView.inputHandler.of((view) => {
+    const cm = getCM(view)
+    if (!commanding.has(view) || cm === null || cm.curOp?.isVimOp) return false
+    // After `f` the engine lets a composed letter in, and takes it out again with the next. It never got in.
+    Object.assign(cm.state.vimPlugin, { compositionText: "" })
+    return true
+  }),
+  // CodeMirror deletes a selection of several lines as a composition begins, in the same event, after this.
+  EditorView.domEventObservers({
+    compositionstart: (_, view) => {
+      composingBegins = commanding.has(view)
+      queueMicrotask(() => {
+        composingBegins = false
+      })
+    },
+  }),
+  EditorState.changeFilter.of(() => !composingBegins),
 ]
 
 /** Neovim's completion keys. Chromium keeps Ctrl-N for itself, except on a Mac. */

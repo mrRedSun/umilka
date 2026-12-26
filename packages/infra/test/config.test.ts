@@ -55,6 +55,11 @@ describe("appConfig", () => {
     }
   })
 
+  it("knows its version from the image, and does without one", () => {
+    const version = (APP_VERSION?: string) => Result.getOrThrow(load({ ...development, APP_VERSION })).version
+    expect([version("0.5.0"), version(""), version()]).toEqual(["0.5.0", "unreleased", "unreleased"])
+  })
+
   it("takes one compile worker as release 0.1.0 did, or several with commas between them", () => {
     const urls = (COMPILER_URL: string) =>
       Result.getOrThrow(load({ ...production, COMPILER_URL, COMPILE_CONCURRENCY: "2" })).compiler.urls.map(String)

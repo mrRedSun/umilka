@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { CodeEditorHandle } from "../editor/code-editor.tsx"
 import { EditorSession } from "../editor/session.ts"
 import { useVimMode } from "../editor/vim-mode.tsx"
-import { diagnosticsOf } from "./output.tsx"
+import { diagnosticsOf } from "./outcome.ts"
 import { useTechnology } from "./technology.tsx"
 import { useExecution } from "./use-execution.ts"
 
@@ -26,14 +26,17 @@ export const useProgram = ({ files, runnable = false, editable = false, showWarn
   const editor = useRef<CodeEditorHandle>(null)
   const kit = useTechnology()
   const { vim } = useVimMode()
-  const { activity, working, run, stop } = useExecution(kit?.runtime ?? null)
+  const runtime = kit?.runtime ?? null
+  const { activity, working, run, stop } = useExecution(runtime)
 
   const written = useMemo(() => Object.fromEntries(files.map(({ path, source }) => [path, source])), [files])
   const texts = useRef(written)
   const [changed, setChanged] = useState(false)
   const [revision, setRevision] = useState(0)
+  const ran = useRef<typeof written | null>(null)
 
   const start = () => {
+    ran.current = texts.current
     void run((runtime, onEvent) => runtime.run({ files: SourceFiles.make(texts.current), mode: "program" }, onEvent))
   }
   const latestStart = useRef(start)
@@ -95,11 +98,13 @@ export const useProgram = ({ files, runnable = false, editable = false, showWarn
     },
     activity,
     working,
-    ready: kit !== null,
+    ready: runtime !== null,
     run: start,
     stop,
     diagnostics,
     changed,
+    /** For feedback on the step. */
+    onScreen: () => ({ files: texts.current, open: file.path, activity, changed, ran: ran.current }),
     startOver,
     purpose: expect === undefined ? null : expectations[expect._tag],
   }

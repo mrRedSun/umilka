@@ -76,14 +76,14 @@ const measure = (page: Page): Promise<ReadonlyArray<Measured>> =>
     return measured
   })
 
-const tooWeak = async (page: Page) => {
+const tooWeak = async (page: Page, texts = 20) => {
   const found: Array<string> = []
   for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme })
     await page.waitForTimeout(100)
     const all = await measure(page)
     // The measurement itself: a page where it finds nothing would pass.
-    expect(all.length).toBeGreaterThan(20)
+    expect(all.length).toBeGreaterThan(texts)
     found.push(...all.filter(({ contrast }) => contrast < 4.5).map((each) => `${theme}: ${JSON.stringify(each)}`))
   }
   return found
@@ -98,6 +98,9 @@ const vim = (keys: string) => async (page: Page) => {
 const inCode = async (page: Page) => {
   await exercise(page).editor.click()
 }
+/** A program with every kind of word that has a colour of its own, and one without. */
+const everyKind = '// comment\nfn name() {\n    plain;\n    macro!("string", 42, u8);\n    let x: u16 = 7;\n}\n'
+
 const states: ReadonlyArray<readonly [name: string, prepare: (page: Page) => Promise<unknown>]> = [
   ["with the cursor in it", inCode],
   [
@@ -140,6 +143,17 @@ const states: ReadonlyArray<readonly [name: string, prepare: (page: Page) => Pro
       await page.locator(".cm-tooltip-autocomplete li").first().waitFor()
     },
   ],
+  [
+    "between two brackets, on the line of the first",
+    async (page) => {
+      await exercise(page).write(everyKind)
+      await page.keyboard.press("ControlOrMeta+Home")
+      await page.keyboard.press("ArrowDown")
+      await page.keyboard.press("End")
+      await page.locator(".cm-matchingBracket").first().waitFor()
+    },
+  ],
+  ["on the fold of a licence", vim("gg")],
   ["in Vim's normal mode, with matches", vim("/fib<CR>")],
   ["in Vim's insert mode", vim("i")],
   ["in Vim's visual mode", vim("ggVG")],
@@ -166,7 +180,135 @@ describe("text in the editor has a contrast of 4.5 or more", () => {
       await page.waitForTimeout(300)
       expect(await tooWeak(page)).toEqual([])
     }
+    // On the line of the cursor too: the mouse brings the mark, and the focus stays in the code.
+    await page.locator(".cm-lens").click({ force: true })
+    await page.locator(".code-link", { hasText: "the two lines" }).hover()
+    await page.locator(".cm-lens").waitFor()
+    await page.locator(".cm-focused .cm-activeLine").waitFor()
+    await page.waitForTimeout(300)
+    expect(await tooWeak(page)).toEqual([])
   })
+})
+
+/**
+ * The light theme keeps the colours it had, where types and macros are one colour to many eyes, so this is
+ * asked of the dark one.
+ */
+it("two kinds of words that weigh the same differ for eyes with a red-green weakness, in the dark theme", async () => {
+  const { page } = await app.visit(step("arithmetic", "fibonacci"))
+  await page.emulateMedia({ colorScheme: "dark" })
+  await exercise(page).write(everyKind)
+  const words = { comment: "// comment", keyword: "fn", name: "name", string: '"string"', number: "7", type: "u16" }
+  const alike = await page.evaluate((words) => {
+    type Three = readonly [number, number, number]
+    const times = (rows: readonly [Three, Three, Three], [x, y, z]: Three): Three => {
+      const [a, b, c] = rows
+      const row = ([p, q, r]: Three) => p * x + q * y + r * z
+      return [row(a), row(b), row(c)]
+    }
+    const within = (x: number) => Math.min(1, Math.max(0, x))
+    // What an eye without red, and one without green, makes of a linear colour: Machado, Oliveira and Fernandes, 2009.
+    const eyes = {
+      "full sight": (c: Three) => c,
+      "without red": (c: Three) =>
+        times(
+          [
+            [0.152286, 1.052583, -0.204868],
+            [0.114503, 0.786281, 0.099216],
+            [-0.003882, -0.048116, 1.051998],
+          ],
+          c,
+        ),
+      "without green": (c: Three) =>
+        times(
+          [
+            [0.367322, 0.860646, -0.227968],
+            [0.280085, 0.672501, 0.047413],
+            [-0.01182, 0.04294, 0.968881],
+          ],
+          c,
+        ),
+    }
+    // OKLab, in which a distance of 0.02 is the least one sees side by side.
+    const lab = (c: Three): Three => {
+      const [l, m, s] = times(
+        [
+          [0.4122214708, 0.5363325363, 0.0514459245],
+          [0.2119034982, 0.6806995451, 0.1073969566],
+          [0.0883024619, 0.2817188376, 0.6299787005],
+        ],
+        [within(c[0]), within(c[1]), within(c[2])],
+      )
+      return times(
+        [
+          [0.2104542553, 0.793617785, -0.0040720468],
+          [1.9779984951, -2.428592205, 0.4505937099],
+          [0.0259040371, 0.7827717662, -0.808675766],
+        ],
+        [Math.cbrt(l), Math.cbrt(m), Math.cbrt(s)],
+      )
+    }
+    const spans = [...document.querySelectorAll(".cm-line span")]
+    const looks = Object.entries({ ...words, macro: "macro", plain: null }).map(([kind, text]) => {
+      const found =
+        text === null ? document.querySelector(".cm-line") : spans.find((each) => each.textContent?.startsWith(text))
+      if (found === null || found === undefined) throw new Error(`no ${kind} in the code`)
+      const { color, fontWeight } = getComputedStyle(found)
+      const [r = 0, g = 0, b = 0] = (color.match(/[\d.]+/g) ?? [])
+        .map((x) => Number(x) / 255)
+        .map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4))
+      return { kind, fontWeight, colour: [r, g, b] as const }
+    })
+    return looks.flatMap((one, at) =>
+      looks.slice(at + 1).flatMap((other) =>
+        Object.entries(eyes).flatMap(([eye, seen]) => {
+          const [a, b] = [lab(seen(one.colour)), lab(seen(other.colour))]
+          const distance = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+          return distance < 0.08 && one.fontWeight === other.fontWeight
+            ? [`${one.kind} and ${other.kind}, ${eye}: ${distance.toFixed(3)}`]
+            : []
+        }),
+      ),
+    )
+  }, words)
+  expect(alike).toEqual([])
+})
+
+it("words of each kind keep it under the mark of the thread, on the line of the cursor", async () => {
+  const { page } = await app.visit(step("values", "hello-world"))
+  await page.locator(".cm-content").first().waitFor()
+  for (const words of ["fn", "main", "println", "strings"]) {
+    // The first time to find the code, the second time with the cursor in it.
+    await page.locator(".code-link", { hasText: words }).first().hover()
+    await page.locator(".cm-lens").click({ force: true })
+    await page.locator(".code-link", { hasText: words }).first().hover()
+    await page.locator(".cm-lens").waitFor()
+    await page.locator(".cm-focused .cm-activeLine").waitFor()
+    await page.waitForTimeout(300)
+    expect(await tooWeak(page, 10)).toEqual([])
+  }
+})
+
+it("the code is ink on a dark page and indigo on a light one, whoever chose the theme", async () => {
+  const { page } = await app.visit(step("values", "hello-world"))
+  await page.locator(".cm-content").first().waitFor()
+  const [indigo, ink] = ["rgb(31, 26, 79)", "rgb(9, 5, 44)"]
+  const looks: ReadonlyArray<readonly [system: "light" | "dark", chosen: "light" | "dark" | null, code: string]> = [
+    ["light", null, indigo],
+    ["dark", null, ink],
+    ["light", "dark", ink],
+    ["dark", "light", indigo],
+  ]
+  for (const [system, chosen, code] of looks) {
+    await page.emulateMedia({ colorScheme: system })
+    const drawn = await page.evaluate((chosen) => {
+      if (chosen === null) document.documentElement.removeAttribute("data-theme")
+      else document.documentElement.setAttribute("data-theme", chosen)
+      const editor = document.querySelector(".cm-editor")
+      return editor === null ? null : getComputedStyle(editor).backgroundColor
+    }, chosen)
+    expect({ system, chosen, code: drawn }).toEqual({ system, chosen, code })
+  }
 })
 
 it("the cursor, the frames of fields and the line under an error are seen on the code", async () => {

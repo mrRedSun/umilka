@@ -13,6 +13,8 @@ export interface Column<A> {
   readonly as?: "title" | "actions"
   /** Text of any length. The others stay on one line in a table. */
   readonly long?: boolean
+  /** In a card it goes under the name of its column and has the whole width. */
+  readonly wide?: boolean
 }
 
 export const Table = <A,>({
@@ -58,7 +60,12 @@ const Cell = <A,>({ column, item }: { readonly column: Column<A>; readonly item:
   return (
     <td
       {...as("cell")}
-      className={cn(column.as && `${column.as}-cell`, column.long && "is-long", isEmpty && "is-empty")}
+      className={cn(
+        column.as && `${column.as}-cell`,
+        column.long && "is-long",
+        column.wide && "is-wide",
+        isEmpty && "is-empty",
+      )}
     >
       {column.as === undefined && !isEmpty && <span className="column-name">{column.name}</span>}
       {column.as === undefined ? <span className="wrap-anywhere">{content}</span> : content}

@@ -41,32 +41,38 @@ export const Help = ({
 
   // What was asked for may begin below the edge of its panel.
   const newest = useRef<HTMLDivElement>(null)
+  const last = given.at(-1)
   const seen = useRef(given.length)
   useEffect(() => {
     if (seen.current === given.length) return
     seen.current = given.length
     newest.current?.scrollIntoView({ block: "nearest", behavior: behaviour() })
+    // The button that asked for it is gone when there is no more to ask for, and the focus with it.
+    if (document.activeElement === document.body) newest.current?.focus({ preventScroll: true })
   }, [given.length])
 
   const moreHints = hints.length < view.hintCount
   const hintWords = `${hints.length === 0 ? "Show a hint" : "Show the next hint"} (${hints.length + 1} of ${view.hintCount})`
   const showHint = () => void reveal({ _tag: "RevealHint", index: hints.length })
+  const canTake = solution?._tag === "Solution" && !sameFiles(files, solution.files)
   usePageActions([
     ...(moreHints ? [{ title: hintWords, run: showHint }] : []),
     ...(solution === undefined ? [{ title: "Show the solution", run: () => setAsking(true) }] : []),
+    ...(canTake ? [{ title: "Put the solution in the editor", run: () => takeSolution(solution.files) }] : []),
   ])
 
   return (
     <>
       <div aria-live="polite" className="space-y-4">
-        {hints.map(({ index, hint }) => (
+        {hints.map((hint) => (
           <div
-            key={index}
-            ref={solution === undefined && index === hints.length - 1 ? newest : undefined}
+            key={hint.index}
+            ref={hint === last ? newest : undefined}
+            tabIndex={-1}
             className="given settle mt-3 rounded-lg bg-muted px-5 py-4 [&_code]:bg-background!"
           >
-            <p className="font-bold">Hint {index + 1}</p>
-            <DocView doc={hint} />
+            <p className="font-bold">Hint {hint.index + 1}</p>
+            <DocView doc={hint.hint} />
           </div>
         ))}
       </div>
@@ -103,9 +109,9 @@ export const Help = ({
 
       {solution?._tag === "Solution" && (
         <Solution
-          section={newest}
+          section={solution === last ? newest : undefined}
           files={solution.files}
-          same={sameFiles(files, solution.files)}
+          same={!canTake}
           takeSolution={takeSolution}
         >
           {solution.notes === null ? null : <DocView doc={solution.notes} />}
@@ -122,7 +128,7 @@ const Solution = ({
   takeSolution,
   children,
 }: {
-  readonly section: Ref<HTMLDivElement>
+  readonly section: Ref<HTMLDivElement> | undefined
   readonly files: SourceFiles
   readonly same: boolean
   readonly takeSolution: (files: SourceFiles) => void
@@ -135,7 +141,7 @@ const Solution = ({
   }))
   if (first === undefined) return null
   return (
-    <div ref={section} className="given mt-6 space-y-4">
+    <div ref={section} tabIndex={-1} className="given mt-6 space-y-4 rounded-sm">
       <h3>Solution</h3>
       <CodeBlockView block={{ files: [first, ...rest] }} />
       {children}

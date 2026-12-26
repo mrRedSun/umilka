@@ -3,14 +3,18 @@
  * browser and stop after the last one, because Docker networks that come and go interrupt Chromium
  * (tools/dev-stack.ts). Each file still has an app, a port, a database and a browser of its own.
  */
+import { execFile } from "node:child_process"
 import { randomBytes } from "node:crypto"
 import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { promisify } from "node:util"
 import { CourseBundle } from "@workspace/domain"
 import { Schema } from "effect"
 import type { TestProject } from "vitest/node"
-import { build, type CompilerAddress, startSandbox } from "../../tools/dev-stack.ts"
+import { buildApp, buildCompiler, type CompilerAddress, type Sandbox, startSandbox } from "../../tools/dev-stack.ts"
 import { catalogDir, fullCatalogDir, sampleLessons } from "./app.ts"
+
+const inspect = promisify(execFile)
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -18,6 +22,22 @@ declare module "vitest" {
     /** Takes one job at a time. For one file alone. */
     readonly smallCompiler: CompilerAddress
   }
+}
+
+/** A finished image, such as the one that CI keeps. It is not built again. */
+const { TEST_COMPILER_IMAGE: image } = process.env
+
+/** Docker may still be loading it: CI does not wait for that before it starts these tests. */
+const isThere = async (image: string): Promise<void> => {
+  for (const end = Date.now() + 180_000; Date.now() < end; ) {
+    const found = await inspect("docker", ["image", "inspect", image]).then(
+      () => true,
+      () => false,
+    )
+    if (found) return
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  throw new Error(`Docker has no image ${image}`)
 }
 
 const Bundle = Schema.fromJsonString(CourseBundle)
@@ -40,18 +60,28 @@ const writeSamples = (from: string, to: string) => {
 }
 
 export default async ({ provide }: TestProject) => {
-  await build(fullCatalogDir)
-  writeSamples(fullCatalogDir, catalogDir)
   const project = `umilka-dev-test-${randomBytes(4).toString("hex")}`
-  // More slots than one app needs: a test that keeps a compile busy must not hold up another file.
-  const shared = await startSandbox(project, { slots: 4, queue: 16 })
-  const small = await startSandbox(`${project}-small`, { slots: 1 }).catch(async (cause: unknown) => {
-    await shared.stop()
-    throw cause
-  })
-  provide("compiler", { url: shared.url, token: shared.token })
-  provide("smallCompiler", { url: small.url, token: small.token })
-  return async () => {
-    await Promise.all([shared.stop(), small.stop()])
+  const sandboxes: Array<Sandbox> = []
+  const start = async (name: string, limits: { readonly slots: number; readonly queue?: number }) => {
+    const sandbox = await startSandbox(name, { ...limits, ...(image !== undefined && { image }) })
+    sandboxes.push(sandbox)
+    return { url: sandbox.url, token: sandbox.token }
   }
+  const stop = async () => {
+    await Promise.all(sandboxes.map((sandbox) => sandbox.stop()))
+  }
+  const startBoth = async () => {
+    await (image === undefined ? buildCompiler() : isThere(image))
+    // More slots than one app needs: a test that keeps a compile busy must not hold up another file.
+    provide("compiler", await start(project, { slots: 4, queue: 16 }))
+    provide("smallCompiler", await start(`${project}-small`, { slots: 1 }))
+  }
+  const ended = await Promise.allSettled([buildApp(fullCatalogDir), startBoth()])
+  const failed = ended.find((each) => each.status === "rejected")
+  if (failed !== undefined) {
+    await stop()
+    throw failed.reason
+  }
+  writeSamples(fullCatalogDir, catalogDir)
+  return stop
 }

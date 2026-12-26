@@ -9,14 +9,14 @@ import { needAccounts } from "../account/visitor.ts"
 import { generalWords } from "../account/words.ts"
 import { Form, KnownUsername, type Problems } from "../components/form.tsx"
 import { buttonVariants } from "../components/ui/button.tsx"
-import { pageTitle } from "../lib/page-title.ts"
+import { titled } from "../lib/page-title.ts"
 import { resetPassword } from "../server/account-functions.ts"
 import { call } from "../server/call.ts"
 import { ResetPassword } from "../server/contracts.ts"
 
 export const Route = createFileRoute("/reset")({
   loader: needAccounts,
-  head: () => ({ meta: [{ title: pageTitle("Choose a new password") }] }),
+  head: titled("Choose a new password"),
   component: () => (
     <WithLink purpose="reset" newLink="Ask whoever sent it for a new one.">
       {(link) => <Reset link={link} />}

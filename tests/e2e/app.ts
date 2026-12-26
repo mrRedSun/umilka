@@ -6,9 +6,12 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Browser, type BrowserContextOptions, chromium, type Page } from "playwright"
+import type { Browser, BrowserContextOptions, Page } from "playwright"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest"
 import { type App, startApp } from "../../tools/dev-stack.ts"
+import { engine, isAdvice, launch } from "../support/engine.ts"
+import { httpsInFront } from "./https.ts"
+import { startLate } from "./late-start.ts"
 
 /** In this checkout, so two of them can be tested at once. The whole course, as built. */
 export const fullCatalogDir = join(import.meta.dirname, "../../data/e2e-catalog-full")
@@ -31,6 +34,55 @@ export const freePort = () =>
     })
   })
 
+/**
+ * What the browser says about a page change that lost only its fade. The next page came before the last one
+ * had faded in, or the browser's own drawing got no processor for 4 s: the update itself waits for nothing
+ * (slow-page-change.test.ts).
+ */
+const lostFades = [
+  "Transition was skipped. New ViewTransition started",
+  "Transition was aborted because of timeout in DOM update. DOM update timed out",
+]
+
+/** What a line is compared with, as `expect.stringContaining` makes it. */
+interface Line {
+  readonly asymmetricMatch: (said: unknown) => boolean
+}
+
+/**
+ * What the console says of requests that failed, which each test that makes one fail expects. Chromium
+ * reports one answered with an error and one that never arrived, WebKit only the first, Firefox neither.
+ */
+export const failures = {
+  answered: (status: number, times = 1): Array<Line> =>
+    engine === "firefox" ? [] : Array(times).fill(expect.stringContaining(String(status))),
+  lost: (times = 1): Array<Line> =>
+    engine === "chromium" ? Array(times).fill(expect.stringContaining("ERR_FAILED")) : [],
+}
+
+/**
+ * Waits for the lines that a test expects, and takes them out. A line can come after the words on the page that
+ * say the same. Their order does not matter, but a line that is not expected fails the test here, and one that
+ * comes later fails it at its end.
+ */
+export const takeComplaints = async (complaints: Array<string>, expected: ReadonlyArray<Line>): Promise<void> => {
+  await expect.poll(() => complaints.length).toBeGreaterThanOrEqual(expected.length)
+  const unexpected = complaints.splice(0)
+  const missing = expected.filter((line) => {
+    const at = unexpected.findIndex((said) => line.asymmetricMatch(said))
+    if (at >= 0) unexpected.splice(at, 1)
+    return at < 0
+  })
+  expect({ unexpected, missing }).toEqual({ unexpected: [], missing: [] })
+}
+
+/** Firefox says of each module still on its way when its page is left that it failed to load. */
+export const forgetCutShort = (complaints: Array<string>) => {
+  if (engine !== "firefox") return
+  const others = complaints.filter((complaint) => !complaint.includes("Loading failed for the module"))
+  complaints.splice(0, complaints.length, ...others)
+}
+
 export interface Exchange {
   readonly url: string
   readonly status: number
@@ -48,13 +100,24 @@ export interface Visit {
 export interface VisitOptions extends BrowserContextOptions {
   /** What `navigator.platform` says. The headers follow `userAgent`. */
   readonly platform?: string
+  /** For a test that means to act before the page is alive: what to wait for instead. */
+  readonly waitUntil?: Waited
+  /** Done to the new page before it goes anywhere. */
+  readonly arrange?: (page: Page) => Promise<void>
 }
+
+type Waited = NonNullable<Parameters<Page["goto"]>[1]>["waitUntil"]
 
 export interface TestApp {
   readonly server: () => App
+  /** Where the app itself listens, over plain http: not where the browser goes, in WebKit. */
+  readonly port: () => number
   readonly logs: ReadonlyArray<string>
   readonly dataDir: string
-  /** A new browser profile: no storage, no cache. */
+  /**
+   * A new browser profile: no storage, no cache. The page is alive (`live`) when this resolves, and so is every new
+   * document that a `goto`, `reload`, `goBack` or `goForward` of a page in it loads.
+   */
   readonly visit: (path: string, options?: VisitOptions) => Promise<Visit>
 }
 
@@ -79,6 +142,8 @@ export const useApp = ({
   readonly scrollbars?: boolean
 } = {}): TestApp => {
   let server: App | undefined
+  let listening = 0
+  let front: Awaited<ReturnType<typeof httpsInFront>> | undefined
   let browser: Browser | undefined
   let visits: Array<Visit> = []
   let used = false
@@ -91,12 +156,15 @@ export const useApp = ({
 
   beforeAll(async () => {
     const port = await freePort()
+    listening = port
+    // WebKit takes no `Secure` cookie over http, so it gets the app over https (https.ts).
+    front = engine === "webkit" ? await httpsInFront(port) : undefined
     const [started, launched] = await Promise.all([
       startApp({
         ...{
           host: "127.0.0.1",
           port,
-          publicOrigin: `http://localhost:${port}`,
+          publicOrigin: front?.origin ?? `http://localhost:${port}`,
           dataDir,
           catalogDir: catalog,
           authMode,
@@ -105,7 +173,8 @@ export const useApp = ({
         compiler: inject(compiler),
         onLog: (line) => logs.push(line),
       }),
-      chromium.launch(scrollbars ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
+      // Only Chromium has to be told not to hide them.
+      launch(scrollbars && engine === "chromium" ? { ignoreDefaultArgs: ["--hide-scrollbars"] } : {}),
     ])
     server = started
     browser = launched
@@ -113,6 +182,7 @@ export const useApp = ({
   afterAll(async () => {
     await browser?.close()
     await server?.stop()
+    await front?.close()
     rmSync(dataDir, { recursive: true, force: true })
   })
   beforeEach(async () => {
@@ -128,11 +198,25 @@ export const useApp = ({
 
   return {
     server: running,
+    port: () => listening,
     logs,
     dataDir,
-    visit: async (path, { platform, ...options } = {}) => {
+    visit: async (path, { platform, waitUntil, arrange, ...options } = {}) => {
       if (browser === undefined) throw new Error("the browser is not running")
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...options })
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 900 },
+        // Nobody signed the certificate of https.ts.
+        ignoreHTTPSErrors: front !== undefined,
+        // Playwright's WebKit says that it is Safari on a Mac, while `navigator.platform`, which the editor
+        // goes by, is this machine's. The app would name Mac keys that the editor does not take.
+        ...(engine === "webkit" && {
+          userAgent: `Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/${browser.version()} Safari/605.1.15`,
+        }),
+        ...options,
+      })
+      await startLate(context)
+      // Without scripts no page comes alive.
+      if (options.javaScriptEnabled !== false) context.on("page", waitForLife)
       const page = await context.newPage()
       page.setDefaultTimeout(15_000)
       const complaints: Array<string> = []
@@ -149,11 +233,10 @@ export const useApp = ({
         })
       })
       page.on("console", (message) => {
-        if (["error", "warning"].includes(message.type())) complaints.push(message.text())
+        if (["error", "warning"].includes(message.type()) && !isAdvice(message.text())) complaints.push(message.text())
       })
       page.on("pageerror", ({ message }) => {
-        // How the browser says that the next page came before the last one had faded in. Nothing is lost.
-        if (message !== "Transition was skipped. New ViewTransition started") complaints.push(`uncaught: ${message}`)
+        if (!lostFades.includes(message)) complaints.push(`uncaught: ${message}`)
       })
       page.on("response", (response) => {
         const url = new URL(response.url())
@@ -163,7 +246,8 @@ export const useApp = ({
       })
       const visit = { page, complaints, traffic: () => Promise.all(exchanges) }
       visits.push(visit)
-      await page.goto(`${running().origin}${path}`)
+      await arrange?.(page)
+      await page.goto(`${running().origin}${path}`, waitUntil === undefined ? {} : { waitUntil })
       return visit
     },
   }
@@ -175,6 +259,51 @@ export const lessons = {
 } as const
 
 export const step = (lesson: keyof typeof lessons, id: string) => `${lessons[lesson]}?step=${id}`
+
+/**
+ * React has taken the server's page over, and clicks and keys are heard. The network is idle before that on a
+ * slow machine, in WebKit on any.
+ */
+export const live = async (page: Page): Promise<void> => {
+  await page.waitForFunction(() => {
+    // The app's own mark of a button that does not listen yet (components/ui/button.tsx).
+    if (document.querySelector(".arriving") !== null) return false
+    // A licence text or an answer of the server: nothing there comes alive.
+    if (document.querySelector('script[type="module"][src^="/assets/"]') === null) return true
+    // Not every page has a button below its header. React puts its own keys on each element it has taken over.
+    const content = document.querySelector("main")
+    return content !== null && Object.keys(content).some((key) => key.startsWith("__reactProps$"))
+  })
+}
+
+/**
+ * Every way to another page waits until the next one is alive, so that what a test does next is heard on a machine
+ * of any speed. A test that means to be early says with `waitUntil` what it waits for, and gets just that.
+ *
+ * Only a new document has to come alive. A change within the app, as back and forward often are, answers with
+ * `null`, and a look at the page after one would only move what the test does next.
+ */
+const waitForLife = (page: Page): void => {
+  const after = async <A>(went: Promise<A>, waitUntil: Waited): Promise<A> => {
+    const answer = await went
+    if (answer !== null && waitUntil === undefined) await live(page)
+    return answer
+  }
+  const goto = page.goto.bind(page)
+  const reload = page.reload.bind(page)
+  const goBack = page.goBack.bind(page)
+  const goForward = page.goForward.bind(page)
+  page.goto = (url, options) => after(goto(url, options), options?.waitUntil)
+  page.reload = (options) => after(reload(options), options?.waitUntil)
+  page.goBack = (options) => after(goBack(options), options?.waitUntil)
+  page.goForward = (options) => after(goForward(options), options?.waitUntil)
+}
+
+/**
+ * An exercise's editor is made anew once the learner's saved files are read, and only the new one starts
+ * in the code. What is measured before that is measured on an editor that is about to be gone.
+ */
+export const savedFilesAreIn = (page: Page) => page.locator("[data-start] .cm-content").first().waitFor()
 
 /** Goes to another step of the lesson with the bar at the bottom. */
 export const openStep = (page: Page, title: string): Promise<void> =>

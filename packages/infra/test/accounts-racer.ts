@@ -124,6 +124,8 @@ const waitForAll = ({ gate, racers }: Race) =>
 // Everything is open before the first race starts.
 await runtime.runPromise(Effect.void)
 parentPort?.postMessage("ready")
-parentPort?.on("message", async (race: Race) => {
+const enter = async (race: Race) => {
   parentPort?.postMessage(await runtime.runPromise(Effect.andThen(waitForAll(race), run(race.move))))
-})
+}
+// A failure ends this thread, and nobody listens for its "error", so the test run fails.
+parentPort?.on("message", (race: Race) => void enter(race))
