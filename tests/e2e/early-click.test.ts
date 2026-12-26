@@ -54,19 +54,21 @@ const holdReactAndClick = ({ path, names }: { readonly path: string; readonly na
     document.documentElement.setAttribute("data-content-was-alive", String(alive))
     // biome-ignore lint/nursery/noUnsafeTypeAssertion: the router puts itself there, and its type is the app's
     const router = (window as unknown as { __TSR_ROUTER__: Router }).__TSR_ROUTER__
-    // The browser may run the change later, which is what this remembers.
-    let transition: ViewTransition | null = null
+    // The browser may run a change later, which is what these remember.
+    const transitions: Array<ViewTransition> = []
     const animate = document.startViewTransition.bind(document)
     document.startViewTransition = (options) => {
-      transition = animate(options)
+      const transition = animate(options)
+      transitions.push(transition)
       return transition
     }
     // The router makes every page change in this, and the app may wait before it goes on.
     const change = router.startViewTransition
     router.startViewTransition = (update) => {
-      transition = null
+      const before = transitions.length
       const changed = change(update)
-      if (transition === null) queueMicrotask(letGo)
+      const transition = transitions[before]
+      if (transition === undefined) queueMicrotask(letGo)
       else void transition.updateCallbackDone.finally(letGo)
       return changed
     }
