@@ -1166,10 +1166,11 @@ and read the code under the mark of a thread from what is drawn. `pnpm check:siz
   following, before any body is parsed and on every answer, Start's own errors included. Requests
   for another host name than `PUBLIC_ORIGIN`'s get 421, which stops DNS rebinding. A body Start
   cannot read gets a bare 400.
-- `apps/web/server/http.ts` is the socket: the build's files from memory with Brotli, `/healthz`
-  (200 when the database answers, 503 while stopping), a 1 MiB body limit, bounded timeouts, and a
-  stop that lets requests finish for 5 s and then aborts them, which interrupts their compiles. It
-  does not compress pages; the reverse proxy may.
+- `apps/web/server/http.ts` is the socket: the build's files from memory, which the build has
+  compressed with Brotli (`apps/web/scripts/compress.ts`), `/healthz` (200 when the database answers,
+  503 while stopping), a 1 MiB body limit, bounded timeouts, and a stop that lets requests finish for
+  5 s and then aborts them, which interrupts their compiles. It compresses nothing itself; the
+  reverse proxy may compress pages.
 - CSP on pages: `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'nonce-…';
   img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none';
   frame-ancestors 'none'; form-action 'self'`. The way to the identity provider is a navigation by
