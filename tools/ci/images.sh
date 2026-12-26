@@ -4,9 +4,18 @@
 #
 # There are two ways. With the stages of .kept/compiler, what needs no finished image runs beside the build: the
 # scanner fetches its newest database, and small images made up for the rehearsal are pushed. Without them, which is
-# how a release and the weekly run build, everything is built anew, and one step follows the other: the layers of the
+# how the weekly run builds, everything is built anew, and one step follows the other: the layers of the
 # whole build and the scanner's database, 4 GB, may not both have room. So the builder goes before the scan.
+#
+# With RELEASE_BUILD_ONLY=true it builds everything anew and stops there: release.yml does the rest with the files.
 set -euo pipefail
+
+if [[ "${RELEASE_BUILD_ONLY:-false}" == true ]]; then
+  docker buildx create --name release --driver docker-container --driver-opt "image=${BUILDKIT:?}"
+  docker buildx bake --builder release --progress plain release
+  ls -l images
+  exit 0
+fi
 
 mkdir -p .kept
 is_kept=false

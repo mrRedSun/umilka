@@ -920,6 +920,11 @@ The app has the look of prototype C2 (issue #10), with more accent on the code.
   such a page asks again instead and stays as the server sent it (`lib/leaving.ts`). It learns that it is being
   left from `beforeunload`, or from the Navigation API in Safari on a phone, which has no such event. What that
   leaves open: there, a page left through the address bar, and any way out before 26.2.
+- **A page that is left while it starts** must not touch the next one. Safari still runs some of its callbacks, and
+  `window` in them is the next page's, so Start would remove what the next page has not read yet
+  (`$_TSR`), and that page would stay blank. The browser's entry (`client.tsx`) therefore ends a start only in its own
+  window. A page that cannot start at all stays as the server sent it, with links that work, and the reason is
+  in the browser's console. `tests/e2e/lesson-left-while-starting.test.ts` holds both.
 
 ### The lesson
 
@@ -1558,7 +1563,9 @@ jobs at once for this account, so a full run has 20 jobs side by side, of about 
 | `images` | both images as a release builds them, the scan, and the push to a registry of its own | 1 |
 | `result` | the one answer for the run: red when a job or a part failed, was cancelled, never started, or was skipped without the rule having said so | 1, after all others |
 
-`tools/ci.ts` leaves a job out only when it is certain; a release and the weekly run have all of them. A draft
+`tools/ci.ts` leaves a job out only when it is certain; the weekly run has all of them. A release builds its images
+and leaves out the rest when one full run passed it all with the same files
+([RELEASES.md](RELEASES.md#what-a-release-takes-over)). A draft
 runs `check` alone. `tools/ci.test.ts` holds the workflow to all of this.
 
 **Parts.** `tests/support/parts.ts` says how long each file of `e2e`, `browser`, `deploy` and `sandbox` takes.
@@ -1577,7 +1584,8 @@ the browsers with their system packages (`tools/ci/browser.sh`), and the two sta
 (`tools/kept-compiler.ts`). The name of each is made of all that it depends on, so an old one is never taken
 for a new one, and a job that finds none makes its own. The files that the stages are made from are read from
 the Dockerfile, not listed a second time. The scanner's database is not kept: `images` fetches the newest on
-every run, while it builds. A release and the weekly run build the images from nothing.
+every run, while it builds. A release and the weekly run build the images from nothing. The suites on a release's
+finished images take the browser and the compiler's stages from the cache of `main`; no stage from there is published.
 
 **Who may write to the cache.** What a pull request writes, from a fork or not, GitHub shows to that pull
 request alone. `main` and a release read only what a run of `main` wrote, which is what
