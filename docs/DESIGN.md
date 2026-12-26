@@ -1152,7 +1152,7 @@ editor against what is painted behind it: selection, matches, current line, erro
 included. `tests/e2e/home.test.ts`, `home-courses.test.ts`, `home-many-courses.test.ts` and `course.test.ts` do it for every
 state a learner can find these pages in, at five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it for the page
 of all courses with one, three and thirty of them, and joins, goes on and filters by keyboard. `enrolment.test.ts`
-joins and leaves by keyboard. `accounts-pages.test.ts`,
+joins and leaves by keyboard. `accounts-pages.test.ts`, `accounts-forms.test.ts`,
 `settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
 and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
 parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
