@@ -237,7 +237,8 @@ describe("an answered quiz", () => {
     }
     await page.getByRole("button", { name: "Go to step 1" }).waitFor()
     await page.context().route("**/assets/*.js", (route) => route.fulfill({ contentType: "text/javascript", body: "" }))
-    await page.reload()
+    // The server's page is what is read here: with no script it never comes alive.
+    await page.reload({ waitUntil: "load" })
     expect(await position.innerText()).toBe("Question 1 of 3")
     expect(await answer("let temperature: f64 = 20.0;").isChecked()).toBe(true)
     expect(await said()).toMatch(/^Right\.\s+20 is an integer literal/)
