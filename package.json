@@ -7,7 +7,7 @@
     "node": ">=24.19.0 <25"
   },
   "scripts": {
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm check:content && pnpm check:licences && pnpm audit && pnpm build && pnpm check:size",
+    "check": "pnpm lint && pnpm check:changelog && pnpm typecheck && pnpm test && pnpm check:content && pnpm check:licences && pnpm audit && pnpm build && pnpm check:size",
     "dev:stack": "node tools/dev-stack.ts",
     "accounts": "node tools/accounts.ts",
     "feedback": "node tools/feedback.ts",
@@ -28,6 +28,7 @@
     "jail:cost": "node tests/support/jail-cost.ts",
     "timings": "node tests/support/timings.ts",
     "check:content": "pnpm content validate --deny-warnings && pnpm content check-lock && pnpm content notice --check",
+    "check:changelog": "node apps/web/scripts/changelog-file.ts",
     "check:licences": "node tools/licences.ts",
     "check:size": "node tools/measure-lesson.ts --check",
     "build": "pnpm --filter @workspace/web build",
