@@ -66,7 +66,7 @@ Adding a step kind and adding a technology are covered in their own sections bel
 | `packages/runner` | runtime | The runtime port (`ExecutionRuntime`, `ServerGateway`, `TechnologyClient`), the `WasiExecutor` with a browser (Web Worker) and a Node (worker_threads) implementation, and the compile-on-server strategy. |
 | `packages/tech-rust` | technology | The Rust `Technology` value (fences, check files, build planning, grading), its browser facet (`./client`: CodeMirror mode, runtime) and its grammar for the server (`./parser`). |
 | `packages/content` | build time | The content compiler, lock rules, NOTICE generation, the content CLI. |
-| `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the editor and its lazy Vim chunk, the credits page, the composition root (`src/server/runtime.ts`). |
+| `apps/web` | transport and UI | TanStack Start: routes, server functions and the Effect bridge, step renderers, the editor and its lazy Vim chunk, the credits page, "What's new" and the reader of its text, the composition root (`src/server/runtime.ts`). |
 | `apps/compiler` | sandbox service | The compile service that runs in the VM: HttpApi server, jail, toolchain profiles. |
 
 Dependencies point one way:
@@ -1090,9 +1090,14 @@ answer.
 - **Sign-in, invites, setup and resets** share `account/entrance.tsx`: the form on the left, and what umilka is on
   the right. On a phone the form comes first. Signing in begins in the first field, unless there is a problem to
   read first.
-- **Settings and credits** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
+- **Settings, credits and "What's new"** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
   the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
   stays as wide as what one types into it, and the page is as wide as the window.
+- **What's new** (`/changes`, public) has every version with its day and what a learner could notice in it. The one
+  that runs says so, and the footer names it and leads there. Nothing else ever speaks of a new version: no popup, no
+  mark, no count. The text is [CHANGELOG.md](../CHANGELOG.md), whose rules are in
+  [RELEASES.md](RELEASES.md#say-what-is-new). The build reads it into the server's half (`vite.config.ts`), so no
+  script holds it, and only this page's own answer does. What is in no release yet is shown in development alone.
 - **Who has joined what** is on three admin pages: a column of the users with a page for each of them
   (`/admin/users/<id>`), and `/admin/courses` ("Course progress") with a page for the learners of each
   course. `Administration` reads for them through the port `LearnerReports`, whose every method is one
@@ -1191,7 +1196,7 @@ and read the code under the mark of a thread from what is drawn. `pnpm check:siz
 - CSRF: every non-GET needs `Sec-Fetch-Site: same-origin` (or, when absent, `Origin` equal to
   `PUBLIC_ORIGIN`) and the custom header from `packages/brand`. The client adds the header to
   every server-function call.
-- Public without sign-in: the page of all courses, the course page, the credits page, `/licenses/*.txt`, and the ways in:
+- Public without sign-in: the page of all courses, the course page, the credits page, "What's new" (`/changes`), `/licenses/*.txt`, and the ways in:
   signing in, signing out, the setup, invite and reset pages, and `/api/oidc/callback`, where the
   identity provider sends a visitor back to. Everything else needs a session (or
   the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read as a
@@ -1420,7 +1425,7 @@ with its name. Production refuses insecure combinations instead of warning.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `APP_ENV` | `production` | `production` or `development` |
-| `APP_VERSION` | `unreleased` | the version of umilka, which is stored with feedback. The image of a release has it set |
+| `APP_VERSION` | `unreleased` | the version of umilka, which is stored with feedback and stands in the footer. The image of a release has it set. Without it the footer says "development" |
 | `HOST`, `PORT` | `127.0.0.1`, 3000 | the address to listen on |
 | `AUTH_MODE` | `accounts` | `accounts` or `dev-learner`; `dev-learner` is refused in production. `accounts` needs an `https://` origin or localhost, because browsers keep its cookie nowhere else |
 | `PUBLIC_ORIGIN` | required | the address in the browser; requests for another host are refused; `https://` in production |
