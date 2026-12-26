@@ -3,10 +3,14 @@
  * browser and stop after the last one, because Docker networks that come and go interrupt Chromium
  * (tools/dev-stack.ts). Each file still has an app, a port, a database and a browser of its own.
  */
+import { execFile } from "node:child_process"
 import { randomBytes } from "node:crypto"
+import { promisify } from "node:util"
 import type { TestProject } from "vitest/node"
 import { buildApp, buildCompiler, type CompilerAddress, type Sandbox, startSandbox } from "../../tools/dev-stack.ts"
 import { catalogDir } from "./app.ts"
+
+const inspect = promisify(execFile)
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -18,6 +22,19 @@ declare module "vitest" {
 
 /** A finished image, such as the one that CI keeps. It is not built again. */
 const { TEST_COMPILER_IMAGE: image } = process.env
+
+/** Docker may still be loading it: CI does not wait for that before it starts these tests. */
+const isThere = async (image: string): Promise<void> => {
+  for (const end = Date.now() + 180_000; Date.now() < end; ) {
+    const found = await inspect("docker", ["image", "inspect", image]).then(
+      () => true,
+      () => false,
+    )
+    if (found) return
+    await new Promise((resolve) => setTimeout(resolve, 200))
+  }
+  throw new Error(`Docker has no image ${image}`)
+}
 
 export default async ({ provide }: TestProject) => {
   const project = `umilka-dev-test-${randomBytes(4).toString("hex")}`
@@ -31,7 +48,7 @@ export default async ({ provide }: TestProject) => {
     await Promise.all(sandboxes.map((sandbox) => sandbox.stop()))
   }
   const startBoth = async () => {
-    if (image === undefined) await buildCompiler()
+    await (image === undefined ? buildCompiler() : isThere(image))
     // More slots than one app needs: a test that keeps a compile busy must not hold up another file.
     provide("compiler", await start(project, { slots: 4, queue: 16 }))
     provide("smallCompiler", await start(`${project}-small`, { slots: 1 }))

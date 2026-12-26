@@ -10,7 +10,8 @@ inputs:
   compiler:
     description: >-
       The two stages that tools/kept-compiler.ts names: `fetch` puts them into .kept/compiler, if they are in the
-      cache, and `load` gives them to Docker, and builds them if they are not.
+      cache. `load` gives them to Docker too, and builds them if they are not. `loading` is the same for tests that
+      wait for the image themselves: Docker may still be at it, and .kept/load.txt has what it said.
     default: ""
 
 runs:
@@ -36,13 +37,13 @@ runs:
         COMPILER: ${{ inputs.compiler }}
         COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
     # Only the job `compiler` writes it. Docker takes up to 20 seconds to load it, so that goes on beside the steps
-    # below, and the last one waits for it.
+    # below.
     - if: inputs.compiler != ''
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: .kept/compiler
         key: ${{ steps.names.outputs.compiler }}
-    - if: inputs.compiler == 'load'
+    - if: inputs.compiler == 'load' || inputs.compiler == 'loading'
       shell: bash
       run: |
         { node tools/kept-compiler.ts load .kept/compiler && echo loaded || echo failed; } > .kept/load.txt 2>&1 &

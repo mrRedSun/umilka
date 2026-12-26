@@ -241,8 +241,10 @@ jobs:
       - uses: ./.github/actions/prepare
         with:
           browser: ${{ matrix.engine }}
-          compiler: load
+          compiler: loading
       - run: pnpm check:e2e --shard=${{ matrix.part }} --maxWorkers=4 ${{ matrix.files }}
+      - if: failure()
+        run: cat .kept/load.txt
 
   # The app's image as deploy/app/compose.yaml starts it, behind TLS and with an nsjail compiler: a
   # lesson, backup and restore, an upgrade and the way back. Nothing is published.
