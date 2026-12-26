@@ -19,9 +19,15 @@ export interface Visitor {
   readonly signOn: string | null
   /** The one the page names keys for. */
   readonly keyboard: Keyboard
+  /** Of umilka. "development" when no release runs. */
+  readonly version: string
 }
 
-const nobody: Visitor = { learner: null, courses: [], accounts: false, passwords: false, signOn: null, keyboard: "pc" }
+const nobody: Visitor = {
+  ...{ learner: null, courses: [], accounts: false, passwords: false, signOn: null, keyboard: "pc" },
+  // Not known, so the footer does not say it.
+  version: "",
+}
 const root = getRouteApi("__root__")
 
 export const useVisitor = (): Visitor => {

@@ -8,6 +8,7 @@
  * wrong jail or without a profile a registered technology needs.
  */
 
+import { changelog } from "virtual:changelog"
 import {
   Accounts,
   AccountsLive,
@@ -54,9 +55,11 @@ import {
 import { Effect, Layer, Logger, ManagedRuntime, Option, Redacted } from "effect"
 import { technologies } from "../technologies.ts"
 import { CodePicturesLive } from "./code-pictures.ts"
+import { Release, releaseOf } from "./release.ts"
 import { signOnCallback } from "./sign-on-path.ts"
 
 export { SiteFiles } from "@workspace/infra"
+export { Release } from "./release.ts"
 
 /** Every port, built from the validated settings. */
 const Ports = Layer.unwrap(
@@ -119,12 +122,18 @@ const FeedbackBySettings = Layer.unwrap(Settings.use((settings) => Effect.succee
 
 const SiteFilesBySettings = Layer.unwrap(Settings.use((settings) => Effect.succeed(SiteFilesFromDisk(settings))))
 
+const ReleaseBySettings = Layer.effect(
+  Release,
+  Settings.use((settings) => Effect.succeed(releaseOf(changelog, settings))),
+)
+
 const AppLive = Layer.mergeAll(
   LearningLive,
   FeedbackBySettings,
   ExecutionBySettings,
   AuthByMode,
   SiteFilesBySettings,
+  ReleaseBySettings,
 ).pipe(
   Layer.provideMerge(Ports),
   Layer.provideMerge(SettingsLive),
@@ -133,7 +142,7 @@ const AppLive = Layer.mergeAll(
 )
 
 /** What server functions and routes may use. The runtime holds the ports too, for `health` alone. */
-export type AppServices = Learning | Feedback | Execution | Auth | SiteFiles
+export type AppServices = Learning | Feedback | Execution | Auth | SiteFiles | Release
 
 const full = ManagedRuntime.make(AppLive)
 

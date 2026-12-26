@@ -130,6 +130,7 @@ export const groupsOf = ({
                     page("Audit log", ShieldCheck, () => navigate({ to: "/admin/audit", search: {} }), "Admin"),
                   ]),
             ]),
+        page("What's new", FileText, () => navigate({ to: "/changes" })),
         page("Credits and licences", FileText, () => navigate({ to: "/credits" })),
       ],
     },
