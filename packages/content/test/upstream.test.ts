@@ -102,6 +102,12 @@ const against = (server: (url: string, asked: number) => Fetched, root = reposit
       Effect.provide(Layer.succeed(UpstreamFetch, UpstreamFetch.of({ get }))),
       Effect.forkChild,
     )
+    // Reading the course is real work, and the test clock runs only the waits that already stand.
+    // A larger course takes longer to read, so the clock moves once the first page is asked for.
+    const readFor = Date.now() + 30_000
+    while (requests.length === 0 && Date.now() < readFor) {
+      yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)))
+    }
     yield* TestClock.adjust("10 minutes")
     const code = yield* Fiber.join(run)
     return { code, stderr: errors.join("\n"), requests, ms: ended }
