@@ -29,8 +29,8 @@ You choose the version, three numbers:
 Before 1.0.0 the second number takes the place of the first. The tag decides the version.
 `package.json` stays at 0.0.0, and `CHANGELOG.md` has to name the same version as the tag.
 
-About 7 minutes later, or 9 when the checks have to run again, there is a draft under Releases on GitHub. Read it, add what a person has to know, and
-publish it. The draft holds
+About 7 minutes later, or 9 when the checks have to run again, there is a draft under Releases on GitHub.
+Read it, add what a person has to know, and publish it. The draft holds
 
 - what is new: the lines of the version in `CHANGELOG.md`, as they are in the released commit;
 - the two lines for the compose files, with version and digest;
