@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vite
 import { type App, startApp } from "../../tools/dev-stack.ts"
 import { engine, isAdvice, launch } from "../support/engine.ts"
 import { httpsInFront } from "./https.ts"
+import { startLate } from "./late-start.ts"
 
 /** In this checkout, so two of them can be tested at once. */
 export const catalogDir = join(import.meta.dirname, "../../data/e2e-catalog")
@@ -197,6 +198,7 @@ export const useApp = ({
         }),
         ...options,
       })
+      await startLate(context)
       const page = await context.newPage()
       page.setDefaultTimeout(15_000)
       const complaints: Array<string> = []
