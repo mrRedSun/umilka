@@ -2,7 +2,7 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { carry, cookieOf, heading, seed, withDatabase } from "./accounts.ts"
-import { failures, fromAccountMenu, lessons, live, step, takeComplaints, useApp } from "./app.ts"
+import { failures, fromAccountMenu, lessons, step, takeComplaints, useApp } from "./app.ts"
 import { serverFunctions } from "./raw.ts"
 
 const app = useApp({ authMode: "accounts" })
@@ -44,8 +44,6 @@ describe("with the keyboard alone", () => {
     const { page } = await signedIn(from.path)
     const back = async () => {
       await page.goto(`${app.server().origin}${from.path}`)
-      // A key pressed before the page is live opens no menu.
-      await page.waitForLoadState("networkidle")
     }
     const choose = async (item: string) => {
       await tabTo(page, "Account")
@@ -234,7 +232,6 @@ describe("changing the page", () => {
     "fades once, and never keeps the focus waiting (%s)",
     async (reducedMotion) => {
       const { page } = await signedIn("/", "user", { reducedMotion })
-      await live(page)
       await watchTransitions(page)
       await header(page).getByRole("link", { name: "Courses" }).click()
       // The link has the same words.
@@ -250,7 +247,6 @@ describe("changing the page", () => {
 
   it("does not happen between the steps of a lesson", async () => {
     const { page } = await signedIn(lessons.arithmetic, "user")
-    await live(page)
     await watchTransitions(page)
     await page.getByRole("link", { name: /^Step 2:/ }).click()
     await heading(page, "Too small a type")

@@ -1535,6 +1535,17 @@ Tried on 2026-12-25 and left off. None of these findings was a mistake:
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
+### A slow machine
+
+No end-to-end test may depend on how soon a page comes alive: a slow machine makes the suite slower and nothing
+else. So `visit`, and each `goto`, `reload`, `goBack` and `goForward` that loads a new document, waits until the
+page is alive (`live` in `tests/e2e/app.ts`), and so does `heading`, after a link or a form that loads one. A test
+that means to act before says what it waits for, with `waitUntil`.
+
+To try it, `TEST_LATE_START=1500 pnpm check:e2e` starts React 1.5 s late in every page
+(`tests/e2e/late-start.ts`). A test that passes only without it acts before the page listens, or takes what the
+server sent for the live page.
+
 ### The pipeline
 
 `.github/workflows/ci.yml` runs all of this for a pull request, and is laid out to answer fast. GitHub runs 20

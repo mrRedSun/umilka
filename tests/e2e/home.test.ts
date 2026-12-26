@@ -2,7 +2,7 @@
 import { rmSync } from "node:fs"
 import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
-import { catalogDir, exercise, live, step, useApp } from "./app.ts"
+import { catalogDir, exercise, step, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
 import { finishSteps, makeCatalog, shortCourse, stepsOf } from "./courses.ts"
 import { card } from "./home.ts"
@@ -150,8 +150,6 @@ describe("one course", () => {
 
   it("asks the server once for all of it", async () => {
     const visit = await app.visit("/credits")
-    // Until then a link loads a new document, and no server function is asked.
-    await live(visit.page)
     const asked: Array<string> = []
     visit.page.on("request", (request) => {
       if (request.url().includes("/_serverFn/")) asked.push(request.url())

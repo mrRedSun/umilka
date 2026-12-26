@@ -249,8 +249,8 @@ describe("a draft", () => {
     await page.route("**/_serverFn/**", (route) => route.abort())
     await write("// two\n")
     page.on("dialog", (dialog) => void dialog.accept())
-    const complaints = page.reload()
-    await complaints
+    // The server is back before the new page is alive, so none of what that asks for fails.
+    await page.reload({ waitUntil: "commit" })
     await page.unroute("**/_serverFn/**")
     await expect.poll(() => editor.innerText()).toContain("// two")
     await page.getByText("Saved", { exact: true }).waitFor()

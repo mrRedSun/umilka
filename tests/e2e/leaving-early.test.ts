@@ -21,7 +21,6 @@ const open = async (isPhone: boolean) => {
   }, isPhone)
   // The page that is open now has not run it.
   await visit.page.reload()
-  await live(visit.page)
   return visit
 }
 

@@ -50,7 +50,8 @@ it("a page that cannot start stays as the server sent it", async () => {
     // What the server sends for the start is gone before it is read.
     Object.defineProperty(window, "$_TSR", { get: () => undefined, set: () => {} })
   })
-  await page.goto(app.server().origin + lesson)
+  // It never comes alive.
+  await page.goto(app.server().origin + lesson, { waitUntil: "load" })
   await expect.poll(() => complaints.some((said) => said.includes("undefined"))).toBe(true)
   await page.waitForLoadState("networkidle")
   expect(await page.getByRole("heading", { level: 1 }).innerText()).toBe("Hello, World")
