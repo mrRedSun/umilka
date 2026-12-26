@@ -3,21 +3,18 @@
  * that is part of every compiled program, the software in the browser bundle, and everything in the
  * two images of this release.
  */
+
 import { createFileRoute } from "@tanstack/react-router"
+import { loadAnswer } from "../account/visitor.ts"
 import { SourceNotice } from "../components/attribution.tsx"
 import { PartList } from "../components/part-list.tsx"
 import { type PageSection, SectionedPage } from "../components/sectioned-page.tsx"
 import { pageTitle } from "../lib/page-title.ts"
-import { call } from "../server/call.ts"
 import { GetCredits, type PartCredit } from "../server/contracts.ts"
 import { getCredits } from "../server/functions.ts"
 
 export const Route = createFileRoute("/credits")({
-  loader: async ({ abortController: { signal } }) => {
-    const result = await call(getCredits, GetCredits, {}, { signal })
-    if (result.ok) return result.value
-    throw new Error("the credits could not be loaded")
-  },
+  loader: loadAnswer(getCredits, GetCredits),
   head: () => ({ meta: [{ title: pageTitle("Credits and licences") }] }),
   component: Credits,
 })
