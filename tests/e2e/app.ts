@@ -93,7 +93,11 @@ export interface Visit {
 export interface VisitOptions extends BrowserContextOptions {
   /** What `navigator.platform` says. The headers follow `userAgent`. */
   readonly platform?: string
+  /** For a test that means to act before the page is alive: what to wait for instead. */
+  readonly waitUntil?: Waited
 }
+
+type Waited = NonNullable<Parameters<Page["goto"]>[1]>["waitUntil"]
 
 export interface TestApp {
   readonly server: () => App
@@ -101,7 +105,10 @@ export interface TestApp {
   readonly port: () => number
   readonly logs: ReadonlyArray<string>
   readonly dataDir: string
-  /** A new browser profile: no storage, no cache. */
+  /**
+   * A new browser profile: no storage, no cache. The page is alive (`live`) when this resolves, and after every
+   * `goto`, `reload`, `goBack` and `goForward` of a page in it.
+   */
   readonly visit: (path: string, options?: VisitOptions) => Promise<Visit>
 }
 
@@ -185,7 +192,7 @@ export const useApp = ({
     port: () => listening,
     logs,
     dataDir,
-    visit: async (path, { platform, ...options } = {}) => {
+    visit: async (path, { platform, waitUntil, ...options } = {}) => {
       if (browser === undefined) throw new Error("the browser is not running")
       const context = await browser.newContext({
         viewport: { width: 1440, height: 900 },
@@ -199,6 +206,8 @@ export const useApp = ({
         ...options,
       })
       await startLate(context)
+      // Without scripts no page comes alive.
+      if (options.javaScriptEnabled !== false) context.on("page", waitForLife)
       const page = await context.newPage()
       page.setDefaultTimeout(15_000)
       const complaints: Array<string> = []
@@ -228,7 +237,7 @@ export const useApp = ({
       })
       const visit = { page, complaints, traffic: () => Promise.all(exchanges) }
       visits.push(visit)
-      await page.goto(`${running().origin}${path}`)
+      await page.goto(`${running().origin}${path}`, waitUntil === undefined ? {} : { waitUntil })
       return visit
     },
   }
@@ -241,8 +250,41 @@ export const lessons = {
 
 export const step = (lesson: keyof typeof lessons, id: string) => `${lessons[lesson]}?step=${id}`
 
-/** React has taken the server's page over, and keys are heard. WebKit calls the network idle before that. */
-export const live = (page: Page) => expect.poll(() => page.locator(".arriving").count()).toBe(0)
+/**
+ * React has taken the server's page over, and clicks and keys are heard. The network is idle before that on a
+ * slow machine, in WebKit on any.
+ */
+export const live = async (page: Page): Promise<void> => {
+  await page.waitForFunction(() => {
+    // The app's own mark of a button that does not listen yet (components/ui/button.tsx).
+    if (document.querySelector(".arriving") !== null) return false
+    // A licence text or an answer of the server: nothing there comes alive.
+    if (document.querySelector('script[src^="/assets/index-"]') === null) return true
+    // Not every page has a button below its header. React puts its own keys on each element it has taken over.
+    const content = document.querySelector("main")
+    return content !== null && Object.keys(content).some((key) => key.startsWith("__reactProps$"))
+  })
+}
+
+/**
+ * Every way to another page waits until the next one is alive, so that what a test does next is heard on a machine
+ * of any speed. A test that means to be early says with `waitUntil` what it waits for, and gets just that.
+ */
+const waitForLife = (page: Page): void => {
+  const after = async <A>(went: Promise<A>, waitUntil: Waited): Promise<A> => {
+    const answer = await went
+    if (waitUntil === undefined) await live(page)
+    return answer
+  }
+  const goto = page.goto.bind(page)
+  const reload = page.reload.bind(page)
+  const goBack = page.goBack.bind(page)
+  const goForward = page.goForward.bind(page)
+  page.goto = (url, options) => after(goto(url, options), options?.waitUntil)
+  page.reload = (options) => after(reload(options), options?.waitUntil)
+  page.goBack = (options) => after(goBack(options), options?.waitUntil)
+  page.goForward = (options) => after(goForward(options), options?.waitUntil)
+}
 
 /**
  * An exercise's editor is made anew once the learner's saved files are read, and only the new one starts
