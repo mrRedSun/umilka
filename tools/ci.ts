@@ -1,5 +1,5 @@
 /**
- * Which jobs of .github/workflows/ci.yml have to run. The job `check` asks this first, and every other job
+ * Which jobs of .github/workflows/ci.yml have to run. The job `plan` asks this first, and every other job
  * runs unless the answer for it is the word `skip`: no answer, for whatever reason, is a job that runs.
  *
  *   node tools/ci.ts           in CI: writes `<job>=run` or `<job>=skip` to GITHUB_OUTPUT
@@ -9,28 +9,36 @@
 import { appendFileSync } from "node:fs"
 import { main, run } from "./release/tools.ts"
 
-export const jobs = ["check", "sandbox", "nsjail", "browser", "e2e", "deploy", "images"] as const
+export const jobs = ["check", "sandbox", "browser", "e2e", "deploy", "images"] as const
 export type Job = (typeof jobs)[number]
 
+/** The job that asks this file which of the others run. It has no test of its own, and nothing leaves it out. */
+export const planner = "plan"
+/** Builds the compiler's image for the jobs that test with it, when GitHub's cache does not have it yet. */
+export const builder = "compiler"
+const usesCompiler: ReadonlyArray<Job> = ["sandbox", "e2e", "deploy", "images"]
+export const needsBuilder = (wanted: ReadonlyArray<Job>, isKept: boolean): boolean =>
+  !isKept && wanted.some((job) => usesCompiler.includes(job))
+
 /**
- * What tests a file besides `check`, which always runs. The first line that fits counts, and a file that
+ * What tests a file besides `check`, which every pull request runs. The first line that fits counts, and a file that
  * fits none starts everything: the lock file, the workflows, packages/, tests/support, deploy/ and whatever
  * is new. So a line belongs here only when it is certain what reads the files.
  */
 const rules: ReadonlyArray<readonly [files: RegExp, jobs: ReadonlyArray<Job>]> = [
   [/^docs\/|^\.agents\/|^\.claude\/|^[^/]+\.md$/, []],
-  // `sandbox` compiles and runs all author code, with the compiler and the limits that nsjail has too. `deploy`
-  // walks through the lessons and counts their steps. `pnpm content notice` rewrites NOTICE after a change.
+  // `sandbox` compiles and runs all author code. `deploy` walks through the lessons and counts their steps.
+  // `pnpm content notice` rewrites NOTICE after a change.
   [/^courses\/|^NOTICE$/, ["sandbox", "e2e", "deploy"]],
   // Dependencies, and the base image that both images share.
   [/^apps\/web\/(package\.json|Dockerfile)$|^apps\/compiler\/package\.json$/, jobs],
   // `deploy` builds the app's image too, with the check that every file in it has its licence.
   [/^apps\/web\//, ["browser", "e2e", "deploy"]],
   // The browser suite runs a program that is in the repository, and compiles nothing.
-  [/^apps\/compiler\//, ["sandbox", "nsjail", "e2e", "deploy", "images"]],
+  [/^apps\/compiler\//, ["sandbox", "e2e", "deploy", "images"]],
   [/^tests\/browser\//, ["browser"]],
   // The end-to-end tests type some of the sandbox suite's programs.
-  [/^tests\/sandbox\//, ["sandbox", "nsjail", "e2e"]],
+  [/^tests\/sandbox\//, ["sandbox", "e2e"]],
   // The deployment suite uses the helpers of the end-to-end tests.
   [/^tests\/e2e\//, ["e2e", "deploy"]],
   [/^tests\/deploy\//, ["deploy"]],
@@ -93,7 +101,7 @@ const passedBefore = ({ git, api }: Sources): ReadonlySet<Job> => {
       readonly jobs: ReadonlyArray<{ readonly name: string; readonly conclusion: string | null }>
     }
     for (const job of jobs) {
-      // A job with a matrix is there once for each entry: "nsjail (jail:cost)".
+      // A job with a matrix is there once for each entry: "e2e (firefox 1/2)".
       const parts = ended.filter(({ name }) => name === job || name.startsWith(`${job} (`))
       if (parts.length > 0 && parts.every(({ conclusion }) => conclusion === "success")) passed.add(job)
     }
@@ -141,13 +149,15 @@ const field = (value: unknown, name: string): unknown =>
 
 /**
  * Why a run of ci.yml does not pass, from the `needs` of its last job. A job passes when it succeeded, or
- * when it was skipped and `check` had said `skip`. An empty list says that the run passes.
+ * when it was skipped and `plan`, which has to have succeeded itself, had said `skip`. An empty list says that
+ * the run passes.
  */
 export const failures = (needs: unknown): ReadonlyArray<string> =>
-  jobs.flatMap((job) => {
+  [planner, builder, ...jobs].flatMap((job) => {
     const ended = field(field(needs, job), "result")
     if (ended === "success") return []
-    const leftOut = job !== "check" && field(field(field(needs, "check"), "outputs"), job) === "skip"
+    const said = field(needs, planner)
+    const leftOut = field(said, "result") === "success" && field(field(said, "outputs"), job) === "skip"
     if (ended === "skipped" && leftOut) return []
     return [`${job}: ${typeof ended === "string" ? ended : "no result"}`]
   })
@@ -163,6 +173,8 @@ if (import.meta.main) {
       return
     }
     const { GITHUB_EVENT_NAME: event, GITHUB_REF: ref, GITHUB_REPOSITORY, GITHUB_OUTPUT, DRAFT } = process.env
+    // What actions/cache says: anything but `true` is an image that has to be built.
+    const isKept = process.env.COMPILER_KEPT === "true"
     const git: Sources["git"] = (...args) => run("git", args)
     const api: Sources["api"] = (path) => JSON.parse(run("gh", ["api", `repos/${GITHUB_REPOSITORY}/${path}`]))
     if (files.length === 0 && GITHUB_OUTPUT === undefined) throw new Error("usage: node tools/ci.ts <file>...")
@@ -170,7 +182,10 @@ if (import.meta.main) {
       files.length > 0
         ? { jobs: jobsFor(files), why: "the files named" }
         : plan({ event, ref, draft: DRAFT === "true" }, { git, api })
-    const lines = jobs.map((job) => `${job}=${wanted.includes(job) ? "run" : "skip"}`)
+    const lines = [
+      `${builder}=${needsBuilder(wanted, isKept) ? "run" : "skip"}`,
+      ...jobs.map((job) => `${job}=${wanted.includes(job) ? "run" : "skip"}`),
+    ]
     process.stdout.write(`${why}\n${lines.join("\n")}\n`)
     if (files.length > 0 || GITHUB_OUTPUT === undefined) return
     appendFileSync(GITHUB_OUTPUT, `${lines.join("\n")}\ntree=${git("rev-parse", "HEAD^{tree}")}\n`)

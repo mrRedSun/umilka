@@ -2,6 +2,7 @@
  * The escape suite, part 2: sources that try to use up the machine. Each must end at the limit
  * meant for it, in bounded time, and leave a jail that still compiles.
  */
+import { readFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { compileSource, jail, type Sandbox, startSandbox } from "../support/sandbox.ts"
@@ -13,6 +14,8 @@ beforeAll(async () => {
 afterAll(() => sandbox?.stop())
 
 const bomb = (name: string) => readFile(new URL(`probes/${name}.rs`, import.meta.url), "utf8")
+/** Docker in a container without rights over the machine leaves the score out, and says nothing. */
+const mayLowerScores = /^\s*0\s+0\s/.test(readFileSync("/proc/self/uid_map", "utf8"))
 const limit = (kind: string) => ({ _tag: "LimitExceeded", limit: kind })
 
 describe("resource bombs", () => {
@@ -40,6 +43,12 @@ describe("resource bombs", () => {
   it.runIf(jail === "dev")("/dev/zero as a source file ends at the memory limit", async () => {
     const source = `const S: &[u8] = include_bytes!("/dev/zero");\nfn main() { println!("{}", S.len()); }`
     expect(await compileSource(sandbox, source)).toEqual(limit("memory"))
+  })
+
+  // All jobs of the dev jail share its memory with it. A job of nsjail has a cgroup of its own.
+  it.runIf(jail === "dev" && mayLowerScores)("a job that runs out of memory never takes the jail with it", async () => {
+    const script = `import { readFileSync } from "node:fs"; process.stdout.write(readFileSync("/proc/1/oom_score_adj"))`
+    expect((await sandbox.inside("jail", script)).trim()).toBe("-1000")
   })
 
   it("nothing is left in the job directory, and the containers never restarted", async () => {

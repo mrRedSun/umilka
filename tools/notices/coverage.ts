@@ -87,7 +87,7 @@ export const appRules: ReadonlyArray<Rule> = [
   // The browser's half has its own list, client/licences.json, and the fonts are in it.
   {
     files:
-      /^app\/client\/(?:licences\.json|[\w-]+\.(?:svg|ico|png|txt|webmanifest)|assets\/[\w.-]+\.(?:js|css|svg|woff2))$/,
+      /^app\/client\/(?:licences\.json|[\w-]+\.(?:svg(?:\.br)?|ico|png|txt|webmanifest)|assets\/[\w.-]+\.(?:(?:js|css|svg)(?:\.br)?|woff2))$/,
     parts: [],
   },
   // The courses carry their attribution in themselves, and NOTICE has it too.

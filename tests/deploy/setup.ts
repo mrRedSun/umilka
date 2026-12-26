@@ -9,13 +9,14 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { TestProject } from "vitest/node"
 import { loadChangelog } from "../../apps/web/scripts/changelog-file.ts"
+import { kept } from "../../tools/kept-compiler.ts"
 import { docker, type Sandbox, startSandbox } from "../support/sandbox.ts"
 import { makeCertificates, names } from "./tls.ts"
 
 const root = join(import.meta.dirname, "../..")
 
 export interface Surroundings {
-  /** `next` is the same code with one more migration. */
+  /** `next` is the same code with one more migration. Only upgrade.test.ts needs it, and builds it (`buildNext`). */
   readonly images: { readonly app: string; readonly next: string; readonly compiler: string }
   /** The directory with ca.pem, cert.pem and key.pem, for all but the nsjail compile service. */
   readonly tls: string
@@ -36,12 +37,26 @@ declare module "vitest" {
 /** Finished images, such as those about to be published. The tests then take them as they are. */
 const { TEST_APP_IMAGE, TEST_COMPILER_IMAGE } = process.env
 
+/**
+ * With TEST_KEPT_STAGES=true Docker has the two stages of the compiler's image that tools/kept-compiler.ts names,
+ * made from this checkout, and the builds go on from there.
+ */
+const keptStages = (target: string): ReadonlyArray<string> => {
+  if (process.env.TEST_KEPT_STAGES !== "true") return []
+  const [sandbox, notices] = [`docker-image://${kept.sandbox}`, `docker-image://${kept.notices}`]
+  const contexts = target === "app" ? { "compiler-notices": notices } : { sandbox, notices }
+  return Object.entries(contexts).flatMap(([name, from]) => ["--set", `${target}.contexts.${name}=${from}`])
+}
+
 /** What the images are told that they are. A version of the changelog, so that the app can mark it. */
 const VERSION = loadChangelog().versions[0]?.version ?? ""
 
 /** As CI builds them for a release, from the checkout in `directory`. */
 export const bake = async (directory: string, images: Readonly<Record<string, string>>) => {
-  const names = Object.entries(images).flatMap(([target, tag]) => ["--set", `${target}.tags=${tag}`])
+  const names = Object.entries(images).flatMap(([target, tag]) => [
+    ...["--set", `${target}.tags=${tag}`],
+    ...keptStages(target),
+  ])
   const file = ["--file", join(directory, "docker-bake.hcl")]
   const contexts = ["--set", `*.context=${directory}`]
   // Bake asks before it reads outside the directory it was started in.
@@ -51,8 +66,11 @@ export const bake = async (directory: string, images: Readonly<Record<string, st
   })
 }
 
-/** From a copy of this checkout, with packages/infra/test/next-migration.ts in the list of migrations. */
-const buildNext = async (context: string, tag: string) => {
+/**
+ * From a copy of this checkout, with packages/infra/test/next-migration.ts in the list of migrations. The first
+ * build's installed packages are in Docker's cache.
+ */
+const buildFrom = async (context: string, tag: string) => {
   const list = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]
   for (const file of execFileSync("git", list, { cwd: root, encoding: "utf8" }).split("\0").filter(Boolean)) {
     mkdirSync(dirname(join(context, file)), { recursive: true })
@@ -67,6 +85,15 @@ const buildNext = async (context: string, tag: string) => {
   const longer = `import next from "./migrations/9999_next.ts"\n${start} "9999_next": next,`
   writeFileSync(join(infra, "sql.ts"), sql.replace(start, longer))
   await bake(context, { app: tag })
+}
+
+export const buildNext = async (tag: string): Promise<void> => {
+  const copy = mkdtempSync(join(tmpdir(), "umilka-next-"))
+  try {
+    await buildFrom(copy, tag)
+  } finally {
+    rmSync(copy, { recursive: true, force: true })
+  }
 }
 
 /** One container that is the identity provider and the TLS in front of the dev jail's service, if there is one. */
@@ -91,8 +118,8 @@ export const startNeighbours = async (
 export default async ({ provide }: TestProject) => {
   const id = `umilka-deploy-test-${randomBytes(4).toString("hex")}`
   const work = mkdtempSync(join(tmpdir(), `${id}-`))
-  const [tls, copy] = [join(work, "tls"), join(work, "next")]
-  for (const directory of [tls, copy]) mkdirSync(directory)
+  const tls = join(work, "tls")
+  mkdirSync(tls)
   const built = { app: `${id}:this`, next: `${id}:next`, compiler: `${id}:compiler` }
   const images = { ...built, app: TEST_APP_IMAGE ?? built.app, compiler: TEST_COMPILER_IMAGE ?? built.compiler }
   const sandboxes: Array<Sandbox> = []
@@ -114,10 +141,8 @@ export default async ({ provide }: TestProject) => {
     if (TEST_APP_IMAGE === undefined || TEST_COMPILER_IMAGE === undefined) {
       await bake(root, { app: images.app, compiler: images.compiler })
     }
-    // The second build finds the first one's installed packages in Docker's cache.
-    const next = buildNext(copy, images.next)
     await docker(["network", "create", id])
-    const [nsjail, dev] = await Promise.all([start("nsjail", { network: id, as: names.compiler }), start("dev"), next])
+    const [nsjail, dev] = await Promise.all([start("nsjail", { network: id, as: names.compiler }), start("dev")])
     const issuer = await startNeighbours(id, { image: images.app, tls, network: id }, dev)
     if (nsjail.directory === undefined) throw new Error("nsjail runs in a directory of its own")
     provide("surroundings", {

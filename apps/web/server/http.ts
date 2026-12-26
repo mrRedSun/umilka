@@ -7,8 +7,6 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, join, relative } from "node:path"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
-import { promisify } from "node:util"
-import { brotliCompress, constants } from "node:zlib"
 
 /** Sixty-four KiB of source is under 400 KiB as JSON, whatever characters it has. */
 const maxBodyBytes = 1024 * 1024
@@ -28,18 +26,17 @@ const types: Readonly<Record<string, string>> = {
   ".svg": "image/svg+xml",
   ".woff2": "font/woff2",
 }
-const compressible: ReadonlySet<string> = new Set([".css", ".js", ".svg"])
+/** What the build compresses too (scripts/compress.ts). */
+export const compressible: ReadonlySet<string> = new Set([".css", ".js", ".svg"])
 
 interface StaticFile {
   readonly type: string
   readonly bytes: Buffer
-  readonly compressible: boolean
-  brotli: Promise<Buffer> | undefined
+  /** Of a file that is worth it. */
+  readonly brotli: Buffer | undefined
 }
 
-const compress = promisify(brotliCompress)
-
-/** The build's output, read once. A file with another extension is not served. */
+/** The build's output, read once. A file with another extension is not served, and one without its `.br` is an error. */
 const readStatic = (directory: string): ReadonlyMap<string, StaticFile> =>
   new Map(
     readdirSync(directory, { recursive: true, withFileTypes: true }).flatMap((entry): Array<[string, StaticFile]> => {
@@ -47,8 +44,8 @@ const readStatic = (directory: string): ReadonlyMap<string, StaticFile> =>
       const type = types[extension]
       if (!entry.isFile() || type === undefined) return []
       const path = join(entry.parentPath, entry.name)
-      const file = { type, bytes: readFileSync(path), compressible: compressible.has(extension), brotli: undefined }
-      return [[`/${relative(directory, path)}`, file]]
+      const brotli = compressible.has(extension) ? readFileSync(`${path}.br`) : undefined
+      return [[`/${relative(directory, path)}`, { type, bytes: readFileSync(path), brotli }]]
     }),
   )
 
@@ -64,17 +61,16 @@ const staticHeaders = {
   "cache-control": "public, max-age=31536000, immutable",
 }
 
-const sendStatic = async (file: StaticFile, request: IncomingMessage, response: ServerResponse) => {
+const sendStatic = (file: StaticFile, request: IncomingMessage, response: ServerResponse) => {
   const accepts = /\bbr\b/.test(String(request.headers["accept-encoding"] ?? ""))
-  const small = file.compressible && accepts
-  if (small) file.brotli ??= compress(file.bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 9 } })
-  const body = small && file.brotli !== undefined ? await file.brotli : file.bytes
+  const small = accepts ? file.brotli : undefined
+  const body = small ?? file.bytes
   response.writeHead(200, {
     ...staticHeaders,
     "content-type": file.type,
     "content-length": body.length,
-    ...(file.compressible ? { vary: "accept-encoding" } : {}),
-    ...(small ? { "content-encoding": "br" } : {}),
+    ...(file.brotli !== undefined ? { vary: "accept-encoding" } : {}),
+    ...(small !== undefined ? { "content-encoding": "br" } : {}),
   })
   response.end(request.method === "HEAD" ? undefined : body)
 }
@@ -173,7 +169,7 @@ export const createHttpServer = ({ fetch, health, publicOrigin, clientDir }: Htt
       }
       const file = files.get(pathname)
       if (file !== undefined && (request.method === "GET" || request.method === "HEAD")) {
-        return await sendStatic(file, request, response)
+        return sendStatic(file, request, response)
       }
       const body = await readBody(request)
       const signal = AbortSignal.any([gone.signal, cut.signal])

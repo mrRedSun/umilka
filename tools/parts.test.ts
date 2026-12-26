@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { longestFirst, partsOf } from "../tests/e2e/parts.ts"
+import { farOff, longestFirst, partsOf } from "../tests/support/parts.ts"
 
 const itself = (file: string) => file
 const seconds = new Map([
@@ -33,5 +33,22 @@ describe("the parts of the end-to-end tests", () => {
 
   it("take a file nobody has timed as one of half a minute", () => {
     expect(longestFirst(["e", "new", "d"], itself, seconds)).toEqual(["d", "new", "e"])
+  })
+})
+
+describe("the times that the parts go by", () => {
+  it("are out of date where a file took far longer or shorter, or is new", () => {
+    const took = new Map([
+      ["a", 160],
+      ["b", 55],
+      ["c", 62],
+      ["e", 19],
+      ["new", 3],
+    ])
+    expect(farOff(took, seconds)).toEqual([
+      "a took 160 s, not 100 s",
+      "b took 55 s, not 90 s",
+      "new took 3 s and has no time yet",
+    ])
   })
 })
