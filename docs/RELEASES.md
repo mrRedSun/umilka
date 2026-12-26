@@ -141,10 +141,10 @@ are private and stay private.
 
 - **Who can start a release.** Only someone who can push a `vX.Y.Z` tag on `main`. Pull requests from forks
   run only [ci.yml](../.github/workflows/ci.yml) with `contents: read` (no package access and no secrets). A
-  run uploads the name of the files it tests, and `main` ignores it when it comes from a fork. What a pull request
-  writes to GitHub's cache only that pull request can read. Because the private packages grant Actions access to this repository, review any change
-  under `.github/workflows/` before approving a fork pull request, as a fork workflow could ask for
-  `packages: read`.
+  run uploads the name of the files it tests, and `main` ignores it when it comes from a fork. What a pull
+  request writes to GitHub's cache only that pull request can read. Because the private packages grant
+  Actions access to this repository, review any change under `.github/workflows/` before approving a fork
+  pull request, as a fork workflow could ask for `packages: read`.
 - **Workflow logs.** All logs of `ci.yml` and `release.yml` are public for GitHub's retention period (90 days
   by default). They show test output, Grype findings, pushed tags and digests, and the text of the draft
   release notes (`draft` prints them before saving the draft; the draft itself is visible only to people with

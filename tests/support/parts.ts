@@ -1,9 +1,9 @@
 /**
  * Which test file is in which part of `pnpm check:e2e --shard=<part>/<parts>`, and the same for `check:deploy`, and the
- * order in which these suites, `check:browser` and `check:sandbox` run their files. Vitest's own split goes by a hash of each name and
- * takes no account of time: of three parts, one took 250 s where another took 140 s. Here the longest files start
- * first and are dealt out one by one, each to the part that has the least so far. Every file that vitest found is
- * in exactly one part.
+ * order in which these suites, `check:browser` and `check:sandbox` run their files. Vitest's own split goes by a hash
+ * of each name and takes no account of time: of three parts, one took 250 s where another took 140 s. Here the longest
+ * files start first and are dealt out one by one, each to the part that has the least so far. Every file that vitest
+ * found is in exactly one part.
  */
 import { basename } from "node:path"
 import { BaseSequencer, type Reporter, type TestModule, type TestSpecification } from "vitest/node"
