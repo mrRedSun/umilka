@@ -242,7 +242,7 @@ jobs:
         with:
           browser: ${{ matrix.engine }}
           compiler: loading
-      - run: pnpm check:e2e --shard=${{ matrix.part }} --maxWorkers=5 ${{ matrix.files }}
+      - run: pnpm check:e2e --shard=${{ matrix.part }} --maxWorkers=4 ${{ matrix.files }}
       - if: failure()
         run: cat .kept/load.txt
 
