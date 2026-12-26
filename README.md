@@ -105,7 +105,8 @@ CI runs a suite only when a change touches something it tests. [tools/ci.ts](too
 says what a change starts: `node tools/ci.ts courses/rust/x.md apps/web/src/y.tsx`. A file it does not know
 starts everything. A draft pull request runs `pnpm check` alone, so keep one a draft while you still push to
 it. `main` does not repeat what a pull request passed with exactly the same files. The weekly run and a release
-run everything.
+run everything. How the pipeline is laid out, and how to add a test file to it:
+[docs/DESIGN.md](docs/DESIGN.md#the-pipeline).
 
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what
 they change. `pnpm content upstream` compares attribution with the pinned upstream commit; it

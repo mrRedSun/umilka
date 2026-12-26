@@ -4,8 +4,8 @@ import { basename } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
 import { describe, expect, it } from "vitest"
-import { partsOf as split } from "../tests/e2e/parts.ts"
-import { failures, type Job, jobs, jobsFor, plan, type Sources } from "./ci.ts"
+import { secondsOf, partsOf as split } from "../tests/support/parts.ts"
+import { failures, type Job, jobs, jobsFor, needsBuilder, plan, type Sources } from "./ci.ts"
 
 const workflow = (name: string) => readFileSync(new URL(`../.github/workflows/${name}`, import.meta.url), "utf8")
 
@@ -15,7 +15,7 @@ describe("the jobs for a list of changed files", () => {
     ["documents", ["README.md", "docs/DESIGN.md", "docs/adr/0001-x.md", ".agents/skills/x/SKILL.md"], ["check"]],
     ["one lesson", [lesson, "NOTICE"], ["check", "sandbox", "e2e", "deploy"]],
     ["a web page", ["apps/web/src/routes/index.tsx"], ["check", "browser", "e2e", "deploy"]],
-    ["the compile service", ["apps/compiler/src/http.ts"], ["check", "sandbox", "nsjail", "e2e", "deploy", "images"]],
+    ["the compile service", ["apps/compiler/src/http.ts"], ["check", "sandbox", "e2e", "deploy", "images"]],
     ["the browser suite", ["tests/browser/vim.test.ts"], ["check", "browser"]],
     ["the deployment suite", ["tests/deploy/tls.ts"], ["check", "deploy"]],
     ["the release tools", ["tools/release/scan.ts", "tests/release/archives.ts"], ["check", "images"]],
@@ -100,7 +100,7 @@ describe("a push to main", () => {
   const passed = { check: "success", browser: "success", e2e: "success", deploy: "success" }
 
   it("repeats nothing that a pull request passed with the same files", () => {
-    const from = sources(web, { ended: { ...passed, sandbox: "skipped", nsjail: "skipped" } })
+    const from = sources(web, { ended: { ...passed, sandbox: "skipped" } })
     expect(plan(push, from).jobs).toEqual([])
     expect(from.asked).toContain("merge-base --is-ancestor green HEAD")
     expect(from.asked).toContain("diff --name-only --no-renames -z green HEAD")
@@ -116,10 +116,10 @@ describe("a push to main", () => {
   })
 
   it("believes a job with a matrix only when every entry passed", () => {
-    const every = { sandbox: "success", e2e: "success", check: "success", "nsjail (a)": "success" }
+    const every = { e2e: "success", check: "success", "sandbox (a)": "success" }
     expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: every })).jobs).toEqual([])
-    const one = { ...every, "nsjail (b)": "failure" }
-    expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: one })).jobs).toEqual(["nsjail"])
+    const one = { ...every, "sandbox (b)": "failure" }
+    expect(plan(push, sources(["tests/sandbox/setup.ts"], { ended: one })).jobs).toEqual(["sandbox"])
   })
 
   it("believes e2e only when every one of its parts passed", () => {
@@ -167,12 +167,26 @@ describe("everything runs", () => {
   })
 })
 
+describe("the compiler's image", () => {
+  it("is built once when a job needs it, and not when it is kept already", () => {
+    expect(needsBuilder(jobs, false)).toBe(true)
+    expect(needsBuilder(jobs, true)).toBe(false)
+  })
+
+  it("is not built for jobs that do without it", () => {
+    expect(needsBuilder(["check", "browser"], false)).toBe(false)
+    expect(needsBuilder([], false)).toBe(false)
+  })
+})
+
+type Any = Job | "plan" | "compiler"
+const all: ReadonlyArray<Any> = ["plan", "compiler", ...jobs]
 /** The `needs` of the last job: every job passed, but for those named here. */
-const needs = (ended: Partial<Record<Job, string>> = {}, skip: ReadonlyArray<Job> = []) => ({
-  ...Object.fromEntries(jobs.map((job) => [job, { result: ended[job] ?? "success", outputs: {} }])),
-  check: {
-    result: ended.check ?? "success",
-    outputs: Object.fromEntries(jobs.map((job) => [job, skip.includes(job) ? "skip" : "run"])),
+const needs = (ended: Partial<Record<Any, string>> = {}, skip: ReadonlyArray<Any> = []) => ({
+  ...Object.fromEntries(all.map((job) => [job, { result: ended[job] ?? "success", outputs: {} }])),
+  plan: {
+    result: ended.plan ?? "success",
+    outputs: Object.fromEntries(all.map((job) => [job, skip.includes(job) ? "skip" : "run"])),
   },
 })
 
@@ -183,23 +197,31 @@ describe("the one result of a run", () => {
 
   it("passes a job that the rule left out", () => {
     expect(failures(needs({ e2e: "skipped", deploy: "skipped" }, ["e2e", "deploy"]))).toEqual([])
+    expect(failures(needs({ check: "skipped", compiler: "skipped" }, ["check", "compiler"]))).toEqual([])
   })
 
-  it.each(jobs)("does not pass when %s failed or was cancelled, also a job that could be left out", (job) => {
+  it.each(all)("does not pass when %s failed or was cancelled, also a job that could be left out", (job) => {
     expect(failures(needs({ [job]: "failure" }, [job]))).toEqual([`${job}: failure`])
     expect(failures(needs({ [job]: "cancelled" }))).toEqual([`${job}: cancelled`])
   })
 
-  it.each(jobs)("does not pass when %s was skipped and the rule did not say so", (job) => {
+  it.each(all)("does not pass when %s was skipped and the rule did not say so", (job) => {
     expect(failures(needs({ [job]: "skipped" }))).toEqual([`${job}: skipped`])
   })
 
-  it("does not believe a check that was skipped itself", () => {
-    expect(failures(needs({ check: "skipped" }, ["check"]))).toEqual(["check: skipped"])
+  // The names of the jobs that never started are not in what a rule said that did not get to its end.
+  it.each(["skipped", "failure", "cancelled"])("does not believe a rule that ended as %s itself", (ended) => {
+    const said = needs({ plan: ended, check: "skipped", e2e: "skipped" }, ["plan", "check", "e2e"])
+    expect(failures(said)).toEqual([`plan: ${ended}`, "check: skipped", "e2e: skipped"])
+  })
+
+  it("does not pass when a job never started", () => {
+    const { deploy: _, ...others } = { ...needs(), deploy: undefined }
+    expect(failures(others)).toEqual(["deploy: no result"])
   })
 
   it.each([undefined, null, "success", [], {}])("passes nothing for %j, which is not what GitHub sends", (given) => {
-    expect(failures(given)).toEqual(jobs.map((job) => `${job}: no result`))
+    expect(failures(given)).toEqual(all.map((job) => `${job}: no result`))
   })
 })
 
@@ -211,64 +233,130 @@ describe("the workflows follow the rule", () => {
   const job = (name: string) => parts.find((part) => part.startsWith(`${name}:\n`)) ?? ""
 
   it("ci.yml has the jobs of the rule, and leaves one out only for the word skip", () => {
-    expect([...conditions.keys()]).toEqual([...jobs, "result"])
-    for (const name of jobs) {
-      const expected = `\${{ !cancelled() && needs.check.outputs.${name} != 'skip' }}`
-      expect(conditions.get(name), name).toBe(name === "check" ? undefined : expected)
+    expect([...conditions.keys()]).toEqual([...all, "result"])
+    for (const name of all) {
+      const expected = `\${{ !cancelled() && needs.plan.outputs.${name} != 'skip' }}`
+      expect(conditions.get(name), name).toBe(name === "plan" ? undefined : expected)
+      if (name !== "plan") expect(job("plan")).toContain(`      ${name}: \${{ steps.plan.outputs.${name} }}\n`)
     }
-    for (const job of jobs.slice(1)) expect(text).toContain(`      ${job}: \${{ steps.plan.outputs.${job} }}\n`)
   })
 
-  it("the last job waits for every job of the rule, runs whatever happened, and asks ci.ts", () => {
+  it("the tests wait for nothing but the rule, and for the compiler's image where they use it", () => {
+    for (const name of jobs) {
+      const usesImage = needsBuilder([name], false)
+      expect(job(name), name).toContain(`\n    needs: ${usesImage ? "[plan, compiler]" : "plan"}\n`)
+      expect(/^ {10}compiler: /m.test(job(name)), name).toBe(usesImage)
+    }
+    expect(job("compiler")).toContain("\n    needs: plan\n")
+  })
+
+  it("the last job waits for every other, runs whatever happened, and asks ci.ts", () => {
     expect(conditions.get("result")).toBe(`\${{ always() }}`)
-    expect(job("result")).toContain(`\n    needs: [${jobs.join(", ")}]\n`)
+    expect(job("result")).toContain(`\n    needs: [${all.join(", ")}]\n`)
     expect(job("result")).toContain(`NEEDS: \${{ toJSON(needs) }}`)
     expect(job("result")).toContain("run: node tools/ci.ts --result\n")
   })
 
-  // The step's matrix: an engine, then which of its parts.
-  const e2e = job("e2e")
-  const entries = [...e2e.matchAll(/^ {10}- engine: (\w+)\n {12}part: (\d+)\/(\d+)$/gm)].map(
-    ([, engine = "", index, count]) => ({ engine, index: Number(index), count: Number(count) }),
-  )
-  const partsOf = (engine: string) => entries.filter((entry) => entry.engine === engine)
+  /** Each entry of a job's matrix that is an engine and a part, or a part alone. */
+  const listed = (name: Job, key: string) =>
+    new RegExp(`^ {8}${key}: \\[(.*)\\]$`, "m").exec(job(name))?.[1]?.split(", ")
+  const entriesOf = (name: "e2e" | "deploy") => {
+    const parts = listed(name, "part")
+    const pairs = parts
+      ? parts.map((part) => ({ engine: "chromium", part }))
+      : [...job(name).matchAll(/^ {10}- engine: (\w+)\n {12}part: (\d+\/\d+)$/gm)].map(
+          ([, engine = "", part = ""]) => ({ engine, part }),
+        )
+    return pairs.map(({ engine, part }) => {
+      const [index, count] = part.split("/").map(Number)
+      return { engine, index, count }
+    })
+  }
+  const engines = { e2e: ["chromium", "firefox", "webkit"], deploy: ["chromium"] } as const
 
-  it("e2e runs every part of each engine once, and a part that fails cancels no other", () => {
-    expect(entries).toHaveLength([...e2e.matchAll(/^ +- engine:/gm)].length)
-    for (const engine of ["chromium", "firefox", "webkit"]) {
-      const parts = partsOf(engine)
-      expect(parts.length, engine).toBeGreaterThan(0)
-      expect(parts.map(({ index, count }) => `${index}/${count}`)).toEqual(
-        parts.map((_, at) => `${at + 1}/${parts.length}`),
-      )
-    }
-    expect(e2e).toContain(`      - run: pnpm check:e2e --shard=\${{ matrix.part }} \${{ matrix.files }}\n`)
-    expect(e2e).toContain("      fail-fast: false\n")
+  it.each(["e2e", "deploy"] as const)(
+    "%s runs every part of each engine once, and a part that fails cancels no other",
+    (name) => {
+      const entries = entriesOf(name)
+      expect(new Set(entries.map(({ engine }) => engine))).toEqual(new Set(engines[name]))
+      for (const engine of engines[name]) {
+        const parts = entries.filter((entry) => entry.engine === engine)
+        expect(parts.map(({ index, count }) => `${index}/${count}`)).toEqual(
+          parts.map((_, at) => `${at + 1}/${parts.length}`),
+        )
+      }
+      expect(job(name)).toContain(`      - run: pnpm check:${name} --shard=\${{ matrix.part }}`)
+      expect(job(name)).toContain("      fail-fast: false\n")
+    },
+  )
+
+  it("browser runs the whole suite in each engine", () => {
+    expect(listed("browser", "engine")).toEqual(engines.e2e)
+    expect(job("browser")).toContain("      - run: pnpm check:browser\n")
+    expect(job("browser")).toContain("      fail-fast: false\n")
+  })
+
+  it("e2e hands on which files an engine runs", () => {
+    expect(entriesOf("e2e")).toHaveLength([...job("e2e").matchAll(/^ +- engine:/gm)].length)
+    expect(job("e2e")).toContain(` \${{ matrix.files }}\n`)
   })
 
   // Asks vitest, with the configuration that CI uses.
-  it("chromium's parts together are every end-to-end test file, each once", { timeout: 30_000 }, async () => {
-    const root = fileURLToPath(new URL("..", import.meta.url))
-    const listed = await Promise.all(
-      partsOf("chromium").map(async ({ index, count }) => {
-        const { stdout } = await promisify(execFile)(
-          process.execPath,
-          [
-            ...["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--json"],
-            ...["--config", "tests/e2e/vitest.config.ts", `--shard=${index}/${count}`],
-          ],
-          { cwd: root },
-        )
-        // What vitest itself prints: anything else fails the comparison below.
-        const found: ReadonlyArray<{ readonly file: string }> = JSON.parse(stdout)
-        return found.map(({ file }) => basename(file))
-      }),
-    )
-    const files = readdirSync(new URL("../tests/e2e", import.meta.url)).filter((name) => name.endsWith(".test.ts"))
-    expect(listed.flat().sort()).toEqual(files.sort())
-    // And the parts are those of tests/e2e/parts.ts, which are even in time, not vitest's own.
-    const even = split(files, listed.length, (file) => file)
-    expect(listed.map((part) => part.toSorted())).toEqual(even.map((part) => part.toSorted()))
+  it.each(["e2e", "deploy"] as const)(
+    "chromium's parts of %s together are every test file, each once",
+    { timeout: 30_000 },
+    async (name) => {
+      const root = fileURLToPath(new URL("..", import.meta.url))
+      const files = await Promise.all(
+        entriesOf(name)
+          .filter(({ engine }) => engine === "chromium")
+          .map(async ({ index, count }) => {
+            const { stdout } = await promisify(execFile)(
+              process.execPath,
+              [
+                ...["node_modules/vitest/vitest.mjs", "list", "--filesOnly", "--json"],
+                ...["--config", `tests/${name}/vitest.config.ts`, `--shard=${index}/${count}`],
+              ],
+              { cwd: root },
+            )
+            // What vitest itself prints: anything else fails the comparison below.
+            const found: ReadonlyArray<{ readonly file: string }> = JSON.parse(stdout)
+            return found.map(({ file }) => basename(file))
+          }),
+      )
+      const there = readdirSync(new URL(`../tests/${name}`, import.meta.url)).filter((file) =>
+        file.endsWith(".test.ts"),
+      )
+      expect(files.flat().sort()).toEqual(there.sort())
+      // And the parts are those of tests/support/parts.ts, which are even in time, not vitest's own.
+      const even = split(there, files.length, (file) => file, secondsOf(name))
+      expect(files.map((part) => part.toSorted())).toEqual(even.map((part) => part.toSorted()))
+    },
+  )
+
+  it("sandbox runs the suite with the dev jail, and each project of it once with nsjail", async () => {
+    const { default: config } = await import("../tests/sandbox/vitest.config.ts")
+    const names = JSON.stringify(config).matchAll(/"name":"([\w-]+)"/g)
+    const run = [...job("sandbox").matchAll(/--project ([\w-]+)/g)].map(([, name]) => name)
+    expect(run.sort()).toEqual([...names].map(([, name]) => name).sort())
+    const commands = [...job("sandbox").matchAll(/^ {12}(?:first|then): (.*)$/gm)].map(([, command = ""]) => command)
+    expect(commands).toContain("pnpm check:sandbox")
+    expect(commands.filter((command) => command.includes("--project"))).toHaveLength(2)
+    for (const command of commands.filter((command) => command.includes("--project")))
+      expect(command).toMatch(/^pnpm check:nsjail --project/)
+    expect(job("sandbox")).toContain("      fail-fast: false\n")
+  })
+
+  it("no more than 20 jobs run at once, which is all that GitHub gives this account", () => {
+    const machines: Readonly<Record<Job, number>> = {
+      ...{ check: 1, images: 1 },
+      sandbox: [...job("sandbox").matchAll(/^ {10}- name: /gm)].length,
+      browser: listed("browser", "engine")?.length ?? 0,
+      e2e: entriesOf("e2e").length,
+      deploy: entriesOf("deploy").length,
+    }
+    expect(Object.values(machines).every((count) => count > 0)).toBe(true)
+    expect(Object.values(machines).reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(20)
   })
 
   it("release.yml gives ci.yml every permission its jobs ask for, or GitHub would not start it", () => {
@@ -276,5 +364,21 @@ describe("the workflows follow the rule", () => {
     const checks = /^ {2}checks:\n[\s\S]*?uses:/m.exec(workflow("release.yml"))?.[0]
     expect(asked).toContain("actions: read")
     for (const permission of asked) expect(checks).toContain(`      ${permission}\n`)
+  })
+
+  const files = readdirSync(new URL("../.github/workflows", import.meta.url)).map(
+    (name) => [name, workflow(name)] as const,
+  )
+  const prepare = readFileSync(new URL("../.github/actions/prepare/action.yml", import.meta.url), "utf8")
+
+  // GitHub keeps apart what a pull request writes to its cache, but not for this event, which runs as `main`.
+  it("no workflow runs a fork's code with the rights, or the cache, of main", () => {
+    for (const [name, text] of files) expect(text, name).not.toMatch(/pull_request_target|workflow_run/)
+  })
+
+  it("every action is pinned to a commit", () => {
+    for (const [name, text] of [...files, ["prepare", prepare] as const])
+      for (const [, action = ""] of text.matchAll(/^\s*(?:- )?uses: (\S+)/gm))
+        expect(action, name).toMatch(/^\.\/|@[0-9a-f]{40}$/)
   })
 })

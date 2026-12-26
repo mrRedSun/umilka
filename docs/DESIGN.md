@@ -452,10 +452,12 @@ jail's container. The suite asserts each one, so a change is noticed:
 - One job can find another running job through `/proc` and read its source.
 
 Every resource bomb failed closed, but jobs share one memory and one pids limit, so a bomb can
-also fail a job next to it. Also missing in dev: the design's seccomp allowlist, a kernel of its
-own (the LXC host kernel is shared), and the VM boundary. `/v1/health` reports `jail: "dev"`, the
-service refuses to start with it as `APP_ENV=production` (the default), and in production the app gives
-such a worker no job and does not start when it has no other.
+also fail a job next to it, and on an unprivileged LXC host one that uses up the memory now and
+then makes the jail start again (`oom_score_adj` in `deploy/dev/compose.yaml`). Also missing in
+dev: the design's seccomp allowlist, a kernel of its own (the LXC host kernel is shared), and the
+VM boundary. `/v1/health` reports `jail: "dev"`, the service refuses to start with it as
+`APP_ENV=production` (the default), and in production the app gives such a worker no job and does
+not start when it has no other.
 
 ### Production sandbox
 
@@ -937,15 +939,16 @@ The line between the two is in the same place in all of them. A step that is onl
 - **One markup for all of it.** Below 1100 px the two sides dissolve (`display: contents`) and `order` puts
   their parts in a row.
 - **Tab and screen readers go in the order one sees**, which is the order of the document at every width
-  (`lib/beside.ts`, `tests/e2e/lesson-tab-order.test.ts`). The server does not know the width and sends the order
-  of a wide window. As soon as the page is live, and whenever the window passes 1100 px, the checks with the hints
-  and the credits are moved: beside the code they end the instructions, in a narrow window they come after the
-  output (`useAfterWork` in `lesson/desk.tsx`). CSS alone says where they are seen, so nothing moves on the screen,
-  and it is the same element, so folds, hints and the focus stay. Below 760 px the words about a compile error
-  stand above Run and Check, and on a phone the name of the lesson is below the other buttons of the header.
-  These are siblings, and React puts them in order. `reading-flow` was not enough: Firefox and WebKit do not have
-  it, and in Chromium it kept the checks with the instructions, before the code. In a wide window the examples of
-  an explainer keep their place in the text, also for Tab.
+  (`lib/beside.ts`, `tests/e2e/lesson-tab-order.test.ts` and `lesson-tab-order-text.test.ts`). The server does
+  not know the width and sends the order of a wide window. As soon as the page is live, and whenever the
+  window passes 1100 px, the checks with the hints and the credits are moved: beside the code they end the
+  instructions, in a narrow window they come after the output (`useAfterWork` in `lesson/desk.tsx`). CSS alone
+  says where they are seen, so nothing moves on the screen, and it is the same element, so folds, hints and
+  the focus stay. Below 760 px the words about a compile error stand above Run and Check, and on a phone the
+  name of the lesson is below the other buttons of the header. These are siblings, and React puts them in
+  order. `reading-flow` was not enough: Firefox and WebKit do not have it, and in Chromium it kept the checks
+  with the instructions, before the code. In a wide window the examples of an explainer keep their place in
+  the text, also for Tab.
 - **Feedback** (`apps/web/src/feedback/`). "Something wrong?" stands beside the way back, away from the way on:
   in words from 1280 px, as an icon with the same name below. On a phone "Back" is an arrow, which makes room for
   it. The palette has it too, after what the step itself can do, and it has no key of its own. The page has the
@@ -1154,17 +1157,19 @@ signing out, and what the open page can do.
 What holds it: `tests/browser/components.test.ts` opens every component under the real policy, by
 keyboard, in both themes, before and after hydration. `tests/e2e/contrast.test.ts` measures the text in the
 editor against what is painted behind it: selection, matches, current line, errors.
-`tests/e2e/accessibility.test.ts` does the same for the pages with axe, the open menu and the palette
-included. `tests/e2e/home.test.ts`, `home-courses.test.ts`, `home-many-courses.test.ts` and `course.test.ts` do it for every
-state a learner can find these pages in, at five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it for the page
-of all courses with one, three and thirty of them, and joins, goes on and filters by keyboard. `enrolment.test.ts`
-joins and leaves by keyboard. `accounts-pages.test.ts`,
-`settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages. `tests/e2e/header.test.ts`
-and `palette.test.ts` go from every page to every other by keyboard. `tests/e2e/layout.test.ts` measures where the
-parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px, and `panels.test.ts` moves the panels and loads the
-page again. `explainer.test.ts`, `quiz.test.ts` and `lesson-end.test.ts` do the same for the other pages of a lesson,
-and read the code under the mark of a thread from what is drawn. `pnpm check:size`, part of
-`pnpm check`, fails when scripts, stylesheet or fonts are over the budget in `tools/measure-lesson.ts`.
+`tests/e2e/accessibility.test.ts` and `accessibility-steps.test.ts` do the same for the pages with axe, the
+open menu and the palette included. `tests/e2e/home.test.ts`, `home-courses.test.ts`,
+`home-many-courses.test.ts` and `course.test.ts` do it for every state a learner can find these pages in, at
+five sizes; `tests/e2e/courses.ts` makes the long course and the several ones. `courses-page.test.ts` does it
+for the page of all courses with one, three and thirty of them, and joins, goes on and filters by keyboard.
+`enrolment.test.ts` joins and leaves by keyboard. `accounts-pages.test.ts`, `accounts-forms.test.ts`,
+`settings.test.ts` and `admin-look.test.ts` do it for the account, settings and admin pages.
+`tests/e2e/header.test.ts` and `palette.test.ts` go from every page to every other by keyboard.
+`tests/e2e/layout.test.ts` measures where the parts of an exercise stand at 390, 820, 1440, 1920 and 2560 px,
+and `panels.test.ts` moves the panels and loads the page again. `explainer.test.ts`, `quiz.test.ts` and
+`lesson-end.test.ts` do the same for the other pages of a lesson, and read the code under the mark of a thread
+from what is drawn. `pnpm check:size`, part of `pnpm check`, fails when scripts, stylesheet or fonts are over
+the budget in `tools/measure-lesson.ts`.
 
 ## Web app security
 
@@ -1172,10 +1177,11 @@ and read the code under the mark of a thread from what is drawn. `pnpm check:siz
   following, before any body is parsed and on every answer, Start's own errors included. Requests
   for another host name than `PUBLIC_ORIGIN`'s get 421, which stops DNS rebinding. A body Start
   cannot read gets a bare 400.
-- `apps/web/server/http.ts` is the socket: the build's files from memory with Brotli, `/healthz`
-  (200 when the database answers, 503 while stopping), a 1 MiB body limit, bounded timeouts, and a
-  stop that lets requests finish for 5 s and then aborts them, which interrupts their compiles. It
-  does not compress pages; the reverse proxy may.
+- `apps/web/server/http.ts` is the socket: the build's files from memory, which the build has
+  compressed with Brotli (`apps/web/scripts/compress.ts`), `/healthz` (200 when the database answers,
+  503 while stopping), a 1 MiB body limit, bounded timeouts, and a stop that lets requests finish for
+  5 s and then aborts them, which interrupts their compiles. It compresses nothing itself; the
+  reverse proxy may compress pages.
 - CSP on pages: `default-src 'self'; script-src 'self' 'nonce-…'; style-src 'self' 'nonce-…';
   img-src 'self'; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none';
   frame-ancestors 'none'; form-action 'self'`. The way to the identity provider is a navigation by
@@ -1524,16 +1530,49 @@ Tried on 2026-12-25 and left off. None of these findings was a mistake:
 | Migrations | each one after the first release against the rule: nothing gone or changed, rows as they were, the previous version's writes still accepted | `packages/infra/test/migration-rule.test.ts` |
 | Shutdown | SIGTERM during a compile: interrupted, job directory removed, exit within the grace period | integration |
 
-CI also runs formatting, lint, `tsc`, the layer test, dependency audit, the dependency
-licence check and the web build, all through `pnpm check`. A job of its own builds both images as a
-release does, scans them and rehearses the push. The sandbox and browser suites are
-CI jobs of their own, because they need Docker and a browser; `browser` and `e2e` have one for each
-engine, side by side. Chromium's end-to-end files take longest, so they are in three parts, each on a
-machine of its own (`pnpm check:e2e --shard=1/3`). Vitest's own split goes by a hash and leaves the parts
-far from even; `tests/e2e/parts.ts` deals the files out by how long each took, and starts the long ones
-first. `tools/ci.ts` decides which of these jobs a change needs. It leaves a job out only when it is
-certain; a release and the weekly run have all of them. A last job, `result`, is the one answer for the
-run: red when a job or a part failed, was cancelled, or was skipped without the rule having said so.
+### The pipeline
+
+`.github/workflows/ci.yml` runs all of this for a pull request, and is laid out to answer fast. GitHub runs 20
+jobs at once for this account, so a full run has 20 jobs side by side, of about the same length.
+
+| Job | What it does | Machines |
+| --- | --- | --- |
+| `plan` | asks `tools/ci.ts` which of the others the change needs. A few seconds | 1, before all others |
+| `compiler` | builds the two stages of the compiler's image that four jobs share. Only when a file they are made from changed | 0 or 1, before those four |
+| `check` | `pnpm check`: formatting, lint, `tsc`, tests with the layer test, content, licences, advisories, the web build. Also `shellcheck` and `pnpm content upstream` | 1 |
+| `sandbox` | the escape suite, the harness and `verify`: with the dev jail and then nsjail's bombs and broken jails on one machine, the rest with nsjail and `jail:cost` on the other | 2 |
+| `browser` | `pnpm check:browser` in each engine | 3 |
+| `e2e` | `pnpm check:e2e`: every file in Chromium, in six parts; what a learner does in a lesson in Firefox and in WebKit, in two parts each | 10 |
+| `deploy` | `pnpm check:deploy`, in three parts | 3 |
+| `images` | both images as a release builds them, the scan, and the push to a registry of its own | 1 |
+| `result` | the one answer for the run: red when a job or a part failed, was cancelled, never started, or was skipped without the rule having said so | 1, after all others |
+
+`tools/ci.ts` leaves a job out only when it is certain; a release and the weekly run have all of them. A draft
+runs `check` alone. `tools/ci.test.ts` holds the workflow to all of this.
+
+**Parts.** `tests/support/parts.ts` says how long each file of `e2e`, `browser`, `deploy` and `sandbox` takes.
+The longest start first, and the parts of `e2e` and `deploy` are even. `--shard=1/6` runs one part. Vitest's
+own split goes by a hash and leaves the parts far from even.
+
+**To add a test file**, put it next to the others of its suite. It is in a part at once, and counts as half a
+minute. After its first run in CI a notice on the run says how long it took, and which other times are out of
+date: write them into `tests/support/parts.ts`. A file in `e2e` that takes over a minute makes its part long,
+however the others are dealt out, so cut it in two. Firefox and WebKit run the files whose names contain one
+of the words in the job's matrix. A new directory of tests needs a line in `tools/ci.ts`; without one its
+files start everything.
+
+**What is kept.** The action `.github/actions/prepare` gets three things from GitHub's cache: pnpm's packages,
+the browsers with their system packages (`tools/ci/browser.sh`), and the two stages of the compiler's image
+(`tools/kept-compiler.ts`). The name of each is made of all that it depends on, so an old one is never taken
+for a new one, and a job that finds none makes its own. The files that the stages are made from are read from
+the Dockerfile, not listed a second time. The scanner's database is not kept: `images` fetches the newest on
+every run, while it builds. A release and the weekly run build the images from nothing.
+
+**Who may write to the cache.** What a pull request writes, from a fork or not, GitHub shows to that pull
+request alone. `main` and a release read only what a run of `main` wrote, which is what
+`.github/workflows/keep.yml` is for: it fills the cache of `main` after a merge that needs it, and once a day.
+So no workflow here may use `pull_request_target` or `workflow_run`, which run with the rights and the cache
+of `main`.
 
 ## Deployment
 

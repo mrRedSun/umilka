@@ -3,7 +3,7 @@
  * Needs Docker and `pnpm exec playwright install` with the same name.
  */
 import { defineConfig } from "vitest/config"
-import { InParts } from "./parts.ts"
+import { inParts, reporters } from "../support/parts.ts"
 
 export default defineConfig({
   test: {
@@ -17,6 +17,7 @@ export default defineConfig({
     // Every file has an app and a browser of its own, and they share one sandbox (setup.ts).
     maxWorkers: 3,
     // The longest files first, and with --shard parts that take about as long as each other.
-    sequence: { sequencer: InParts },
+    sequence: { sequencer: inParts("e2e") },
+    reporters: reporters("e2e"),
   },
 })

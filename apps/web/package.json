@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node server/main.ts",
-    "build": "vite build && pnpm build:commands && node ../../tools/notices/bundles.ts web",
+    "build": "vite build && node scripts/compress.ts && pnpm build:commands && node ../../tools/notices/bundles.ts web",
     "build:commands": "esbuild scripts/accounts.ts scripts/database.ts scripts/feedback.ts --bundle --platform=node --target=node24 --format=esm --out-extension:.js=.mjs --minify-syntax --legal-comments=none --outdir=dist/commands --metafile=dist/commands.meta.json --banner:js=\"import{createRequire as nodeRequire}from'node:module';const require=nodeRequire(import.meta.url);\"",
     "routes": "tsr generate"
   },

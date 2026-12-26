@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { brotliDecompressSync } from "node:zlib"
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { compressIn } from "../scripts/compress.ts"
 import { createHttpServer, type HttpServer } from "../server/http.ts"
 
 const publicOrigin = new URL("https://learn.example.org")
@@ -15,6 +16,7 @@ beforeAll(() => {
   mkdirSync(join(clientDir, "assets"))
   writeFileSync(join(clientDir, "assets", "a-1.js"), "let a = 1;".repeat(100))
   writeFileSync(join(clientDir, "licences.json"), "[]")
+  compressIn(clientDir)
 })
 afterAll(() => rmSync(clientDir, { recursive: true }))
 afterEach(() => http?.stop(0))
@@ -41,6 +43,23 @@ const raw = (port: number, path: string, headers: Record<string, string> = {}) =
 const url = (port: number, path: string) => `http://127.0.0.1:${port}${path}`
 
 describe("the HTTP server", () => {
+  it("does not start with a script that the build did not compress", () => {
+    const directory = mkdtempSync(join(tmpdir(), "client-"))
+    try {
+      writeFileSync(join(directory, "a.js"), "let a = 1;")
+      const start = () =>
+        createHttpServer({
+          fetch: async () => new Response(),
+          health: async () => {},
+          publicOrigin,
+          clientDir: directory,
+        })
+      expect(start).toThrow("a.js.br")
+    } finally {
+      rmSync(directory, { recursive: true })
+    }
+  })
+
   it("hands requests on under the public origin, and answers back in full", async () => {
     const port = await listen(async (request) => {
       const { pathname, origin, search } = new URL(request.url)
