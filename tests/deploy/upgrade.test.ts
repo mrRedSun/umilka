@@ -8,8 +8,8 @@ import { makeStack } from "./stack.ts"
 const stack = makeStack()
 beforeAll(() => stack.up())
 // setup.ts removes it with the others. A release has finished images and nothing in Docker's cache, so there this
-// builds the compiler's stages too, for their notices.
-beforeAll(() => buildNext(inject("surroundings").images.next), 300_000)
+// builds the compiler's stages too, for their notices. The limit leaves room for that.
+beforeAll(() => buildNext(inject("surroundings").images.next), 900_000)
 afterAll(() => stack.remove())
 
 const migrations = async (): Promise<ReadonlyArray<string>> =>
