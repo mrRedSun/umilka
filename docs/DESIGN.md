@@ -452,10 +452,12 @@ jail's container. The suite asserts each one, so a change is noticed:
 - One job can find another running job through `/proc` and read its source.
 
 Every resource bomb failed closed, but jobs share one memory and one pids limit, so a bomb can
-also fail a job next to it. Also missing in dev: the design's seccomp allowlist, a kernel of its
-own (the LXC host kernel is shared), and the VM boundary. `/v1/health` reports `jail: "dev"`, the
-service refuses to start with it as `APP_ENV=production` (the default), and in production the app gives
-such a worker no job and does not start when it has no other.
+also fail a job next to it, and on an unprivileged LXC host one that uses up the memory now and
+then makes the jail start again (`oom_score_adj` in `deploy/dev/compose.yaml`). Also missing in
+dev: the design's seccomp allowlist, a kernel of its own (the LXC host kernel is shared), and the
+VM boundary. `/v1/health` reports `jail: "dev"`, the service refuses to start with it as
+`APP_ENV=production` (the default), and in production the app gives such a worker no job and does
+not start when it has no other.
 
 ### Production sandbox
 
