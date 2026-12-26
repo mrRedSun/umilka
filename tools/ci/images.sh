@@ -7,7 +7,9 @@
 set -euo pipefail
 
 mkdir -p .kept
-node tools/release/scan.ts --fetch .kept/scan > .kept/database.txt 2>&1 &
+# 4 GB, in memory: the machine has 16, and its disk is slow and busy with the build.
+scanner=/dev/shm/scanner
+node tools/release/scan.ts --fetch "$scanner" > .kept/database.txt 2>&1 &
 database=$!
 pnpm check:release publish > .kept/small.txt 2>&1 &
 small=$!
@@ -38,7 +40,7 @@ finish() {
   echo "::endgroup::"
 }
 finish "the scanner's database" "$database" .kept/database.txt
-node tools/release/scan.ts --database .kept/scan images/app.tar images/compiler.tar > .kept/scan.txt 2>&1 &
+node tools/release/scan.ts --database "$scanner" images/app.tar images/compiler.tar > .kept/scan.txt 2>&1 &
 scan=$!
 RELEASE_IMAGES="$PWD/images" pnpm check:release finished || failed+=("the push of the finished images")
 finish "the scan" "$scan" .kept/scan.txt
