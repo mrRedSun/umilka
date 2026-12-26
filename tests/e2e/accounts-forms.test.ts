@@ -2,7 +2,7 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { carry, forms, linkFrom, local, password, seed, setupLink, withDatabase } from "./accounts.ts"
-import { failures, live, takeComplaints, useApp } from "./app.ts"
+import { failures, takeComplaints, useApp } from "./app.ts"
 import { everyWayIn, fitEveryWindow } from "./page-states.ts"
 
 const app = useApp(everyWayIn)
@@ -97,9 +97,8 @@ describe("the forms", () => {
 
   it("say what password managers need to know", async () => {
     /** The fields of the forms. The switch of the settings brings an input of its own, once the page is alive. */
-    const hints = async (page: Page) => {
-      await live(page)
-      return page
+    const hints = (page: Page) =>
+      page
         .locator("main form input")
         .evaluateAll((inputs) =>
           inputs.map(
@@ -107,7 +106,6 @@ describe("the forms", () => {
               `${input.getAttribute("name")} ${input.getAttribute("type")} ${input.getAttribute("autocomplete")}`,
           ),
         )
-    }
     const signIn = await app.visit("/sign-in")
     expect(await hints(signIn.page)).toEqual(["username null username", "password password current-password"])
     const token = await signedIn()

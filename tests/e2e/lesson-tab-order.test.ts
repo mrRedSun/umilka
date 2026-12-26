@@ -1,6 +1,6 @@
 /** The Tab key goes through a lesson in the order one sees it, at every width. Real key presses, both ways. */
 import { describe, expect, it } from "vitest"
-import { exercise, live, step, useApp } from "./app.ts"
+import { exercise, step, useApp } from "./app.ts"
 import { fib } from "./programs.ts"
 import { at, expectOrderAsSeen, openExercise, widths } from "./tab-order.ts"
 
@@ -41,7 +41,6 @@ describe.each(widths)("at %i px", (width) => {
   it("a quiz with an answer that is not right", async () => {
     const { page } = await app.visit(step("values", "values-quiz"), at(width))
     await page.waitForLoadState("networkidle")
-    await live(page)
     await page.getByRole("radio").first().focus()
     await page.keyboard.press("Space")
     await page.keyboard.press("Enter")

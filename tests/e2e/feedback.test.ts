@@ -10,7 +10,6 @@ import {
   exercise,
   failures,
   lessons,
-  live,
   openStep,
   savedFilesAreIn,
   setVim,
@@ -46,7 +45,6 @@ const dialogOf = (page: Page) => {
 }
 const open = async (path: string, options: Parameters<typeof app.visit>[1] = {}) => {
   const visit = await app.visit(path, options)
-  await live(visit.page)
   return { ...visit, ...dialogOf(visit.page) }
 }
 const isOnField = (page: Page) =>

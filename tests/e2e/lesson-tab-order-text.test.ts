@@ -1,7 +1,7 @@
 /** The same as lesson-tab-order.test.ts in a step that is text, and what stays when a window or a page changes. */
 import { describe, expect, it } from "vitest"
 import { engine } from "../support/engine.ts"
-import { exercise, live, step, useApp } from "./app.ts"
+import { exercise, step, useApp } from "./app.ts"
 import { fib } from "./programs.ts"
 import { at, expectOneColumn, expectOrderAsSeen, narrow, openExercise, partsOn, widths } from "./tab-order.ts"
 
@@ -12,7 +12,6 @@ describe.each(narrow)("text at %i px", (width) => {
     const { page } = await app.visit(step("values", "hello-world"), at(width))
     await page.locator(".cm-content").waitFor()
     await page.waitForLoadState("networkidle")
-    await live(page)
     await expectOneColumn(page)
     await page.getByRole("textbox", { name: "Code" }).click()
     await page.keyboard.press("ControlOrMeta+Home")
@@ -26,11 +25,9 @@ describe.each(narrow)("text at %i px", (width) => {
     const { page } = await app.visit(step("arithmetic", "arithmetic"), at(width))
     await page.locator(".cm-content").nth(1).waitFor()
     await page.waitForLoadState("networkidle")
-    await live(page)
     await expectOneColumn(page)
     await page.goto(new URL(step("values", "values"), page.url()).href)
     await page.waitForLoadState("networkidle")
-    await live(page)
     await expectOneColumn(page)
   })
 })
@@ -92,7 +89,6 @@ it.each(widths)("nothing moves when the page the server sent becomes live at %i 
     await sent.page.waitForLoadState("networkidle")
     const { page } = await app.visit(path, at(width))
     await page.waitForLoadState("networkidle")
-    await live(page)
     expect(await partsOn(page), path).toEqual(await partsOn(sent.page))
   }
 })

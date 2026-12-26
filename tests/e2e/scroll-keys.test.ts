@@ -2,7 +2,7 @@
 import type { Locator, Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
-import { exercise, live, setVim, step, useApp } from "./app.ts"
+import { exercise, setVim, step, useApp } from "./app.ts"
 
 const app = useApp()
 
@@ -164,7 +164,6 @@ it("an article, where the page itself scrolls, takes the keys of the text too", 
   const { page } = await app.visit(step("values", "values"), calm)
   await page.locator(".article").waitFor()
   await page.waitForLoadState("networkidle")
-  await live(page)
   await page.keyboard.press(textDown)
   // What the header and the bottom bar cover is not passed over.
   await near(() => pageTop(page), (560 - 64 - 72) * 0.875)

@@ -2,7 +2,7 @@
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { carry, heading, seed } from "./accounts.ts"
-import { live, useApp } from "./app.ts"
+import { useApp } from "./app.ts"
 
 const app = useApp({ authMode: "accounts", scrollbars: true })
 const wide = { width: 1440, height: 900 }
@@ -47,8 +47,6 @@ describe.each([
   it("a password that is shown", async () => {
     const { page } = await app.visit("/sign-in", { viewport })
     const show = page.getByRole("button", { name: "Show password" })
-    // A click before the page is live is tried again, scrolled to another place each time.
-    await live(page)
     const before = await show.boundingBox()
     expect(await show.innerText()).toBe("Show")
     await show.click()
@@ -62,7 +60,6 @@ describe.each([
   ])("the link that %s makes", async (path, name) => {
     const page = await signedIn(path, viewport)
     const button = page.getByRole("button", { name })
-    await live(page)
     await button.scrollIntoViewIfNeeded()
     const before = await button.boundingBox()
     await button.click()

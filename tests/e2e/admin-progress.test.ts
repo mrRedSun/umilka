@@ -3,7 +3,7 @@ import { rmSync } from "node:fs"
 import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
 import { carry, heading, seed, withDatabase } from "./accounts.ts"
-import { exercise, failures, live, step, takeComplaints, useApp } from "./app.ts"
+import { exercise, failures, step, takeComplaints, useApp } from "./app.ts"
 import { finishSteps, makeCatalog, shortCourse, stepsOf } from "./courses.ts"
 import { expectFinished, widthInUse } from "./layout.ts"
 
@@ -125,7 +125,6 @@ it("no code, answer or check result is in what the admin's browser receives", as
   await expect.poll(stored).toEqual({ drafts: 1, failed: 1 })
 
   const { page, traffic } = await asAdmin("/admin/users")
-  await live(page)
   // By links, so each page's data comes from its server function, and then by address, so it comes in the HTML.
   await page.getByRole("link", { name: /^Courses of bob/ }).click()
   await heading(page, "bob the learner")

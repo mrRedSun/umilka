@@ -1,13 +1,12 @@
 /** A slow network: the page the learner is on stays in use until the next one has everything it needs. */
 import { expect, it } from "vitest"
-import { live, useApp } from "./app.ts"
+import { useApp } from "./app.ts"
 
 const app = useApp()
 
 it("keeps the old page in use while everything for the next one is on its way", async () => {
   const { page } = await app.visit("/credits")
   await page.waitForLoadState("networkidle")
-  await live(page)
   // Here an aborted transition counts, which app.ts lets through.
   const errors: Array<string> = []
   page.on("pageerror", ({ message }) => errors.push(message))

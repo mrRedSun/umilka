@@ -5,7 +5,7 @@ import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { loadChangelog } from "../../apps/web/scripts/changelog-file.ts"
 import { heading } from "./accounts.ts"
-import { lessons, live, useApp } from "./app.ts"
+import { lessons, useApp } from "./app.ts"
 import { expectFullLooks } from "./layout.ts"
 
 const { next, versions } = loadChangelog()
@@ -49,7 +49,6 @@ describe("a release that is not the newest", () => {
 
   it("is named at the bottom of a page, from where the keyboard leads to the list and to a version", async () => {
     const { page } = await app.visit("/credits")
-    await live(page)
     expect(await footer(page).innerText()).toContain(`What's new ${before.version}`)
     await footer(page).getByRole("link", { name: "Credits and licences" }).focus()
     await tabTo(page, "What's new")
