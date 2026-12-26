@@ -7,16 +7,17 @@ it ([DEPLOY.md](DEPLOY.md)) and decides what the scan may let through.
 
 ## Make a release
 
-First [say what is new](#say-what-is-new) and [try the upgrade](#try-the-upgrade) from the last release. Then,
-on an up-to-date `main` whose CI has passed:
+First [say what is new](#say-what-is-new), in a pull request that you merge, and then
+[try the upgrade](#try-the-upgrade) from the last release. Then, on an up-to-date `main` whose CI has passed:
 
 ```sh
 pnpm release 0.1.0
 ```
 
-It refuses a commit that is not the newest on `main`, a version that is not higher than the last one, and a
-commit that CI has not passed. Then it tags the commit `v0.1.0` and pushes the tag. `--check` at the end does
-everything but that. It needs `git` with push rights and a signed-in `gh`.
+It refuses a commit that is not the newest on `main`, a version that is not higher than the last one, a
+`CHANGELOG.md` that does not [say what is new](#say-what-is-new) in it, and a commit that CI has not passed.
+Then it tags the commit `v0.1.0` and pushes the tag. `--check` at the end does everything but that. It needs
+`git` with push rights and a signed-in `gh`.
 
 You choose the version, three numbers:
 
@@ -26,11 +27,12 @@ You choose the version, three numbers:
 - the third for everything else.
 
 Before 1.0.0 the second number takes the place of the first. The tag decides the version.
-`package.json` stays at 0.0.0, and the changelog only describes it.
+`package.json` stays at 0.0.0, and `CHANGELOG.md` has to name the same version as the tag.
 
-About 20 minutes later there is a draft under Releases on GitHub. Read it, add what a person has to know, and
-publish it. The draft holds
+About 7 minutes later, or 9 when the checks have to run again, there is a draft under Releases on GitHub.
+Read it, add what a person has to know, and publish it. The draft holds
 
+- what is new: the lines of the version in `CHANGELOG.md`, as they are in the released commit;
 - the two lines for the compose files, with version and digest;
 - what an operator has to do by hand: changed files under `deploy/`, new database migrations;
 - the pull requests since the last release;
@@ -55,13 +57,18 @@ somebody who learns with umilka:
 
 - A change that a learner can notice adds its line under `## Next`. Tests, CI, deployment and what an operator
   has to do are not in here: that is for the release notes.
-- For a release, `## Next` becomes the version and the date of its tag. A version in which nobody could notice
-  anything says that in one line.
+- A pull request that prepares a release turns `## Next` into the version you [choose](#make-a-release) and the
+  date of its tag, as in `## 0.6.0 (2026-12-31)`, and leaves no `## Next` behind. When nobody could notice
+  anything, the version says that in one line.
 - An entry is one sentence of at most 140 characters in one line, without links, code or the number of a pull
   request. A version has 8 at most, and about 5 is the aim. The newest version comes first.
 
 [The reader](../apps/web/scripts/changelog.ts) refuses everything else. `pnpm check` and every build run it,
 and `pnpm check:changelog` runs it alone. It names the line.
+
+`pnpm release` stops with the reader's lines too. It also stops when the newest version is not the one you give
+it, and when lines stand under `## Next`, such as those of a pull request that was merged after yours. Its
+message says what to write; that goes to `main` in another pull request.
 
 ## Try the upgrade
 
@@ -99,14 +106,36 @@ can make it fail before anything is upgraded.
 | Job | What it does | May write |
 | --- | --- | --- |
 | `version` | the tag is a version and its commit is on `main` | nothing |
-| `checks` | all of [ci.yml](../.github/workflows/ci.yml), also what a pull request or `main` left out. Its job `images` builds both images, fetches the source code, scans, and rehearses the push | nothing |
-| `finished` | runs the deployment and the jail suite on the very files that `images` made | nothing |
+| `checks` | [ci.yml](../.github/workflows/ci.yml). Its job `images` builds both images and fetches the source code. The other jobs run unless their result is [taken over](#what-a-release-takes-over) | nothing |
+| `today` | asks for new advisories (`pnpm audit`), and compares the courses with their pinned sources | nothing |
+| `scan` | looks for known vulnerabilities in the very files that `images` made | nothing |
+| `finished` | runs the deployment suite, in four parts, and the jail suite on those files, and rehearses their push | nothing |
 | `publish` | pushes those files, then checks them in the registry | packages |
 | `draft` | writes the notes | releases |
 
-A job runs only when all before it passed. Nothing is built twice: `publish` copies the scanned files, so the
+A job runs only when all before it passed, and `publish` needs every one of them. Nothing is built twice: `publish` copies the scanned files, so the
 digest in the notes is the digest that was scanned and tested. It installs no dependency. `images` builds them from
 nothing: what CI keeps between runs ([DESIGN.md](DESIGN.md#the-pipeline)) goes into no image of a release.
+
+### What a release takes over
+
+The checks repeat nothing that a run of `ci.yml` passed with exactly the same files. [ci.ts](../tools/ci.ts) takes
+the result of one run for all jobs but `images`, and only when all of this holds:
+
+- it is a run of this repository, not of a fork: of a pull request that was merged with its commits, or of `main`
+  at the commit of the tag;
+- it had the same tree, which is git's name for all files together;
+- every job ran and passed, `images` too. A run that left a job out, as that of a draft does, does not count;
+- it was not started again: then its jobs are of different times;
+- each of its jobs began in the last 24 hours.
+
+When one of these does not hold, or GitHub's answer cannot be read, every check runs. The log of `checks / plan`
+names the run that was taken over, or says why none was.
+
+These always run, because their answer depends on more than the files: the build of the images, their scan with the
+newest database, the advisories, the pinned sources, and the suites on the finished images.
+
+### The tags
 
 Each package gets these tags. None ever changes.
 
@@ -149,7 +178,7 @@ are private and stay private.
   by default). They show test output, Grype findings, pushed tags and digests, and the text of the draft
   release notes (`draft` prints them before saving the draft; the draft itself is visible only to people with
   write access). No token or secret is printed.
-- **The `images` artifact.** Between `checks / images`, `finished` and `publish`, a release run passes
+- **The `images` artifact.** Between `checks / images`, `scan`, `finished` and `publish`, a release run passes
   `app.tar`, `compiler.tar` and `sources.tar` as one artifact kept for **1 day** (`retention-days: 1`). On a
   public repository, any signed-in GitHub user can download workflow artifacts while they exist. Normal CI
   runs do not upload it.
@@ -168,7 +197,7 @@ public repository and public upstream packages:
 Keeping the artifact for 1 day is acceptable because anyone can already build the same files from this
 repository with `docker buildx bake release`, `sources.tar` travels in the same archive so anyone who
 downloads it also gets the Debian source code required by the copyleft licences, `ci.yml` never gets
-`packages: write`, no repository secret is needed, and a failed `finished` or `publish` job can still be run
+`packages: write`, no repository secret is needed, and a failed `scan`, `finished` or `publish` job can still be run
 again within that day. The ghcr.io packages stay private for long-term pulls.
 
 ## When it fails
