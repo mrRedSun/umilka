@@ -2,19 +2,40 @@
  * The push of a release, against registries on this machine, with images made up for it. finished.test.ts does it
  * with real ones.
  */
+import { execFileSync } from "node:child_process"
 import { createServer } from "node:http"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { digestsOf, publish } from "../../tools/release/publish.ts"
 import { images, nameOf } from "../../tools/release/registry.ts"
 import { skopeo } from "../../tools/release/tools.ts"
 import { writeArchives } from "./archives.ts"
-import { credentials, docker, expectEveryTag, pull, startPrivate, startRegistry, work } from "./registries.ts"
+import { credentials, docker, expectEveryTag, pull, pushedTags, startPrivate, startRegistry, work } from "./registries.ts"
 
 const commit = "c".repeat(40)
 
 describe("a release", () => {
   it("of small ones has every tag", () =>
     expectEveryTag({ archives: writeArchives(work, "1.0.0", commit), version: "1.0.0", commit }))
+
+  it("has its version last, so a version stands for a complete release", async () => {
+    const registry = await startPrivate()
+    const archives = writeArchives(work, "1.0.0", commit)
+    await publish(registry, credentials, { archives, version: "1.0.0", commit }, "private")
+    const tags = pushedTags(registry)
+    const both = (tag: string) => images.map((image) => `${image}:${tag}`)
+    expect(tags.slice(0, 4).toSorted()).toEqual([...both(commit), ...both(`${commit}-sources`)].toSorted())
+    expect(tags.slice(4, 6).toSorted()).toEqual(both("1.0.0-sources"))
+    expect(tags.slice(6).toSorted()).toEqual(both("1.0.0"))
+  })
+
+  it("has no version when a push before it failed", async () => {
+    const [registry, archives] = [await startPrivate(), writeArchives(work, "1.0.0", commit)]
+    // Its index names an image that is not in it.
+    execFileSync("tar", ["--delete", "--file", join(archives, "sources.tar"), "blobs"])
+    await expect(publish(registry, credentials, { archives, version: "1.0.0", commit }, "private")).rejects.toThrow()
+    expect(pushedTags(registry).filter((tag) => tag.includes(":1.0.0"))).toEqual([])
+  })
 
   it("from a public repository goes on when both packages exist and are private", async () => {
     const registry = await startPrivate()

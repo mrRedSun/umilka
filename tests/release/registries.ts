@@ -38,6 +38,16 @@ export const startRegistry = async (...options: ReadonlyArray<string>): Promise<
   return { host, owner: "somebody" }
 }
 
+/** The tags that were pushed to a registry, in the order in which it had them complete. */
+export const pushedTags = ({ host }: Registry): ReadonlyArray<string> => {
+  const name = docker("ps", "--quiet", "--filter", `publish=${host.split(":").at(-1)}`)
+  // Its lines for a person go to one stream and those for a machine to the other: one of them is enough.
+  const log = execFileSync("docker", ["logs", name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+  return [...log.matchAll(/"PUT \/v2\/somebody\/([\w-]+)\/manifests\/([^ "]+) HTTP[^"]*" 201/g)]
+    .map(([, image, reference]) => `${image}:${reference}`)
+    .filter((tag) => !tag.includes(":sha256:"))
+}
+
 export const startPrivate = () =>
   startRegistry(
     ...["--volume", `${join(work, "htpasswd")}:/htpasswd:ro`, "--env", "REGISTRY_AUTH=htpasswd"],

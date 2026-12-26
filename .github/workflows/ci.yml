@@ -274,7 +274,8 @@ jobs:
 
   # The images as a release publishes them: built with the licence notices of everything in them, their
   # source code fetched, scanned, and pushed to a registry that lives in this job. A release publishes the
-  # files this job made. Nothing here may write to a package.
+  # files this job made: there it only builds them, and release.yml scans them and rehearses the push beside the
+  # suites on them. Nothing here may write to a package.
   images:
     needs: [plan, compiler]
     if: ${{ !cancelled() && needs.plan.outputs.images != 'skip' }}
@@ -282,6 +283,7 @@ jobs:
     timeout-minutes: 20
     env:
       VERSION: ${{ inputs.version || '0.0.0' }}
+      RELEASE_BUILD_ONLY: ${{ inputs.version != '' }}
       BUILDKIT: docker.io/moby/buildkit:v0.35.1@sha256:baf6138eb8c37644800c7c913fba051e840ebb9ba13eaf92d92ef9a1712d0b4c
     steps:
       # Takes as long as the preparation, so it goes on beside it. The build waits for it, or fetches it itself.
@@ -289,10 +291,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/prepare
+      # To build alone needs none of it, and a release takes nothing from a cache into its images.
+      - if: inputs.version == ''
+        uses: ./.github/actions/prepare
         with:
-          # A release and the weekly run build everything anew.
-          compiler: ${{ inputs.version == '' && github.event_name != 'schedule' && 'fetch' || '' }}
+          # The weekly run builds everything anew, as a release does.
+          compiler: ${{ github.event_name != 'schedule' && 'fetch' || '' }}
       - name: Build, scan, and rehearse the push
         run: |
           REVISION="$(git rev-parse HEAD)"

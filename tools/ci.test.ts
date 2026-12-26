@@ -581,6 +581,59 @@ describe("the workflows follow the rule", () => {
     for (const permission of asked) expect(checks).toContain(`      ${permission}\n`)
   })
 
+  describe("release.yml", () => {
+    const [, released = ""] = workflow("release.yml").split("\njobs:\n")
+    const steps = released.split(/^ {2}(?=[\w-]+:$)/m).slice(1)
+    const section = (name: string) => steps.find((step) => step.startsWith(`${name}:\n`)) ?? ""
+    const waitsFor = (name: string) => /^ {4}needs: \[?([^\]\n]*)\]?$/m.exec(section(name))?.[1]?.split(", ") ?? []
+
+    it("publishes only after the checks, the scan, what depends on the day, and the suites on the finished images", () => {
+      expect(waitsFor("publish")).toEqual(["version", "checks", "today", "scan", "finished"])
+      expect(waitsFor("draft")).toEqual(["version", "publish"])
+      expect(waitsFor("scan")).toEqual(["checks"])
+      expect(waitsFor("finished")).toEqual(["version", "checks"])
+      expect(section("scan")).toContain("run: node tools/release/scan.ts images/app.tar images/compiler.tar\n")
+      expect(section("today")).toContain("run: pnpm audit\n")
+      expect(section("today")).toContain("run: pnpm content upstream\n")
+    })
+
+    // A job that a check left out is among those before each of these. GitHub's own condition may count it against them.
+    it("goes on only when every job before passed, and says so itself", () => {
+      for (const name of ["finished", "scan", "publish", "draft"]) {
+        const passed = waitsFor(name).map((job) => `needs.${job}.result == 'success'`)
+        const condition = /^ {4}if: >-\n((?: {6}.*\n)+)/m.exec(section(name))?.[1]?.replaceAll(/\s+/g, " ").trim()
+        expect(condition ?? /^ {4}if: (.*)$/m.exec(section(name))?.[1], name).toBe(
+          `\${{ !cancelled() && ${passed.join(" && ")} }}`,
+        )
+      }
+    })
+
+    it("runs every suite on the finished images, and every part of the deployment suite", () => {
+      const run = [...section("finished").matchAll(/^ {10}- (check:.*)$/gm)].map(([, command]) => command)
+      expect(run).toEqual([
+        ...[1, 2, 3, 4].map((part) => `check:deploy --shard=${part}/4`),
+        ...["check:nsjail --project bombs --project sandbox", "check:release"],
+      ])
+      expect(section("finished")).toContain(`run: pnpm \${{ matrix.run }}\n`)
+      expect(section("finished")).toContain("TEST_APP_IMAGE: umilka-app:finished\n")
+      expect(section("finished")).toContain("TEST_COMPILER_IMAGE: umilka-compiler:finished\n")
+    })
+
+    it("takes the images from the one artifact that ci.yml made, and leaves their scan to the job `scan`", () => {
+      expect(job("images")).toContain(`RELEASE_BUILD_ONLY: \${{ inputs.version != '' }}\n`)
+      for (const name of ["finished", "scan", "publish"])
+        expect(section(name), name).toMatch(/download-artifact@\w+ # \S+\n {8}with:\n {10}name: images\n/)
+      expect([...released.matchAll(/upload-artifact|buildx|docker build/g)]).toEqual([])
+    })
+
+    it("lets `publish` alone write packages, and `draft` alone write releases", () => {
+      expect(steps.filter((step) => step.includes("packages: write"))).toEqual([section("publish")])
+      expect(steps.filter((step) => step.includes("contents: write"))).toEqual([section("draft")])
+      expect(workflow("release.yml")).toContain("\npermissions: {}\n")
+      expect(section("publish")).not.toMatch(/pnpm|actions\/cache|\.github\/actions/)
+    })
+  })
+
   const files = readdirSync(new URL("../.github/workflows", import.meta.url)).map(
     (name) => [name, workflow(name)] as const,
   )
