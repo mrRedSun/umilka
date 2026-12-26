@@ -10,7 +10,16 @@ import { digestsOf, publish } from "../../tools/release/publish.ts"
 import { images, nameOf } from "../../tools/release/registry.ts"
 import { skopeo } from "../../tools/release/tools.ts"
 import { writeArchives } from "./archives.ts"
-import { credentials, docker, expectEveryTag, pull, pushedTags, startPrivate, startRegistry, work } from "./registries.ts"
+import {
+  credentials,
+  docker,
+  expectEveryTag,
+  pull,
+  pushedTags,
+  startPrivate,
+  startRegistry,
+  work,
+} from "./registries.ts"
 
 const commit = "c".repeat(40)
 
