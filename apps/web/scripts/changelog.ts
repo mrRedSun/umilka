@@ -29,6 +29,10 @@ export type ReadChangelog =
   | { readonly kind: "read"; readonly changelog: Changelog }
   | { readonly kind: "refused"; readonly problems: ReadonlyArray<Problem> }
 
+/** One line for each problem, with its place in the file. */
+export const problemLines = (problems: ReadonlyArray<Problem>): ReadonlyArray<string> =>
+  problems.map(({ line, message }) => `CHANGELOG.md:${line}: ${message}`)
+
 const title = "# Changelog"
 const longestEntry = 140
 const mostEntries = 8
