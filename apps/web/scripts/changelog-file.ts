@@ -5,7 +5,7 @@
  */
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { type Changelog, readChangelog } from "./changelog.ts"
+import { type Changelog, problemLines, readChangelog } from "./changelog.ts"
 
 const changelogPath = join(import.meta.dirname, "../../../CHANGELOG.md")
 
@@ -13,7 +13,7 @@ const changelogPath = join(import.meta.dirname, "../../../CHANGELOG.md")
 export const loadChangelog = (): Changelog => {
   const read = readChangelog(readFileSync(changelogPath, "utf8"))
   if (read.kind === "read") return read.changelog
-  throw new Error(read.problems.map(({ line, message }) => `CHANGELOG.md:${line}: ${message}`).join("\n"))
+  throw new Error(problemLines(read.problems).join("\n"))
 }
 
 if (import.meta.main) {
