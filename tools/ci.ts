@@ -8,17 +8,24 @@
  */
 import { appendFileSync } from "node:fs"
 import { main, run } from "./release/tools.ts"
+import { versionOfTag } from "./release/version.ts"
 
 export const jobs = ["check", "sandbox", "browser", "e2e", "deploy", "images"] as const
 export type Job = (typeof jobs)[number]
+
+/** What a release never takes over from an earlier run: it publishes the files that this job makes. */
+const always: Job = "images"
 
 /** The job that asks this file which of the others run. It has no test of its own, and nothing leaves it out. */
 export const planner = "plan"
 /** Builds the compiler's image for the jobs that test with it, when GitHub's cache does not have it yet. */
 export const builder = "compiler"
 const usesCompiler: ReadonlyArray<Job> = ["sandbox", "e2e", "deploy", "images"]
-export const needsBuilder = (wanted: ReadonlyArray<Job>, isKept: boolean): boolean =>
-  !isKept && wanted.some((job) => usesCompiler.includes(job))
+/** The images of a release are built from nothing, so they have no use for it. */
+export const needsBuilder = (wanted: ReadonlyArray<Job>, isKept: boolean, isForRelease = false): boolean =>
+  !isKept && wanted.some((job) => usesCompiler.includes(job) && !(isForRelease && job === always))
+/** The one answer for a run. */
+const verdict = "result"
 
 /**
  * What tests a file besides `check`, which every pull request runs. The first line that fits counts, and a file that
@@ -26,6 +33,9 @@ export const needsBuilder = (wanted: ReadonlyArray<Job>, isKept: boolean): boole
  * is new. So a line belongs here only when it is certain what reads the files.
  */
 const rules: ReadonlyArray<readonly [files: RegExp, jobs: ReadonlyArray<Job>]> = [
+  // It is a page of the app. The pull request that prepares a release changes it, and a release takes over only what a
+  // full run passed.
+  [/^CHANGELOG\.md$/, jobs],
   [/^docs\/|^\.agents\/|^\.claude\/|^[^/]+\.md$/, []],
   // `sandbox` compiles and runs all author code. `deploy` walks through the lessons and counts their steps.
   // `pnpm content notice` rewrites NOTICE after a change.
@@ -64,6 +74,8 @@ export interface Sources {
   readonly git: (...args: ReadonlyArray<string>) => string
   /** The answer to a GET below this repository in GitHub's API. */
   readonly api: (path: string) => unknown
+  /** Milliseconds, as Date.now() has them. */
+  readonly now: number
 }
 
 export interface Plan {
@@ -74,6 +86,10 @@ export interface Plan {
 /** With both names of a file that moved. */
 const changed = ({ git }: Sources, from: string): ReadonlyArray<string> =>
   git("diff", "--name-only", "--no-renames", "-z", from, "HEAD").split("\0").filter(Boolean)
+
+/** A property of parsed JSON, and undefined for whatever has none. */
+const field = (value: unknown, name: string): unknown =>
+  typeof value === "object" && value !== null ? new Map<string, unknown>(Object.entries(value)).get(name) : undefined
 
 /** The jobs that passed in a pull request's run on exactly the files that are checked out here. */
 const passedBefore = ({ git, api }: Sources): ReadonlySet<Job> => {
@@ -128,7 +144,108 @@ const planForMain = (sources: Sources): Plan => {
   }
 }
 
-/** A release, the weekly run and everything else that is not named here runs all jobs. */
+export interface ReleasedFiles {
+  /** The commit of the release. */
+  readonly commit: string
+  /** Whether the run says, with the name of its artifact, that it tested the tree of this commit. */
+  readonly isNamed: boolean
+  readonly now: number
+}
+
+const day = 24 * 60 * 60 * 1000
+
+/**
+ * Why a release may not take over what an earlier run passed, and undefined when it may: the run is of this
+ * repository, had exactly these files, began within 24 hours, and passed as a whole with every job in it. Both
+ * arguments are what GitHub answered, for the run and for its jobs. Whatever is not there, or not as expected, is a
+ * reason too.
+ */
+export const refusal = (
+  earlier: unknown,
+  answer: unknown,
+  { commit, isNamed, now }: ReleasedFiles,
+): string | undefined => {
+  const of = (name: string) => field(earlier, name)
+  const repository = field(of("repository"), "id")
+  // A fork writes its own workflow.
+  if (typeof repository !== "number" || field(of("head_repository"), "id") !== repository) return "it is not ours"
+  if (of("path") !== ".github/workflows/ci.yml") return "it is another workflow"
+  const isOfMain =
+    (of("event") === "push" || of("event") === "schedule") && of("head_branch") === "main" && of("head_sha") === commit
+  if (!isOfMain && !(of("event") === "pull_request" && isNamed)) return "it had other files"
+  if (of("status") !== "completed" || of("conclusion") !== "success") return `it ended as ${of("conclusion")}`
+  // The jobs of a second attempt are of different times, and some failed at first.
+  if (of("run_attempt") !== 1) return "it was started again"
+
+  const list = field(answer, "jobs")
+  if (!Array.isArray(list) || list.length !== field(answer, "total_count")) return "its jobs are not all known"
+  const ended = list.map((job: unknown) => ({
+    name: `${field(job, "name")}`,
+    conclusion: field(job, "conclusion"),
+    age: now - Date.parse(`${field(job, "started_at")}`),
+  }))
+  // A job that is not there at all is one that nobody has seen pass.
+  const missing = [planner, ...jobs, verdict].find(
+    (job) => !ended.some(({ name }) => name === job || name.startsWith(`${job} (`)),
+  )
+  if (missing !== undefined) return `it had no ${missing}`
+  const failed = ended.find(
+    // Skipped when the image was kept already. When it was needed, the jobs after it did not pass.
+    ({ name, conclusion }) => conclusion !== "success" && !(name === builder && conclusion === "skipped"),
+  )
+  if (failed !== undefined) return `${failed.name} ended as ${failed.conclusion}`
+  // Also when the time cannot be read, which makes the age no number.
+  const old = ended.find(({ age }) => !(age >= 0 && age <= day))
+  return old === undefined ? undefined : `${old.name} did not begin in the last 24 hours`
+}
+
+const listIn = (answer: unknown, name: string): ReadonlyArray<unknown> => {
+  const list = field(answer, name)
+  if (!Array.isArray(list)) throw new Error(`GitHub's answer has no list of ${name}`)
+  return list
+}
+
+/**
+ * A release builds its images, and repeats the other jobs unless one full run passed them all. What depends on the
+ * day and not only on the files is no part of this: release.yml always does it.
+ */
+const planForRelease = ({ git, api, now }: Sources): Plan => {
+  const commit = git("rev-parse", "HEAD")
+  const name = `tree-${git("rev-parse", "HEAD^{tree}")}`
+  // Whoever may push a branch can change the workflow there, and with it the name. What was merged was reviewed.
+  const isMerged = (sha: unknown): boolean => {
+    try {
+      git("merge-base", "--is-ancestor", `${sha}`, commit)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const named = listIn(api(`actions/artifacts?per_page=100&name=${name}`), "artifacts")
+    .filter((artifact) => field(artifact, "name") === name)
+    .map((artifact) => field(artifact, "workflow_run"))
+  const ofMain = listIn(api(`actions/workflows/ci.yml/runs?head_sha=${commit}&per_page=100`), "workflow_runs")
+  const reasons: string[] = []
+  for (const { source, isNamed } of [
+    ...named.map((source) => ({ source, isNamed: true })),
+    ...ofMain.map((source) => ({ source, isNamed: false })),
+  ]) {
+    const path = `actions/runs/${field(source, "id")}`
+    const earlier = api(path)
+    const why = refusal(earlier, api(`${path}/jobs?per_page=100`), {
+      ...{ commit, now },
+      isNamed: isNamed && isMerged(field(earlier, "head_sha")),
+    })
+    if (why === undefined) return { jobs: [always], why: `${path} passed all of the rest with the same files` }
+    reasons.push(`\n  ${path}: ${why}`)
+  }
+  return { jobs, why: `everything: no full run passed with the same files in the last 24 hours${reasons.join("")}` }
+}
+
+const isRelease = ({ event, ref }: Pick<Trigger, "event" | "ref">): boolean =>
+  event === "push" && versionOfTag(ref?.replace("refs/tags/", "") ?? "") !== undefined
+
+/** The weekly run and everything else that is not named here runs all jobs. */
 export const plan = ({ event, ref, draft }: Trigger, sources: Sources): Plan => {
   try {
     if (event === "pull_request") {
@@ -137,15 +254,12 @@ export const plan = ({ event, ref, draft }: Trigger, sources: Sources): Plan => 
       return { jobs: jobsFor(changed(sources, "HEAD^1")), why: "the files of this pull request" }
     }
     if (event === "push" && ref === "refs/heads/main") return planForMain(sources)
+    if (isRelease({ event, ref })) return planForRelease(sources)
     return { jobs, why: `${event} of ${ref} runs everything` }
   } catch (cause) {
     return { jobs, why: `everything, because the rule failed: ${cause instanceof Error ? cause.message : cause}` }
   }
 }
-
-/** A property of parsed JSON, and undefined for whatever has none. */
-const field = (value: unknown, name: string): unknown =>
-  typeof value === "object" && value !== null ? new Map<string, unknown>(Object.entries(value)).get(name) : undefined
 
 /**
  * Why a run of ci.yml does not pass, from the `needs` of its last job. A job passes when it succeeded, or
@@ -181,9 +295,9 @@ if (import.meta.main) {
     const { jobs: wanted, why } =
       files.length > 0
         ? { jobs: jobsFor(files), why: "the files named" }
-        : plan({ event, ref, draft: DRAFT === "true" }, { git, api })
+        : plan({ event, ref, draft: DRAFT === "true" }, { git, api, now: Date.now() })
     const lines = [
-      `${builder}=${needsBuilder(wanted, isKept) ? "run" : "skip"}`,
+      `${builder}=${needsBuilder(wanted, isKept, isRelease({ event, ref })) ? "run" : "skip"}`,
       ...jobs.map((job) => `${job}=${wanted.includes(job) ? "run" : "skip"}`),
     ]
     process.stdout.write(`${why}\n${lines.join("\n")}\n`)

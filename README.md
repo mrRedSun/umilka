@@ -104,8 +104,8 @@ engine, which `pnpm exec playwright install firefox webkit` fetches.
 CI runs a suite only when a change touches something it tests. [tools/ci.ts](tools/ci.ts) has the rule, and
 says what a change starts: `node tools/ci.ts courses/rust/x.md apps/web/src/y.tsx`. A file it does not know
 starts everything. A draft pull request runs `pnpm check` alone, so keep one a draft while you still push to
-it. `main` does not repeat what a pull request passed with exactly the same files. The weekly run and a release
-run everything. How the pipeline is laid out, and how to add a test file to it:
+it. `main` does not repeat what a pull request passed with exactly the same files, and neither does a release
+when a full run passed in the last 24 hours. The weekly run runs everything. How the pipeline is laid out, and how to add a test file to it:
 [docs/DESIGN.md](docs/DESIGN.md#the-pipeline).
 
 After editing a course, run `pnpm content lock` and `pnpm content notice`, then commit what

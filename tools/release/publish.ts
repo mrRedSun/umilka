@@ -7,14 +7,15 @@
  *      exist, because a workflow of a public repository creates a new package as public.
  *   2. No tag of this release belongs to other images. A release that stopped half way can go on; a
  *      version never changes.
- *   3. Push, the version last, so a version stands for a complete release.
+ *   3. Push, the version last, so a version stands for a complete release. What stands for the same step goes
+ *      side by side: most of the time goes by waiting for the registry.
  *   4. Each tag answers with the digest that was scanned, and a stranger gets none of them.
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { type Fetch, type Image, images, isLocal, isPublic, nameOf, type Registry } from "./registry.ts"
-import { main, run, skopeo } from "./tools.ts"
+import { main, run, skopeo, start } from "./tools.ts"
 import { isVersion } from "./version.ts"
 
 export interface Credentials {
@@ -41,11 +42,22 @@ interface Push {
 }
 
 /** The source code goes to both packages: who may pull an image may then pull its source. */
-const plan = ({ version, commit }: Release, digests: Digests): ReadonlyArray<Push> =>
-  [commit, version].flatMap((tag) => [
-    ...images.map((image) => ({ archive: "sources.tar", image, tag: `${tag}-sources`, digest: digests.sources })),
-    ...images.map((image) => ({ archive: `${image.slice("umilka-".length)}.tar`, image, tag, digest: digests[image] })),
-  ])
+const plan = ({ version, commit }: Release, digests: Digests): ReadonlyArray<ReadonlyArray<Push>> => {
+  const sources = (tag: string) =>
+    images.map((image) => ({ archive: "sources.tar", image, tag: `${tag}-sources`, digest: digests.sources }))
+  const programs = (tag: string) =>
+    images.map((image) => ({ archive: `${image.slice("umilka-".length)}.tar`, image, tag, digest: digests[image] }))
+  return [[...sources(commit), ...programs(commit)], sources(version), programs(version)]
+}
+
+/** Does it for all of them side by side, and ends when every one has ended: nothing goes on after a failure. */
+const forAll = async <A, B>(list: ReadonlyArray<A>, what: (one: A) => Promise<B>): Promise<ReadonlyArray<B>> => {
+  const ended = await Promise.allSettled(list.map(what))
+  return ended.map((one) => {
+    if (one.status === "rejected") throw one.reason
+    return one.value
+  })
+}
 
 export const publish = async (
   registry: Registry,
@@ -61,17 +73,17 @@ export const publish = async (
     const auth = Buffer.from(`${credentials.user}:${credentials.password}`).toString("base64")
     writeFileSync(join(work, "auth.json"), JSON.stringify({ auths: { [registry.host]: { auth } } }), { mode: 0o600 })
     const call = (command: string, ...args: ReadonlyArray<string>) =>
-      run("docker", [
+      start("docker", [
         ...["run", "--rm", "--network", "host", "--volume", `${resolve(archives)}:/archives:ro`],
         ...["--volume", `${work}:/work`, skopeo, command, "--authfile", "/work/auth.json", ...args],
       ])
     const tls = (option: string) => (isLocal(registry) ? [`--${option}=false`] : [])
 
     /** The digest behind a tag, or undefined when there is no such tag. Any other failure is one. */
-    const digestAt = (image: Image, tag: string): string | undefined => {
+    const digestAt = async (image: Image, tag: string): Promise<string | undefined> => {
       const target = `docker://${nameOf(registry, image)}:${tag}`
       try {
-        return call("inspect", "--no-tags", "--format", "{{.Digest}}", ...tls("tls-verify"), target)
+        return await call("inspect", "--no-tags", "--format", "{{.Digest}}", ...tls("tls-verify"), target)
       } catch (cause) {
         // Before the first release there is no package, and registries say so in three ways. "Denied" can also
         // mean that these credentials may not read it: then the push fails, or the check after it.
@@ -81,11 +93,11 @@ export const publish = async (
     }
 
     /** Whether the package already exists with at least one tag and these credentials can read it. */
-    const packageExists = (image: Image): boolean => {
+    const packageExists = async (image: Image): Promise<boolean> => {
       const target = `docker://${nameOf(registry, image)}`
       try {
         const { Tags }: { Tags?: ReadonlyArray<string> | null } = JSON.parse(
-          call("list-tags", ...tls("tls-verify"), target),
+          await call("list-tags", ...tls("tls-verify"), target),
         )
         return Array.isArray(Tags) && Tags.length > 0
       } catch (cause) {
@@ -104,7 +116,7 @@ export const publish = async (
       ["umilka-compiler", "compiler.tar"],
     ] as const) {
       const { config }: { config: { Labels?: Record<string, string> } } = JSON.parse(
-        call("inspect", "--config", `oci-archive:/archives/${archive}`),
+        await call("inspect", "--config", `oci-archive:/archives/${archive}`),
       )
       const label = (name: string) => config.Labels?.[`org.opencontainers.image.${name}`]
       if (label("version") !== version || label("revision") !== commit)
@@ -118,7 +130,7 @@ export const publish = async (
         throw new Error(`${nameOf(registry, image)} is public. Nothing was pushed. Make the package private first.`)
     if (repository === "public")
       for (const image of images)
-        if (!packageExists(image))
+        if (!(await packageExists(image)))
           throw new Error(
             `${nameOf(registry, image)} does not exist yet, or this workflow cannot read it. Nothing was pushed, ` +
               "because a workflow of a public repository creates a new package as public. Push a first image by " +
@@ -126,24 +138,27 @@ export const publish = async (
               'package is private, grant this repository write access under "Manage Actions access", and run ' +
               "this job again.",
           )
-    const pushes = plan(release, digests)
-    const present = pushes.map((push) => ({ ...push, now: digestAt(push.image, push.tag) }))
-    for (const { image, tag, digest, now } of present)
+    const steps = plan(release, digests)
+    const present = await forAll(steps, (pushes) =>
+      forAll(pushes, async (push) => ({ ...push, now: await digestAt(push.image, push.tag) })),
+    )
+    for (const { image, tag, digest, now } of present.flat())
       if (now !== undefined && now !== digest)
         throw new Error(
           `${nameOf(registry, image)}:${tag} exists and is another image (${now}). Release a new version.`,
         )
-    for (const { archive, image, tag, now } of present) {
-      if (now !== undefined) continue
-      call(
-        ...(["copy", "--all", "--preserve-digests", "--retry-times", "3", ...tls("dest-tls-verify")] as const),
-        `oci-archive:/archives/${archive}`,
-        `docker://${nameOf(registry, image)}:${tag}`,
-      )
-      process.stdout.write(`pushed ${nameOf(registry, image)}:${tag}\n`)
-    }
-    for (const { image, tag, digest } of pushes) {
-      const now = digestAt(image, tag)
+    for (const pushes of present)
+      await forAll(pushes, async ({ archive, image, tag, now }) => {
+        if (now !== undefined) return
+        await call(
+          ...(["copy", "--all", "--preserve-digests", "--retry-times", "3", ...tls("dest-tls-verify")] as const),
+          `oci-archive:/archives/${archive}`,
+          `docker://${nameOf(registry, image)}:${tag}`,
+        )
+        process.stdout.write(`pushed ${nameOf(registry, image)}:${tag}\n`)
+      })
+    await forAll(steps.flat(), async ({ image, tag, digest }) => {
+      const now = await digestAt(image, tag)
       if (now !== digest) throw new Error(`${nameOf(registry, image)}:${tag} is ${now}, not the image that was scanned`)
       for (const reference of [tag, digest])
         if (await isPublic(registry, image, reference))
@@ -151,7 +166,7 @@ export const publish = async (
             `${nameOf(registry, image)} IS PUBLIC: anybody can pull ${reference}. Make the package private now, ` +
               "in its settings on GitHub.",
           )
-    }
+    })
     return digests
   } finally {
     rmSync(work, { recursive: true, force: true })
