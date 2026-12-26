@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { type Changelog, readChangelog } from "./changelog.ts"
 
-export const changelogPath = join(import.meta.dirname, "../../../CHANGELOG.md")
+const changelogPath = join(import.meta.dirname, "../../../CHANGELOG.md")
 
 /** Throws with every problem, each with its file and line. */
 export const loadChangelog = (): Changelog => {

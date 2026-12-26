@@ -8,7 +8,6 @@
  * wrong jail or without a profile a registered technology needs.
  */
 
-import { changelog } from "virtual:changelog"
 import {
   Accounts,
   AccountsLive,
@@ -54,6 +53,7 @@ import {
 } from "@workspace/infra"
 import { Effect, Layer, Logger, ManagedRuntime, Option, Redacted } from "effect"
 import { technologies } from "../technologies.ts"
+import { changelog } from "./changelog.ts"
 import { CodePicturesLive } from "./code-pictures.ts"
 import { Release, releaseOf } from "./release.ts"
 import { signOnCallback } from "./sign-on-path.ts"
