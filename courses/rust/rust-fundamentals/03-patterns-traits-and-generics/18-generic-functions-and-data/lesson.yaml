@@ -9,10 +9,10 @@ adaptedFrom:
   - path: src/generics/generic-functions.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
-    steps: [generic-functions, generic-pick]
+    steps: [generic-functions]
     changes: >-
-      Instructor notes on inference, monomorphization and C++ templates became prose; the two
-      hand-written versions of `pick` from the notes became an exercise.
+      Instructor notes on inference, and on one version of the code for each type, became prose; the
+      example says "a character" where it picks one.
   - path: src/generics/trait-bounds.md
     copyright: Copyright 2022 Google LLC
     license: CC-BY-4.0
@@ -24,10 +24,12 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [generic-data-and-traits]
-    changes: Merged with generic traits into one step; instructor notes became prose.
+    changes: >-
+      Merged with generic traits into one step; instructor notes became prose; added an `impl` block
+      without a trait, with an example.
   - path: src/generics/generic-traits.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
     steps: [generic-data-and-traits]
     changes: Merged with generic data types into one step; the definition of `From` became prose.
-# Original to this course: generic-bounds.
+# Original to this course: generic-pick and generic-bounds.

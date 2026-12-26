@@ -2,10 +2,11 @@
 import { rmSync } from "node:fs"
 import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
+import { confirm } from "./accounts.ts"
 import { catalogDir, useApp } from "./app.ts"
 import { accessibilityProblems } from "./axe.ts"
 import { finishSteps, longCourse, makeCatalog } from "./courses.ts"
-import { expectToFit } from "./layout.ts"
+import { expectFinished, expectToFit } from "./layout.ts"
 
 const path = "/courses/rust-fundamentals"
 const lesson = (page: Page, name: string) =>
@@ -49,7 +50,7 @@ describe("the real course", () => {
     await lesson(page, "Types and values").getByText("Not started").waitFor()
     await expectGoodLooks(page)
     await expectCredits(page)
-    await page.getByRole("region", { name: "Continue" }).getByRole("link", { name: "Start" }).click()
+    await page.getByRole("region", { name: "Join this course" }).getByRole("button", { name: "Start course" }).click()
     await page.getByRole("heading", { level: 1, name: "Hello, World" }).waitFor()
   })
 
@@ -89,6 +90,29 @@ describe("the real course", () => {
     await page.getByRole("region", { name: "Finished" }).getByRole("link", { name: "Go over it again" }).click()
     await page.getByRole("heading", { level: 1 }).waitFor()
     expect(new URL(page.url()).pathname).toBe("/learn/rust-fundamentals/types-and-values")
+  })
+})
+
+describe("joining and leaving", () => {
+  const app = useApp()
+  const leave = (page: Page) => page.getByRole("button", { name: "Leave course" })
+
+  it("looks finished before it, after it, while the page asks, and for who has left", async () => {
+    const { page } = await app.visit(path)
+    await page.getByText("You have not joined this course").waitFor()
+    expect(await leave(page).count()).toBe(0)
+    await expectFinished(page)
+    finishSteps(app, catalogDir, "rust-fundamentals", 3)
+    await page.reload()
+    await leave(page).waitFor()
+    await expectFinished(page)
+    await leave(page).click()
+    await page.getByRole("alertdialog", { name: "Leave this course?" }).waitFor()
+    expect(await accessibilityProblems(page)).toEqual([])
+    await confirm(page, "Leave this course?", "Leave course")
+    await page.getByText("What you did here before is kept.").waitFor()
+    await page.getByText("3 of 12 steps done.").waitFor()
+    await expectFinished(page)
   })
 })
 

@@ -127,7 +127,6 @@ Adapted lessons and their upstream pages:
     src/generics/dyn-trait.md (Copyright 2024 Google LLC, CC-BY-4.0)
     src/generics/exercise.md (Copyright 2023 Google LLC, CC-BY-4.0)
     src/generics/solution.md (Copyright 2023 Google LLC, CC-BY-4.0)
-    src/generics/generic-functions.md (Copyright 2023 Google LLC, CC-BY-4.0)
 
 Test fixtures
 -------------

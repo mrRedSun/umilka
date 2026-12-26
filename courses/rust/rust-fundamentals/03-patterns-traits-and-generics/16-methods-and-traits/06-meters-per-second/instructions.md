@@ -5,4 +5,5 @@ it for `Meters`, with `MetersPerSecond` as its `Output`, so that the program pri
 5 m/s
 ```
 
-Divide the numbers as integers.
+Divide the numbers as integers. In `main`, `let MetersPerSecond(speed) = ...` is a pattern, as it is for
+a tuple: it takes the number out of the newtype.

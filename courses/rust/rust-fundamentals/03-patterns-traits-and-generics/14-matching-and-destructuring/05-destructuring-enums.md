@@ -37,6 +37,10 @@ fn main() {
 In the first arm, `half` is bound to the number inside `Ok`, and in the second, `msg` to the
 message inside `Err`. The data in a variant can only be reached through a pattern like these.
 
+A `match` can also look at a value through a reference, such as a parameter `result: &Result`. The
+patterns stay the same, and the names in them are then references to the data, so nothing is taken out
+of the value. You can multiply two such numbers or compare them with `==` without writing a `*`.
+
 The compiler checks that a `match` covers every variant. Add a third variant to the enum and
 press **Run**: it names each `match` that is now incomplete. A variant with named fields is
 matched like a struct: `Shape::Rectangle { width, height } => ...`.

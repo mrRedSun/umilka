@@ -48,7 +48,8 @@ A newtype carries extra meaning about a plain value: the unit it is measured in,
 between types by itself, so a `PoundsOfForce` cannot be passed where `Newtons` is expected. To
 work with the number inside, use its field, `force.0`.
 
-A tuple struct with no fields can leave out the `()`. It has exactly one value, its name.
+A struct can also have no fields at all: `struct Marker;`. It has only one value, which is written
+`Marker` too.
 
 :::details{summary="More to explore"}
 The example recalls the

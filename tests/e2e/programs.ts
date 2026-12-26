@@ -335,8 +335,8 @@ export const right = {
     "}",
   ),
   "generic-pick": lines(
-    "fn pick<T>(cond: bool, left: T, right: T) -> T { if cond { left } else { right } }",
-    "fn main() { println!(\"{} {}\", pick(true, 222, 333), pick(false, 'L', 'R')); }",
+    "fn advance<T>(queue: (T, T, T)) -> (T, T, T) { (queue.1, queue.2, queue.0) }",
+    "fn main() { println!(\"{:?} {:?}\", advance((1, 2, 3)), advance(('a', 'b', 'c'))); }",
   ),
   "missing-bound": lines(
     'fn twice<T: Clone + std::fmt::Debug>(a: T) -> String { let copy = a.clone(); format!("{a:?} and {copy:?}") }',
@@ -387,19 +387,19 @@ export const right = {
 export const answers = {
   "values-quiz": [["let temperature: f64 = 20.0;"], ["No"], ["u64"]],
   "fibonacci-overflow": [["Return a u32, and take n as a u32 too"], ["No"], ["6000000000"]],
-  "rust-and-this-page-quiz": [
-    ["One that works out the squares of 1 to 20 and prints them"],
-    ["No"],
-    ["Print only their total, or the last few squares, instead of every line"],
-  ],
+  "rust-and-this-page-quiz": [["The compiler's error, and no output"], ["The program prints 25"]],
   "blocks-if-match-quiz": [["1 20"], ["No"], ["No"]],
-  "loops-quiz": [["10"], ["No"], ["26"]],
-  "arrays-and-tuples-quiz": [["No"], ["[0, 7, 0, 0]"], ["x 7"]],
-  "references-quiz": [["No"], ["12"], ["Point x at another i32"]],
-  "slices-and-strings-quiz": [["[40, 50, 60]"], ["Yes"], ["It panics"]],
-  "validity-quiz": [["Yes"], ["[10, 20, 30]"], ["A reference always points at a value that is still alive"]],
-  "matching-quiz": [["Number input"], ["Expected value is 5, actual is 123"], ["No"]],
+  "loops-quiz": [["1..=12"], ["No"], ["3"]],
+  "arrays-and-tuples-quiz": [["No"], ["[0, 7, 0, 0]"], ["2 3"]],
+  "references-quiz": [["Yes"], ["3 6"], ["3 8 8"]],
+  "slices-and-strings-quiz": [["17"], ["Yes"], ["It panics"]],
+  "validity-quiz": [["No"], ["[3, 10, 10, 7]"], ["numbers: &mut [i32; 3]"]],
+  "matching-quiz": [
+    ["a multiple of 5"],
+    ["Expected value is 5, actual is 123"],
+    ["The program compiles, and prints go for Blinking"],
+  ],
   "methods-and-traits-quiz": [["No"], ["Polly wants a cracker"], ["&mut self"]],
-  "deriving-quiz": [['Player { name: "", strength: 0, hit_points: 0 }'], ["No"], ["true false"]],
-  "generics-quiz": [["No"], ["Vec<Box<dyn Pet>>"], ["One, which finds each talk in a vtable at run time"]],
+  "deriving-quiz": [["Position { x: 3, y: 0 } 0"], ["No"], ["true false"]],
+  "generics-quiz": [["{ let pair = (b, a); pair.0 }"], ["fn greet_both(a: &dyn Pet, b: &dyn Pet)"], ["No"]],
 } as const

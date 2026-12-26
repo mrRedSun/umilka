@@ -2,35 +2,33 @@ id: matching-quiz
 kind: quiz
 title: Patterns
 questions:
-  - id: which-arm
+  - id: two-arms-fit
     type: predict-output
     prompt: What does this program print?
     code: |
-      # // Copyright 2024 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/pattern-matching/match.md): the input is '7'.
-      #[rustfmt::skip]
+      # // Original to this course.
       fn main() {
-          let input = '7';
-          match input {
-              'q'                       => println!("Quitting"),
-              'a' | 's' | 'w' | 'd'     => println!("Moving around"),
-              '0'..='9'                 => println!("Number input"),
-              key if key.is_lowercase() => println!("Lowercase: {key}"),
-              _                         => println!("Something else"),
+          let n = 15;
+          match n {
+              0..=9 => println!("one digit"),
+              x if x % 5 == 0 => println!("a multiple of 5"),
+              10..=99 => println!("two digits"),
+              _ => println!("large"),
           }
       }
     options:
       - id: a
-        text: Something else
-        feedback: The arms are tried in order, and `'7'` is in the range `'0'..='9'`.
+        text: two digits
+        feedback: 15 is in that range. Is it the first arm that fits?
       - id: b
-        text: Number input
+        text: a multiple of 5
       - id: c
-        text: "Lowercase: 7"
-        feedback: An earlier arm matches first, and a digit is not lowercase anyway.
+        text: "It does not compile: two arms fit 15"
+        feedback: Arms may overlap. The order decides between them.
     answer: b
-    explanation: "`'7'` falls in the inclusive range `'0'..='9'`, the first arm that matches."
+    explanation: |
+      The arms are tried from the top. 15 is not in `0..=9`, and the guard of the second arm is true, so
+      that arm runs and the rest are not tried. For 16 the guard fails, and the third arm runs.
   - id: shadowing-pattern
     type: predict-output
     prompt: What does this program print?
@@ -61,28 +59,37 @@ questions:
       A name in a pattern always makes a new variable that matches anything, so the first arm
       wins, with `expected` bound to 123. To compare, use `5`, a `const`, or a guard such as
       `n if n == expected`.
-  - id: missing-variant
-    type: does-it-compile
-    prompt: Does this program compile?
-    code: |
-      # // Copyright 2022 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/pattern-matching/destructuring-enums.md): a third
-      # // variant that the `match` does not cover.
-      enum Result {
-          Ok(i32),
-          Err(String),
-          Unknown,
+  - id: new-variant-and-wildcard
+    type: single-choice
+    prompt: |
+      A program for cars has this enum and this `match`:
+
+      ```rust,ignore
+      # // Original to this course.
+      enum Light {
+          Red,
+          Green,
       }
 
-      fn main() {
-          let r = Result::Unknown;
-          match r {
-              Result::Ok(half) => println!("{half}"),
-              Result::Err(msg) => println!("{msg}"),
-          }
+      match light {
+          Light::Red => println!("stop"),
+          _ => println!("go"),
       }
-    answer: false
+      ```
+
+      Later somebody adds the variant `Blinking`, for which cars should slow down, and changes nothing else.
+      What happens?
+    options:
+      - id: a
+        text: "The program compiles, and prints `go` for `Blinking`"
+      - id: b
+        text: "The compiler says that `Blinking` is missing in the `match`"
+        feedback: It would, if there were a value without an arm. Which arm takes `Blinking`?
+      - id: c
+        text: "The program compiles, and panics for `Blinking`"
+        feedback: A `match` that compiles has an arm for every value, so it never fails to find one.
+    answer: a
     explanation: |
-      The `match` does not cover `Result::Unknown`, and a `match` must cover every variant. The
-      compiler names the missing pattern.
+      `_` takes every value that is left, those of a variant that comes later included. Had the second arm
+      been `Light::Green`, the compiler would have pointed at this `match`. So name the variants when a new
+      one should make you think again.

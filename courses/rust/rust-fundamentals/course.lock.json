@@ -1,6 +1,6 @@
 {
   "course": "rust-fundamentals",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "steps": {
     "absolute-value": {
       "kind": "exercise",
@@ -34,7 +34,7 @@
     },
     "arrays-and-tuples-quiz": {
       "kind": "quiz",
-      "fingerprint": "21bdc8a6224fcb07704d5bcc9dc1a0c50340d855fac8b54ddb8f22e76869ddec",
+      "fingerprint": "057ccbc4920e6a24367ff013bca2de85a09373374318df5b5d39a05134ceaa9a",
       "status": "active"
     },
     "blocks-and-scopes": {
@@ -44,7 +44,7 @@
     },
     "blocks-if-match-quiz": {
       "kind": "quiz",
-      "fingerprint": "b95a4f2e468c7bdd70bb6cb237d1b9472084989596e7ab18fdacab5cb7363244",
+      "fingerprint": "bad9d206c2f63cb21edb94282a43b90f8d7be2cad2fb75e59fb052407486eb07",
       "status": "active"
     },
     "box-volume": {
@@ -84,7 +84,7 @@
     },
     "deriving-quiz": {
       "kind": "quiz",
-      "fingerprint": "dbbf446f02ff80c3c346aa1b34e4959125bdcbb93113d389cafed0f172f13c17",
+      "fingerprint": "52440efc4741cdfae013612e02ca41a381bf8387c4232a94d4982c34b14682cf",
       "status": "active"
     },
     "destructuring": {
@@ -139,7 +139,7 @@
     },
     "fibonacci-overflow": {
       "kind": "quiz",
-      "fingerprint": "f3393430e32c1d3477f790e8c920b9afeb2eb30dccc91012d3b8e82108cd6d57",
+      "fingerprint": "959db3786ef7f8529c73a2a96993b1cc11e1ddacbc900514e96872c84ba8784c",
       "status": "active"
     },
     "first-word": {
@@ -179,12 +179,12 @@
     },
     "generic-pick": {
       "kind": "exercise",
-      "fingerprint": "53b949aacd5f52c17e62dd549c18316c38318a736303e985f2ea223a97cecd70",
+      "fingerprint": "99034616699733f4bec9b4761e5b23284f91913a4dc81fd45e08c05c18c0b36e",
       "status": "active"
     },
     "generics-quiz": {
       "kind": "quiz",
-      "fingerprint": "76502873afe848e1ca4d2fe0eb4c5dddc4ae0e3df3d6f824fe0f77dbed5641d6",
+      "fingerprint": "75579bd2b3ce7767492c6b1a94557695600a8db6dd4205094233e37e17a0b9e7",
       "status": "active"
     },
     "geometry": {
@@ -254,7 +254,7 @@
     },
     "loops-quiz": {
       "kind": "quiz",
-      "fingerprint": "2c29e2589998c3274e353668084b50761227b85cb712e1094e55edcf77739795",
+      "fingerprint": "6e825987170ff0ad58f87eeaab9741102b56e5102602bf7b455a20c085e12a92",
       "status": "active"
     },
     "macros": {
@@ -279,7 +279,7 @@
     },
     "matching-quiz": {
       "kind": "quiz",
-      "fingerprint": "3ba92fa19c13dcf83d4a3fae0f7abea05990101c11712120f2c6a0fdd7413317",
+      "fingerprint": "95a7d1a5bbe936fce4ba676d838f28229f520a09314818276845ee72b1899def",
       "status": "active"
     },
     "meters-per-second": {
@@ -299,7 +299,7 @@
     },
     "methods-and-traits-quiz": {
       "kind": "quiz",
-      "fingerprint": "e8a830e0685529ba1d95a3f686d2d13d7fd3ecdc23585ccba57edbab6aa0d863",
+      "fingerprint": "7d00f8873ebeb18c6745da3843fb545a93da6101d983f917e1f7425bce242ebc",
       "status": "active"
     },
     "middle-slice": {
@@ -369,7 +369,7 @@
     },
     "references-quiz": {
       "kind": "quiz",
-      "fingerprint": "75f57b2af69f500a34559b0e166b96862a1cbec32561439b50e746353f440c58",
+      "fingerprint": "b82714dc99f0368d8fdaa2cf8dd11aa20e1ac1efe8c9b0f7ab8af2219f615d01",
       "status": "active"
     },
     "report-if-found": {
@@ -379,7 +379,7 @@
     },
     "rust-and-this-page-quiz": {
       "kind": "quiz",
-      "fingerprint": "74c31fe30400d2562e07a6873e6fda90c0cea1c6860c9dba2601209d30fdf218",
+      "fingerprint": "4ba0f2ff2207a9428e4eb4efc2c75217c6af685f6783d3e2a16cee8483e6dbb6",
       "status": "active"
     },
     "seconds-in-days": {
@@ -414,7 +414,7 @@
     },
     "slices-and-strings-quiz": {
       "kind": "quiz",
-      "fingerprint": "af458c1d29d545aef0606cb10fa4bfec1b659bef0fd355989d2600eed77e6ee9",
+      "fingerprint": "cec1324b8473d8c6da868c7eb3bee923bd838b08397deb3a6e53bba48ef51cd0",
       "status": "active"
     },
     "square": {
@@ -504,7 +504,7 @@
     },
     "validity-quiz": {
       "kind": "quiz",
-      "fingerprint": "20de9752b366ba7a98efe811c235583d842cb755641363dc50e2e07be28e0e8c",
+      "fingerprint": "4d33d462aada34fd6be9f0f2d1e682908eb395edf5bc879a27d68ea1cab0338c",
       "status": "active"
     },
     "values": {

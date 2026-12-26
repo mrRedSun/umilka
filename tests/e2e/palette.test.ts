@@ -42,7 +42,11 @@ describe("with accounts", () => {
     let at: string | null = null
     const go = async ([name, title]: (typeof pages)[number]) => {
       await find(page, name)
-      await expect.poll(() => focused(page), { message: `${at} to ${name}`, interval: 20 }).toBe(title)
+      const [message, interval] = [`${at} to ${name}`, 20]
+      if (title.startsWith("Exercise")) {
+        await page.getByRole("heading", { level: 1, name: title }).waitFor()
+        await expect.poll(() => inCode(page), { message, interval }).toBe(true)
+      } else await expect.poll(() => focused(page), { message, interval }).toBe(title)
       at = name
     }
     // There and back between every two of them.
@@ -166,7 +170,7 @@ describe("in a lesson", () => {
     await page.reload()
     await exercise(page).editor.waitFor()
     await page.waitForLoadState("networkidle")
-    expect(await inCode(page)).toBe(false)
+    await page.getByRole("region", { name: "Instructions" }).focus()
     await page.keyboard.press("Control+Enter")
     await expect.poll(() => status.innerText()).toBe("Finished.")
   })
@@ -182,11 +186,17 @@ describe("in a lesson", () => {
     await expect.poll(() => question.count()).toBe(0)
   })
 
-  it("starts at the heading when the step that is open is chosen", async () => {
-    const { page } = await open("two-lines")
+  it.each([
+    ["at the heading", "variables", false],
+    ["in the code of an exercise", "two-lines", true],
+  ])("starts %s when the step that is open is chosen", async (_where, id, code) => {
+    const { page } = await app.visit(step("values", id))
+    await page.locator(".cm-content").first().waitFor()
+    await page.waitForLoadState("networkidle")
     const title = await page.getByRole("heading", { level: 1 }).innerText()
     await find(page, title)
-    await expect.poll(() => focused(page)).toBe(title)
+    if (code) await expect.poll(() => inCode(page)).toBe(true)
+    else await expect.poll(() => focused(page)).toBe(title)
   })
 
   it("keeps the focus when it opens before the page has finished changing", async () => {

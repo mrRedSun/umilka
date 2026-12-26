@@ -23,6 +23,10 @@ const extended = (step: Step): Step => {
   if (step._tag === "explainer" && step.id === "variables") {
     return { ...step, body: [{ _tag: "Diagram", asset, alt: "A box named x", width: 40, height: 20 }, ...step.body] }
   }
+  // Only text, and the first step of its lesson.
+  if (step._tag === "explainer" && step.id === "hello-world") {
+    return { ...step, body: [{ _tag: "Paragraph", children: [{ _tag: "Text", text: "Rust is a language." }] }] }
+  }
   if (step._tag !== "exercise") return step
   if (step.id === "make-it-mutable") return { ...step, mode: "tests" }
   const more = { "greet.rs": "pub fn greet() {}\n", "given.rs": 'pub const NAME: &str = "Rust";\n' }
@@ -129,6 +133,19 @@ describe("a diagram", () => {
     await expect
       .poll(() => image.evaluate((img) => img instanceof HTMLImageElement && img.naturalWidth))
       .toBeGreaterThan(0)
+  })
+})
+
+describe("a first step that is only text", () => {
+  it.each([
+    [390, "article"],
+    [1440, ".lesson-side"],
+  ])("at %i px says once what one can do after the lesson, in %s", async (width, place) => {
+    const { page } = await app.visit(step("values", "hello-world"), { viewport: { width, height: 900 } })
+    const objectives = page.getByRole("region", { name: "After this lesson you can" })
+    expect(await objectives.count()).toBe(1)
+    expect(await page.locator(place).getByRole("region", { name: "After this lesson you can" }).count()).toBe(1)
+    expect(await objectives.getByRole("listitem").count()).toBeGreaterThan(0)
   })
 })
 

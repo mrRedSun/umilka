@@ -4,7 +4,8 @@ kind: explainer
 title: Traits
 ---
 
-Rust abstracts over types with traits, which are similar to interfaces:
+A _trait_ is a list of methods that different types can have in common. Some languages call this an
+interface:
 
 ```rust,editable
 # // Copyright 2023 Google LLC
@@ -58,8 +59,9 @@ fn main() {
 ```
 
 A trait can provide a default implementation of a method, as `greet` does here, and the default
-can use the trait's other methods. `Dog` writes only `talk` and gets `greet`.
+can use the trait's other methods. `Dog` writes only `talk` and gets `greet`. An
+`impl` that does write a `greet` of its own replaces the default for that type.
 
-Unlike interfaces in Go, having the right methods is not enough: a `Cat` with a `talk` method is
+Having the right methods is not enough: a `Cat` with a `talk` method is
 not a `Pet` until it has an `impl Pet for Cat` block. A type can have many `impl` blocks, for its
 own methods and for any number of traits.

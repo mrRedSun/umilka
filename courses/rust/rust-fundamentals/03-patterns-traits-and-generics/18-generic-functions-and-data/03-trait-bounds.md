@@ -43,5 +43,5 @@ where
 }
 ```
 
-Rust has no specialization: next to this `duplicate`, a separate `duplicate(a: u32)` for one type
-is not allowed.
+There can be only one `duplicate`: next to the generic one, a second `duplicate(a: u32)` for a single
+type is not allowed.

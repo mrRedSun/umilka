@@ -17,7 +17,7 @@ adaptedFrom:
     steps: [if-let-and-while-let]
     changes: >-
       The example prints the duration instead of sleeping, which a program here cannot do;
-      instructor notes became prose, with a short introduction to `Option`.
+      instructor notes became prose, with a short introduction to `Option` and `Result`.
   - path: src/pattern-matching/let-control-flow/while-let.md
     copyright: Copyright 2025 Google LLC
     license: CC-BY-4.0
@@ -28,15 +28,16 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [let-else, hex-with-let-else]
     changes: >-
-      The rewritten version from the instructor notes is shown for one step; rewriting the rest
-      became an exercise.
+      The rewritten version from the instructor notes is shown for one step; added what `chars`,
+      `next` and `to_digit` do; rewriting the rest became an exercise.
   - path: src/pattern-matching/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [expression-evaluation]
     changes: >-
-      The trees became text blocks; `eval` returns a `Result`, with an error for division by
-      zero; the Cargo instructions are replaced, and the tests became checks.
+      The trees became text blocks; added a smaller recursive type as an example; `eval` returns a
+      `Result`, with an error for division by zero; the Cargo instructions are replaced, and the
+      tests became checks.
   - path: src/pattern-matching/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0

@@ -6,9 +6,13 @@ title: if let and while let
 
 Rust has a few control-flow constructs that use patterns: `if let`, `while let` and `let else`.
 
-They are most often used with `Option<T>`, a standard enum with two variants: `Some(value)` when
-there is a value, and `None` when there is not. `text.find(' ')` in lesson 10 returned one. Its
-relative `Result<T, E>` is `Ok(value)` or `Err(error)`.
+They are most often used with two enums of the standard library. An `Option` is `Some(value)` when there
+is a value, and `None` when there is not. `text.find(' ')` in lesson 10 returned one. A `Result` is
+`Ok(value)` when something worked, and `Err(error)` when it did not. These variants are so common that
+they are written without the name of their enum.
+
+The angle brackets say what is inside: an `Option<usize>` holds a `usize` or nothing, and a
+`Result<u32, String>` holds a `u32` or, as its error, a `String`.
 
 The [`if let` expression](https://doc.rust-lang.org/reference/expressions/if-expr.html#if-let-expressions)
 runs code only when a value matches a pattern:
@@ -35,10 +39,13 @@ fn main() {
 }
 ```
 
+`Duration::try_from_secs_f32` makes a length of time from a number of seconds. That does not work for a
+negative number, so it gives a `Result`, and only the second call prints a line.
+
 Unlike `match`, `if let` need not cover every case, which makes it shorter when only one case
-matters. It has no `if` guard like a `match` arm, but `&&` can join more conditions to it, as in
-`if let Ok(d) = result && d.as_millis() > 500`. With an `else` it becomes an expression with a
-value.
+matters. It has no guard like an arm of a `match`, but `&&` joins another condition to it:
+`if let Ok(d) = result && d.as_millis() > 500` runs its code only for a length of more than 500
+milliseconds. With an `else` it becomes an expression with a value.
 
 Like `if let`, [`while let`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#predicate-pattern-loops)
 tests a value against a pattern, again and again:

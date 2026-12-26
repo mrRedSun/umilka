@@ -4,10 +4,9 @@ kind: explainer
 title: Generic data types and traits
 ---
 
-Structs can be generic too. Here is a logger like the one from the last lesson, in upstream's
-version, whose `log` takes `&self` and prints; the filter is now generic over the logger inside it.
-With the last lesson's `&mut self` trait the generic filter works the same way, with `&mut self`
-in its `log` too.
+Structs can be generic too. These loggers are like the one from the last lesson, except that they
+print each message at once and keep nothing, so `&self` is enough for `log`. The filter is now generic
+over the logger inside it. With a `log` that takes `&mut self` it would work in the same way.
 
 ```rust,editable
 # // Copyright 2023 Google LLC
@@ -63,7 +62,33 @@ fn main() {
 `L` appears twice in `impl<L: Logger> Logger for VerbosityFilter<L>`: the first declares a type
 parameter for the `impl` block, and the second uses it. The block says "for any `L` that is a
 `Logger`". The bound goes on the `impl`, not on the struct, as is usual in Rust. An `impl` can
-also be for one type only, such as `impl VerbosityFilter<StderrLogger> { ... }`.
+also be for one type only, such as `impl VerbosityFilter<StderrLogger> { ... }`. (`pub` lets other files
+of a program use the trait, and changes nothing here.)
+
+A block with methods of the type's own, and no trait, is written in the same way:
+
+```rust,editable
+# // Original to this course.
+struct Labelled<T> {
+    label: String,
+    value: T,
+}
+
+impl<T: PartialEq> Labelled<T> {
+    fn holds(&self, other: &T) -> bool {
+        self.value == *other
+    }
+}
+
+fn main() {
+    let size = Labelled { label: String::from("size"), value: 42 };
+    println!("{} is 40: {}", size.label, size.holds(&40));
+}
+```
+
+`holds` exists for every `Labelled<T>` whose `T` can be compared with `==`. It takes a reference, so the
+caller keeps its value, and `&40` is a reference to a number written on the spot. `*other` is the value
+itself. Comparing only looks at it, so this works for a `String` too.
 
 Traits can be generic as well. The standard `From<T>` trait, for instance, converts from `T`:
 

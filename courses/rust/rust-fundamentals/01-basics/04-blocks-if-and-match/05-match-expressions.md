@@ -24,9 +24,9 @@ fn main() {
 }
 ```
 
-The arms are tried from top to bottom, and the first one that matches runs. There is no fall
-through to the next arm, as there is with `switch` in some languages. `_` matches anything, and
-the body of an arm can be one expression or a block.
+Each line between the braces is an _arm_: a value to compare with, then `=>`, then what to do. The arms
+are tried from top to bottom, and only the first one that matches runs. `_` matches anything. What
+comes after `=>` is one expression or a block.
 
 Like `if`, `match` takes on the value of the arm it chooses:
 
@@ -45,8 +45,8 @@ fn main() {
 }
 ```
 
-A `match` must be exhaustive: its arms cover every possible value, or it ends with a catch-all
-such as `_`. A `bool` has two values, so `true` and `false` cover them all. Delete the `false`
+The arms of a `match` must cover every possible value, or it ends with an arm for all the rest, such
+as `_`. A `bool` has two values, so `true` and `false` cover them all. Delete the `false`
 arm and press **Run** to see the compiler say so.
 
 :::details{summary="More to explore"}

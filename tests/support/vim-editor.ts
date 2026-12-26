@@ -33,7 +33,11 @@ export const useEditor = ({ platform }: { readonly platform?: string } = {}) => 
     open: (text: string, options: Omit<OpenOptions, "text" | "cursor"> = {}, id = "main.rs") =>
       test.page.evaluate(([id, options]) => api.open(id, options), [
         id,
-        { text: text.replace(mark, ""), cursor: Math.max(text.indexOf(mark), 0), ...options },
+        {
+          text: text.replace(mark, ""),
+          ...(text.includes(mark) ? { cursor: text.indexOf(mark) } : {}),
+          ...options,
+        },
       ] as const),
     keys: (text: string) => press(test.page, text),
     /** Presses one combination, such as `Control+k`. Whether the editor used it, or left it for the page. */

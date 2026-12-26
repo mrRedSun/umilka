@@ -16,19 +16,20 @@ fn main() {
 }
 ```
 
-A value of the array type `[T; N]` holds `N` elements of the same type `T`, where `N` is known
-at compile time. The length is part of the type, so `[u8; 3]` and `[u8; 4]` are two different
-types. An array of many equal elements has a shorthand: `[0; 1024]` is 1024 zeros.
+The type `[i8; 5]` is an array of five `i8`s: first the type of all the elements, then how many there
+are. The length is part of the type, so `[u8; 3]` and `[u8; 4]` are two different types, and elements
+can be neither added nor removed. An array of many equal elements has a shorthand: `[0; 1024]` is 1024
+zeros.
 
-Arrays are plain values with a fixed size, so they live on the stack, not on the heap as in many
-garbage-collected languages. Elements can be neither added nor removed.
+`a[2]` is the element at index 2. Indexes start at 0, so it is the third one. An index has the type
+`usize`, so a parameter that is used as one has to be a `usize` too.
 
-`println!` prints an array only with `{:?}`, its debug output. Integers and strings also have a
-default output, `{}`, but arrays do not. `{a:#?}` prints the same thing spread over lines, which
-is easier to read for large values.
+`println!` cannot print an array with `{}`. It needs `{:?}`, the _debug output_, which shows a value to
+programmers. With a variable inside it is `{a:?}`. `{a:#?}` prints the same thing spread over lines,
+which is easier to read for large values.
 
-Every index is checked. When the compiler can see that an index is out of bounds, the program
-does not compile:
+An index past the last element is _out of bounds_, and Rust checks every index. When the compiler can
+see that an index is out of bounds, the program does not compile:
 
 ```rust,editable,compile_fail
 # // Copyright 2024 Google LLC

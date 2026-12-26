@@ -1,16 +1,13 @@
-// Copyright 2023 Google LLC
-// SPDX-License-Identifier: Apache-2.0
-// Modified from Comprehensive Rust (src/generics/generic-functions.md): the two hand-written
-// versions of `pick` from the instructor notes, with a `main` that calls them.
-
-fn pick_i32(cond: bool, left: i32, right: i32) -> i32 {
-    if cond { left } else { right }
+fn advance_numbers(queue: (i32, i32, i32)) -> (i32, i32, i32) {
+    let (first, second, third) = queue;
+    (second, third, first)
 }
 
-fn pick_char(cond: bool, left: char, right: char) -> char {
-    if cond { left } else { right }
+fn advance_letters(queue: (char, char, char)) -> (char, char, char) {
+    let (first, second, third) = queue;
+    (second, third, first)
 }
 
 fn main() {
-    println!("{} {}", pick_i32(true, 222, 333), pick_char(false, 'L', 'R'));
+    println!("{:?} {:?}", advance_numbers((1, 2, 3)), advance_letters(('a', 'b', 'c')));
 }

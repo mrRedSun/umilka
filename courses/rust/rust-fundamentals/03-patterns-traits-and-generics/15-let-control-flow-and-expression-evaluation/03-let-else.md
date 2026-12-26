@@ -6,8 +6,8 @@ title: let else
 
 A common case is to take a value out of a pattern, and return from the function when it does not
 match. [`let else`](https://doc.rust-lang.org/rust-by-example/flow_control/let_else.html) does
-exactly that. Its `else` block must not fall through to the code after it: it has to `return`,
-`break` or panic.
+exactly that. Its `else` block must not go on to the code after it: it has to `return`, `break` or
+panic.
 
 Here is a function written with `if let` and `else`. Each step takes a value out, or returns an
 error:
@@ -44,6 +44,11 @@ fn main() {
 }
 ```
 
+`s.chars()` goes over the characters of `s`, and `.next()` gives the next one, which is the first here:
+`Some(first)`, or `None` when `s` is empty. `to_digit(16)` reads a character as a digit in base 16,
+which is called hexadecimal, or hex. In it, the letters `a` to `f` are the digits for 10 to 15. For any
+other character it gives `None`.
+
 With `let else`, the first step becomes:
 
 ```rust,ignore
@@ -58,5 +63,6 @@ let Some(s) = maybe_string else {
 ```
 
 The pattern is on the left, the value on the right, and the variables of the pattern, `s` here,
-can be used after the statement. This early return is common in error handling, which a later
+can be used after the statement. Any pattern will do, such as `let Ok(number) = result else { ... };`
+for a `Result`. This early return is common in error handling, which a later
 module covers.

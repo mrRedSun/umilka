@@ -22,6 +22,11 @@ export interface CourseProgress {
   readonly tally: CourseTally
 }
 
+/** Since when a learner has joined a course. Null when they have not, or have left. */
+export interface Enrolled {
+  readonly joinedAt: number | null
+}
+
 export const resumeOf = ({ index, tally: { resume, done } }: CourseProgress): Resume | null => {
   const at = resume === null ? undefined : index.steps.get(resume)
   if (at === undefined) return null
@@ -38,9 +43,10 @@ export const resumeOf = ({ index, tally: { resume, done } }: CourseProgress): Re
   }
 }
 
-export const summaryOf = (progress: CourseProgress): CourseSummary => ({
+export const summaryOf = (progress: CourseProgress & Enrolled): CourseSummary => ({
   id: progress.index.course.id,
   title: progress.index.course.title,
+  joinedAt: progress.joinedAt,
   tally: progress.tally.course,
   resume: resumeOf(progress),
 })
@@ -68,7 +74,8 @@ export const byLastWork = (
   indexes: Iterable<CourseIndex>,
   records: ReadonlyMap<CourseId, ReadonlyMap<StepId, ProgressRecord>>,
   draftTimes: ReadonlyMap<CourseId, number>,
-): ReadonlyArray<CourseProgress> =>
+  enrolments: ReadonlyMap<CourseId, number>,
+): ReadonlyArray<CourseProgress & Enrolled> =>
   [...indexes]
     .map((index) => {
       const own = records.get(index.course.id) ?? new Map<StepId, ProgressRecord>()
@@ -76,6 +83,7 @@ export const byLastWork = (
       return {
         index,
         tally: courseTally(index, own),
+        joinedAt: enrolments.get(index.course.id) ?? null,
         last: times.reduce((a, b) => Math.max(a, b), draftTimes.get(index.course.id) ?? 0),
       }
     })

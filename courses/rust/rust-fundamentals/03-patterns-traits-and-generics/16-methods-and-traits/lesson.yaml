@@ -9,27 +9,28 @@ adaptedFrom:
   - path: src/methods-and-traits/methods.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
-    steps: [methods, methods-and-traits-quiz]
+    steps: [methods]
     changes: >-
-      Instructor notes on `Self` and calling methods as functions became prose; calling a method
-      that takes `self` twice became a quiz question.
+      Instructor notes on `Self` and calling methods as functions became prose; added what a `Vec`
+      is, and a method that returns a value.
   - path: src/methods-and-traits/traits.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [traits]
-    changes: Merged with "Implementing traits" into one step; a hidden empty `main` lets the example run.
+    changes: >-
+      Merged with "Implementing traits" into one step; a hidden empty `main` lets the example run.
   - path: src/methods-and-traits/traits/implementing.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
     steps: [traits, cat-is-a-pet, methods-and-traits-quiz]
     changes: >-
-      Instructor notes became prose; the `Cat` from the notes became an exercise; the default
-      method became a quiz question.
+      Instructor notes became prose; added that an `impl` can replace a default method; the `Cat` from
+      the notes became an exercise; the default method became a quiz question.
   - path: src/methods-and-traits/traits/supertraits.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
     steps: [supertraits-and-associated-types]
-    changes: Merged with associated types into one step.
+    changes: Merged with associated types into one step; the note on inheritance in plain words.
   - path: src/methods-and-traits/traits/associated-types.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
@@ -37,4 +38,5 @@ adaptedFrom:
     changes: >-
       Merged with supertraits into one step; an exercise implements a trait like `Multiply`, `Per`,
       for `Meters`.
-# Original to this course: temperature-methods.
+# Original to this course: temperature-methods, and the first and third questions of
+# methods-and-traits-quiz.

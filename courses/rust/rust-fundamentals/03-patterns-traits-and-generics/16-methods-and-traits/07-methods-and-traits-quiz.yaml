@@ -2,33 +2,30 @@ id: methods-and-traits-quiz
 kind: quiz
 title: Methods and traits
 questions:
-  - id: finish-twice
+  - id: price-takes-the-ticket
     type: does-it-compile
-    prompt: Does this program compile?
+    prompt: "`price` only reads the ticket. Does this program compile?"
     code: |
-      # // Copyright 2023 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/methods-and-traits/methods.md): a race with a name
-      # // only, finished twice, as the instructor notes suggest trying.
-      struct CarRace {
-          name: String,
+      # // Original to this course.
+      struct Ticket {
+          seat: u32,
       }
 
-      impl CarRace {
-          fn finish(self) {
-              println!("Race {} is finished", self.name);
+      impl Ticket {
+          fn price(self) -> u32 {
+              if self.seat < 10 { 50 } else { 30 }
           }
       }
 
       fn main() {
-          let race = CarRace { name: String::from("Monaco Grand Prix") };
-          race.finish();
-          race.finish();
+          let ticket = Ticket { seat: 4 };
+          let price = ticket.price();
+          println!("seat {}: {price}", ticket.seat);
       }
     answer: false
     explanation: |
-      `finish` takes `self`, so the first call takes the race away from `main`, and the second
-      call has nothing left to use. With `&self`, both calls would compile.
+      What counts is the receiver, not what the method does with it. `price` takes `self`, so the ticket is
+      gone for `main` after the call, and `ticket.seat` cannot be read. With `&self` it compiles.
   - id: default-method
     type: predict-output
     prompt: What does this program print?
@@ -73,19 +70,35 @@ questions:
     explanation: |
       A default method is used only by implementations that do not write their own. `Parrot`
       writes `greet`, so its version runs.
-  - id: which-receiver
+  - id: number-machine
     type: single-choice
-    prompt: A method changes the value it is called on, and the caller keeps using the value afterwards. Which receiver does it take?
+    prompt: |
+      A machine hands out numbers: 1 at the first call of `next_number`, 2 at the second, and so on. `main`
+      has one `Machine` and calls the method again and again. What belongs in the place of `...`?
+
+      ```rust,ignore
+      # // Original to this course.
+      struct Machine {
+          last: u32,
+      }
+
+      impl Machine {
+          fn next_number(...) -> u32 {
+              self.last += 1;
+              self.last
+          }
+      }
+      ```
     options:
       - id: a
         text: "`&self`"
-        feedback: A shared reference cannot change the value.
+        feedback: The method assigns to `self.last`. May it do that through a shared reference?
       - id: b
         text: "`&mut self`"
       - id: c
-        text: "`self`"
-        feedback: "`self` takes the value away from the caller, which then cannot use it again."
+        text: "`mut self`"
+        feedback: The method itself compiles with this. Where is the machine after the first call?
     answer: b
     explanation: |
-      `&mut self` borrows the value with an exclusive reference: the method can change it, and
-      the caller has it back afterwards.
+      The method has to change the machine, and `main` needs the same machine for the next call. An
+      exclusive reference does both: it lets the method write, and leaves the value with the caller.

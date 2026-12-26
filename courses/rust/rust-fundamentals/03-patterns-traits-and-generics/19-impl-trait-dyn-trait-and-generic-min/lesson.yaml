@@ -10,30 +10,29 @@ adaptedFrom:
     copyright: Copyright 2022 Google LLC
     license: CC-BY-4.0
     steps: [impl-trait]
-    changes: Instructor notes on the two positions of `impl Trait` became prose.
+    changes: >-
+      Instructor notes on the two positions of `impl Trait` became prose; added what `Into` and an
+      opaque type are.
   - path: src/generics/dyn-trait.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
-    steps: [dyn-trait]
+    steps: [dyn-trait, generics-quiz]
     changes: >-
       Instructor notes became prose, with the sizes of the pointers on wasm32 and an example that
-      prints them.
+      prints them; the two kinds of dispatch, type erasure and `size_of` in plain words; a function
+      that returns one of two types became a quiz question.
   - path: src/generics/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [generic-min]
     changes: >-
       The tests became checks, with a `main` in their place; the `use` of `Ordering` moved to
-      the instructions.
+      the instructions; the instructions say what `Ord` and `cmp` do, and how to write the
+      variants of `Ordering`.
   - path: src/generics/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [generic-min]
     changes: Added notes shown with the solution.
-  - path: src/generics/generic-functions.md
-    copyright: Copyright 2023 Google LLC
-    license: CC-BY-4.0
-    steps: [generics-quiz]
-    changes: Returning `left + right` from `pick`, from the instructor notes, became a quiz question.
-# Original to this course: evens-iterator, total-area, and the second and third questions of
+# Original to this course: evens-iterator, total-area, and the first and second questions of
 # generics-quiz.

@@ -40,8 +40,9 @@ fn main() {
 }
 ```
 
-This is sometimes called trait inheritance, but it is not inheritance as in object-oriented
-languages: it only adds a requirement for the implementations.
+A supertrait only adds this requirement. A `Dog` gets nothing from `Animal` that it does not write
+itself. `self.0.clone()` makes a copy of the `String`: the method gives a name away, and the dog keeps
+its own.
 
 An _associated type_ is a type that the trait leaves open and each implementation fills in:
 
@@ -71,6 +72,9 @@ fn main() {
     println!("{:?}", Meters(10).multiply(&Meters(20)));
 }
 ```
+
+`type Output;` leaves the type open, and `type Output = MetersSquared;` fills it in. `Self::Output`
+means the type that was filled in.
 
 The implementer chooses the associated type, not the caller, which is why they are also called
 output types. Many standard traits have them, including the arithmetic operators and `Iterator`.

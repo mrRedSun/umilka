@@ -27,14 +27,20 @@ fn main() {
 }
 ```
 
-`#[derive(...)]` writes the code for traits whose implementation is the same boilerplate for most
-types. Among the standard ones: `Debug` for `{:?}`, `Clone` for `.clone()`, `Default` for a value
-with every field at its default, and `PartialEq` for `==` and `!=`, which `assert_eq!` needs as
-well. Deriving works only when every field implements the trait too.
+`#[derive(...)]` writes the code for traits whose implementation looks the same for most types. Among
+the standard ones:
+
+- `Debug` is for `{:?}`.
+- `Clone` is for `.clone()`, which makes a second value, equal to the first and separate from it.
+- `Default` is for `Player::default()`, a value to begin with. Numbers are 0 in it, a `bool` is `false`,
+  and a `String` is empty.
+- `PartialEq` is for `==` and `!=`, and `assert_eq!` needs it as well.
+
+Deriving works only when every field implements the trait too.
 
 :::details{summary="More to explore"}
-Deriving is done with macros. Crates provide derive macros of their own; `serde`, for one, derives
-serialization with `#[derive(Serialize)]`. Crates are not available on this platform.
+Deriving is done with macros, and libraries can bring derive macros of their own. In Rust a library is
+called a _crate_. Crates are not available on this platform.
 
 Written by hand, `Clone` for `Player` would repeat itself for every field:
 
