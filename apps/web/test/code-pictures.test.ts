@@ -28,7 +28,7 @@ describe("a picture of code", () => {
     })
   })
 
-  it("begins below a licence header and skips folded lines", () => {
+  it("begins below a licence header and skips hidden lines", () => {
     const header = "// Copyright 2024 Somebody\n// SPDX-License-Identifier: Apache-2.0\n\n"
     expect(draw(`${header}fn main() {}\n\n`)).toMatchObject({ text: ["fn main() {}"], isWhole: true })
     expect(draw("use a;\nfn main() {}", { hidden: [[1, 1]] }).text).toEqual(["fn main() {}"])

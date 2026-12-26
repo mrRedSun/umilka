@@ -1,0 +1,5 @@
+---
+title: main prints both queues
+visibility: visible
+---
+(2, 3, 1) ('b', 'c', 'a')

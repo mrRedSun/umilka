@@ -1,0 +1,95 @@
+id: matching-quiz
+kind: quiz
+title: Patterns
+questions:
+  - id: two-arms-fit
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let n = 15;
+          match n {
+              0..=9 => println!("one digit"),
+              x if x % 5 == 0 => println!("a multiple of 5"),
+              10..=99 => println!("two digits"),
+              _ => println!("large"),
+          }
+      }
+    options:
+      - id: a
+        text: two digits
+        feedback: 15 is in that range. Is it the first arm that fits?
+      - id: b
+        text: a multiple of 5
+      - id: c
+        text: "It does not compile: two arms fit 15"
+        feedback: Arms may overlap. The order decides between them.
+    answer: b
+    explanation: |
+      The arms are tried from the top. 15 is not in `0..=9`, and the guard of the second arm is true, so
+      that arm runs and the rest are not tried. For 16 the guard fails, and the third arm runs.
+  - id: shadowing-pattern
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Copyright 2024 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/pattern-matching/match.md): the example from the
+      # // instructor notes, in a `main`, with the unused variable allowed.
+      #[allow(unused_variables)]
+      fn main() {
+          let expected = 5;
+          match 123 {
+              expected => println!("Expected value is 5, actual is {expected}"),
+              _ => println!("Value was something else"),
+          }
+      }
+    options:
+      - id: a
+        text: Value was something else
+        feedback: "`expected` in the pattern is a new variable, which matches anything. It does not compare with the outer `expected`."
+      - id: b
+        text: "Expected value is 5, actual is 5"
+        feedback: The new `expected` is bound to the matched value, 123.
+      - id: c
+        text: "Expected value is 5, actual is 123"
+    answer: c
+    explanation: |
+      A name in a pattern always makes a new variable that matches anything, so the first arm
+      wins, with `expected` bound to 123. To compare, use `5`, a `const`, or a guard such as
+      `n if n == expected`.
+  - id: new-variant-and-wildcard
+    type: single-choice
+    prompt: |
+      A program for cars has this enum and this `match`:
+
+      ```rust,ignore
+      # // Original to this course.
+      enum Light {
+          Red,
+          Green,
+      }
+
+      match light {
+          Light::Red => println!("stop"),
+          _ => println!("go"),
+      }
+      ```
+
+      Later somebody adds the variant `Blinking`, for which cars should slow down, and changes nothing else.
+      What happens?
+    options:
+      - id: a
+        text: "The program compiles, and prints `go` for `Blinking`"
+      - id: b
+        text: "The compiler says that `Blinking` is missing in the `match`"
+        feedback: It would, if there were a value without an arm. Which arm takes `Blinking`?
+      - id: c
+        text: "The program compiles, and panics for `Blinking`"
+        feedback: A `match` that compiles has an arm for every value, so it never fails to find one.
+    answer: a
+    explanation: |
+      `_` takes every value that is left, those of a variant that comes later included. Had the second arm
+      been `Light::Green`, the compiler would have pointed at this `match`. So name the variants when a new
+      one should make you think again.

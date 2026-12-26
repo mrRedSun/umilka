@@ -1,0 +1,28 @@
+id: reference-validity-and-geometry
+title: Reference validity and geometry
+minutes: 30
+objectives:
+  - Explain why a reference cannot outlive the value it refers to
+  - Choose between `&` and `&mut` for a function's parameters
+  - Read and change an array of `f64` through a reference
+adaptedFrom:
+  - path: src/references/dangling.md
+    copyright: Copyright 2024 Google LLC
+    license: CC-BY-4.0
+    steps: [reference-validity, outlived]
+    changes: >-
+      The example became an exercise to fix; the note on `Option` became a
+      sentence.
+  - path: src/references/exercise.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [geometry]
+    changes: >-
+      Added checks that compare with a tolerance, hints, and an example of a loop over an exclusive
+      reference; the task refers to `main` for the parameters.
+  - path: src/references/solution.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [geometry]
+    changes: The instructor notes became the notes shown with the solution.
+# Original to this course: validity-quiz.

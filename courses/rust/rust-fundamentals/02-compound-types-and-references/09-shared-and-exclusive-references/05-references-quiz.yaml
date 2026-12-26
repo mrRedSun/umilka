@@ -1,0 +1,79 @@
+id: references-quiz
+kind: quiz
+title: References
+questions:
+  - id: one-after-the-other
+    type: does-it-compile
+    prompt: "`bonus` and `penalty` are both exclusive references to `lives`. Does this program compile?"
+    code: |
+      # // Original to this course.
+      fn main() {
+          let mut lives = 3;
+          let bonus = &mut lives;
+          *bonus += 1;
+          let penalty = &mut lives;
+          *penalty -= 2;
+          println!("{lives}");
+      }
+    answer: true
+    explanation: |
+      `bonus` is used for the last time before `penalty` is made, so the two are never in use at the same
+      time. By the last line neither is, and `lives` can be printed. If `*bonus += 1;` stood below the
+      `let penalty` line, the compiler would refuse.
+  - id: double-the-copy
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn double(value: &mut i32) {
+          *value *= 2;
+      }
+
+      fn main() {
+          let first = 3;
+          let mut second = first;
+          double(&mut second);
+          println!("{first} {second}");
+      }
+    options:
+      - id: a
+        text: "6 6"
+        feedback: Is `second` a reference to `first`? Look for a `&` in its line.
+      - id: b
+        text: "3 6"
+      - id: c
+        text: "3 3"
+        feedback: "`double` is given a reference. Whose value does it change?"
+    answer: b
+    explanation: |
+      `let mut second = first;` copies the number, so there are two variables with a 3 each. `double`
+      changes the one that its reference refers to, which is `second`.
+  - id: follow-the-largest
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let a = 3;
+          let b = 8;
+          let mut largest = &a;
+          if b > *largest {
+              largest = &b;
+          }
+          println!("{a} {b} {largest}");
+      }
+    options:
+      - id: a
+        text: "8 8 8"
+        feedback: >-
+          That would take `*largest = b`, which writes to `a`. What does the line without the `*`
+          change?
+      - id: b
+        text: "3 8 3"
+        feedback: 8 is more than 3, so the block of the `if` runs.
+      - id: c
+        text: "3 8 8"
+    answer: c
+    explanation: |
+      `largest = &b` points `largest` at `b`, and `a` stays 3. The `mut` in `let mut largest` allows just
+      that: the variable may refer to something else, while the reference itself is shared and only reads.

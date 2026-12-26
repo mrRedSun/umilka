@@ -1,0 +1,23 @@
+id: shared-and-exclusive-references
+title: Shared and exclusive references
+minutes: 16
+objectives:
+  - Borrow a value with `&` and read it through the reference with `*`
+  - Change a value through an exclusive reference, `&mut`
+  - Say why a value cannot be used while an exclusive reference to it exists
+adaptedFrom:
+  - path: src/references/shared.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [shared-references, through-a-shared-reference]
+    changes: >-
+      Instructor notes became prose, in plain words; added an example of when a borrow ends; the
+      suggestion to try `*r = 'X'` became an exercise.
+  - path: src/references/exclusive.md
+    copyright: Copyright 2023 Google LLC
+    license: CC-BY-4.0
+    steps: [exclusive-references]
+    changes: >-
+      Instructor notes became prose; added a function that takes an exclusive reference and
+      passes it on as a shared one.
+# Original to this course: increment and references-quiz.

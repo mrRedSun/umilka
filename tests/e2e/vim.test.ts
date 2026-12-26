@@ -30,6 +30,9 @@ describe("an exercise with the keyboard alone", () => {
     const { page } = await app.visit(step("values", "two-lines"))
     const { editor, status, next } = exercise(page)
     await editor.waitFor()
+    // The page begins in the code, and Escape lets the Tab key out of it.
+    await expect.poll(() => focusedIn(page, ".cm-content")).toBe(true)
+    await page.keyboard.press("Escape")
     await tabTo(page, "header > [aria-haspopup=menu]")
     await page.keyboard.press("Enter")
     await page.getByRole("menuitem", { name: "Settings" }).waitFor()
@@ -39,7 +42,6 @@ describe("an exercise with the keyboard alone", () => {
     await page.keyboard.press("Space")
     await page.goBack()
     await mode(page).waitFor()
-    await tabTo(page, ".cm-content")
 
     await press(page, `gg/world<CR>ciwRust<Esc>yyp:s/Hello.*!/I am learning./<CR>`)
     await press(page, "<C-CR>")
@@ -58,7 +60,6 @@ describe("an exercise with the keyboard alone", () => {
     await expect.poll(() => editor.innerText()).toContain("// done")
 
     // Out of the editor again, to the button that goes on.
-    await editor.focus()
     await press(page, "i<Esc><Esc><Tab>")
     expect(await focusedIn(page, ".cm-content")).toBe(false)
   })
@@ -230,7 +231,7 @@ describe("the keys", () => {
     await editor.click()
     const described = await editor.getAttribute("aria-describedby")
     expect(await page.locator(`[id="${described}"]`).innerText()).toBe(
-      "Vim keys. To leave the editor from insert mode, press Escape twice, then Tab.",
+      "Print two lines. Vim keys. To leave the editor from insert mode, press Escape twice, then Tab.",
     )
     const dialog = page.getByRole("dialog", { name: "Keys in Vim mode" })
     for (const command of [":h", ":help"]) {

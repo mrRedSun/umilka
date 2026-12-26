@@ -79,7 +79,7 @@ beforeAll(() => {
       return step.questions.map((question) => [
         question.prompt,
         "options" in question ? question.options.map(({ text }) => text) : [],
-        // Folded lines too: the browser gets the whole program, and the learner can unfold it.
+        // Hidden lines too: the browser gets and shows the whole program.
         "code" in question ? question.code.files : [],
       ])
     }),

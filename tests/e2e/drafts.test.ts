@@ -25,6 +25,8 @@ const comeBack = async (page: Page) => {
   await page
     .getByRole("link", { name: "Continue", exact: true })
     .or(page.getByRole("link", { name: "Start", exact: true }))
+    // Nothing was saved, so the learner has not joined.
+    .or(page.getByRole("button", { name: "Start course", exact: true }))
     .click()
   await openStep(page, "Print two lines")
   await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()

@@ -3,7 +3,7 @@ import { codeFolding, HighlightStyle, syntaxHighlighting } from "@codemirror/lan
 import type { Extension } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
 import { tags } from "@lezer/highlight"
-import { hiddenLinesLabel } from "./hidden-lines.ts"
+import { hiddenLinesLabel, licenceLabel, licenceRange } from "./hidden-lines.ts"
 
 /** A row of the completion popup, also for the copy of it that fades out (motion/panels.ts). */
 const popupList = {
@@ -192,13 +192,20 @@ const colours = HighlightStyle.define([
 
 /** A fold reads as what it is, and is a button for keyboards and screen readers. */
 export const foldedLines: Extension = codeFolding({
-  preparePlaceholder: (state, { from, to }) => state.doc.lineAt(to).number - state.doc.lineAt(from).number + 1,
-  placeholderDOM: (_view, onclick, count: number) => {
+  preparePlaceholder: (state, { from, to }) => {
+    const first = state.doc.lineAt(from).number
+    const last = state.doc.lineAt(to).number
+    const licence = licenceRange(state.doc.toString())
+    const isLicence = licence !== null && first === licence[0] && last === licence[1]
+    return { count: last - first + 1, isLicence }
+  },
+  placeholderDOM: (_view, onclick, { count, isLicence }: { readonly count: number; readonly isLicence: boolean }) => {
+    const label = isLicence ? licenceLabel(count) : hiddenLinesLabel(count)
     const button = document.createElement("button")
     button.type = "button"
     button.className = "cm-foldPlaceholder"
-    button.textContent = hiddenLinesLabel(count)
-    button.setAttribute("aria-label", `${hiddenLinesLabel(count)}. Show them`)
+    button.textContent = label
+    button.setAttribute("aria-label", `${label}. Show them`)
     button.onclick = onclick
     return button
   },
