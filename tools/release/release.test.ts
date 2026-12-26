@@ -162,9 +162,16 @@ describe("repository visibility", () => {
   })
 })
 
+/** CHANGELOG.md with these parts, the newest first. */
+const changelogWith = (...parts: ReadonlyArray<string>) => ["# Changelog", "", ...parts].join("\n")
+const versionPart = (version: string, ...entries: ReadonlyArray<string>) =>
+  [`## ${version} (2026-12-31)`, "", ...entries.map((entry) => `- ${entry}`), ""].join("\n")
+const nextPart = "## Next\n\n- The editor is faster.\n"
+
 describe("pnpm release", () => {
   const ready: State = {
     ...{ version: "0.2.0", branch: "main", changes: "", head: "a", main: "a", tags: ["v0.1.0"], runs: ["success"] },
+    changelog: changelogWith(versionPart("0.2.0", "Lessons can be printed.")),
   }
 
   it("goes on when all is well, also the first time", () => {
@@ -174,10 +181,46 @@ describe("pnpm release", () => {
 
   it("stops at each thing that is wrong", () => {
     const wrong: ReadonlyArray<Partial<State>> = [
-      ...[{ version: "v0.2.0" }, { version: "0.1.0" }, { branch: "fix" }, { changes: " M README.md" }],
+      { version: "v0.2.0" },
+      { version: "0.1.0", changelog: changelogWith(versionPart("0.1.0", "You can read lessons.")) },
+      ...[{ branch: "fix" }, { changes: " M README.md" }],
       ...[{ main: "b" }, { runs: [] }, { runs: [""] }, { runs: ["failure", "success"] }],
     ]
     for (const over of wrong) expect(releaseProblems({ ...ready, ...over }), JSON.stringify(over)).toHaveLength(1)
+  })
+
+  const released = versionPart("0.1.0", "You can read lessons.")
+  const problemsWith = (...parts: ReadonlyArray<string>) =>
+    releaseProblems({ ...ready, changelog: changelogWith(...parts) })
+
+  it("wants the version as the newest one in CHANGELOG.md", () => {
+    expect(problemsWith(released)).toEqual([
+      'the newest version in CHANGELOG.md is 0.1.0, not 0.2.0: above it, write "## 0.2.0 (YYYY-MM-DD)" with today\'s date, and below that a line for each thing a learner can notice, or one that says there is none',
+    ])
+    expect(problemsWith(versionPart("0.3.0", "Lessons can be printed."), released)).toEqual([
+      "the newest version in CHANGELOG.md is 0.3.0, not 0.2.0: release 0.3.0, or correct that heading",
+    ])
+  })
+
+  it("wants a line for the version", () => {
+    expect(problemsWith("## 0.2.0 (2026-12-31)\n", released)).toEqual([
+      "CHANGELOG.md:3: there is no entry below this heading. A version with nothing to notice says so in one",
+    ])
+  })
+
+  it("wants nothing left under Next", () => {
+    expect(problemsWith(nextPart, released)).toEqual([
+      'CHANGELOG.md still has lines under "## Next": make that heading "## 0.2.0 (YYYY-MM-DD)", with today\'s date',
+    ])
+    expect(problemsWith(nextPart, versionPart("0.2.0", "Lessons can be printed."), released)).toEqual([
+      'CHANGELOG.md still has lines under "## Next": move them into "## 0.2.0", the version being released',
+    ])
+  })
+
+  it("stops at a changelog that the reader refuses, with its lines", () => {
+    expect(problemsWith(versionPart("0.2.0", "Lessons can be **printed**"), released)).toEqual([
+      "CHANGELOG.md:5: an entry is plain words, without links, code or other Markdown",
+    ])
   })
 })
 
@@ -186,7 +229,14 @@ describe("release notes", () => {
     ...{ version: "0.2.0", commit: "c".repeat(40), registry: { host: "ghcr.io", owner: "somebody" } },
     digests: { "umilka-app": "sha256:aa", "umilka-compiler": "sha256:bb", sources: "sha256:cc" },
     ...{ previous: "0.1.0", changed: [], merged: ["- fix: this (#7)"], accepted: [] },
+    news: ["Lessons can be printed.", "The editor is faster."],
   }
+
+  it("begin with what is new in their version", () => {
+    const first = "## What's new\n\n- Lessons can be printed.\n- The editor is faster.\n\n## Images\n"
+    expect(notes(facts).slice(0, first.length)).toBe(first)
+    expect(notes({ ...facts, news: [] })).toContain("CHANGELOG.md has no lines for 0.2.0.")
+  })
 
   it("have the line for each compose file", () => {
     expect(notes(facts)).toContain("\nAPP_IMAGE=ghcr.io/somebody/umilka-app:0.2.0@sha256:aa\n")
@@ -210,8 +260,9 @@ describe("release notes", () => {
       const file = join(work, "published.json")
       writeFileSync(file, JSON.stringify({ registry: facts.registry, digests: facts.digests }))
       const commit = run("git", ["rev-parse", "HEAD"])
-      const text = run("node", [join(import.meta.dirname, "notes.ts"), file, "999.0.0", commit])
-      expect(text).toContain("APP_IMAGE=ghcr.io/somebody/umilka-app:999.0.0@sha256:aa")
+      const text = run("node", [join(import.meta.dirname, "notes.ts"), file, "0.5.1", commit])
+      expect(text).toContain("- With the dark theme, the line you are on is marked in gold.\n\n## Images")
+      expect(text).toContain("APP_IMAGE=ghcr.io/somebody/umilka-app:0.5.1@sha256:aa")
       expect(text).toContain("## Changes")
     } finally {
       rmSync(work, { recursive: true, force: true })

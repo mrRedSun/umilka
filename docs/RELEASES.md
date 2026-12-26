@@ -7,16 +7,17 @@ it ([DEPLOY.md](DEPLOY.md)) and decides what the scan may let through.
 
 ## Make a release
 
-First [say what is new](#say-what-is-new) and [try the upgrade](#try-the-upgrade) from the last release. Then,
-on an up-to-date `main` whose CI has passed:
+First [say what is new](#say-what-is-new), in a pull request that you merge, and then
+[try the upgrade](#try-the-upgrade) from the last release. Then, on an up-to-date `main` whose CI has passed:
 
 ```sh
 pnpm release 0.1.0
 ```
 
-It refuses a commit that is not the newest on `main`, a version that is not higher than the last one, and a
-commit that CI has not passed. Then it tags the commit `v0.1.0` and pushes the tag. `--check` at the end does
-everything but that. It needs `git` with push rights and a signed-in `gh`.
+It refuses a commit that is not the newest on `main`, a version that is not higher than the last one, a
+`CHANGELOG.md` that does not [say what is new](#say-what-is-new) in it, and a commit that CI has not passed.
+Then it tags the commit `v0.1.0` and pushes the tag. `--check` at the end does everything but that. It needs
+`git` with push rights and a signed-in `gh`.
 
 You choose the version, three numbers:
 
@@ -26,11 +27,12 @@ You choose the version, three numbers:
 - the third for everything else.
 
 Before 1.0.0 the second number takes the place of the first. The tag decides the version.
-`package.json` stays at 0.0.0, and the changelog only describes it.
+`package.json` stays at 0.0.0, and `CHANGELOG.md` has to name the same version as the tag.
 
 About 20 minutes later there is a draft under Releases on GitHub. Read it, add what a person has to know, and
 publish it. The draft holds
 
+- what is new: the lines of the version in `CHANGELOG.md`, as they are in the released commit;
 - the two lines for the compose files, with version and digest;
 - what an operator has to do by hand: changed files under `deploy/`, new database migrations;
 - the pull requests since the last release;
@@ -55,13 +57,18 @@ somebody who learns with umilka:
 
 - A change that a learner can notice adds its line under `## Next`. Tests, CI, deployment and what an operator
   has to do are not in here: that is for the release notes.
-- For a release, `## Next` becomes the version and the date of its tag. A version in which nobody could notice
-  anything says that in one line.
+- A pull request that prepares a release turns `## Next` into the version you [choose](#make-a-release) and the
+  date of its tag, as in `## 0.6.0 (2026-12-31)`, and leaves no `## Next` behind. When nobody could notice
+  anything, the version says that in one line.
 - An entry is one sentence of at most 140 characters in one line, without links, code or the number of a pull
   request. A version has 8 at most, and about 5 is the aim. The newest version comes first.
 
 [The reader](../apps/web/scripts/changelog.ts) refuses everything else. `pnpm check` and every build run it,
 and `pnpm check:changelog` runs it alone. It names the line.
+
+`pnpm release` stops with the reader's lines too. It also stops when the newest version is not the one you give
+it, and when lines stand under `## Next`, such as those of a pull request that was merged after yours. Its
+message says what to write; that goes to `main` in another pull request.
 
 ## Try the upgrade
 
