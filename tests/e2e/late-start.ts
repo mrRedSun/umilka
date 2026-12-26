@@ -34,7 +34,9 @@ export const startLate = async (context: BrowserContext): Promise<void> => {
 
 /**
  * The app of this page does not start until the caller says so, however long the test takes: for what a learner
- * does before the page is alive. A test that uses it goes to the page with `waitUntil: "commit"`.
+ * does before the page is alive. It is for a page that has not had the app yet, as `arrange` of `visit` gets it:
+ * WebKit keeps a script that it has had and does not ask for it again. The test goes there with
+ * `waitUntil: "commit"`.
  */
 export const holdStart = async (page: Page): Promise<() => void> => {
   let start = () => {}

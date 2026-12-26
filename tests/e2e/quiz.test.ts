@@ -248,19 +248,28 @@ describe("an answered quiz", () => {
 })
 
 describe("an answer ticked before the page is alive", () => {
-  /** The server's page of a quiz, shown and usable as far as the browser alone goes, until `comeAlive`. */
+  /**
+   * The server's page of a quiz, in a browser that has never had the app and does not get it until `comeAlive`:
+   * what is done before that is done to the page as the server sent it.
+   */
   const early = async (path: string) => {
-    const visit = await open(path)
-    const { page, check } = visit
-    const start = await holdStart(page)
-    await page.goto(page.url(), { waitUntil: "commit" })
-    await check.waitFor()
-    expect(await check.getAttribute("aria-disabled")).toBe("true")
+    let start = () => {}
+    const { page } = await app.visit(path, {
+      waitUntil: "commit",
+      arrange: async (page) => {
+        start = await holdStart(page)
+      },
+    })
+    /** The button of the answers does not listen yet (components/ui/button.tsx). */
+    const deaf = page.locator("form .arriving")
+    await deaf.waitFor()
     const comeAlive = async () => {
+      // Everything before this was early.
+      expect(await deaf.count()).toBe(1)
       start()
       await live(page)
     }
-    return { ...visit, comeAlive }
+    return { page, ...quiz(page), comeAlive }
   }
 
   it("is chosen and graded, for one right answer", async () => {
@@ -315,18 +324,15 @@ describe("an answer ticked before the page is alive", () => {
       await expect.poll(alive.said).toMatch(/^Right\./)
       if (index + 1 < right.length) await alive.onward.click()
     }
-    const start = await holdStart(alive.page)
-    // Not `reload`, after which a browser puts ticks of its own back.
-    await alive.page.goto(alive.page.url(), { waitUntil: "commit" })
-    await alive.onward.waitFor()
+    const { page, answer, said, comeAlive } = await early(path)
     // A learner can click them, though they say that they take no other answer.
-    for (const name of ticks) await alive.answer(name).click({ force: true })
-    expect(await alive.answer(other).isChecked()).toBe(true)
-    start()
-    await live(alive.page)
-    await expect.poll(() => alive.answer(other).isChecked()).toBe(false)
-    for (const name of stored) expect(await alive.answer(name).isChecked()).toBe(true)
-    expect(await alive.said()).toMatch(/^Right\./)
+    for (const name of ticks) await answer(name).click({ force: true })
+    expect(await answer(other).isChecked()).toBe(true)
+    await comeAlive()
+    await expect.poll(() => answer(other).isChecked()).toBe(false)
+    for (const name of stored) expect(await answer(name).isChecked()).toBe(true)
+    expect(await said()).toMatch(/^Right\./)
+    expect(await page.locator(".choice.on-done").count()).toBe(stored.length)
   })
 })
 
