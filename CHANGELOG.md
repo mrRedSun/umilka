@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.6.0 (2026-12-27)
 
 - The bottom of a page says which version of umilka runs, and leads to what is new in each.
 - In Safari, a page no longer stays blank when you reload it, or open another, while it is still loading.
