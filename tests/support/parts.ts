@@ -64,6 +64,7 @@ const measured: Readonly<Record<Suite, Readonly<Record<string, number>>>> = {
     "auth-matrix": 9,
     boot: 8,
     "slow-page-change": 7,
+    "lesson-left-while-starting": 4,
     unsupported: 4,
   },
   browser: {
