@@ -24,7 +24,12 @@ export interface Visitor {
 }
 
 const nobody: Visitor = {
-  ...{ learner: null, courses: [], accounts: false, passwords: false, signOn: null, keyboard: "pc" },
+  learner: null,
+  courses: [],
+  accounts: false,
+  passwords: false,
+  signOn: null,
+  keyboard: "pc",
   // Not known, so the footer does not say it.
   version: "",
 }

@@ -6,8 +6,8 @@
 
 ## 0.5.1 (2026-12-25)
 
-- On a dark page, the code stands on a darker ground, in livelier colours.
-- On a dark page, the line you are on is marked in gold.
+- With the dark theme, the code has a darker background and livelier colours.
+- With the dark theme, the line you are on is marked in gold.
 
 ## 0.5.0 (2026-12-25)
 

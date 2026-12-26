@@ -1090,14 +1090,15 @@ answer.
 - **Sign-in, invites, setup and resets** share `account/entrance.tsx`: the form on the left, and what umilka is on
   the right. On a phone the form comes first. Signing in begins in the first field, unless there is a problem to
   read first.
-- **Settings, credits and "What's new"** are pages of sections (`components/sectioned-page.tsx`): what a section is about on
-  the left, what one does there on the right. From 1280 px the list of sections stays in view. A field
-  stays as wide as what one types into it, and the page is as wide as the window.
-- **What's new** (`/changes`, public) has every version with its day and what a learner could notice in it. The one
-  that runs says so, and the footer names it and leads there. Nothing else ever speaks of a new version: no popup, no
-  mark, no count. The text is [CHANGELOG.md](../CHANGELOG.md), whose rules are in
-  [RELEASES.md](RELEASES.md#say-what-is-new). The build reads it into the server's half (`vite.config.ts`), so no
-  script holds it, and only this page's own answer does. What is in no release yet is shown in development alone.
+- **Settings, credits and "What's new"** are pages of sections (`components/sectioned-page.tsx`): what a
+  section is about on the left, what one does there on the right. From 1280 px the list of sections stays in
+  view. A field stays as wide as what one types into it, and the page is as wide as the window.
+- **What's new** (`/changes`, public) has every version with its day and what a learner could notice in it.
+  The one that runs says so, and the footer names it and leads there. Nothing else ever speaks of a new
+  version: no popup, no mark, no count. The text is [CHANGELOG.md](../CHANGELOG.md), whose rules are in
+  [RELEASES.md](RELEASES.md#say-what-is-new). The build reads it into the server's half (`vite.config.ts`), so
+  no script holds it, and only this page's own answer does. What is in no release yet is shown in development
+  alone.
 - **Who has joined what** is on three admin pages: a column of the users with a page for each of them
   (`/admin/users/<id>`), and `/admin/courses` ("Course progress") with a page for the learners of each
   course. `Administration` reads for them through the port `LearnerReports`, whose every method is one
@@ -1196,11 +1197,11 @@ and read the code under the mark of a thread from what is drawn. `pnpm check:siz
 - CSRF: every non-GET needs `Sec-Fetch-Site: same-origin` (or, when absent, `Origin` equal to
   `PUBLIC_ORIGIN`) and the custom header from `packages/brand`. The client adds the header to
   every server-function call.
-- Public without sign-in: the page of all courses, the course page, the credits page, "What's new" (`/changes`), `/licenses/*.txt`, and the ways in:
-  signing in, signing out, the setup, invite and reset pages, and `/api/oidc/callback`, where the
-  identity provider sends a visitor back to. Everything else needs a session (or
-  the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read as a
-  browser would read it, and one that leaves this site or is no page becomes `/`.
+- Public without sign-in: the page of all courses, the course page, the credits page, "What's new"
+  (`/changes`), `/licenses/*.txt`, and the ways in: signing in, signing out, the setup, invite and reset
+  pages, and `/api/oidc/callback`, where the identity provider sends a visitor back to. Everything else needs
+  a session (or the development learner). A page without one leads to `/sign-in?to=<path>`; the path is read
+  as a browser would read it, and one that leaves this site or is no page becomes `/`.
 - Every call also names the learner its page was made for (a second header from `packages/brand`). If
   another learner has signed in since in the same browser, the call is refused as signed out, so one
   learner's tab never writes into the account of the next. A public page answers such a call as it

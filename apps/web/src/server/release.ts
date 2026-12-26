@@ -22,7 +22,10 @@ export const releaseOf = (
       ? [{ id: "next", title: "Next", about: "In no release yet", entries: next }]
       : []),
     ...versions.map(({ version: id, date, entries }) => ({
-      ...{ id, title: id === version ? `${id}, running now` : id, about: date, entries },
+      id,
+      title: id === version ? `${id}, running now` : id,
+      about: date,
+      entries,
     })),
   ],
 })

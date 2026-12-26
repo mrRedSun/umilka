@@ -7,8 +7,8 @@ it ([DEPLOY.md](DEPLOY.md)) and decides what the scan may let through.
 
 ## Make a release
 
-First [say what is new](#say-what-is-new) and [try the upgrade](#try-the-upgrade) from the last release. Then, on an up-to-date `main` whose CI has
-passed:
+First [say what is new](#say-what-is-new) and [try the upgrade](#try-the-upgrade) from the last release. Then,
+on an up-to-date `main` whose CI has passed:
 
 ```sh
 pnpm release 0.1.0
@@ -38,8 +38,8 @@ publish it. The draft holds
 
 ## Say what is new
 
-[CHANGELOG.md](../CHANGELOG.md) is the page "What's new" (`/changes`), which everybody can read. It is for somebody
-who learns with umilka:
+[CHANGELOG.md](../CHANGELOG.md) is the page "What's new" (`/changes`), which everybody can read. It is for
+somebody who learns with umilka:
 
 ```md
 # Changelog
@@ -53,15 +53,15 @@ who learns with umilka:
 - One plain sentence about something that a learner can notice.
 ```
 
-- A change that a learner can notice adds its line under `## Next`. Tests, CI, deployment and what an operator has to do
-  are not in here: that is for the release notes.
+- A change that a learner can notice adds its line under `## Next`. Tests, CI, deployment and what an operator
+  has to do are not in here: that is for the release notes.
 - For a release, `## Next` becomes the version and the date of its tag. A version in which nobody could notice
   anything says that in one line.
 - An entry is one sentence of at most 140 characters in one line, without links, code or the number of a pull
   request. A version has 8 at most, and about 5 is the aim. The newest version comes first.
 
-[The reader](../apps/web/scripts/changelog.ts) refuses everything else. `pnpm check` and every build run it, and
-`pnpm check:changelog` runs it alone. It names the line.
+[The reader](../apps/web/scripts/changelog.ts) refuses everything else. `pnpm check` and every build run it,
+and `pnpm check:changelog` runs it alone. It names the line.
 
 ## Try the upgrade
 
