@@ -16,6 +16,7 @@ import { KeyHint } from "../lesson/run-button.tsx"
 import { OnwardButton, Problem, StepBar } from "../lesson/step-bar.tsx"
 import { behaviour } from "../lib/calm.ts"
 import { cn } from "../lib/cn.ts"
+import { useTickedEarly } from "../lib/hydration.tsx"
 import { ariaKeys } from "../lib/keyboard.ts"
 import { useVisitor } from "../lib/visitor.ts"
 import { usePageActions } from "../palette/page-actions.ts"
@@ -163,6 +164,12 @@ const QuestionView = ({
   }
   const options = useRef<HTMLFieldSetElement>(null)
   useLetters(options)
+  // A stored right answer wins over what was ticked before the page was alive.
+  useTickedEarly(options, (ticked) =>
+    setSelected((before) =>
+      right ? [...before] : question.options.flatMap(({ id }) => (ticked.includes(id) ? [id] : [])),
+    ),
+  )
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
