@@ -1539,9 +1539,9 @@ at once for this account, so a full run has 20 jobs side by side, of about the s
 `tools/ci.ts` leaves a job out only when it is certain; a release and the weekly run have all of them. A draft runs
 `check` alone. `tools/ci.test.ts` holds the workflow to all of this.
 
-**Parts.** `tests/support/parts.ts` says how long each file of `e2e`, `browser`, `deploy` and `sandbox` takes. The longest
-start first, and the parts of `e2e` and `deploy` are even. `--shard=1/6` runs one part. Vitest's own split goes by a hash and leaves the
-parts far from even.
+**Parts.** `tests/support/parts.ts` says how long each file of `e2e`, `browser`, `deploy` and `sandbox` takes. The
+longest start first, and the parts of `e2e` and `deploy` are even. `--shard=1/6` runs one part. Vitest's own split goes
+by a hash and leaves the parts far from even.
 
 **To add a test file**, put it next to the others of its suite. It is in a part at once, and counts as half a minute.
 After its first run in CI a notice on the run says how long it took, and which other times are out of date: write
