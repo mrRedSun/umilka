@@ -1,14 +1,16 @@
-/** The whole course from the first step to the last: by keyboard alone, on a phone, and unwatched layout. */
+/** The course from the first step to the last: by keyboard alone, on a phone, and unwatched layout. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { engine } from "../support/engine.ts"
-import { exercise, fullCatalogDir, useApp } from "./app.ts"
+import { catalogDir, exercise, fullCatalogDir, useApp } from "./app.ts"
 import { stepsOf } from "./courses.ts"
 import { answers, right } from "./programs.ts"
 
-const app = useApp({ catalog: fullCatalogDir })
-/** Every step of the course, in order; the walk grows with it. */
-const steps = stepsOf(fullCatalogDir, "rust-fundamentals").length
+/** Chromium walks the whole course. The other engines walk the sample lessons, which use every kind of step. */
+const catalog = engine === "chromium" ? fullCatalogDir : catalogDir
+const app = useApp({ catalog })
+/** Every step of that course, in order; the walk grows with it. */
+const steps = stepsOf(catalog, "rust-fundamentals").length
 /** About 7 seconds a step in CI; the slowest are the exercises. */
 const walkTime = 30_000 + steps * 8_000
 

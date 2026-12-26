@@ -115,8 +115,8 @@ describe("the app in production", () => {
 
     expect(await stack.compose("run", "--rm", "backup")).toMatch(/^app-.*: \d+ bytes, checked/m)
     await goOn(learner, 1)
-    const oneMore = await progress(learner)
-    expect(oneMore).not.toBe(finished)
+    const oneMore = await stepsDone(stack, Number.parseInt(finished, 10) + 1)
+    expect(await progress(learner)).toBe(oneMore)
 
     // The app's lock counts in the backup's container too.
     const underTheApp = stack.compose("run", "--rm", "backup", "restore", "latest", "--replace")

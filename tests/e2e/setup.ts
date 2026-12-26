@@ -42,7 +42,7 @@ const isThere = async (image: string): Promise<void> => {
 
 const Bundle = Schema.fromJsonString(CourseBundle)
 
-/** A copy of the built catalog whose course has the sample lessons alone. */
+/** A copy of the built catalog whose course has the sample lessons alone. Its digest stays the whole course's. */
 const writeSamples = (from: string, to: string) => {
   rmSync(to, { recursive: true, force: true })
   cpSync(from, to, { recursive: true })
@@ -76,12 +76,15 @@ export default async ({ provide }: TestProject) => {
     provide("compiler", await start(project, { slots: 4, queue: 16 }))
     provide("smallCompiler", await start(`${project}-small`, { slots: 1 }))
   }
-  const ended = await Promise.allSettled([buildApp(fullCatalogDir), startBoth()])
+  const build = async () => {
+    await buildApp(fullCatalogDir)
+    writeSamples(fullCatalogDir, catalogDir)
+  }
+  const ended = await Promise.allSettled([build(), startBoth()])
   const failed = ended.find((each) => each.status === "rejected")
   if (failed !== undefined) {
     await stop()
     throw failed.reason
   }
-  writeSamples(fullCatalogDir, catalogDir)
   return stop
 }
