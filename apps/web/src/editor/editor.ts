@@ -27,7 +27,15 @@ import {
   completionKeymap,
 } from "@codemirror/autocomplete"
 import { defaultKeymap, history, historyKeymap, indentWithTab, isolateHistory } from "@codemirror/commands"
-import { bracketMatching, foldEffect, foldKeymap, indentOnInput, indentUnit } from "@codemirror/language"
+import {
+  bracketMatching,
+  foldEffect,
+  foldedRanges,
+  foldKeymap,
+  indentOnInput,
+  indentUnit,
+  unfoldEffect,
+} from "@codemirror/language"
 import { type Diagnostic as Lint, lintGutter, lintKeymap, setDiagnostics } from "@codemirror/lint"
 import { closeSearchPanel, highlightSelectionMatches, search, searchKeymap } from "@codemirror/search"
 import { Compartment, EditorState, type Extension, StateEffect, StateField, type Text } from "@codemirror/state"
@@ -43,8 +51,9 @@ import {
   ViewPlugin,
 } from "@codemirror/view"
 import type { CodeFile, Diagnostic } from "@workspace/domain"
-import { hiddenLinesLabel, hiddenRanges } from "./hidden-lines.ts"
+import { licenceRange } from "./hidden-lines.ts"
 import { motion } from "./motion/motion.ts"
+import { showsCode } from "./shown-code.ts"
 import { editorTheme, foldedLines } from "./theme.ts"
 
 /** What the keys reach. Read at the moment of the key press, so an editor never holds old ones. */
@@ -65,6 +74,8 @@ export interface EditorOptions {
   readonly readOnly: boolean
   readonly actions: () => EditorActions
   readonly onChange: (text: string) => void
+  /** The code is drawn somewhere else than before, or is other code. */
+  readonly onMoved: () => void
 }
 
 /** Vim's extension, or null for the standard keys. */
@@ -124,6 +135,20 @@ const whenNot = (
   }))
 }
 
+const isHistoryKey = ({ key }: KeyBinding) => key === "Alt-ArrowLeft" || key === "Alt-ArrowRight"
+
+/**
+ * Alt with an arrow is the browser's Back and Forward on Windows and Linux. The library has another meaning for
+ * it, which stays in Vim's insert mode, and for the keys it has instead on a Mac.
+ */
+const besideHistory: ReadonlyArray<KeyBinding> = [
+  ...defaultKeymap.filter((binding) => !isHistoryKey(binding)),
+  ...defaultKeymap.filter(isHistoryKey).flatMap(({ key = "", mac = "", run, shift }) => {
+    const act = { ...(run === undefined ? {} : { run }), ...(shift === undefined ? {} : { shift }) }
+    return [{ mac, ...act }, ...whenNot((view) => !view.state.field(inVim), [{ win: key, linux: key, ...act }])]
+  }),
+]
+
 /** Run and Check, before anything else in the editor sees the key. It is used up even without an action. */
 const actionKeys = (actions: () => EditorActions) =>
   ViewPlugin.define(({ dom }) => {
@@ -169,8 +194,21 @@ const typeOverSelection = EditorView.domEventHandlers({
   },
 })
 
+type HiddenIn = Pick<CodeFile, "source" | "hidden">
+
+/** Folds a leading licence comment, and only that. The cursor stands on the first line below it. */
+const foldLicence = (state: EditorState): EditorState => {
+  const { doc } = state
+  const open: Array<StateEffect<unknown>> = []
+  foldedRanges(state).between(0, doc.length, (from, to) => void open.push(unfoldEffect.of({ from, to })))
+  const licence = licenceRange(doc.toString())
+  const fold = licence === null ? [] : [foldEffect.of({ from: doc.line(licence[0]).from, to: doc.line(licence[1]).to })]
+  const anchor = doc.line(Math.min((licence?.[1] ?? 0) + 1, doc.lines)).from
+  return state.update({ effects: [...open, ...fold], selection: { anchor } }).state
+}
+
 /** The state of one file. Kept while the page lives, so undo survives changing steps and files. */
-export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, options: EditorOptions): EditorState => {
+export const createFileState = (file: HiddenIn & Pick<CodeFile, "path">, options: EditorOptions): EditorState => {
   const state = EditorState.create({
     doc: file.source,
     extensions: [
@@ -189,7 +227,7 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
             { key: "Tab", run: acceptCompletion },
             ...foldKeymap,
             ...historyKeymap,
-            ...defaultKeymap,
+            ...besideHistory,
             // In code that cannot change, Tab only moves on.
             ...(options.readOnly ? [] : [indentWithTab]),
           ],
@@ -198,6 +236,7 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       lineNumbers(),
       foldedLines,
       lintGutter(),
+      showsCode(file),
       drawSelection(),
       motion,
       rectangularSelection(),
@@ -222,18 +261,12 @@ export const createFileState = (file: Pick<CodeFile, "source" | "hidden">, optio
       }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) options.onChange(update.state.doc.toString())
+        if (update.docChanged || update.geometryChanged) options.onMoved()
       }),
       editorTheme,
     ],
   })
-  const folds = hiddenRanges(file).map(([first, last]) =>
-    foldEffect.of({ from: state.doc.line(first).from, to: state.doc.line(last).to }),
-  )
-  if (folds.length === 0) return state
-  // The cursor starts on the first line the learner sees.
-  const last = hiddenRanges(file).find(([first]) => first === 1)?.[1] ?? 0
-  const anchor = state.doc.line(Math.min(last + 1, state.doc.lines)).from
-  return state.update({ effects: folds, selection: { anchor } }).state
+  return foldLicence(state)
 }
 
 /** Where a diagnostic points: from its column to the end of the word, or the whole line. */
@@ -259,19 +292,49 @@ export const showDiagnostics = (view: EditorView, diagnostics: ReadonlyArray<Dia
   view.dispatch(setDiagnostics(view.state, marks))
 }
 
+export const takeFocus = (view: EditorView): void => {
+  view.focus()
+  // It goes by where it last knew the browser's cursor to be. WebKit tells it a moment later that the focus has put
+  // the cursor at the start, and a key pressed before that is typed there.
+  const at = getSelection()
+  const { anchor, head } = view.state.selection.main
+  if (at?.anchorNode == null || at.focusNode === null || !view.contentDOM.contains(at.anchorNode)) return
+  const [isAnchor, isHead] = [
+    view.posAtDOM(at.anchorNode, at.anchorOffset) === anchor,
+    view.posAtDOM(at.focusNode, at.focusOffset) === head,
+  ]
+  if (isAnchor && isHead) return
+  const [from, to] = [view.domAtPos(anchor), view.domAtPos(head)]
+  at.setBaseAndExtent(from.node, from.offset, to.node, to.offset)
+}
+
 export const goToLine = (view: EditorView, line: number): void => {
   const at = view.state.doc.line(Math.min(Math.max(line, 1), view.state.doc.lines))
   view.dispatch({ selection: { anchor: at.from }, effects: EditorView.scrollIntoView(at.from, { y: "center" }) })
   view.focus()
 }
 
-/** Replaces the whole text as one change the learner can undo. */
-export const replaceText = (state: EditorState, text: string): EditorState =>
-  state.doc.toString() === text
-    ? state
-    : state.update({
-        changes: { from: 0, to: state.doc.length, insert: text },
-        annotations: isolateHistory.of("full"),
-      }).state
+/** The part in which two texts differ. What both have stays as it is, folds included. */
+const difference = (before: string, after: string) => {
+  const shorter = Math.min(before.length, after.length)
+  let from = 0
+  while (from < shorter && before[from] === after[from]) from++
+  let same = 0
+  while (same < shorter - from && before.at(-1 - same) === after.at(-1 - same)) same++
+  return { from, to: before.length - same, insert: after.slice(from, after.length - same) }
+}
 
-export { hiddenLinesLabel }
+/** Puts another text in the editor, as one change the learner can undo, and shows it like a file just opened. */
+export const replaceText = (view: EditorView, file: HiddenIn): void => {
+  const before = view.state.doc.toString()
+  if (before === file.source) return
+  const { state } = view.state.update({
+    changes: difference(before, file.source),
+    annotations: isolateHistory.of("full"),
+  })
+  // Not dispatched: `onChange` is for what the learner types.
+  view.setState(foldLicence(state))
+  view.scrollDOM.scrollTo(0, 0)
+}
+
+export { type Box, showCode, shownBox, shownLine } from "./shown-code.ts"

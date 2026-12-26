@@ -30,6 +30,9 @@ export type StepView = ViewOf<StepKindTag>
 
 const kinds = Object.values(stepKinds)
 
+/** The tag alone, for lists that name steps without their content. */
+export const StepKindName: Schema.Codec<StepKindTag> = Schema.Literals(kinds.map(({ tag }) => tag))
+
 /** Content CLI entry: decodes a normalized raw step by its `_tag` and compiles it. */
 export const StepAuthoring: Schema.Decoder<Step, MarkdownCompiler | CourseTechnology> = Schema.Union(
   kinds.map((kind) => kind.authoring),

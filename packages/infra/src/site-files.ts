@@ -7,7 +7,13 @@ import { join } from "node:path"
 import { Context, Data, Effect, Layer, Schema } from "effect"
 
 /** File names in LICENSES/, and what each covers. */
-const licenceTexts = ["Apache-2.0.txt", "CC-BY-4.0.txt", "OFL-1.1.txt"] as const
+const licenceTexts = [
+  "Apache-2.0.txt",
+  "CC-BY-4.0.txt",
+  "OFL-1.1-Handjet.txt",
+  "OFL-1.1-Mona-Sans.txt",
+  "shadcn-ui.txt",
+] as const
 /** The licence of every npm package in the browser bundle, as one text. */
 const packagesText = "browser-packages.txt"
 

@@ -1,6 +1,6 @@
 /**
- * Compile sandbox service. Runs in the dedicated Proxmox VM (prod) or a local container (dev), next
- * to the container that holds the jail.
+ * Compile sandbox service. Runs in a VM of its own, on the app's machine (deploy/app/one-machine.yaml) or in
+ * development, always next to the container that holds the jail.
  * Never executes the compiled program. One job = one fresh jail = one rustc process.
  *
  *   POST /v1/compile -> token -> body cap -> CompileJob schema -> profile rules -> slot, or a
@@ -11,7 +11,7 @@ import { Effect, Layer, Schedule } from "effect"
 import { HttpRouter } from "effect/http"
 import { HttpApiBuilder } from "effect/http-api"
 import { orRefuseToStart, serviceConfig } from "./config.ts"
-import { boundedServer, runService } from "./http.ts"
+import { boundedServer, runService, socketServer } from "./http.ts"
 import { Jail } from "./jail.ts"
 import { AuthLive, JobsLive } from "./service.ts"
 import { SocketJail } from "./socket-jail.ts"
@@ -35,8 +35,14 @@ const service = Layer.unwrap(
         Layer.provide(JobsLive({ slots: config.slots, queue: config.queue })),
         Layer.provide(AuthLive(config.token)),
       ),
-      { disableLogger: true },
-    ).pipe(Layer.provide(boundedServer({ port: config.port })))
+      // The line about listening would say http in either case.
+      { disableLogger: true, disableListenLog: true },
+    ).pipe(
+      Layer.tap(() => Effect.logInfo("listening", { ...config.listen, https: config.tls !== undefined })),
+      Layer.provide(
+        "path" in config.listen ? socketServer(config.listen.path) : boundedServer(config.listen, config.tls),
+      ),
+    )
     return (config.jail === "nsjail" ? Layer.provide(server, proven) : server).pipe(
       Layer.provide(SocketJail(config.jail, config.socketPath)),
     )

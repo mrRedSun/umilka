@@ -5,7 +5,7 @@
  */
 
 import { serverCompiledWasi, type TechnologyClient } from "@workspace/runner"
-import { makeBrowserExecutor } from "@workspace/runner/browser"
+import { canExecute, makeBrowserExecutor } from "@workspace/runner/browser"
 import { Effect } from "effect"
 import { rust } from "./index.ts"
 
@@ -13,6 +13,7 @@ export const rustClient: TechnologyClient = {
   id: rust.id,
   editorLanguage: () => import("@codemirror/lang-rust").then((m) => m.rust()),
   makeRuntime: (gateway) => {
+    if (!canExecute()) return null
     const executor = Effect.runSync(
       makeBrowserExecutor(() => new Worker(new URL("@workspace/runner/worker", import.meta.url), { type: "module" })),
     )

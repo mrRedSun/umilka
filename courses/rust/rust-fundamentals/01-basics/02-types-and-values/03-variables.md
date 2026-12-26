@@ -19,12 +19,12 @@ fn main() {
 }
 ```
 
-The `i32` is the type of the variable. It must be known at compile time, but type inference,
-covered in the next lesson, lets you leave it out in many cases.
+The [`i32`](code:) is the type of the variable. It must be known at compile time, but type
+inference, covered in the next lesson, lets you leave it out in many cases.
 
 :::tip
-Uncomment the two lines and press **Run**. The compiler refuses the assignment: variables are
-immutable by default. You will fix exactly this in the next step.
+Uncomment [the two lines](<code:// x = 20;>) and press **Run**. The compiler refuses the
+assignment: variables are immutable by default. You will fix exactly this in the next step.
 
 Warnings are switched on for this example. Add `mut` to a variable you never change, and the
 compiler warns that it does not need to be mutable.

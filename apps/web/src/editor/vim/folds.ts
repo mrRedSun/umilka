@@ -17,6 +17,7 @@ import { type Text as Doc, EditorState, type Extension, RangeSet, StateEffect, S
 import { EditorView, GutterMarker, lineNumberMarkers } from "@codemirror/view"
 import { type CodeMirrorV, type Pos, Vim } from "@replit/codemirror-vim"
 import { lineCount } from "./lines.ts"
+import { viewOf } from "./view.ts"
 
 interface Fold {
   readonly from: number
@@ -64,7 +65,7 @@ const rowAt = (rows: ReadonlyArray<number>, line: number): number => rows.findLa
 /** `j`, `k`, `+`, `-`, `_` and Enter. */
 const defineLineMotion = () =>
   Vim.defineMotion("moveByLines", function (this: Record<string, unknown>, cm, head, args, vim) {
-    const { state } = cm.cm6 as EditorView
+    const { state } = viewOf(cm)
     const keepsColumn = ["moveByLines", "moveByDisplayLines", "moveByScroll", "moveToColumn", "moveToEol"]
     if (!keepsColumn.some((name) => vim.lastMotion === this[name])) vim.lastHPos = head.ch
 
@@ -91,7 +92,7 @@ export const keepOutOfFolds = (cm: CodeMirrorV): void => {
   cm.findPosV = (...args) => {
     const found = find(...args)
     const at = cm.indexFromPos(found)
-    const fold = foldsOf(cm.cm6.state).find(({ from, to }) => from < at && at <= to)
+    const fold = foldsOf(viewOf(cm).state).find(({ from, to }) => from < at && at <= to)
     return fold === undefined ? found : { ...found, ...cm.posFromIndex(fold.from) }
   }
 }
@@ -142,8 +143,10 @@ const seeBeforeDeleting = EditorState.transactionFilter.of((tr) => {
  * The empty line after a final newline gets the `~` of a line that is not there.
  */
 class LineNumber extends GutterMarker {
-  constructor(readonly text: string) {
+  readonly text: string
+  constructor(text: string) {
     super()
+    this.text = text
   }
   override eq(other: LineNumber): boolean {
     return other.text === this.text
@@ -175,7 +178,7 @@ export const defineFoldCommands = (): void => {
   defineLineMotion()
   const commands = { zo: unfoldCode, zc: foldCode, za: toggleFold, zR: unfoldAll, zM: foldAll }
   for (const [keys, command] of Object.entries(commands)) {
-    Vim.defineAction(keys, (cm) => void command(cm.cm6))
+    Vim.defineAction(keys, (cm) => void command(viewOf(cm)))
     Vim.mapCommand(keys, "action", keys, {}, { context: "normal" })
   }
 }

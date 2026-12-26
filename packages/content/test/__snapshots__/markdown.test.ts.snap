@@ -163,6 +163,7 @@ exports[`Markdown to Doc > grouped files 1`] = `
         "source": "pub fn f() {}",
       },
     ],
+    "name": "g",
     "runnable": true,
     "showWarnings": false,
     "technology": "rust",
@@ -340,6 +341,253 @@ exports[`Markdown to Doc > links 1`] = `
 ]
 `;
 
+exports[`Markdown to Doc > links to code 1`] = `
+[
+  {
+    "_tag": "Paragraph",
+    "children": [
+      {
+        "_tag": "Text",
+        "text": "Before, ",
+      },
+      {
+        "_tag": "CodeLink",
+        "block": 0,
+        "children": [
+          {
+            "_tag": "InlineCode",
+            "text": "main",
+          },
+        ],
+        "code": "main",
+      },
+      {
+        "_tag": "Text",
+        "text": ".",
+      },
+    ],
+  },
+  {
+    "_tag": "Code",
+    "editable": true,
+    "expect": {
+      "_tag": "Runs",
+    },
+    "files": [
+      {
+        "hidden": [],
+        "path": "main.rs",
+        "source": "fn main() { let x: Vec<u8> = f(1); }",
+      },
+    ],
+    "runnable": true,
+    "showWarnings": false,
+    "technology": "rust",
+  },
+  {
+    "_tag": "List",
+    "items": [
+      [
+        {
+          "_tag": "Paragraph",
+          "children": [
+            {
+              "_tag": "CodeLink",
+              "block": 0,
+              "children": [
+                {
+                  "_tag": "InlineCode",
+                  "text": "x",
+                },
+              ],
+              "code": "x",
+            },
+            {
+              "_tag": "Text",
+              "text": " is ",
+            },
+            {
+              "_tag": "CodeLink",
+              "block": 0,
+              "children": [
+                {
+                  "_tag": "Text",
+                  "text": "a list",
+                },
+              ],
+              "code": "Vec<u8> = f(1)",
+            },
+            {
+              "_tag": "Text",
+              "text": ", and ",
+            },
+            {
+              "_tag": "Emphasis",
+              "children": [
+                {
+                  "_tag": "CodeLink",
+                  "block": 0,
+                  "children": [
+                    {
+                      "_tag": "Text",
+                      "text": "f",
+                    },
+                  ],
+                  "code": "f(1)",
+                },
+              ],
+            },
+            {
+              "_tag": "Text",
+              "text": " is called.",
+            },
+          ],
+        },
+      ],
+    ],
+    "ordered": false,
+  },
+  {
+    "_tag": "Paragraph",
+    "children": [
+      {
+        "_tag": "Text",
+        "text": "In ",
+      },
+      {
+        "_tag": "CodeLink",
+        "block": 1,
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "the second program",
+          },
+        ],
+        "code": null,
+      },
+      {
+        "_tag": "Text",
+        "text": ", the name is ",
+      },
+      {
+        "_tag": "CodeLink",
+        "block": 1,
+        "children": [
+          {
+            "_tag": "Text",
+            "text": "y",
+          },
+        ],
+        "code": "y",
+      },
+      {
+        "_tag": "Text",
+        "text": ".",
+      },
+    ],
+  },
+  {
+    "_tag": "List",
+    "items": [
+      [
+        {
+          "_tag": "Paragraph",
+          "children": [
+            {
+              "_tag": "CodeLink",
+              "block": 1,
+              "children": [
+                {
+                  "_tag": "Text",
+                  "text": "still y",
+                },
+              ],
+              "code": "let y;",
+            },
+          ],
+        },
+      ],
+    ],
+    "ordered": false,
+  },
+  {
+    "_tag": "Callout",
+    "children": [
+      {
+        "_tag": "Paragraph",
+        "children": [
+          {
+            "_tag": "CodeLink",
+            "block": 1,
+            "children": [
+              {
+                "_tag": "Text",
+                "text": "l",
+              },
+            ],
+            "code": "y",
+          },
+        ],
+      },
+    ],
+    "tone": "note",
+  },
+  {
+    "_tag": "Code",
+    "editable": false,
+    "expect": {
+      "_tag": "Runs",
+    },
+    "files": [
+      {
+        "hidden": [],
+        "path": "main.rs",
+        "source": "let y;",
+      },
+    ],
+    "name": "other",
+    "runnable": true,
+    "showWarnings": false,
+    "technology": "rust",
+  },
+  {
+    "_tag": "Table",
+    "head": [
+      [
+        {
+          "_tag": "CodeLink",
+          "block": 1,
+          "children": [
+            {
+              "_tag": "Text",
+              "text": "z",
+            },
+          ],
+          "code": null,
+        },
+      ],
+    ],
+    "rows": [
+      [
+        [
+          {
+            "_tag": "CodeLink",
+            "block": 1,
+            "children": [
+              {
+                "_tag": "Text",
+                "text": "y",
+              },
+            ],
+            "code": "y",
+          },
+        ],
+      ],
+    ],
+  },
+]
+`;
+
 exports[`Markdown to Doc > lists 1`] = `
 [
   {
@@ -406,6 +654,47 @@ exports[`Markdown to Doc > lists 1`] = `
       ],
     ],
     "ordered": true,
+  },
+]
+`;
+
+exports[`Markdown to Doc > named code blocks 1`] = `
+[
+  {
+    "_tag": "Code",
+    "editable": false,
+    "expect": {
+      "_tag": "Runs",
+    },
+    "files": [
+      {
+        "hidden": [],
+        "path": "main.rs",
+        "source": "a",
+      },
+    ],
+    "name": "first",
+    "runnable": true,
+    "showWarnings": false,
+    "technology": "rust",
+  },
+  {
+    "_tag": "Code",
+    "editable": true,
+    "expect": {
+      "_tag": "Runs",
+    },
+    "files": [
+      {
+        "hidden": [],
+        "path": "main.rs",
+        "source": "b",
+      },
+    ],
+    "name": "second",
+    "runnable": true,
+    "showWarnings": false,
+    "technology": "rust",
   },
 ]
 `;

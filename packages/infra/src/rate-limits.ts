@@ -55,6 +55,7 @@ export const RateLimitsMemory: Layer.Layer<RateLimits> = Layer.sync(RateLimits, 
    */
   const fullAt = {
     "compile-user": new BoundedTable<number>(),
+    "feedback-user": new BoundedTable<number>(),
     "sign-in-network": new BoundedTable<number>(),
     "sign-on-network": new BoundedTable<number>(),
   }

@@ -7,11 +7,15 @@ import { Execution, Learning } from "@workspace/app"
 import { Effect } from "effect"
 import {
   CompileRun,
+  GetContents,
   GetCourse,
   GetCourses,
   GetCredits,
   GetEditorSettings,
+  GetHome,
   GetLesson,
+  JoinCourse,
+  LeaveCourse,
   PrepareCheck,
   RecordEvidence,
   SaveDraft,
@@ -20,13 +24,29 @@ import {
 import { decodeInput, serve, servePublic } from "./rpc.server.ts"
 import { SiteFiles } from "./runtime.ts"
 
+export const getHome = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetHome))
+  .handler(serve(GetHome, (_input, auth) => Learning.use((l) => l.home(auth))))
+
+export const getContents = createServerFn({ method: "POST" })
+  .validator(decodeInput(GetContents))
+  .handler(serve(GetContents, (_input, auth) => Learning.use((l) => l.contents(auth))))
+
 export const getCourses = createServerFn({ method: "POST" })
   .validator(decodeInput(GetCourses))
-  .handler(serve(GetCourses, (_input, auth) => Learning.use((l) => l.courses(auth))))
+  .handler(servePublic(GetCourses, (_input, auth) => Learning.use((l) => l.courses(auth))))
 
 export const getCourse = createServerFn({ method: "POST" })
   .validator(decodeInput(GetCourse))
   .handler(servePublic(GetCourse, ({ courseId }, auth) => Learning.use((l) => l.course(auth, courseId))))
+
+export const joinCourse = createServerFn({ method: "POST" })
+  .validator(decodeInput(JoinCourse))
+  .handler(serve(JoinCourse, ({ courseId }, auth) => Learning.use((l) => l.join(auth, courseId))))
+
+export const leaveCourse = createServerFn({ method: "POST" })
+  .validator(decodeInput(LeaveCourse))
+  .handler(serve(LeaveCourse, ({ courseId }, auth) => Learning.use((l) => Effect.as(l.leave(auth, courseId), null))))
 
 export const getCredits = createServerFn({ method: "POST" })
   .validator(decodeInput(GetCredits))

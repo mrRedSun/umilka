@@ -1,51 +1,45 @@
 /** Automated WCAG 2.2 AA rules on every sort of page, in both themes and at both widths. */
 import type { Page } from "playwright"
-import { describe, expect, it } from "vitest"
-import { press } from "../support/vim-keys.ts"
-import { exercise, setVim, step, useApp } from "./app.ts"
-import { accessibilityProblems } from "./axe.ts"
-import { right } from "./programs.ts"
+import { step, useApp } from "./app.ts"
+import { followTheRules, nothing, type State } from "./page-states.ts"
 
 const app = useApp()
 
-const nothing = async () => {}
-const vim = (keys: string) => async (page: Page) => {
-  await setVim(page, true)
-  await page.locator(".cm-vimStatus").first().waitFor()
-  await page.locator(".cm-content").first().click()
-  await press(page, keys)
+const palette = (query: string) => async (page: Page) => {
+  await page.keyboard.press("Control+k")
+  await page.getByRole("option").first().waitFor()
+  await page.keyboard.type(query)
 }
-const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page: Page) => Promise<void>]> = [
+const states: ReadonlyArray<State> = [
   ["home", "/", nothing],
   ["course", "/courses/rust-fundamentals", nothing],
   ["credits", "/credits", nothing],
   ["settings", "/settings", nothing],
   ["not found", "/nope", nothing],
-  ["explainer with a table", step("values", "values"), nothing],
   [
-    "explainer after a run",
-    step("values", "hello-world"),
-    async (page) => {
-      await page.getByRole("button", { name: "Run" }).click()
-      await page.getByText("Finished.").waitFor()
-    },
-  ],
-  [
-    "compile error",
-    step("values", "make-it-mutable"),
-    async (page) => {
-      await exercise(page).run.click()
-      await page.getByText("does not compile:").waitFor()
-    },
-  ],
-  [
-    "failed checks and a hint",
+    "the account menu",
     step("arithmetic", "fibonacci"),
     async (page) => {
-      await page.getByRole("button", { name: /Show a hint/ }).click()
-      await page.getByText("Hint 1").waitFor()
-      await exercise(page).check.click()
-      await page.getByText("of 4 checks passed").waitFor()
+      await page.getByRole("button", { name: "Account" }).click()
+      await page.getByRole("menu").waitFor()
+    },
+  ],
+  ["the palette", step("arithmetic", "fibonacci"), palette("")],
+  ["the palette with results", "/", palette("type")],
+  [
+    "the palette without a result",
+    "/",
+    async (page) => {
+      await palette("zebra")(page)
+      await page.getByText("Nothing has “zebra” in its name").waitFor()
+    },
+  ],
+  [
+    "the steps in the header",
+    step("arithmetic", "fibonacci"),
+    async (page) => {
+      await page.getByRole("button", { name: /^Steps in / }).click()
+      await page.getByRole("menu").waitFor()
     },
   ],
   [
@@ -56,42 +50,50 @@ const states: ReadonlyArray<readonly [name: string, path: string, prepare: (page
       await page.getByRole("alertdialog").waitFor()
     },
   ],
+  ["explainer with a table", step("values", "values"), nothing],
   [
-    "passed",
-    step("values", "two-lines"),
+    "explainer after a run",
+    step("values", "hello-world"),
     async (page) => {
-      const { write, check, next } = exercise(page)
-      await write(right["two-lines"])
-      await check.click()
-      await next.waitFor()
-      await page.waitForTimeout(500)
+      await page.getByRole("button", { name: "Run" }).click()
+      await page.getByText("Finished.").waitFor()
     },
   ],
-  ["Vim in normal mode", step("arithmetic", "fibonacci"), vim("/fib<CR>")],
-  ["Vim in insert mode, in an example", step("values", "hello-world"), vim("i")],
-  ["Vim with a selection", step("arithmetic", "fibonacci"), vim("ggVG")],
-  ["Vim with its command line open", step("arithmetic", "fibonacci"), vim(":registers")],
-  ["the keys of Vim mode", step("arithmetic", "fibonacci"), vim(":nope<CR>:help<CR>")],
+  [
+    "a thread to the code",
+    step("values", "variables"),
+    async (page) => {
+      await page.locator(".cm-content").first().waitFor()
+      await page.locator(".code-link").first().focus()
+      await page.locator(".cm-lens").waitFor()
+    },
+  ],
+  [
+    "an example of several that does not compile",
+    step("arithmetic", "type-inference"),
+    async (page) => {
+      await page.getByRole("tab", { name: "Example 2" }).click()
+      await page.getByRole("region", { name: "Example 2" }).getByRole("button", { name: "Run" }).click()
+      await page.getByText("This does not compile, on purpose:").waitFor()
+    },
+  ],
+  [
+    "everything that is folded, open",
+    step("arithmetic", "arithmetic"),
+    async (page) => {
+      await page.getByText("More to explore", { exact: true }).click()
+      await page.getByText("What changed", { exact: true }).click()
+    },
+  ],
   [
     "a wrong answer",
     step("values", "values-quiz"),
     async (page) => {
-      await page.getByRole("radio", { name: "i32" }).check()
-      await page.getByRole("button", { name: "Check" }).click()
-      await page.getByText("Not quite").waitFor()
+      await page.getByRole("radio", { name: "let temperature = 20;" }).check()
+      await page.getByRole("button", { name: "Check answer" }).click()
+      await page.getByText("Not right", { exact: true }).waitFor()
     },
   ],
 ]
 
-describe.each(states)("%s", (name, path, prepare) => {
-  it("follows the rules in light, dark and on a phone", async () => {
-    const visit = await app.visit(path)
-    const { page } = visit
-    await page.waitForLoadState("networkidle")
-    await prepare(page)
-    const found = await accessibilityProblems(page)
-    expect(found).toEqual([])
-    // A page that is not there is a 404, which the browser mentions.
-    if (name === "not found") expect(visit.complaints.splice(0)).toEqual([expect.stringContaining("404")])
-  })
-})
+followTheRules(app, states)

@@ -2,20 +2,25 @@ id: values-quiz
 kind: quiz
 title: Types and literals
 questions:
-  - id: literal-suffix
+  - id: float-literal
     type: single-choice
-    prompt: What is the type of the literal `123_i64`?
+    prompt: |
+      `temperature` has to be an `f64`, because later it will hold values such as 21.5. The line
+      `let temperature: f64 = 20;` does not compile: "expected `f64`, found integer". Which line
+      does what you want?
     options:
       - id: a
-        text: "`i32`"
-        feedback: "`i32` is the default for an unconstrained integer, but the suffix says otherwise."
+        text: "`let temperature = 20;`"
+        feedback: This compiles, but `20` is still an integer, so `temperature` becomes one too.
       - id: b
-        text: "`i64`"
+        text: "`let temperature: f64 = 20_i64;`"
+        feedback: An `i64` is as wide as an `f64`, but the `i` says that it is an integer.
       - id: c
-        text: "`u64`"
-        feedback: "`u` types are unsigned. Look at the first letter of the suffix."
-    answer: b
-    explanation: The suffix after the digits (and the optional underscore) names the type. `123_i64` and `123i64` are both `i64`.
+        text: "`let temperature: f64 = 20.0;`"
+    answer: c
+    explanation: |
+      `20` is an integer literal, and Rust does not turn an integer into a float for you. With a
+      decimal point it is a float literal. `20_f64` works too, because the suffix names the type.
   - id: char-or-string
     type: does-it-compile
     prompt: Does this program compile?
@@ -29,23 +34,25 @@ questions:
     explanation: |
       Double quotes make a string, single quotes make a `char`. `"a"` is a string, so it
       cannot be stored in a `char` variable. `let letter: char = 'a';` compiles.
-  - id: thirty-two-bits
-    type: multiple-choice
-    prompt: Which of these types are 32 bits wide on this platform?
+  - id: file-size-type
+    type: single-choice
+    prompt: |
+      A program keeps the exact size of a file, in bytes. Files can have up to 5,000,000,000 bytes,
+      and the largest `u32` is 4,294,967,295. The program has to work on a desktop, where a pointer
+      is 64 bits wide, and here, where it is 32 bits wide. Which type fits?
     options:
       - id: a
-        text: "`i32`"
-      - id: b
-        text: "`char`"
-      - id: c
         text: "`usize`"
+        feedback: This works on the desktop. How wide is a `usize` where a pointer has 32 bits?
+      - id: b
+        text: "`u64`"
+      - id: c
+        text: "`u32`"
+        feedback: Compare the largest `u32` with the size of the largest files.
       - id: d
-        text: "`bool`"
-        feedback: "`bool` is 8 bits wide."
-      - id: e
-        text: "`f64`"
-        feedback: "`fN` is N bits wide, so `f64` is 64 bits."
-    answer: [a, b, c]
+        text: "`f32`"
+        feedback: An `f32` reaches numbers this large, but it rounds them. The size has to be exact.
+    answer: b
     explanation: |
-      `i32` is 32 bits by name, `char` is always 32 bits, and `usize` is the width of a
-      pointer, which is 32 bits on `wasm32`. On a 64-bit desktop `usize` would be 64 bits.
+      `u64` is 64 bits wide everywhere, so it holds these sizes on both platforms. `usize` has the
+      width of a pointer: the same code that works on the desktop would be too narrow here.

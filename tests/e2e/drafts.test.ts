@@ -3,7 +3,7 @@ import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
 import { withDatabase } from "./accounts.ts"
-import { exercise, setVim, step, useApp } from "./app.ts"
+import { exercise, openStep, setVim, step, useApp } from "./app.ts"
 
 const app = useApp()
 const twoLines = step("values", "two-lines")
@@ -25,11 +25,10 @@ const comeBack = async (page: Page) => {
   await page
     .getByRole("link", { name: "Continue", exact: true })
     .or(page.getByRole("link", { name: "Start", exact: true }))
+    // Nothing was saved, so the learner has not joined.
+    .or(page.getByRole("button", { name: "Start course", exact: true }))
     .click()
-  await page
-    .getByRole("link", { name: /^Print two lines/ })
-    .last()
-    .click()
+  await openStep(page, "Print two lines")
   await page.getByRole("heading", { level: 1, name: "Print two lines" }).waitFor()
   await exercise(page).editor.waitFor()
 }

@@ -2,26 +2,25 @@
 import { createFileRoute } from "@tanstack/react-router"
 import { SignOn } from "../../account/sign-on.tsx"
 import { adminDoor } from "../../admin/access.ts"
-import { Page } from "../../components/shell.tsx"
-import { pageTitle } from "../../lib/page-title.ts"
+import { Message } from "../../components/shell.tsx"
+import { titled } from "../../lib/page-title.ts"
 
 export const Route = createFileRoute("/admin/")({
   loader: adminDoor,
   staleTime: 0,
   gcTime: 0,
-  head: () => ({ meta: [{ title: pageTitle("Admin") }] }),
+  head: titled("Admin"),
   component: AdminDoor,
 })
 
 function AdminDoor() {
   const { signOn } = Route.useLoaderData()
   return (
-    <Page>
-      <h1 className="font-semibold text-3xl">Sign in once more</h1>
-      <p className="mt-3 max-w-prose">
-        You are signed in with a password. Admin work on this site needs single sign-on.
-      </p>
-      {signOn !== null && <SignOn label={signOn} to="/admin/users" />}
-    </Page>
+    <Message
+      title="Sign in once more"
+      action={signOn === null ? undefined : <SignOn label={signOn} to="/admin/users" />}
+    >
+      <p>You are signed in with a password. Admin work on this site needs single sign-on.</p>
+    </Message>
   )
 }

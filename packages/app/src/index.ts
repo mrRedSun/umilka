@@ -5,6 +5,7 @@ export { DevLearnerAuthLive, DevLearnerRefused } from "./auth-dev.ts"
 /** Type only: Authorized values are minted by Auth.authorize and nowhere else. */
 export type { Authorized, Capability } from "./authorized.ts"
 export { type AccountsOptions, linkLifetimeMs, type SignInRules, sessionLifetimeMs } from "./common.ts"
+export { maxWaitMs } from "./compile-queue.ts"
 export { compileBudget, ExecutionLive, type ExecutionOptions } from "./execution.ts"
 export { LearningLive } from "./learning.ts"
 export { auditedNetwork, limitedNetwork } from "./network.ts"

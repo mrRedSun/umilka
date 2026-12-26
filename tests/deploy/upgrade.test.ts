@@ -1,11 +1,15 @@
 /** To the next version and back on one database, by changing the image in .env. */
 import { afterAll, beforeAll, expect, inject, it } from "vitest"
 import { docker } from "../support/sandbox.ts"
-import { goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { begin, goOn, inviteLearner, progress, setUpAdmin } from "./learner.ts"
+import { buildNext } from "./setup.ts"
 import { makeStack } from "./stack.ts"
 
 const stack = makeStack()
 beforeAll(() => stack.up())
+// setup.ts removes it with the others. A release has finished images and nothing in Docker's cache, so there this
+// builds the compiler's stages too, for their notices. The limit leaves room for that.
+beforeAll(() => buildNext(inject("surroundings").images.next), 900_000)
 afterAll(() => stack.remove())
 
 const migrations = async (): Promise<ReadonlyArray<string>> =>
@@ -22,7 +26,7 @@ it("keeps every step of a learner who works before the upgrade, on it, and after
   const { images } = inject("surroundings")
   await setUpAdmin(stack)
   const learner = await inviteLearner(stack)
-  await goOn(learner, 2)
+  await begin(learner, 2)
   const before = await migrations()
 
   await stack.compose("run", "--rm", "backup")

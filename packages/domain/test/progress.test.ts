@@ -14,7 +14,6 @@ import {
   indexCourse,
   type KindStatus,
   LessonId,
-  lessonTally,
   type ProgressRecord,
   type Step,
   StepId,
@@ -191,6 +190,7 @@ describe("tallies", () => {
       two: { done: 1, total: 1 },
       three: { done: 0, total: 1 },
     })
+    expect([...tally.done]).toEqual([explainer.id, quiz.id])
     expect(tally.resume).toBe("fibonacci")
   })
 
@@ -204,8 +204,7 @@ describe("tallies", () => {
     const orphans = ["retired-step", "never-existed"].map((id) => done(rename(explainer, id)))
     const records = new Map([continued, ...orphans])
     expect(courseTally(index, records)).toEqual(courseTally(index, new Map([continued])))
-    const [one] = course.modules[0].lessons
-    expect(lessonTally(one, records)).toEqual({ done: 1, total: 2 })
+    expect(courseTally(index, records).lessons.get(LessonId.make("one"))).toEqual({ done: 1, total: 2 })
   })
 })
 

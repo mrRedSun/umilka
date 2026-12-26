@@ -4,7 +4,7 @@
  *
  * Boot fails (non-zero exit, health check never green) when: configuration is invalid
  * (including AUTH_MODE=dev-learner with APP_ENV=production), migrations fail, a catalog bundle
- * does not decode or index, a licence text is missing, or the compile sandbox answers with the
+ * does not decode or index, a licence text is missing, or every compile worker answers with the
  * wrong jail or without a profile a registered technology needs.
  */
 
@@ -23,6 +23,7 @@ import {
   LearningLive,
   SingleSignOnLive,
 } from "@workspace/app"
+import { type Feedback, FeedbackLive } from "@workspace/app/feedback"
 import { brand } from "@workspace/brand"
 import {
   AccountCryptoLive,
@@ -32,11 +33,13 @@ import {
   AuditLogSql,
   CatalogFromBundles,
   CompileLogSql,
-  CompilerRemote,
+  CompileWorkersRemote,
   databaseAnswers,
   databaseFile,
+  FeedbackStoreSql,
   IdentityProviderOidc,
   LearnerDirectorySql,
+  LearnerReportsSql,
   LearningStoreSql,
   PasswordsLive,
   parseProxies,
@@ -50,9 +53,13 @@ import {
 } from "@workspace/infra"
 import { Effect, Layer, Logger, ManagedRuntime, Option, Redacted } from "effect"
 import { technologies } from "../technologies.ts"
+import { changelog } from "./changelog.ts"
+import { CodePicturesLive } from "./code-pictures.ts"
+import { Release, releaseOf } from "./release.ts"
 import { signOnCallback } from "./sign-on-path.ts"
 
 export { SiteFiles } from "@workspace/infra"
+export { Release } from "./release.ts"
 
 /** Every port, built from the validated settings. */
 const Ports = Layer.unwrap(
@@ -63,9 +70,11 @@ const Ports = Layer.unwrap(
         AccountStoreSql(settings.secretKey),
         AuditLogSql,
         LearningStoreSql,
+        LearnerReportsSql,
+        FeedbackStoreSql,
         CompileLogSql,
         ArtifactStoreFs({ directory: `${settings.dataDir}/artifacts`, maxBytes: settings.artifactCacheBytes }),
-        CompilerRemote({
+        CompileWorkersRemote({
           ...settings.compiler,
           production: settings.env === "production",
           profiles: technologies.map(({ compile }) => compile.profile),
@@ -73,6 +82,7 @@ const Ports = Layer.unwrap(
         RateLimitsMemory,
         CatalogFromBundles(settings.catalogDir, technologies),
         TechnologiesStatic(technologies),
+        CodePicturesLive,
       ).pipe(Layer.provideMerge(sqlLayer(databaseFile(settings.dataDir))), Layer.provide(AccountCryptoLive)),
     ),
   ),
@@ -108,9 +118,23 @@ const AuthByMode = Layer.unwrap(
 
 const ExecutionBySettings = Layer.unwrap(Settings.use(({ compiler }) => Effect.succeed(ExecutionLive(compiler))))
 
+const FeedbackBySettings = Layer.unwrap(Settings.use((settings) => Effect.succeed(FeedbackLive(settings))))
+
 const SiteFilesBySettings = Layer.unwrap(Settings.use((settings) => Effect.succeed(SiteFilesFromDisk(settings))))
 
-const AppLive = Layer.mergeAll(LearningLive, ExecutionBySettings, AuthByMode, SiteFilesBySettings).pipe(
+const ReleaseBySettings = Layer.effect(
+  Release,
+  Settings.use((settings) => Effect.succeed(releaseOf(changelog, settings))),
+)
+
+const AppLive = Layer.mergeAll(
+  LearningLive,
+  FeedbackBySettings,
+  ExecutionBySettings,
+  AuthByMode,
+  SiteFilesBySettings,
+  ReleaseBySettings,
+).pipe(
   Layer.provideMerge(Ports),
   Layer.provideMerge(SettingsLive),
   // Merged, not only provided: what runs on the runtime later logs with it too.
@@ -118,7 +142,7 @@ const AppLive = Layer.mergeAll(LearningLive, ExecutionBySettings, AuthByMode, Si
 )
 
 /** What server functions and routes may use. The runtime holds the ports too, for `health` alone. */
-export type AppServices = Learning | Execution | Auth | SiteFiles
+export type AppServices = Learning | Feedback | Execution | Auth | SiteFiles | Release
 
 const full = ManagedRuntime.make(AppLive)
 

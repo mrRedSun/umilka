@@ -58,7 +58,7 @@ pnpm check:e2e                                # state.test.ts and leaving.test.t
 | Run, Check and Stop | is Effect already (`lesson/use-execution.ts`) and stays as it is |
 | Loading Vim | stays plain: one import with a time limit, tried again only when the learner asks |
 | The Vim setting between tabs | stays plain: a `BroadcastChannel` and saves in order. It moves if it ever has to try again |
-| Forms | TanStack Form holds the fields; sending is `call()` |
+| Forms | our own form holds the problems and the fields hold their text; sending is `call()`. TanStack Form was planned here. Why it is not used: [DESIGN.md](../DESIGN.md#account-settings-and-admin-pages) |
 | Open dialogs, tabs, the palette's text, animation | React state and CSS |
 
 The rule for new code: if it tries again by itself, has to wait its turn or can be stopped, it is an Effect program. If not, it is plain. The Vim setting's saves already wait their turn; that is one line today and no reason to move it.

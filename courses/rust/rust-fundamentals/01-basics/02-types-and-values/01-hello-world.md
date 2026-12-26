@@ -18,12 +18,12 @@ fn main() {
 
 Press **Run**. What you see:
 
-- Functions are introduced with `fn`.
-- The `main` function is the entry point of the program.
-- Blocks are delimited by curly braces like in C and C++.
-- Statements end with `;`.
-- `println` is a macro, indicated by the `!` in the invocation.
-- Rust strings are UTF-8 encoded and can contain any Unicode character.
+- Functions are introduced with [`fn`](code:).
+- The [`main`](code:) function is the entry point of the program.
+- Blocks are delimited by [curly braces](code:{) like in C and C++.
+- Statements end with [`;`](code:).
+- [`println`](code:println!) is a macro, indicated by the `!` in the invocation.
+- [Rust strings](<code:"Hello 🌍!">) are UTF-8 encoded and can contain any Unicode character.
 
 :::details{summary="More to explore"}
 Rust looks a lot like other languages in the C, C++ and Java tradition. It is imperative

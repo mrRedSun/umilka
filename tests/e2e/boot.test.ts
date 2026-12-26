@@ -5,7 +5,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { catalogDir } from "./app.ts"
+import { catalogDir, freePort } from "./app.ts"
 
 const root = join(import.meta.dirname, "../..")
 const dataDir = mkdtempSync(join(tmpdir(), "umilka-e2e-boot-"))
@@ -22,7 +22,8 @@ afterAll(() => {
 const settings = {
   APP_ENV: "development",
   AUTH_MODE: "dev-learner",
-  PORT: "39990",
+  // Only the servers that do start need a free one.
+  PORT: "1",
   PUBLIC_ORIGIN: "http://localhost:3000",
   DATA_DIR: dataDir,
   CATALOG_DIR: catalogDir,
@@ -110,15 +111,20 @@ describe("the server starts", () => {
     ["behind a proxy", { TRUSTED_PROXIES: "192.0.2.1,172.16.0.0/12", TRUSTED_PROXY_HOPS: "2" }],
   ])("as production %s", async (_name, change) => {
     const own = mkdtempSync(join(tmpdir(), "umilka-e2e-production-"))
+    const port = String(await freePort())
     const child = spawn(process.execPath, ["apps/web/server/main.ts"], {
-      ...{ cwd: root, stdio: "ignore" },
-      env: { PATH: process.env.PATH, ...settings, ...production, ...change, DATA_DIR: own },
+      ...{ cwd: root, stdio: ["ignore", "ignore", "pipe"] },
+      env: { PATH: process.env.PATH, ...settings, ...production, ...change, PORT: port, DATA_DIR: own },
+    })
+    let said = ""
+    child.stderr.setEncoding("utf8").on("data", (text: string) => {
+      said += text
     })
     try {
       const health = () =>
-        fetch(`http://127.0.0.1:${settings.PORT}/healthz`).then(
+        fetch(`http://127.0.0.1:${port}/healthz`).then(
           ({ status }) => status,
-          () => child.exitCode,
+          () => (child.exitCode === null ? "no answer yet" : `exit ${child.exitCode}: ${said}`),
         )
       await expect.poll(health, { timeout: 15_000 }).toBe(200)
     } finally {

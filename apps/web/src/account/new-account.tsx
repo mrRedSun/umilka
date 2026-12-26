@@ -5,7 +5,7 @@
 import { DisplayName, parseUsername } from "@workspace/domain"
 import { Option, Redacted, Schema } from "effect"
 import { useState } from "react"
-import { Field, Form, type Problems } from "../components/form.tsx"
+import { type Checks, Field, Form, type Problems } from "../components/form.tsx"
 import { Button } from "../components/ui/button.tsx"
 import { useVisitor } from "../lib/visitor.ts"
 import { beginAccount, createAccount } from "../server/account-functions.ts"
@@ -17,32 +17,29 @@ import { NewPasswordField, passwordProblem } from "./new-password.tsx"
 import { generalWords } from "./words.ts"
 
 const decodeName = Schema.decodeUnknownOption(DisplayName)
+const nameIn = (typed: string) => decodeName(typed.trim())
+
+const checks: Checks = {
+  name: (typed) => (Option.isSome(nameIn(typed)) ? null : "Write the name you want to see here, up to 64 characters."),
+  username: (typed) =>
+    Option.isSome(parseUsername(typed))
+      ? null
+      : "Use 2 to 32 characters: a to z, digits, dots, dashes and underscores, a letter or digit first.",
+  password: passwordProblem,
+}
 
 export const NewAccount = ({ link, purpose }: { readonly link: WorkingLink; readonly purpose: "invite" | "setup" }) => {
   const { signOn } = useVisitor()
   const [wantsSso, setWantsSso] = useState(false)
   const withSso = signOn !== null && (wantsSso || !link.password)
   const send = async (value: (name: string) => string): Promise<Problems | null> => {
-    const displayName = decodeName(value("name").trim())
-    const username = parseUsername(value("username"))
-    const password = value("password")
-    const badPassword = withSso ? null : passwordProblem(password)
-    if (Option.isNone(displayName) || Option.isNone(username) || badPassword !== null) {
-      return {
-        ...(Option.isNone(displayName) ? { name: "Write the name you want to see here, up to 64 characters." } : {}),
-        ...(Option.isNone(username)
-          ? {
-              username:
-                "Use 2 to 32 characters: a to z, digits, dots, dashes and underscores, a letter or digit first.",
-            }
-          : {}),
-        ...(badPassword === null ? {} : { password: badPassword }),
-      }
-    }
+    const [displayName, username] = [nameIn(value("name")), parseUsername(value("username"))]
+    // The checks have been passed.
+    if (Option.isNone(displayName) || Option.isNone(username)) return null
     const account = { token: link.token, purpose, displayName: displayName.value, username: username.value }
     const result = withSso
       ? await call(beginAccount, BeginAccount, account)
-      : await call(createAccount, CreateAccount, { ...account, password: Redacted.make(password) })
+      : await call(createAccount, CreateAccount, { ...account, password: Redacted.make(value("password")) })
     if (result.ok) return result.value === null ? enter("/") : leaveFor(result.value.redirect)
     if (result.error._tag === "UsernameTaken") return { username: "That name is taken. Choose another." }
     if (result.error._tag !== "LinkInvalid") return { form: generalWords(result.error) }
@@ -52,6 +49,7 @@ export const NewAccount = ({ link, purpose }: { readonly link: WorkingLink; read
   return (
     <Form
       send={send}
+      checks={checks}
       submit={withSso ? `Continue with ${signOn}` : "Create account"}
       more={
         signOn !== null &&

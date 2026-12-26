@@ -16,6 +16,7 @@ import {
 } from "@workspace/app"
 import { brand } from "@workspace/brand"
 import { type Context, Effect, Option, Redacted } from "effect"
+import { type Keyboard, keyboardOf } from "../lib/keyboard.ts"
 import { type CallRequest, handle, handlePublic } from "./bridge.ts"
 import type { WireEnvelope } from "./call.ts"
 import { clientOf } from "./client-address.ts"
@@ -54,15 +55,16 @@ export const servePublic =
   ({ data }) =>
     handlePublic(runtime, contract, run, data, currentCall(contract.name))
 
-/** Who is looking, for a page's header. Grants nothing. */
+/** Who is looking, and with which keyboard. Grants nothing. */
 export const serveVisitor =
   <I, II, A, AE, E, EE>(
     contract: Contract<"public", I, II, A, AE, E, EE>,
-    run: (input: I, session: CallRequest["session"]) => Effect.Effect<A, E, AppServices>,
+    run: (input: I, session: CallRequest["session"], keyboard: Keyboard) => Effect.Effect<A, E, AppServices>,
   ): Handler<I> =>
   ({ data }) => {
     const request = currentCall(contract.name)
-    return handlePublic(runtime, contract, (input) => run(input, request.session), data, request)
+    const keyboard = keyboardOf(getRequest().headers)
+    return handlePublic(runtime, contract, (input) => run(input, request.session, keyboard), data, request)
   }
 
 /** What a call to do with accounts gets besides its input. */

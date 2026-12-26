@@ -296,6 +296,32 @@ describe("from several connections at the same moment", () => {
     }
   })
 
+  it("two admins who make each other a learner leave one", async () => {
+    for (const round of [...four, ...four].map((_, i) => i + 200)) {
+      const { tokens, ids } = await twoAdmins(round)
+      const [a = "", b = ""] = tokens
+      const results = await race([
+        { do: "demote as admin", session: a, userId: ids[1] ?? "" },
+        { do: "demote as admin", session: b, userId: ids[0] ?? "" },
+      ])
+      expect(wins(results)).toBe(1)
+      expect(await here(adminsLeft)).toHaveLength(1)
+    }
+  })
+
+  it("a demotion and a disable at once leave an admin who gets in", async () => {
+    for (const round of four.map((i) => i + 300)) {
+      const { tokens, ids } = await twoAdmins(round)
+      const [a = "", b = ""] = tokens
+      const results = await race([
+        { do: "demote as admin", session: a, userId: ids[1] ?? "" },
+        { do: "disable as admin", session: b, userId: ids[0] ?? "" },
+      ])
+      expect(wins(results)).toBe(1)
+      expect(await here(adminsLeft)).toHaveLength(1)
+    }
+  })
+
   it("two disables and an unlink at once leave an admin who gets in", async () => {
     for (const round of four.map((i) => i + 100)) {
       const { tokens, ids } = await twoAdmins(round)

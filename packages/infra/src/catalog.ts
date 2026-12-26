@@ -5,7 +5,14 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { Courses, Technologies } from "@workspace/app"
-import { CourseBundle, type CourseId, type CourseIndex, indexCourse, type Technology } from "@workspace/domain"
+import {
+  CourseBundle,
+  type CourseId,
+  type CourseIndex,
+  type Digest,
+  indexCourse,
+  type Technology,
+} from "@workspace/domain"
 import { Data, Effect, Layer, Option, Result, Schema } from "effect"
 
 export class CatalogInvalid extends Data.TaggedError("CatalogInvalid")<{ readonly message: string }> {}
@@ -21,6 +28,7 @@ const diagramsIn = (value: unknown): ReadonlyArray<string> => {
 
 const read = (directory: string, technologies: ReadonlyArray<Technology>) => {
   const catalog = new Map<CourseId, CourseIndex>()
+  const digests = new Map<CourseId, Digest>()
   const diagrams = new Map<string, string>()
   const problems: Array<string> = []
 
@@ -38,7 +46,7 @@ const read = (directory: string, technologies: ReadonlyArray<Technology>) => {
       problems.push(`${name}: ${bundle.failure.message}`)
       continue
     }
-    const { course } = bundle.success
+    const { course, digest } = bundle.success
     if (!technologies.some(({ id }) => id === course.technology)) {
       problems.push(`${name}: the technology ${course.technology} is not registered`)
     }
@@ -51,10 +59,11 @@ const read = (directory: string, technologies: ReadonlyArray<Technology>) => {
       },
       onSuccess: (index) => {
         catalog.set(course.id, index)
+        digests.set(course.id, digest)
       },
     })
   }
-  return { catalog, diagrams, problems }
+  return { catalog, digests, diagrams, problems }
 }
 
 export const CatalogFromBundles = (
@@ -64,12 +73,12 @@ export const CatalogFromBundles = (
   Layer.effect(
     Courses,
     Effect.gen(function* () {
-      const { catalog, diagrams, problems } = yield* Effect.try({
+      const { catalog, digests, diagrams, problems } = yield* Effect.try({
         try: () => read(directory, technologies),
         catch: (cause) => new CatalogInvalid({ message: `CATALOG_DIR ${directory}: ${String(cause)}` }),
       })
       if (problems.length > 0) return yield* new CatalogInvalid({ message: problems.join("\n") })
-      return { catalog, diagrams }
+      return { catalog, digests, diagrams }
     }),
   )
 

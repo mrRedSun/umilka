@@ -27,6 +27,10 @@ export const refusalsOf = (cgroup: string): Effect.Effect<Refusals> =>
     pids: await counter(join(cgroup, "pids.events"), "max"),
   }))
 
+/** The most memory the cgroup ever used, in bytes. Files that it was the first to read count too. */
+export const memoryPeakOf = (cgroup: string): Effect.Effect<number> =>
+  Effect.promise(async () => Number(await readFile(join(cgroup, "memory.peak"), "utf8")))
+
 export interface CgroupLimits {
   readonly memoryBytes: number
   readonly pids: number
@@ -46,7 +50,8 @@ export const killCgroup = (cgroup: string): void => {
   try {
     writeFileSync(join(cgroup, "cgroup.kill"), "1")
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause
+    const isGone = cause instanceof Error && "code" in cause && cause.code === "ENOENT"
+    if (!isGone) throw cause
   }
 }
 

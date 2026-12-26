@@ -30,7 +30,12 @@ export const layers: Readonly<Record<string, Layer>> = {
   },
   "@workspace/compiler-protocol": {
     uses: { "@workspace/domain": "anywhere" },
-    outside: { effect: "anywhere", "effect/http-api": "anywhere" },
+    outside: {
+      effect: "anywhere",
+      "effect/http-api": "anywhere",
+      // Both ends of the protocol, the app and the service, have to tell a lost connection from an answer.
+      "effect/http": ["src/loss.ts"],
+    },
   },
   "@workspace/runner": {
     uses: { "@workspace/domain": "anywhere" },
@@ -48,6 +53,7 @@ export const layers: Readonly<Record<string, Layer>> = {
       effect: "anywhere",
       "@codemirror/state": ["src/client.ts"],
       "@codemirror/lang-rust": ["src/client.ts"],
+      "@lezer/rust": ["src/parser.ts"],
     },
   },
   "@workspace/content": {
@@ -75,9 +81,14 @@ export const layers: Readonly<Record<string, Layer>> = {
       "@workspace/brand": "anywhere",
       "@workspace/domain": "anywhere",
       "@workspace/app": "anywhere",
-      "@workspace/infra": ["src/server/runtime.ts", "scripts/accounts.ts", "scripts/database.ts"],
+      "@workspace/infra": [
+        "src/server/runtime.ts",
+        "scripts/accounts.ts",
+        "scripts/database.ts",
+        "scripts/feedback.ts",
+      ],
       "@workspace/runner": "anywhere",
-      "@workspace/tech-rust": ["src/technologies.ts", "src/technologies.client.ts"],
+      "@workspace/tech-rust": ["src/technologies.ts", "src/technologies.client.ts", "src/technologies.server.ts"],
       // The content CLI is run from here, because it needs the technology registry.
       "@workspace/content": ["scripts/content.ts"],
     },

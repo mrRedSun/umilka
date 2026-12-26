@@ -14,7 +14,15 @@
     "rules": {
       "preset": "recommended",
       "suspicious": { "noExplicitAny": "error", "noConsole": "error" },
-      "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" }
+      "correctness": { "noUnusedImports": "error", "noUnusedVariables": "error" },
+      "style": { "noNonNullAssertion": "error", "useErrorCause": "error", "useThrowOnlyError": "error" },
+      "nursery": {
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error",
+        "useAwaitThenable": "error",
+        "noMissingThrow": "error",
+        "noUnsafeTypeAssertion": "error"
+      }
     }
   },
   "overrides": [

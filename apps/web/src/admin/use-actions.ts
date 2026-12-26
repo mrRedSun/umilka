@@ -1,14 +1,13 @@
 /** What an admin can do, without a word about how it looks: one thing at a time, and what came of it. */
 import { useRouter } from "@tanstack/react-router"
-import type { InviteSummary, StillNeeded, UserSummary } from "@workspace/app"
+import type { InviteSummary, NotLinked, StillNeeded, UserSummary } from "@workspace/app"
 import type { Role } from "@workspace/domain"
 import type { Redacted } from "effect"
 import { useState } from "react"
 import { generalWords } from "../account/words.ts"
-import type { Said } from "../components/section.tsx"
-import { createInvite, createReset, removeTotp, revokeInvite, setDisabled } from "../server/admin-functions.ts"
+import { createInvite, createReset, removeTotp, revokeInvite, setDisabled, setRole } from "../server/admin-functions.ts"
 import { call, type Envelope } from "../server/call.ts"
-import { CreateInvite, CreateReset, RemoveTotp, RevokeInvite, SetDisabled } from "../server/contracts.ts"
+import { CreateInvite, CreateReset, RemoveTotp, RevokeInvite, SetDisabled, SetRole } from "../server/contracts.ts"
 
 /** A link that is shown once. */
 export interface FreshLink {
@@ -16,10 +15,19 @@ export interface FreshLink {
   readonly url: Redacted.Redacted<string>
 }
 
-type Refusal = Parameters<typeof generalWords>[0] | StillNeeded
+/** What came of the last thing done, until the next one or until it is closed. */
+export type Outcome =
+  | { readonly _tag: "Done"; readonly words: string }
+  | { readonly _tag: "Problem"; readonly words: string }
+  | ({ readonly _tag: "Link" } & FreshLink)
+
+type Refusal = Parameters<typeof generalWords>[0] | StillNeeded | NotLinked
 
 const words = (error: Refusal): string => {
   if (error._tag === "StillNeeded") return "This is the last admin who can get in. Make another one first."
+  if (error._tag === "NotLinked") {
+    return "Nothing changed: an admin needs single sign-on here. They have to link it in their settings first."
+  }
   if (error._tag === "NotFound") return "That is gone meanwhile. Here is how it is now."
   return generalWords(error)
 }
@@ -27,28 +35,26 @@ const words = (error: Refusal): string => {
 const useActions = () => {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
-  const [said, setSaid] = useState<Said>(null)
-  const [link, setLink] = useState<FreshLink | null>(null)
+  const [outcome, setOutcome] = useState<Outcome | null>(null)
 
   /** Runs one call, says what came of it and shows the page as it is afterwards. */
   const run = async <A>(ask: () => Promise<Envelope<A, Refusal>>, done: (value: A) => string | FreshLink) => {
     if (busy) return
     setBusy(true)
-    setSaid(null)
-    setLink(null)
+    setOutcome(null)
     try {
       const result = await ask()
       if (result.ok) {
-        const outcome = done(result.value)
-        if (typeof outcome === "string") setSaid({ tone: "plain", words: outcome })
-        else setLink(outcome)
-      } else setSaid({ tone: "problem", words: words(result.error) })
-      await router.invalidate()
+        const came = done(result.value)
+        setOutcome(typeof came === "string" ? { _tag: "Done", words: came } : { _tag: "Link", ...came })
+      } else setOutcome({ _tag: "Problem", words: words(result.error) })
+      // Without an answer there is nothing newer to show, and asking again would lose the page and the words.
+      if (result.ok || result.error._tag !== "CallFailed") await router.invalidate()
     } finally {
       setBusy(false)
     }
   }
-  return { busy, said, link, run }
+  return { busy, outcome, close: () => setOutcome(null), run }
 }
 
 export const useUserActions = () => {
@@ -77,6 +83,11 @@ export const useUserActions = () => {
       run(
         () => call(setDisabled, SetDisabled, { userId: id, disabled: false }),
         () => `${username} can sign in again.`,
+      ),
+    giveRole: ({ id, username }: UserSummary, role: Role) =>
+      run(
+        () => call(setRole, SetRole, { userId: id, role }),
+        () => `${username} is ${role === "admin" ? "an admin" : "a learner"} now.`,
       ),
   }
 }

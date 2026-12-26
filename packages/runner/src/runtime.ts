@@ -98,8 +98,8 @@ const refuseBroken = Effect.mapError((error: ExecutorBroken | ExecutionRefused) 
  * unit, ticket), then `runPlannedChecks`.
  */
 export const serverCompiledWasi =
-  (technology: Technology, executor: WasiExecutor) =>
-  (gateway: ServerGateway): ExecutionRuntime => {
+  (technology: Technology, executor: WasiExecutor): ((gateway: ServerGateway) => ExecutionRuntime) =>
+  (gateway) => {
     const { harness } = technology
     /** Files the server would refuse are not sent. The largest ones could not even be encoded. */
     const admit = (files: SourceFiles): Effect.Effect<void, ExecutionRefused> => {

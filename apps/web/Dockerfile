@@ -11,7 +11,7 @@ COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .npmrc ./
 COPY --parents packages/*/package.json apps/web/package.json ./
 RUN pnpm install --frozen-lockfile --filter @workspace/web...
 COPY tools/notices tools/notices
-COPY --parents packages/*/src apps/web courses ./
+COPY --parents packages/*/src apps/web courses CHANGELOG.md ./
 # React's development half is slower and says more.
 ENV NODE_ENV=production
 RUN pnpm --filter @workspace/web build && node apps/web/scripts/content.ts build --out /catalog
@@ -31,6 +31,9 @@ COPY NOTICE NOTICE
 COPY --from=build --chown=10001:10001 /empty /data
 COPY --from=build --chown=10001:10001 /empty /backups
 ENV NODE_ENV=production HOST=0.0.0.0 DATA_DIR=/data BACKUP_DIR=/backups
+# Late, so that another version makes no layer before it anew.
+ARG VERSION=""
+ENV APP_VERSION=$VERSION
 USER 10001:10001
 EXPOSE 3000
 CMD ["server/main.ts"]

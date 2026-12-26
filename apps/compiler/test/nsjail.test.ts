@@ -44,7 +44,7 @@ describe("throughNsjail", () => {
 describe("a job's cgroup", () => {
   it("limits memory without swap, ends as a whole, and limits processes", () => {
     expect(limitFiles(cellLimits)).toEqual({
-      "memory.max": "805306368",
+      "memory.max": "268435456",
       "memory.swap.max": "0",
       "memory.oom.group": "1",
       "pids.max": "32",
@@ -124,10 +124,10 @@ describe("isolationProblems", () => {
       { interfaces: `${good.interfaces}  eth0:       0       0       0       0\n` },
     ],
     ["the network has an address", { addresses: "Local:\n  +-- 127.0.0.0/8\n     |-- 127.0.0.1\n" }],
-    ["memory.max is max, not 805306368", { cgroup: { ...good.cgroup, "memory.max": "max" } }],
+    ["memory.max is max, not 268435456", { cgroup: { ...good.cgroup, "memory.max": "max" } }],
     [
       "memory.swap.max is missing, not 0",
-      { cgroup: { "memory.max": "805306368", "memory.oom.group": "1", "pids.max": "32" } },
+      { cgroup: { "memory.max": "268435456", "memory.oom.group": "1", "pids.max": "32" } },
     ],
     ["pids.max is 256, not 32", { cgroup: { ...good.cgroup, "pids.max": "256" } }],
   ])("says: %s", (words, change) => {

@@ -89,10 +89,18 @@ const check = (file: string) =>
 
 const newestFirst = (backupDir: string) => readdirSync(backupDir).filter(isCopy).sort().reverse()
 
-export const copies = (backupDir: string) => attempt(() => newestFirst(backupDir))
+export const copies = (backupDir: string): Effect.Effect<ReadonlyArray<string>, BackupFailed> =>
+  attempt(() => newestFirst(backupDir))
 
 /** Copies the database, and only then removes all but the newest `keep` copies. */
-export const backUp = ({ dataDir, backupDir, keep }: Places & { readonly keep: number }) =>
+export const backUp = ({
+  dataDir,
+  backupDir,
+  keep,
+}: Places & { readonly keep: number }): Effect.Effect<
+  { readonly name: string; readonly bytes: number; readonly removed: ReadonlyArray<string> },
+  BackupFailed
+> =>
   Effect.flatMap(Clock.currentTimeMillis, (now) =>
     attempt(() => {
       const from = databaseFile(dataDir)
@@ -147,7 +155,10 @@ export const restore = ({
   backupDir,
   copy,
   replace,
-}: Places & { readonly copy: string; readonly replace: boolean }) =>
+}: Places & { readonly copy: string; readonly replace: boolean }): Effect.Effect<
+  { readonly name: string; readonly aside: string | null },
+  BackupFailed
+> =>
   Effect.flatMap(Clock.currentTimeMillis, (now) =>
     attempt(() => {
       const all = newestFirst(backupDir)

@@ -22,7 +22,7 @@ import { type NoticeCourse, renderNotice } from "./notice.ts"
 import { error, formatProblem, hasErrors, type Location, sortProblems } from "./problem.ts"
 import { checkLock, type LockProblem, nextLock, serializeLock } from "./rules/lock.ts"
 import { scaffoldStep, titleOf } from "./scaffold.ts"
-import { checkUpstream, type UpstreamFetch } from "./upstream.ts"
+import { checkUpstream, patientFetch, type UpstreamFetch } from "./upstream.ts"
 import { verifyCourse } from "./verify.ts"
 
 export interface CliOptions {
@@ -257,15 +257,17 @@ const upstream = (context: Context) =>
     const found: Array<ContentProblem> = []
     let pages = 0
     let blocks = 0
+    const get = yield* patientFetch
     for (const { source, lessons } of courses) {
       const attribution = source.descriptor?.value?.attribution
       if (attribution === undefined || source.descriptor === null) continue
       const { path } = source.descriptor
-      const report = yield* checkUpstream({ path, attribution, technology: source.technology, lessons })
+      const report = yield* checkUpstream({ path, attribution, technology: source.technology, lessons }, get)
       found.push(...report.problems)
       pages += report.pages
       blocks += report.blocks
       for (const diff of report.diffs) context.say(`${diff}\n`)
+      if (report.gaveUp) break
     }
     if (context.tell(sortProblems(found))) return 1
     context.say(`ok: ${plural(pages, "upstream file")} read, ${plural(blocks, "piece")} of code with a notice checked`)

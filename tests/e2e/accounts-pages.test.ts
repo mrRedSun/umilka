@@ -1,25 +1,14 @@
-/** Every account page and its problems: what assistive technology is told, and the automated rules. */
-import type { Page } from "playwright"
+/** The account pages that need no link, and their problems, by the automated rules. The others: accounts-forms.test.ts. */
 import { describe, expect, it } from "vitest"
-import { carry, forms, linkFrom, local, password, seed, setupLink, withDatabase } from "./accounts.ts"
-import { useApp } from "./app.ts"
-import { accessibilityProblems } from "./axe.ts"
+import { engine } from "../support/engine.ts"
+import { carry, forms, seed, withDatabase } from "./accounts.ts"
+import { failures, fromAccountMenu, takeComplaints, useApp } from "./app.ts"
+import { widthInUse } from "./layout.ts"
+import { everyWayIn, fitEveryWindow } from "./page-states.ts"
 
-/** With every way in, so each page shows all it can. Nothing answers at the issuer's address. */
-const app = useApp({
-  authMode: "accounts",
-  settings: {
-    ...{ OIDC_ISSUER: "http://127.0.0.1:9", OIDC_CLIENT_ID: "umilka", OIDC_CLIENT_SECRET: "unused" },
-    ADMIN_REQUIRE_SSO: "false",
-  },
-})
-const signedIn = async () => {
-  const token = seed(app, "ada")
-  seed(app, "bob")
-  return token
-}
+const app = useApp(everyWayIn)
 
-const states: ReadonlyArray<readonly [name: string, open: () => Promise<{ page: Page }>]> = [
+fitEveryWindow([
   ["sign in", () => app.visit("/sign-in")],
   [
     "sign in, refused",
@@ -51,128 +40,58 @@ const states: ReadonlyArray<readonly [name: string, open: () => Promise<{ page: 
       return visit
     },
   ],
-  ["set up", async () => app.visit(local(setupLink(app)))],
   [
-    "an invite with everything wrong",
-    async () => {
-      const visit = await app.visit(local(await linkFrom(app, "invite")))
-      await forms(visit.page).newAccount("", "Not a name!", "short")
-      await visit.page.getByText("Use at least 10 characters.").waitFor()
-      return visit
-    },
-  ],
-  ["a link that does not work", async () => app.visit("/invite#nonsense")],
-  [
-    "a reset",
-    async () => {
-      seed(app, "ada")
-      return app.visit(local(await linkFrom(app, "reset", "ada")))
-    },
-  ],
-  [
-    "the settings, with TOTP being turned on",
+    "signed out",
     async () => {
       const visit = await app.visit("/credits")
-      await carry(visit.page, await signedIn())
-      await visit.page.goto(`${app.server().origin}/settings`)
-      await forms(visit.page).press("Turn on")
-      await visit.page.getByRole("img", { name: /QR code/ }).waitFor()
+      await carry(visit.page, seed(app, "ada"))
+      await visit.page.goto(app.server().origin)
+      await fromAccountMenu(visit.page, "Sign out")
+      await visit.page.getByText("You are signed out.").waitFor()
+      return visit
+    },
+  ],
+  ["the credits", () => app.visit("/credits")],
+  [
+    "a page that is not there",
+    async () => {
+      const visit = await app.visit("/nope")
+      await visit.page.getByRole("heading", { name: "There is nothing here" }).waitFor()
+      // WebKit does not tell a test what is said of the page that a new tab begins with.
+      await takeComplaints(visit.complaints, engine === "webkit" ? [] : failures.answered(404))
       return visit
     },
   ],
   [
-    "the settings, signed out meanwhile",
+    "a page that did not load",
     async () => {
       const visit = await app.visit("/credits")
-      await carry(visit.page, await signedIn())
-      await visit.page.goto(`${app.server().origin}/settings`)
-      withDatabase(app, (db) => db.exec("DELETE FROM sessions"))
-      await forms(visit.page).press("Turn on")
-      await visit.page.getByRole("link", { name: "Sign in to go on" }).waitFor()
+      await carry(visit.page, seed(app, "ada"))
+      await visit.page.goto(app.server().origin)
+      await visit.page.waitForLoadState("networkidle")
+      await visit.page.route("**/_serverFn/**", (route) => route.abort())
+      await visit.page.getByRole("link", { name: "Rust fundamentals" }).first().click()
+      await visit.page.getByRole("button", { name: "Try again" }).waitFor()
+      await visit.page.unroute("**/_serverFn/**")
+      visit.complaints.splice(0)
       return visit
     },
   ],
-]
+])
 
-describe.each(states)("%s", (_name, open) => {
-  it("follows the rules in light, dark and on a phone", async () => {
-    const { page } = await open()
-    await page.waitForLoadState("networkidle")
-    expect(await accessibilityProblems(page)).toEqual([])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-  })
-})
-
-describe("the forms", () => {
-  it("tie each problem to its field, go to the first, and do not move", async () => {
-    const { page } = await app.visit(local(await linkFrom(app, "invite")))
-    const { field, press, newAccount } = forms(page)
-    const button = page.getByRole("button", { name: "Create account" })
-    await button.waitFor()
-    const before = await button.boundingBox()
-    await newAccount("Bob", "Not a name!", "short")
-    const username = field("Username")
-    await expect.poll(() => username.evaluate((input) => input === document.activeElement)).toBe(true)
-    const about = (name: string) =>
-      field(name).evaluate(
-        (input) => document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent,
-      )
-    expect(await about("Username")).toMatch(/^Use 2 to 32 characters/)
-    expect(await username.getAttribute("aria-invalid")).toBe("true")
-    expect(await field("Your name").getAttribute("aria-invalid")).toBeNull()
-    expect(await button.boundingBox()).toEqual(before)
-    await username.fill("bob")
-    await press("Create account")
-    const word = page.getByLabel("Password", { exact: true })
-    await expect.poll(() => word.evaluate((input) => input === document.activeElement)).toBe(true)
-  })
-
-  it("say what password managers need to know", async () => {
-    const hints = (page: Page) =>
-      page
-        .locator("main input")
-        .evaluateAll((inputs) =>
-          inputs.map(
-            (input) =>
-              `${input.getAttribute("name")} ${input.getAttribute("type")} ${input.getAttribute("autocomplete")}`,
-          ),
-        )
-    const signIn = await app.visit("/sign-in")
-    expect(await hints(signIn.page)).toEqual(["username null username", "password password current-password"])
-    const token = await signedIn()
-    const reset = await app.visit(local(await linkFrom(app, "reset", "bob")))
-    await reset.page.getByRole("button", { name: "Change password" }).waitFor()
-    expect(await hints(reset.page)).toEqual(["username text username", "password password new-password"])
-    const account = await app.visit("/credits")
-    await carry(account.page, token)
-    await account.page.goto(`${app.server().origin}/settings`)
-    expect(await hints(account.page)).toEqual([
-      "username text username",
-      "current password current-password",
-      "password password new-password",
-    ])
-  })
-
-  it("change a password and sign the other browsers out", async () => {
-    const { page } = await app.visit("/credits")
+describe("the window", () => {
+  it.each([
+    [1440, 900],
+    [1920, 1080],
+    [2560, 1440],
+  ])("is used by sign-in and the settings at %i px", async (width, height) => {
+    const { page } = await app.visit("/sign-in", { viewport: { width, height } })
+    expect(await widthInUse(page)).toBeGreaterThan(0.8)
     await carry(page, seed(app, "ada"))
-    const other = await app.visit("/sign-in")
-    await forms(other.page).signIn("ada")
-    await other.page.getByRole("heading", { name: "Your courses" }).waitFor()
     await page.goto(`${app.server().origin}/settings`)
-    await page.getByText("In this browser and 1 other.").waitFor()
-    const change = async (current: string) => {
-      await page.getByLabel("Current password", { exact: true }).fill(current)
-      await page.getByLabel("New password", { exact: true }).fill("a much better password")
-      await forms(page).press("Change password")
-    }
-    await change("wrong password")
-    await page.getByText("That is not your current password.").waitFor()
-    await change(password)
-    await page.getByText("Your password is changed.").waitFor()
-    await page.getByText("In this browser only.").waitFor()
-    expect(await page.getByLabel("New password", { exact: true }).inputValue()).toBe("")
-    await other.page.reload()
-    await other.page.getByRole("heading", { name: "Sign in" }).waitFor()
+    expect(await widthInUse(page)).toBeGreaterThan(0.8)
+    // A field is as wide as what one types into it.
+    const field = await page.getByLabel("Current password", { exact: true }).boundingBox()
+    expect(field?.width).toBeLessThan(480)
   })
 })

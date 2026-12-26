@@ -13,9 +13,11 @@ import { explain, grade, planCheck, planRun, profile, programArgv, tests } from 
 import { withoutHiddenChecks } from "./hidden.ts"
 
 export const rust = defineTechnology({
+  // biome-ignore lint/nursery/noUnsafeTypeAssertion: a constant, and `make` would add its check to what every lesson downloads
   id: "rust" as TechnologyId,
   displayName: "Rust",
   source: {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: as above
     entry: "main.rs" as FilePath,
     // `__harness*` and `checks/` are reserved for the files planCheck adds.
     allowedPath: /^(?!__harness|checks\/)[a-z_][a-z0-9_]*(?:\/[a-z_][a-z0-9_]*){0,2}\.rs$/,

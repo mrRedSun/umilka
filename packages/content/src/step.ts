@@ -111,16 +111,19 @@ export const compileStep = (raw: RawStep, context: MarkdownContext, report: Repo
     }
 
     const recorded: Array<Recorded> = []
+    const compile = (text: string, heading?: string) =>
+      Effect.suspend(() => {
+        const compiled = compileMarkdown(text, context, heading)
+        for (const { line, block } of compiled.code) {
+          recorded.push({ text, line, files: block.files.map((file) => file.source) })
+        }
+        const [first, ...rest] = compiled.problems.map(({ message, line }) => authoringIssue(message, line))
+        return first === undefined ? Effect.succeed(compiled) : Effect.fail(authoringIssues([first, ...rest]))
+      })
     const markdown = MarkdownCompiler.of({
-      compile: (text) =>
-        Effect.suspend(() => {
-          const compiled = compileMarkdown(text, context)
-          for (const { line, block } of compiled.code) {
-            recorded.push({ text, line, files: block.files.map((file) => file.source) })
-          }
-          const [first, ...rest] = compiled.problems.map(({ message, line }) => authoringIssue(message, line))
-          return first === undefined ? Effect.succeed(compiled.doc) : Effect.fail(authoringIssues([first, ...rest]))
-        }),
+      compile: (text) => Effect.map(compile(text), ({ doc }) => doc),
+      compileParts: (text, heading) =>
+        Effect.map(compile(text, heading), ({ doc, cut }) => ({ before: doc.slice(0, cut), after: doc.slice(cut) })),
     })
     const decoded = yield* SchemaParser.decodeUnknownEffect(StepAuthoring, {
       errors: "all",

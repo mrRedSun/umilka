@@ -19,6 +19,7 @@ export type Move =
   | { readonly do: "confirm TOTP"; readonly session: string; readonly code: string }
   | { readonly do: "disable"; readonly username: string }
   | { readonly do: "disable as admin"; readonly session: string; readonly userId: string }
+  | { readonly do: "demote as admin"; readonly session: string; readonly userId: string }
   | { readonly do: "link"; readonly session: string; readonly subject: string }
   | { readonly do: "unlink"; readonly session: string; readonly subject: string }
 
@@ -83,6 +84,13 @@ const run = (
           yield* Administration.use((a) => a.setDisabled(auth, UserId.make(move.userId), true, client))
         }),
       )
+    case "demote as admin":
+      return outcome(
+        Effect.gen(function* () {
+          const auth = yield* Auth.use((a) => a.authorize(Option.some(secret(move.session)), "admin"))
+          yield* Administration.use((a) => a.setRole(auth, UserId.make(move.userId), "user", client))
+        }),
+      )
     case "link":
       return outcome(
         Effect.gen(function* () {
@@ -116,6 +124,8 @@ const waitForAll = ({ gate, racers }: Race) =>
 // Everything is open before the first race starts.
 await runtime.runPromise(Effect.void)
 parentPort?.postMessage("ready")
-parentPort?.on("message", async (race: Race) => {
+const enter = async (race: Race) => {
   parentPort?.postMessage(await runtime.runPromise(Effect.andThen(waitForAll(race), run(race.move))))
-})
+}
+// A failure ends this thread, and nobody listens for its "error", so the test run fails.
+parentPort?.on("message", (race: Race) => void enter(race))

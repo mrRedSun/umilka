@@ -8,6 +8,10 @@
  *
  * The scanner is pinned. Its database is not, because an old one misses what is new: it is fetched on
  * every run, and the run fails when that does not work or when the newest one is over five days old.
+ * It takes most of the time, so CI fetches it while it builds what is to be scanned:
+ *
+ *   scan.ts --fetch <directory>                          fetches the database, and scans nothing
+ *   scan.ts --database <directory> <image archive>...    scans with that one, under the same rule for its age
  */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -151,16 +155,27 @@ const environment = [
   ...["--env", "GRYPE_DB_REQUIRE_UPDATE_CHECK=true", "--env", "GRYPE_DB_MAX_ALLOWED_BUILT_AGE=120h"],
 ]
 
+const database = (cache: string, ...command: ReadonlyArray<string>): string =>
+  run("docker", ["run", "--rm", ...asMe, "--volume", `${cache}:/cache`, ...environment, grype, "db", ...command])
+
 if (import.meta.main) {
   await main(() => {
-    const archives = process.argv.slice(2)
-    if (archives.length === 0) throw new Error("usage: scan.ts <image archive>...")
+    const [option, directory, ...rest] = process.argv.slice(2)
+    if (option === "--fetch" && directory !== undefined && rest.length === 0) {
+      mkdirSync(directory, { recursive: true })
+      database(resolve(directory), "update")
+      return
+    }
+    const given = option === "--database" && directory !== undefined ? resolve(directory) : undefined
+    const archives = given === undefined ? process.argv.slice(2) : rest
+    if (archives.length === 0 || archives.some((archive) => archive.startsWith("-"))) {
+      throw new Error("usage: scan.ts [--database <directory>] <image archive>... | --fetch <directory>")
+    }
     // The database is about 4 GB unpacked.
-    const cache = mkdtempSync(join(tmpdir(), "umilka-scan-"))
-    const container = ["run", "--rm", ...asMe, "--volume", `${cache}:/cache`, ...environment, grype]
+    const cache = given ?? mkdtempSync(join(tmpdir(), "umilka-scan-"))
     try {
-      run("docker", [...container, "db", "update"])
-      const { built } = JSON.parse(run("docker", [...container, "db", "status", "--output", "json"]))
+      if (given === undefined) database(cache, "update")
+      const { built } = JSON.parse(database(cache, "status", "--output", "json"))
       process.stdout.write(`${grype.split("@")[0]}, database of ${built}\n`)
       const findings = archives.flatMap((archive) => {
         const found = scan(archive, cache)
@@ -173,7 +188,7 @@ if (import.meta.main) {
       const problems = [...new Set(findingProblems(findings, new Date().toISOString().slice(0, 10)))]
       if (problems.length > 0) throw new Error(`\nthe scan stops this:\n  ${problems.join("\n  ")}`)
     } finally {
-      rmSync(cache, { recursive: true, force: true })
+      if (given === undefined) rmSync(cache, { recursive: true, force: true })
     }
   })
 }

@@ -1,11 +1,12 @@
 /**
- * The browser executor in real Chromium, under the CSP the app will send, on a real Rust program
+ * The browser executor in a real browser, under the CSP the app will send, on a real Rust program
  * (packages/runner/test/fixtures/probes.rs).
  */
 
 import { rust } from "@workspace/tech-rust"
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { openPage, type TestPage } from "../support/browser.ts"
+import { engine } from "../support/engine.ts"
 import type { ExecOptions, PageApi } from "./page.ts"
 
 declare const api: PageApi
@@ -25,6 +26,28 @@ const explain = (outcome: Awaited<ReturnType<typeof exec>>["outcome"]) =>
   outcome === null ? null : rust.harness.explain(outcome).message
 
 describe("the browser executor", () => {
+  it("finds here what it needs, and says so when a part of it is missing", async () => {
+    expect(await test.page.evaluate(() => api.canExecute())).toBe(true)
+    const lacking = await test.page.evaluate(() => {
+      const { WebAssembly, Worker } = globalThis
+      try {
+        // As a browser from before module workers: it never asks how the script is to be loaded.
+        globalThis.Worker = class extends Worker {
+          constructor(url: string | URL) {
+            super(url)
+          }
+        }
+        const modules = api.canExecute()
+        globalThis.Worker = Worker
+        Reflect.deleteProperty(globalThis, "WebAssembly")
+        return [modules, api.canExecute()]
+      } finally {
+        Object.assign(globalThis, { WebAssembly, Worker })
+      }
+    })
+    expect(lacking).toEqual([false, false])
+  })
+
   it("runs programs one after the other in one worker, each fresh", async () => {
     expect((await exec("hello")).outcome).toMatchObject({ _tag: "Exited", code: 0, stdout: "hello 🌍\n" })
     for (let i = 0; i < 2; i++) expect((await exec("static")).outcome).toMatchObject({ stdout: "1\n" })
@@ -112,10 +135,13 @@ describe("the browser executor", () => {
   it("broke no rule of the CSP so far, and the CSP is there", async () => {
     expect(test.violations).toEqual([])
     // The page cannot compile wasm, and a worker cannot reach the network.
-    expect(await test.page.evaluate(() => api.compileInPage())).toContain("Content Security Policy")
+    expect(await test.page.evaluate(() => api.compileInPage())).toMatch(/Content Security Policy|CSP/)
     expect(await test.page.evaluate(() => api.fetchInWorker())).toContain("TypeError")
-    // Both were reported, so the empty list above means something.
-    await expect.poll(() => test.violations.join("\n")).toMatch(/wasm-eval/)
-    await expect.poll(() => test.violations.join("\n")).toMatch(/connect-src/)
+    // Both were reported, so the empty list above means something. WebKit refuses both and reports neither:
+    // that it reports at all is shown with a style attribute.
+    if (engine === "webkit") await test.page.evaluate(() => document.body.setAttribute("style", "color: red"))
+    for (const reported of engine === "webkit" ? [/style-src-attr/] : [/wasm-eval/, /connect-src/]) {
+      await expect.poll(() => test.violations.join("\n")).toMatch(reported)
+    }
   })
 })

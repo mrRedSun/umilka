@@ -1,6 +1,6 @@
 /**
  * Execution service: compile admission and check preparation. Technology-neutral; the
- * technology's harness plans units, the Compiler port compiles them.
+ * technology's harness plans units, the compile workers compile them.
  *
  * Admission, in order, for every unit:
  *   technology has a compile profile (else "unsupported")
@@ -9,11 +9,13 @@
  *      no rate-limit charge
  *   -> per-user token bucket, once per request that has a miss (burst 6, 1 per 5 s) (else "rate-limited")
  *   -> in-flight map by key: identical concurrent requests share one compile
- *   -> Semaphore(COMPILE_CONCURRENCY) with at most COMPILE_QUEUE waiters (else "busy")
- *   -> Compiler.compile with COMPILE_TIMEOUT_MS
+ *   -> the queue (compile-queue.ts): learners take turns for the slots of the compile workers, at most
+ *      COMPILE_QUEUE jobs wait, and none longer than 30 s (else "busy"; "sandbox-unavailable" when no
+ *      worker is there)
+ *   -> CompileSlot.compile, for COMPILE_TIMEOUT_MS at most; once more when the worker was lost
  *   -> ArtifactStore.put only when isCacheable(output): compiled, compile failed, or the
  *      deterministic output limit. cpu, memory, wall and pids outcomes go back to the
- *      learner uncached; an app-side timeout is CompilerUnavailable, never cached either.
+ *      learner uncached; what the app gave up on (CompilerTooSlow) is never cached either.
  *   -> compile_jobs row (user, key, artifact, purpose, step, outcome, cached): audit trail AND
  *      ownership, so GET /api/artifacts/<id> serves only artifacts the user's requests produced.
  * prepareCheck additionally loads the step's checks from the Catalog (never from the client),
@@ -38,15 +40,18 @@ import {
   type TechnologyId,
 } from "@workspace/domain"
 import { Clock, Effect, Exit, Layer, Option, type Result } from "effect"
-import { makeBoundedQueue, makeSingleFlight, type Place } from "./admission.ts"
+import { makeSingleFlight } from "./admission.ts"
 import type { Authorized } from "./authorized.ts"
+import { makeCompileQueue, type Place, type Turn } from "./compile-queue.ts"
 import { admitSource, locateExercise } from "./locate.ts"
 import { measure } from "./metrics.ts"
 import {
   ArtifactStore,
   type CachedOutput,
   CompileLog,
-  Compiler,
+  type CompilerOutput,
+  type CompileSlot,
+  type CompileWorkers,
   Courses,
   isCacheable,
   LearningStore,
@@ -63,9 +68,8 @@ export const compileBudget: TokenBucket = { burst: 6, refillMs: 5_000 }
 type Payload = Extract<PrepareCheckResult, { readonly _tag: "Ready" }>["payload"]
 
 export interface ExecutionOptions {
-  readonly concurrency: number
+  /** How many jobs may wait for a worker. */
   readonly queue: number
-  readonly timeoutMs: number
 }
 
 /** What one admitted unit came to. Wider than the cache: every limit is an answer. */
@@ -101,6 +105,13 @@ const notCompiled = (output: NotCompiled, shown = (diagnostics: ReadonlyArray<Di
 
 const outcomes = { Compiled: "compiled", CompileFailed: "compile-failed", LimitExceeded: "limit-exceeded" } as const
 
+/** How a worker's time with a job ended, for the log. */
+const outcomeOf = (exit: Exit.Exit<CompilerOutput, { readonly _tag: string }>) => {
+  if (Exit.isSuccess(exit)) return outcomes[exit.value._tag]
+  if (Exit.hasInterrupts(exit)) return "left"
+  return Option.exists(Exit.findErrorOption(exit), ({ _tag }) => _tag === "WorkerLost") ? "lost" : "failed"
+}
+
 /** Around all of a Run or a Check, because more than one place in them refuses. */
 const measureRefusals =
   (purpose: Purpose["purpose"]) =>
@@ -116,7 +127,7 @@ export const ExecutionLive = (
 ): Layer.Layer<
   Execution,
   never,
-  ArtifactStore | CompileLog | Compiler | Courses | LearningStore | RateLimits | Technologies
+  ArtifactStore | CompileLog | CompileWorkers | Courses | LearningStore | RateLimits | Technologies
 > =>
   Layer.effect(
     Execution,
@@ -124,27 +135,21 @@ export const ExecutionLive = (
       const { catalog } = yield* Courses
       const technologies = yield* Technologies
       const artifacts = yield* ArtifactStore
-      const compiler = yield* Compiler
       const limits = yield* RateLimits
       const log = yield* CompileLog
       const store = yield* LearningStore
       const shared = yield* makeSingleFlight<Digest, UnitOutput, ExecutionRefused>()
-      const inSlot = yield* makeBoundedQueue({ concurrency: options.concurrency, queue: options.queue, full: busy })
+      const inTurn = yield* makeCompileQueue(options.queue)
 
-      const inSandbox = (unit: BuildUnit, { queued, waitMs }: Place) =>
+      const inSandbox = (unit: BuildUnit, { worker, workersUp, compile }: CompileSlot, { queued, waitMs }: Place) =>
         Effect.flatMap(Clock.currentTimeMillis, (startedAt) =>
-          compiler.compile(unit).pipe(
-            Effect.timeout(options.timeoutMs),
+          compile(unit).pipe(
             Effect.onExit((exit) =>
               Effect.flatMap(Clock.currentTimeMillis, (now) =>
                 measure({
                   event: "sandbox",
-                  ...{ queued, waitMs, compileMs: now - startedAt },
-                  outcome: Exit.isSuccess(exit)
-                    ? outcomes[exit.value._tag]
-                    : Exit.hasInterrupts(exit)
-                      ? "left"
-                      : "failed",
+                  ...{ worker, workersUp, queued, waitMs, compileMs: now - startedAt },
+                  outcome: outcomeOf(exit),
                 }),
               ),
             ),
@@ -152,8 +157,8 @@ export const ExecutionLive = (
         )
 
       /** One compile in the sandbox, its answer kept when it will always be the same. */
-      const compile = (key: Digest, unit: BuildUnit): Effect.Effect<UnitOutput, ExecutionRefused> =>
-        inSlot((place) => inSandbox(unit, place)).pipe(
+      const compile = (key: Digest, unit: BuildUnit, turn: Turn): Effect.Effect<UnitOutput, ExecutionRefused> =>
+        inTurn(turn, (slot, place) => inSandbox(unit, slot, place)).pipe(
           Effect.catchTags({
             CompilerBusy: () => Effect.fail(busy()),
             CompilerUnavailable: ({ detail }) =>
@@ -161,7 +166,7 @@ export const ExecutionLive = (
                 Effect.logError("the compile sandbox failed", { detail }),
                 Effect.fail(refused("sandbox-unavailable", "The compiler does not answer. Your code is saved.")),
               ),
-            TimeoutError: () =>
+            CompilerTooSlow: () =>
               Effect.andThen(
                 Effect.logError("the compile sandbox did not answer in time"),
                 Effect.fail(refused("sandbox-unavailable", "The compiler took too long to answer. Try again.")),
@@ -194,7 +199,7 @@ export const ExecutionLive = (
         )
 
       /** Admission, as at the top of this file. */
-      const admit = (a: Authorized<"compile">, unit: BuildUnit, purpose: Purpose, charge: Charge) =>
+      const admit = (unit: BuildUnit, purpose: Purpose, charge: Charge, turn: Turn) =>
         Effect.gen(function* () {
           const startedAt = yield* Clock.currentTimeMillis
           const { profile, output, entry, files } = unit
@@ -206,7 +211,7 @@ export const ExecutionLive = (
               }
               yield* log.record({
                 ...purpose,
-                userId: a.userId,
+                userId: turn.learner,
                 cacheKey: key,
                 artifactId: result?._tag === "Compiled" ? result.artifactId : null,
                 outcome: result === null ? "refused" : outcomes[result._tag],
@@ -221,7 +226,8 @@ export const ExecutionLive = (
             return hit.value
           }
           return yield* charge.pipe(
-            Effect.andThen(shared(key, compile(key, unit))),
+            // Whoever joins a compile that waits shares its place in the queue too.
+            Effect.andThen(shared(key, compile(key, unit, turn))),
             Effect.tap((result) => record(result, false)),
             Effect.tapError(() => record(null, false)),
           )
@@ -242,7 +248,8 @@ export const ExecutionLive = (
             }
             yield* admitSource(technology, files)
             const unit = yield* planned(technology.harness.planRun(files, mode))
-            const output = yield* admit(a, unit, { purpose: "run", courseId: null, stepId: null }, yield* chargeFor(a))
+            const purpose = { purpose: "run", courseId: null, stepId: null } as const
+            const output = yield* admit(unit, purpose, yield* chargeFor(a), { learner: a.userId })
             return output._tag === "Compiled"
               ? { _tag: "Compiled" as const, artifactId: output.artifactId, warnings: output.warnings }
               : notCompiled(output)
@@ -276,9 +283,10 @@ export const ExecutionLive = (
             }
 
             const charge = yield* chargeFor(a)
+            const turn: Turn = { learner: a.userId }
             const outputs = yield* Effect.forEach(
               plan.units,
-              (unit) => admit(a, unit, { purpose: "check", courseId, stepId }, charge),
+              (unit) => admit(unit, { purpose: "check", courseId, stepId }, charge, turn),
               { concurrency: "unbounded" },
             )
             const built = outputs.flatMap((output) => (output._tag === "Compiled" ? [output] : []))

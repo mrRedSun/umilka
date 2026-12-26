@@ -3,38 +3,29 @@
  * learner-written tests, a diagram, and content that changes after a learner finished it. The
  * course is a copy of the built one with those things put in.
  */
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { type Course, CourseBundle, FilePath, SourceFiles, type Step } from "@workspace/domain"
+import { FilePath, SourceFiles, type Step } from "@workspace/domain"
 import { Schema } from "effect"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { press } from "../support/vim-keys.ts"
 import { catalogDir, exercise, setVim, step, useApp } from "./app.ts"
+import { writeChanged } from "./courses.ts"
 import { right } from "./programs.ts"
 
 const catalog = mkdtempSync(join(tmpdir(), "umilka-e2e-more-"))
-const Bundle = Schema.fromJsonString(CourseBundle)
-const file = join(catalog, "rust-fundamentals.json")
 const asset = "0123456789abcdef.svg"
-
-const write = (change: (step: Step) => Step) => {
-  const bundle = Schema.decodeUnknownSync(Bundle)(readFileSync(join(catalogDir, "rust-fundamentals.json"), "utf8"))
-  const [firstModule, ...modules] = bundle.course.modules
-  const [firstLesson, ...lessons] = firstModule.lessons
-  const [firstStep, ...steps] = firstLesson.steps
-  const lesson = { ...firstLesson, steps: [change(firstStep), ...steps.map(change)] as const }
-  const course: Course = {
-    ...bundle.course,
-    modules: [{ ...firstModule, lessons: [lesson, ...lessons] }, ...modules],
-  }
-  writeFileSync(file, Schema.encodeSync(Bundle)({ ...bundle, course }))
-}
+const write = (change: (step: Step) => Step) => writeChanged(catalog, change)
 
 const files = (entries: Record<string, string>) => Schema.decodeUnknownSync(SourceFiles)(entries)
 const extended = (step: Step): Step => {
   if (step._tag === "explainer" && step.id === "variables") {
     return { ...step, body: [{ _tag: "Diagram", asset, alt: "A box named x", width: 40, height: 20 }, ...step.body] }
+  }
+  // Only text, and the first step of its lesson.
+  if (step._tag === "explainer" && step.id === "hello-world") {
+    return { ...step, body: [{ _tag: "Paragraph", children: [{ _tag: "Text", text: "Rust is a language." }] }] }
   }
   if (step._tag !== "exercise") return step
   if (step.id === "make-it-mutable") return { ...step, mode: "tests" }
@@ -142,6 +133,19 @@ describe("a diagram", () => {
     await expect
       .poll(() => image.evaluate((img) => img instanceof HTMLImageElement && img.naturalWidth))
       .toBeGreaterThan(0)
+  })
+})
+
+describe("a first step that is only text", () => {
+  it.each([
+    [390, "article"],
+    [1440, ".lesson-side"],
+  ])("at %i px says once what one can do after the lesson, in %s", async (width, place) => {
+    const { page } = await app.visit(step("values", "hello-world"), { viewport: { width, height: 900 } })
+    const objectives = page.getByRole("region", { name: "After this lesson you can" })
+    expect(await objectives.count()).toBe(1)
+    expect(await page.locator(place).getByRole("region", { name: "After this lesson you can" }).count()).toBe(1)
+    expect(await objectives.getByRole("listitem").count()).toBeGreaterThan(0)
   })
 })
 

@@ -146,9 +146,8 @@ export const SingleSignOnLive = (
           Effect.gen(function* () {
             yield* limits.take("sign-on-network", limitedNetwork(client.address), signOnBudget)
             const prepared = yield* prepare(intent, account, client)
-            const [state, nonce, verifier] = [yield* tokens.fresh, yield* tokens.fresh, yield* tokens.fresh].map(
-              ({ token }) => Redacted.value(token),
-            ) as [string, string, string]
+            const secret = Effect.map(tokens.fresh, ({ token }) => Redacted.value(token))
+            const [state, nonce, verifier] = [yield* secret, yield* secret, yield* secret]
             const redirect = yield* provider.begin({ state, nonce, verifier: Redacted.make(verifier) })
             const expiresAt = (yield* Clock.currentTimeMillis) + ticketMinutes * 60_000
             return { redirect, ticket: yield* seal({ state, nonce, verifier, expiresAt, intent: prepared }) }

@@ -10,6 +10,7 @@ import type {
   Catalog,
   CheckTicket,
   CheckTicketId,
+  CodeFile,
   CourseId,
   Diagnostic,
   Digest,
@@ -34,6 +35,8 @@ export class Courses extends Context.Service<
   Courses,
   {
     readonly catalog: Catalog
+    /** Of each course's sources, as its bundle says. */
+    readonly digests: ReadonlyMap<CourseId, Digest>
     /** Sanitized SVG diagrams by file name (`Diagram.asset`). */
     readonly diagrams: ReadonlyMap<string, string>
   }
@@ -96,6 +99,12 @@ export interface Identity {
 export interface WaysIn {
   readonly provider: string | null
   readonly password: boolean
+}
+
+/** Part of a list, and how long all of it is. */
+export interface Listed<A> {
+  readonly rows: ReadonlyArray<A>
+  readonly total: number
 }
 
 export interface UserListed extends Omit<UserRow, "passwordHash" | "totp"> {
@@ -200,6 +209,17 @@ export class AccountStore extends Context.Service<
       disabled: boolean,
       lastAdmin: WaysIn | null,
     ) => Effect.Effect<"done" | "last-admin" | "nobody">
+    /**
+     * `by` is the admin who does it, and makes nobody an admin who is no active one any more. A new admin
+     * needs an identity at the provider where an admin gets in no other way. Taking the role away also
+     * ends every unused link the account made, and is refused like disabling.
+     */
+    readonly setRole: (
+      userId: UserId,
+      role: Role,
+      by: UserId,
+      admin: WaysIn,
+    ) => Effect.Effect<"done" | "last-admin" | "nobody" | "not-linked" | "not-allowed">
 
     readonly identities: (userId: UserId) => Effect.Effect<ReadonlyArray<Identity & { readonly createdAt: number }>>
     /**
@@ -222,11 +242,11 @@ export class AccountStore extends Context.Service<
       ways: { readonly own: WaysIn; readonly admin: WaysIn },
     ) => Effect.Effect<"unlinked" | "none" | "last-way-in" | "last-admin">
 
-    /** In the order of their names, after `after`. */
+    /** In the order of their usernames, after `after`. `search` is part of a username or name, in any case. */
     readonly listUsers: (
-      page: { readonly after: string | null; readonly limit: number },
+      page: { readonly after: string | null; readonly limit: number; readonly search: string | null },
       provider: string | null,
-    ) => Effect.Effect<ReadonlyArray<UserListed>>
+    ) => Effect.Effect<Listed<UserListed>>
     /** The ones that can still be used, newest first. */
     readonly listInvites: (limit: number) => Effect.Effect<ReadonlyArray<InviteListed>>
     /** False when there is no such invite any more. */
@@ -307,14 +327,20 @@ export interface StoredDraft {
 export class LearningStore extends Context.Service<
   LearningStore,
   {
-    readonly records: (
-      userId: UserId,
-      courseId: CourseId,
-      steps?: ReadonlyArray<StepId>,
-    ) => Effect.Effect<ReadonlyMap<StepId, ProgressRecord>>
+    readonly records: (userId: UserId, courseId: CourseId) => Effect.Effect<ReadonlyMap<StepId, ProgressRecord>>
+    /** Everything the learner has done, by course, in one read. */
+    readonly allRecords: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, ReadonlyMap<StepId, ProgressRecord>>>
+    /** When the learner last saved a draft in each course. */
+    readonly draftTimes: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, number>>
+    /** The courses the learner has joined and not left, and since when. */
+    readonly enrolments: (userId: UserId) => Effect.Effect<ReadonlyMap<CourseId, number>>
+    /** Again after leaving: the time of the first joining stays. */
+    readonly join: (userId: UserId, courseId: CourseId) => Effect.Effect<void>
+    /** Takes nothing else away. Does nothing for a course that is not joined. */
+    readonly leave: (userId: UserId, courseId: CourseId) => Effect.Effect<void>
     /**
      * Read-modify-write in ONE `BEGIN IMMEDIATE` transaction. `f` is the pure domain transition.
-     * Two tabs serialize here; kind laws make the result order-independent.
+     * Two tabs serialize here; kind laws make the result order-independent. It joins the course too.
      */
     readonly modify: <A, E, R>(
       key: ProgressKey,
@@ -325,6 +351,7 @@ export class LearningStore extends Context.Service<
       courseId: CourseId,
       steps: ReadonlyArray<StepId>,
     ) => Effect.Effect<ReadonlyMap<StepId, StoredDraft>>
+    /** Joins the course too, in the same transaction. */
     readonly saveDraft: (key: ProgressKey, files: SourceFiles) => Effect.Effect<StoredDraft>
     /** Gives the ticket its random id and time. Prunes expired tickets, so the table stays bounded. */
     readonly issueTicket: (userId: UserId, ticket: Omit<CheckTicket, "id" | "issuedAt">) => Effect.Effect<CheckTicket>
@@ -345,10 +372,80 @@ export class LearningStore extends Context.Service<
   }
 >()("app/LearningStore") {}
 
+// ---------------------------------------------------------------------------------------------
+// What admins see of learning. Reads only, of many learners at once. Each method takes the same number
+// of queries for one learner and course as for all of them.
+
+/** Whose rows, and in which course. Null leaves nothing out. */
+export interface ReportScope {
+  readonly users: ReadonlyArray<UserId> | null
+  readonly courseId: CourseId | null
+}
+
+export interface Enrolment {
+  readonly userId: UserId
+  readonly courseId: CourseId
+  readonly joinedAt: number
+  /** Null: joined now. */
+  readonly leftAt: number | null
+}
+
+/** Somebody who has joined a course, whether or not they have left it since. */
+export interface EnrolledLearner extends Omit<Enrolment, "courseId"> {
+  readonly username: string
+  readonly displayName: string
+  readonly disabled: boolean
+}
+
+export type ByLearnerAndCourse<A> = ReadonlyMap<UserId, ReadonlyMap<CourseId, A>>
+
+export class LearnerReports extends Context.Service<
+  LearnerReports,
+  {
+    readonly enrolments: (scope: ReportScope) => Effect.Effect<ReadonlyArray<Enrolment>>
+    readonly records: (scope: ReportScope) => Effect.Effect<ByLearnerAndCourse<ReadonlyMap<StepId, ProgressRecord>>>
+    /** When each learner last saved a draft in each course. Nothing of what is in it. */
+    readonly draftTimes: (scope: ReportScope) => Effect.Effect<ByLearnerAndCourse<number>>
+    /**
+     * Of one course, in the order of their usernames, after `after`. `total` counts all of them, and
+     * `left` those among them who have left.
+     */
+    readonly enrolledIn: (
+      courseId: CourseId,
+      page: { readonly after: string | null; readonly limit: number },
+    ) => Effect.Effect<Listed<EnrolledLearner> & { readonly left: number }>
+  }
+>()("app/LearnerReports") {}
+
 /** How long a check run may take from its ticket to its results. */
 export const ticketLifetimeMs = 24 * 60 * 60 * 1000
 export const attemptsKept = 20
 export const compileJobsKeptMs = 90 * 24 * 60 * 60 * 1000
+
+/** What a piece of code is, for its colour. */
+export const CodeTokenKind = Schema.Literals(["comment", "keyword", "type", "string", "number", "macro", "function"])
+export type CodeTokenKind = typeof CodeTokenKind.Type
+
+/** The beginning of a program, to look at and not to work on. */
+export const CodePicture = Schema.Struct({
+  lines: Schema.Array(Schema.Array(Schema.Struct({ text: Schema.String, kind: Schema.NullOr(CodeTokenKind) }))),
+  /** False when the program goes on after these lines, or a line after what is here of it. */
+  isWhole: Schema.Boolean,
+})
+export type CodePicture = typeof CodePicture.Type
+
+export interface CodeToDraw extends CodeFile {
+  readonly technology: TechnologyId
+}
+
+/** Colours code on the server, so a page that only shows some needs no editor. */
+export class CodePictures extends Context.Service<
+  CodePictures,
+  {
+    /** Takes code of any size and gives back a picture of bounded size, however broken the code is. */
+    readonly draw: (code: CodeToDraw) => CodePicture
+  }
+>()("app/CodePictures") {}
 
 // ---------------------------------------------------------------------------------------------
 // Execution
@@ -385,17 +482,45 @@ export type CacheableOutput =
 export const isCacheable = (output: CompilerOutput): output is CacheableOutput =>
   output._tag !== "LimitExceeded" || output.limit === "output"
 
-/** The sandbox. Prod adapter: HTTPS to the compile VM. Dev adapter: same protocol to a local container. */
-export class Compiler extends Context.Service<
-  Compiler,
-  {
-    readonly compile: (unit: BuildUnit) => Effect.Effect<CompilerOutput, CompilerUnavailable | CompilerBusy>
-  }
->()("app/Compiler") {}
+/**
+ * A place for one job on a compile worker, taken. Nobody else gets it until whoever has it gives it back.
+ * Giving it back a second time does nothing.
+ */
+export interface CompileSlot {
+  /** Which worker, by its place in the settings, from 1. For the log. */
+  readonly worker: number
+  /** How many workers took jobs at that moment, this one included. For the log. */
+  readonly workersUp: number
+  readonly compile: (
+    unit: BuildUnit,
+  ) => Effect.Effect<CompilerOutput, WorkerLost | CompilerTooSlow | CompilerUnavailable | CompilerBusy>
+  readonly release: Effect.Effect<void>
+}
 
-/** The sandbox's own queue is full. */
+/**
+ * The compile workers, as slots. How many there are, which of them answer and how a job gets there is the
+ * adapter's business; who gets a slot is the queue's (compile-queue.ts).
+ */
+export class CompileWorkers extends Context.Service<
+  CompileWorkers,
+  {
+    /** Takes a slot if one is free now. */
+    readonly take: Effect.Effect<Option.Option<CompileSlot>>
+    /** Waits until a slot is free, without taking it. Fails when no worker is there and none comes back soon. */
+    readonly free: Effect.Effect<void, CompilerUnavailable>
+  }
+>()("app/CompileWorkers") {}
+
+/** The worker went away before it had answered. Another one can do the job. */
+export class WorkerLost extends Schema.TaggedError<WorkerLost>()("WorkerLost", { detail: Schema.String }) {}
+
+/** A worker had the job for as long as a compile may take. */
+export class CompilerTooSlow extends Schema.TaggedError<CompilerTooSlow>()("CompilerTooSlow", {}) {}
+
+/** Nobody had time for the job: the queue is full, its turn did not come, or others use the worker. */
 export class CompilerBusy extends Schema.TaggedError<CompilerBusy>()("CompilerBusy", {}) {}
 
+/** No worker is there, or the one that had the job said that it cannot do it. */
 export class CompilerUnavailable extends Schema.TaggedError<CompilerUnavailable>()("CompilerUnavailable", {
   detail: Schema.String,
 }) {}
@@ -444,23 +569,26 @@ export class CompileLog extends Context.Service<
 // ---------------------------------------------------------------------------------------------
 // Cross-cutting
 
-export type AuditAction =
-  | "sign-in"
-  | "sign-in-failed"
-  | "sign-out"
-  | "password-changed"
-  | "password-reset"
-  | "totp-enabled"
-  | "totp-disabled"
-  | "identity-linked"
-  | "identity-unlinked"
-  | "invite-created"
-  | "invite-accepted"
-  | "invite-revoked"
-  | "reset-created"
-  | "user-disabled"
-  | "user-enabled"
-  | "setup-completed"
+export const AuditAction = Schema.Literals([
+  "sign-in",
+  "sign-in-failed",
+  "sign-out",
+  "password-changed",
+  "password-reset",
+  "totp-enabled",
+  "totp-disabled",
+  "identity-linked",
+  "identity-unlinked",
+  "invite-created",
+  "invite-accepted",
+  "invite-revoked",
+  "reset-created",
+  "user-disabled",
+  "user-enabled",
+  "role-changed",
+  "setup-completed",
+])
+export type AuditAction = typeof AuditAction.Type
 
 /** Words from this list only, so no token, password, code or typed name can end up in the log. */
 export interface AuditDetail {
@@ -473,15 +601,23 @@ export interface AuditDetail {
   readonly sessions?: "others" | "all"
 }
 
+/** Null leaves nothing out. */
+export interface AuditFilter {
+  /** A whole username: whoever did it, or whom it was done to. */
+  readonly user: string | null
+  readonly action: AuditAction | null
+}
+
 /** An entry with the names the accounts have now. */
 export interface AuditListed {
   readonly id: number
   readonly at: number
-  readonly action: AuditAction
+  /** An `AuditAction`, or one that only a newer version knows. */
+  readonly action: string
   readonly actor: string | null
   readonly subject: string | null
   readonly network: string
-  readonly detail: AuditDetail
+  readonly detail: Readonly<Record<string, string>>
 }
 
 export class AuditLog extends Context.Service<
@@ -496,10 +632,9 @@ export class AuditLog extends Context.Service<
       readonly detail: AuditDetail
     }) => Effect.Effect<void>
     /** Newest first, before the entry with id `before`. */
-    readonly page: (page: {
-      readonly before: number | null
-      readonly limit: number
-    }) => Effect.Effect<ReadonlyArray<AuditListed>>
+    readonly page: (
+      page: { readonly before: number | null; readonly limit: number } & AuditFilter,
+    ) => Effect.Effect<Listed<AuditListed>>
   }
 >()("app/AuditLog") {}
 
@@ -531,7 +666,7 @@ export class RateLimits extends Context.Service<
   {
     /** Fails when the key is over budget, saying how long to wait. */
     readonly take: (
-      table: "compile-user" | "sign-in-network" | "sign-on-network",
+      table: "compile-user" | "feedback-user" | "sign-in-network" | "sign-on-network",
       key: string,
       policy: TokenBucket,
     ) => Effect.Effect<void, RateLimited>

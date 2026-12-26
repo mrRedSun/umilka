@@ -167,13 +167,14 @@ describe("the Node executor", () => {
     await Promise.all(fibers.map((fiber) => Effect.runPromise(Fiber.interrupt(fiber))))
   })
 
-  it("fails, instead of blaming the program, when the bytes are no program", async () => {
-    const notWasm = { id: ArtifactId.make("b".repeat(64)), bytes: new TextEncoder().encode("nope").buffer }
-    const empty = { id: ArtifactId.make("c".repeat(64)), bytes: new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]).buffer }
-    for (const artifact of [notWasm, empty]) {
-      const options = { argv: [], stdin: "", limits: { wallMs: 1_000, outputBytes: 1_000 } }
-      const error = await Effect.runPromise(Effect.flip(executor.exec(artifact, options)))
-      expect(error._tag).toBe("ExecutorBroken")
-    }
+  // One by one: each of them ends its worker, and starting another is slow on a busy machine.
+  it.each([
+    ["no wasm", "b", new TextEncoder().encode("nope")],
+    ["a module without a start", "c", new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0])],
+  ])("fails, instead of blaming the program, when the bytes are %s", async (_name, id, { buffer: bytes }) => {
+    const options = { argv: [], stdin: "", limits: { wallMs: 1_000, outputBytes: 1_000 } }
+    const artifact = { id: ArtifactId.make(id.repeat(64)), bytes }
+    const error = await Effect.runPromise(Effect.flip(executor.exec(artifact, options)))
+    expect(error._tag).toBe("ExecutorBroken")
   })
 })

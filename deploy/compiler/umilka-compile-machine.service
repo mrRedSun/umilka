@@ -1,0 +1,19 @@
+# Updates, certificate and health of the compile machines. Install: docs/DEPLOY.md, "Every night".
+[Unit]
+Description=Look after the umilka compile machines
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/umilka-compiler
+ExecStart=/opt/umilka-compiler/compile-machine.sh nightly
+# Tells a monitor, if monitor.conf names one, that all went well. As in deploy/app/umilka-backup.service,
+# which has the reasons.
+ExecStartPost=-/bin/sh -c 'test -e monitor.conf || exit 0; \
+  for pause in 2 2 0; do \
+    curl --config monitor.conf --fail --location --max-time 10 >/dev/null 2>&1 && exit 0; \
+    error=$$?; sleep $$pause; \
+  done; \
+  echo "All went well, but the call to the monitor failed: curl error $$error"'
+TimeoutStartSec=1h

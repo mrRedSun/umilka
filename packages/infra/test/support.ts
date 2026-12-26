@@ -1,5 +1,5 @@
 /**
- * The application on in-memory SQLite, with a scripted compiler and a small course. The services
+ * The application on in-memory SQLite, with scripted compile workers and a small course. The services
  * are tested here and not in packages/app, because this package may know both sides.
  */
 import { mkdtempSync, rmSync } from "node:fs"
@@ -9,23 +9,29 @@ import {
   Auth,
   type Authorized,
   type Capability,
-  Compiler,
-  type CompilerBusy,
+  CodePictures,
   type CompilerOutput,
-  type CompilerUnavailable,
+  CompilerUnavailable,
+  CompileWorkers,
   Courses,
   DevLearnerAuthLive,
   ExecutionLive,
   type ExecutionOptions,
   LearnerDirectory,
   LearningLive,
+  WorkerLost,
 } from "@workspace/app"
+import { FeedbackLive, FeedbackOwnerLive } from "@workspace/app/feedback"
+import type { SandboxBusy } from "@workspace/compiler-protocol"
 import {
   type BuildUnit,
   type Catalog,
   CompileProfileId,
   Course,
+  type CourseId,
   type CourseIndex,
+  contentDigest,
+  type Digest,
   FilePath,
   indexCourse,
   SourceFiles,
@@ -33,12 +39,16 @@ import {
   TechnologyId,
   type UserId,
 } from "@workspace/domain"
-import { Effect, Layer, Logger, Option, Result, Schema } from "effect"
+import { Deferred, Effect, Layer, Logger, Option, Result, Schema } from "effect"
 import {
   ArtifactStoreFs,
   CompileLogSql,
+  type CompilerRefused,
+  type CompileWorker,
+  FeedbackStoreSql,
   LearnerDirectorySql,
   LearningStoreSql,
+  makeCompilePool,
   RateLimitsMemory,
   SecureRandomLive,
   sqlLayer,
@@ -124,7 +134,8 @@ export const courseSource = {
               _tag: "exercise",
               id: "half",
               title: "Half",
-              instructions: text("Halve it"),
+              minutes: 7,
+              instructions: { background: text("A half is one of two equal parts"), task: text("Halve it") },
               mode: "program",
               starter: { "main.rs": "starter", "util.rs": "given" },
               solution: { "main.rs": "SECRET solution", "util.rs": "given" },
@@ -196,8 +207,12 @@ export const indexOf = (source: unknown): CourseIndex => {
 export const catalogOf = (...sources: ReadonlyArray<unknown>): Catalog =>
   new Map(sources.map((source) => indexOf(source)).map((index) => [index.course.id, index]))
 
-/** What the scripted compiler does with one unit, and everything it was asked. */
-export type Compile = (unit: BuildUnit) => Effect.Effect<CompilerOutput, CompilerUnavailable | CompilerBusy>
+/** Any will do, as long as each course has its own. */
+export const digestsOf = (catalog: Catalog): ReadonlyMap<CourseId, Digest> =>
+  new Map([...catalog.keys()].map((id) => [id, contentDigest(id)]))
+
+/** What a scripted worker does with one unit. */
+export type Compile = (unit: BuildUnit) => Effect.Effect<CompilerOutput, SandboxBusy | WorkerLost | CompilerUnavailable>
 export const compiled: Compile = (unit) =>
   Effect.succeed({
     _tag: "Compiled",
@@ -205,13 +220,69 @@ export const compiled: Compile = (unit) =>
     warnings: [],
   })
 
+/** The learner's program in a unit. */
+export const mainOf = (unit: BuildUnit): string => unit.files[entry] ?? ""
+
+/** A compile worker without a machine: it can be stopped in the middle of its jobs, and started again. */
+export const fakeWorker = ({ slots = 1, compile = compiled }: { slots?: number; compile?: Compile } = {}) => {
+  let gone = Deferred.makeUnsafe<never, WorkerLost>()
+  const state: {
+    slots: number
+    isThere: boolean
+    refusal: CompilerRefused | null
+    asked: number
+    /** The program of every job it was given, in order. */
+    jobs: Array<string>
+    running: number
+    /** The most it ever had at once. */
+    most: number
+  } = { slots, isThere: true, refusal: null, asked: 0, jobs: [], running: 0, most: 0 }
+  const worker: CompileWorker = {
+    ask: Effect.suspend((): CompileWorker["ask"] => {
+      state.asked += 1
+      if (!state.isThere) return Effect.fail(new CompilerUnavailable({ detail: "ECONNREFUSED" }))
+      return state.refusal === null ? Effect.succeed({ slots: state.slots }) : Effect.fail(state.refusal)
+    }),
+    compile: (unit) =>
+      Effect.suspend(() => {
+        if (!state.isThere) return Effect.fail(new WorkerLost({ detail: "ECONNREFUSED" }))
+        state.jobs.push(mainOf(unit))
+        state.running += 1
+        state.most = Math.max(state.most, state.running)
+        const ends = Effect.sync(() => {
+          state.running -= 1
+        })
+        return Effect.raceFirst(compile(unit), Deferred.await(gone)).pipe(Effect.ensuring(ends))
+      }),
+  }
+  return {
+    state,
+    worker,
+    stop: Effect.suspend(() => {
+      state.isThere = false
+      const before = gone
+      gone = Deferred.makeUnsafe()
+      return Deferred.fail(before, new WorkerLost({ detail: "ECONNRESET" }))
+    }),
+    start: Effect.sync(() => {
+      state.isThere = true
+    }),
+  }
+}
+
 export const makeApp = (options: {
+  /** What the only worker does, which takes one job at a time. */
   readonly compile?: Compile
+  /** Workers of the test's own instead of that one. */
+  readonly workers?: ReadonlyArray<CompileWorker>
   readonly catalog?: Catalog
   readonly execution?: Partial<ExecutionOptions>
   readonly technology?: Technology
+  /** Of the database. In memory unless a test opens the same one again. */
+  readonly filename?: string
 }) => {
   const { compile = compiled, catalog = catalogOf(courseSource), execution = {} } = options
+  const { workers = [fakeWorker({ compile }).worker] } = options
   const Files = Layer.unwrap(
     Effect.acquireRelease(
       Effect.sync(() => mkdtempSync(join(tmpdir(), "app-"))),
@@ -221,16 +292,21 @@ export const makeApp = (options: {
   const Ports = Layer.mergeAll(
     LearnerDirectorySql,
     LearningStoreSql,
+    FeedbackStoreSql,
     CompileLogSql,
     RateLimitsMemory,
     Files,
-    Layer.succeed(Compiler, { compile }),
-    Layer.succeed(Courses, { catalog, diagrams: new Map([["a.svg", "<svg/>"]]) }),
+    Layer.effect(CompileWorkers, makeCompilePool(workers, { timeoutMs: 20_000 })),
+    Layer.succeed(Courses, { catalog, digests: digestsOf(catalog), diagrams: new Map([["a.svg", "<svg/>"]]) }),
     TechnologiesStatic([options.technology ?? technology]),
-  ).pipe(Layer.provideMerge(sqlLayer(":memory:")), Layer.provide(SecureRandomLive))
+    // The colours are the web app's, and tested there.
+    Layer.succeed(CodePictures, { draw: ({ source }) => ({ lines: [[{ text: source, kind: null }]], isWhole: true }) }),
+  ).pipe(Layer.provideMerge(sqlLayer(options.filename ?? ":memory:")), Layer.provide(SecureRandomLive))
   return Layer.mergeAll(
     LearningLive,
-    ExecutionLive({ concurrency: 1, queue: 2, timeoutMs: 20_000, ...execution }),
+    FeedbackLive({ version: "1.2.3" }),
+    FeedbackOwnerLive,
+    ExecutionLive({ queue: 2, ...execution }),
     DevLearnerAuthLive("development"),
   ).pipe(Layer.provideMerge(Ports))
 }

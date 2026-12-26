@@ -4,17 +4,18 @@
  */
 import { afterEach, describe, expect, it } from "vitest"
 import type { EditorApi } from "../../apps/web/test/editor-page.ts"
+import { engine } from "../support/engine.ts"
 import { useEditor } from "../support/vim-editor.ts"
 
 declare const api: EditorApi
 
-const { page, open, keys, looks, calls, shown, mode, message, clipboard } = useEditor()
+const { page, open, keys, isUsed, looks, calls, shown, mode, message, clipboard } = useEditor()
 
 const poll = <A>(read: () => Promise<A>) => expect.poll(read, { timeout: 2_000, interval: 20 })
 const pause = (ms: number) => page().waitForTimeout(ms)
-/** Folded at first: its licence header. */
+/** Three comment lines, folded by the test helper when testing folded lines. */
 const header = "// one\n// two\n// three\n"
-const folded = { hidden: [[1, 3]] } as const
+const folded = { fold: [[1, 3]] } as const
 
 describe("undo", () => {
   it.each([
@@ -149,6 +150,86 @@ describe("folded lines", () => {
       expect((await looks()).text).not.toBe(text)
     },
   )
+
+  it.each([
+    ["Vim", true],
+    ["the standard keys", false],
+  ])("fold only a leading licence comment, leaving other comments and hidden lines open, with %s", async (_, vim) => {
+    const licence = "// Copyright 2026 A\n// SPDX-License-Identifier: Apache-2.0\n"
+    await open(`${licence}fn main() {\n    let x = 1;\n}`, {
+      vim,
+      hidden: [
+        [1, 2],
+        [4, 4],
+      ],
+    })
+    expect(await looks()).toMatchObject({
+      cursor: licence.length,
+      lines: ["Licence, 2 lines", "fn main() {", "    let x = 1;", "}"],
+    })
+    await page().evaluate(() => api.close())
+    await open("// Explains the program.\n// Two lines.\nfn main() {}", { vim })
+    expect(await looks()).toMatchObject({
+      cursor: 0,
+      lines: ["// Explains the program.", "// Two lines.", "fn main() {}"],
+    })
+    await page().evaluate(() => api.close())
+    await open("// Original to this course.\nfn main() {}", { vim, hidden: [[1, 1]] })
+    expect(await looks()).toMatchObject({
+      cursor: 0,
+      lines: ["// Original to this course.", "fn main() {}"],
+    })
+    await page().evaluate(() => api.close())
+    await open("fn main() {\n    let x = 1;\n}", { vim, hidden: [[2, 2]] })
+    expect(await looks()).toMatchObject({
+      cursor: 0,
+      lines: ["fn main() {", "    let x = 1;", "}"],
+    })
+  })
+
+  it.each([
+    ["Vim", true],
+    ["the standard keys", false],
+  ])("are folded again when other code comes from outside, with %s", async (_, vim) => {
+    const licence = `// Copyright 2026 A\n${"// more\n".repeat(30)}`
+    const learners = "fn main() {\n    todo!()\n}"
+    await open(`${licence}¦${learners}`, { vim, height: 200 })
+    await page().evaluate(() => {
+      const { state } = api.view("main.rs")
+      api.view("main.rs").dispatch({ selection: { anchor: state.doc.length }, scrollIntoView: true })
+    })
+    const solution = learners.replace("todo!()", 'println!("a");')
+    const seen = { gutter: vim ? ["1", "32", "1", "2"] : ["1", "32", "33", "34"], cursor: licence.length }
+    for (const code of [solution, learners]) {
+      await page().evaluate((text) => api.replace("main.rs", text), licence + code)
+      expect(await looks()).toMatchObject({ ...seen, lines: ["Licence, 31 lines", ...code.split("\n")] })
+    }
+    // A fold made by hand opens, what the learner opened closes again, and a longer licence folds whole.
+    if (vim) {
+      await keys("zc")
+      expect((await looks()).lines.at(-1)).toMatch(/^fn main\(\) \{\d lines folded\}$/)
+    }
+    await page().evaluate(() => {
+      const view = api.view("main.rs")
+      view.dispatch({ selection: { anchor: 0 } })
+      view.dispatch({ changes: { from: 0, insert: "x" } })
+    })
+    const longer = `// SPDX-License-Identifier: MIT\n${licence}`
+    await page().evaluate((text) => api.replace("main.rs", text), longer + learners)
+    expect(await looks()).toMatchObject({
+      cursor: longer.length,
+      lines: ["Licence, 32 lines", ...learners.split("\n")],
+    })
+    expect(await page().evaluate(() => api.view("main.rs").scrollDOM.scrollTop)).toBe(0)
+  })
+
+  it("stay folded when a replacement is taken back with the editor's own undo", async () => {
+    const licence = "// Copyright 2026 A\n// more\n"
+    await open(`${licence}¦one`)
+    await page().evaluate((text) => api.replace("main.rs", text), `${licence}two`)
+    await keys("u")
+    expect((await looks()).lines).toEqual(["Licence, 2 lines", "one"])
+  })
 
   it("go with everything else", async () => {
     await open(`${header}¦a1`, folded)
@@ -430,7 +511,8 @@ describe("keys that Vim leaves alone", () => {
     expect(await mode()).toBe("-- NORMAL --")
   })
 
-  it("ignores text without a key, such as dictation, outside insert mode", async () => {
+  // Playwright's Firefox sends such text as an input method's composition: compose.test.ts has those.
+  it.skipIf(engine === "firefox")("ignores text without a key, such as dictation, outside insert mode", async () => {
     await open("¦one two")
     await page().keyboard.insertText("spoken")
     await keys("viw")
@@ -445,6 +527,20 @@ describe("keys that Vim leaves alone", () => {
     await open("¦let value")
     await keys("A<C-BS>")
     expect(await looks()).toMatchObject({ text: "let ", mode: "-- INSERT --" })
+  })
+})
+
+describe("Back and Forward of the browser", () => {
+  it.each([
+    ["the standard keys", false, "", false],
+    ["normal mode", true, "", false],
+    ["visual mode", true, "v", false],
+    ["insert mode", true, "i", true],
+  ])("in %s", async (_name, vim, before, used) => {
+    await open("foo(b¦ar, 1)", { vim })
+    await keys(before)
+    for (const arrow of ["Alt+ArrowRight", "Alt+ArrowLeft"]) expect(await isUsed(arrow), arrow).toBe(used)
+    if (!used) expect(await shown()).toBe("foo(b¦ar, 1)")
   })
 })
 
@@ -738,5 +834,60 @@ describe("the cursor", () => {
         .locator(".cm-cursorLayer:not(.cm-vimCursorLayer)")
         .evaluate((e) => getComputedStyle(e).animationName)
     expect(await blinking()).toBe("none")
+  })
+})
+
+/** The palette opens on Ctrl+K when nothing in the editor has used the key (docs/DESIGN.md, "Keys that meet"). */
+describe("Ctrl-K", () => {
+  const says = "Ctrl+K searches in normal mode. Press Esc first."
+
+  it.each([
+    ["normal mode", "", "-- NORMAL --"],
+    ["visual mode", "vl", "-- VISUAL --"],
+    ["visual block mode", "<C-v>l", "-- VISUAL BLOCK --"],
+  ])("is for the page in %s, and changes nothing here", async (_name, before, expected) => {
+    await open("¦alpha\nbeta")
+    await keys(before)
+    const { cursor, selected } = await looks()
+    expect(await isUsed("Control+k")).toBe(false)
+    expect(await looks()).toMatchObject({ text: "alpha\nbeta", mode: expected, cursor, selected, message: "" })
+  })
+
+  it.each([
+    ["insert mode", "i", "-- INSERT --"],
+    ["replace mode", "R", "-- REPLACE --"],
+  ])("belongs to Vim in %s, which says how to search", async (_name, before, expected) => {
+    await open("¦alpha")
+    await keys(before)
+    expect(await isUsed("Control+k")).toBe(true)
+    expect(await looks()).toMatchObject({ text: "alpha", mode: expected, message: says })
+    await keys("x<Esc>")
+    expect((await looks()).message).toBe("")
+    expect((await looks()).text).toBe(before === "R" ? "xlpha" : "xalpha")
+    expect(await isUsed("Control+k")).toBe(false)
+  })
+
+  it.each(["f", "d", "2", '"a', "qa"])("in the middle of %s waits with it", async (before) => {
+    await open("¦alpha beta")
+    await keys(before)
+    const { pending } = await looks()
+    // Recording is a mode of its own, not a command that waits.
+    expect(await isUsed("Control+k")).toBe(before !== "qa")
+    expect(await looks()).toMatchObject({ text: "alpha beta", cursor: 0, pending })
+    await keys(before === "qa" ? "q" : "<Esc>")
+  })
+
+  it.each([":", "/"])("stays in the %s prompt", async (prompt) => {
+    await open("¦alpha")
+    await keys(`${prompt}al`)
+    expect(await isUsed("Control+k")).toBe(true)
+    expect(await page().locator(".cm-vimPrompt input").inputValue()).toBe("al")
+    await keys("<Esc>")
+  })
+
+  it("is for the page with the standard keys", async () => {
+    await open("¦alpha", { vim: false })
+    expect(await isUsed("Control+k")).toBe(false)
+    expect((await looks()).text).toBe("alpha")
   })
 })

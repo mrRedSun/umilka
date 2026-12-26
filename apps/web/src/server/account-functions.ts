@@ -1,6 +1,6 @@
 /** Server functions of the account pages, one per contract, as in functions.ts. */
 import { createServerFn } from "@tanstack/react-start"
-import { Accounts, Auth, type SignInResult, SingleSignOn } from "@workspace/app"
+import { Accounts, Auth, Learning, type SignInResult, SingleSignOn } from "@workspace/app"
 import { Effect, Option, type Redacted } from "effect"
 import { returnPath } from "../lib/return-path.ts"
 import {
@@ -22,6 +22,7 @@ import {
   Unlink,
 } from "./contracts.ts"
 import { type Door, decodeInput, serveAccount, serveDoor, serveVisitor } from "./rpc.server.ts"
+import { Release } from "./runtime.ts"
 
 const enter = (result: SignInResult, { setSession }: Door) =>
   result._tag === "SignedIn"
@@ -31,20 +32,20 @@ const enter = (result: SignInResult, { setSession }: Door) =>
 export const getVisitor = createServerFn({ method: "POST" })
   .validator(decodeInput(GetVisitor))
   .handler(
-    serveVisitor(GetVisitor, (_input, session) =>
-      Effect.all({
-        learner: Effect.map(
-          Auth.use((auth) => auth.whoami(session)),
-          Option.getOrNull,
-        ),
-        accounts: Effect.map(Effect.serviceOption(Accounts), Option.isSome),
-        passwords: Effect.map(
-          Effect.serviceOption(Accounts),
-          Option.exists(({ passwordLogin }) => passwordLogin),
-        ),
-        signOn: Effect.map(Effect.serviceOption(SingleSignOn), (service) =>
-          Option.getOrNull(Option.map(service, ({ label }) => label)),
-        ),
+    serveVisitor(GetVisitor, (_input, session, keyboard) =>
+      Effect.gen(function* () {
+        const learner = Option.getOrNull(yield* Auth.use((auth) => auth.whoami(session)))
+        const accounts = yield* Effect.serviceOption(Accounts)
+        const signOn = yield* Effect.serviceOption(SingleSignOn)
+        return {
+          learner,
+          courses: learner === null ? [] : yield* Learning.use((l) => l.names),
+          accounts: Option.isSome(accounts),
+          passwords: Option.exists(accounts, ({ passwordLogin }) => passwordLogin),
+          signOn: Option.getOrNull(Option.map(signOn, ({ label }) => label)),
+          keyboard,
+          version: yield* Release.use((release) => Effect.succeed(release.version)),
+        }
       }),
     ),
   )

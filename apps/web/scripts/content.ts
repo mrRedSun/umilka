@@ -16,8 +16,18 @@ to test \`content upstream\` offline. Its README names their source, commit and 
 Fonts
 -----
 
-The app serves IBM Plex Sans and IBM Plex Mono, copyright (c) 2017 IBM Corp. with Reserved Font
-Name "Plex", unmodified, under the SIL Open Font License 1.1 (LICENSES/OFL-1.1.txt).
+The app serves subsets of three fonts, under other names and under the SIL Open Font License 1.1.
+tools/fonts/subset.py makes them from the official releases.
+Mona Sans and Mona Sans Mono: Copyright 2022 The Mona Sans Project Authors
+(https://github.com/github/mona-sans), with Reserved Font Name "Mona" (LICENSES/OFL-1.1-Mona-Sans.txt).
+Handjet: Copyright 2018 The Handjet Project Authors (https://github.com/rosettatype/Handjet/)
+(LICENSES/OFL-1.1-Handjet.txt).
+
+Components
+----------
+
+The components in apps/web/src/components/ui are adapted from shadcn/ui, copyright (c) 2023 shadcn,
+under the MIT licence (LICENSES/shadcn-ui.txt).
 
 Compile sandbox
 ---------------

@@ -3,7 +3,7 @@
  * else. Whatever the Doc tree cannot show is refused here, so no part of a page disappears
  * without a word.
  */
-import type { Block, Doc, Inline, Technology } from "@workspace/domain"
+import { type Block, type Doc, type Inline, inlineText, type Technology } from "@workspace/domain"
 import { Result } from "effect"
 import type { Code, PhrasingContent, RootContent, Table } from "mdast"
 import { directiveFromMarkdown } from "mdast-util-directive"
@@ -11,7 +11,8 @@ import { fromMarkdown } from "mdast-util-from-markdown"
 import { gfmTableFromMarkdown } from "mdast-util-gfm-table"
 import { directive } from "micromark-extension-directive"
 import { gfmTable } from "micromark-extension-gfm-table"
-import { fenceGrouper, type LocatedBlock, type LocatedFence } from "./fences.ts"
+import { type CodeLink, type OpenLink, resolveCodeLinks } from "./code-links.ts"
+import { fenceGrouper, type LocatedBlock, type LocatedFence, takeName } from "./fences.ts"
 import { linkTarget, type ResolveLink } from "./links.ts"
 
 export interface Diagram {
@@ -29,6 +30,8 @@ export interface MarkdownContext {
 
 export interface CompiledMarkdown {
   readonly doc: Doc
+  /** How many blocks of `doc` stand before the heading it was to be cut at. That heading is left out. */
+  readonly cut: number
   /** Every code block with the line it starts on, for the licence rules. */
   readonly code: ReadonlyArray<LocatedBlock>
   readonly problems: ReadonlyArray<{ readonly message: string; readonly line: number }>
@@ -36,9 +39,16 @@ export interface CompiledMarkdown {
 
 type Sibling = { readonly fence: LocatedFence } | { readonly other: Block }
 
+const noTitles = "link titles are not supported: remove the quoted text"
+
 const lineOf = (node: { readonly position?: RootContent["position"] }): number => node.position?.start.line ?? 1
 
-export const compileMarkdown = (text: string, context: MarkdownContext): CompiledMarkdown => {
+const angle = "[words](<code:let x = 1;>), with \\< and \\> for < and > in the code"
+/** What CommonMark leaves as text when a link's code has spaces or unmatched parentheses. */
+const unreadLink = /\]\(<?(?:code|block):/
+
+/** `heading` is the text of the one `##` heading to cut the text at, if it is there. */
+export const compileMarkdown = (text: string, context: MarkdownContext, heading?: string): CompiledMarkdown => {
   // Flow directives only: with text directives on, "x:u32" in a sentence would be one.
   const { flow } = directive()
   const tree = fromMarkdown(text, {
@@ -58,13 +68,37 @@ export const compileMarkdown = (text: string, context: MarkdownContext): Compile
     if (node.type === "definition") {
       if (definitions.has(node.identifier)) refuse(`[${node.identifier}] is defined twice: remove one`, lineOf(node))
       else definitions.set(node.identifier, { url: node.url, line: lineOf(node), used: false })
-      if (node.title) refuse("link titles are not supported: remove the quoted text", lineOf(node))
+      if (node.title) refuse(noTitles, lineOf(node))
     }
     if ("children" in node) node.children.forEach(collectDefinitions)
   }
   tree.children.forEach(collectDefinitions)
 
+  const openLinks = new Map<Inline, OpenLink>()
+  const codeLink = (
+    kind: "code" | "block",
+    target: string,
+    children: ReadonlyArray<Inline>,
+    line: number,
+  ): ReadonlyArray<Inline> => {
+    const words = inlineText(children)
+    if (words.trim() === "" || words === `${kind}:${target}`) {
+      refuse(`a link to code needs words for the reader: write [words](${kind}:${target})`, line)
+      return []
+    }
+    if (kind === "block" && target === "") {
+      refuse("block: needs the name of a code block: write block:overflow for a fence with name=overflow", line)
+      return []
+    }
+    const code = kind === "block" ? null : target === "" ? words : target
+    const inline: CodeLink = { _tag: "CodeLink", block: 0, code, children }
+    openLinks.set(inline, { name: kind === "block" ? target : null, line })
+    return [inline]
+  }
+
   const link = (url: string, children: ReadonlyArray<PhrasingContent>, line: number): ReadonlyArray<Inline> => {
+    const [, kind, code = ""] = /^(code|block):([\s\S]*)$/.exec(url) ?? []
+    if (kind === "code" || kind === "block") return codeLink(kind, code, inlines(children), line)
     const target = linkTarget(url, context.link)
     if (Result.isFailure(target)) {
       refuse(target.failure, line)
@@ -77,8 +111,14 @@ export const compileMarkdown = (text: string, context: MarkdownContext): Compile
     nodes.flatMap((node): ReadonlyArray<Inline> => {
       const line = lineOf(node)
       switch (node.type) {
-        case "text":
+        case "text": {
+          const unread = unreadLink.exec(node.value)
+          if (unread !== null) {
+            const before = node.value.slice(0, unread.index).split("\n").length - 1
+            refuse(`this link to code was not read: write it as ${angle}`, line + before)
+          }
           return [{ _tag: "Text", text: node.value }]
+        }
         case "inlineCode":
           return [{ _tag: "InlineCode", text: node.value }]
         case "emphasis":
@@ -86,7 +126,11 @@ export const compileMarkdown = (text: string, context: MarkdownContext): Compile
         case "strong":
           return [{ _tag: "Strong", children: inlines(node.children) }]
         case "link":
-          if (node.title) refuse("link titles are not supported: remove the quoted text", line)
+          if (node.title) {
+            const isCode = /^(?:code|block):/.test(node.url)
+            const how = isCode ? `this link to code was read only in part: write it as ${angle}` : noTitles
+            refuse(how, line)
+          }
           return link(node.url, node.children, line)
         case "linkReference": {
           const definition = definitions.get(node.identifier)
@@ -120,20 +164,30 @@ export const compileMarkdown = (text: string, context: MarkdownContext): Compile
     refuse(`this code fence is never closed: add a line with ${fence}`, lineOf(node))
   }
 
+  let fenceRefused = false
   const codeBlock = (node: Code): ReadonlyArray<Sibling> => {
     const line = lineOf(node)
     checkFenceClosed(node)
+    const taken = takeName(node.meta ? `${node.lang} ${node.meta}` : `${node.lang}`)
+    if (Result.isFailure(taken)) {
+      refuse(taken.failure, line)
+      fenceRefused = true
+      return []
+    }
+    const { info, name } = taken.success
     const language = node.lang?.split(",")[0]
     if (language === undefined || !technology.fence.languages.includes(language)) {
+      if (name !== null) refuse(`only ${technology.fence.languages[0]} code blocks have a name: remove name=`, line)
       return [{ other: { _tag: "Preformatted", language: node.lang || null, text: node.value } }]
     }
-    const info = node.meta ? `${node.lang} ${node.meta}` : `${node.lang}`
     const parsed = technology.fence.parse(info, node.value)
     if (Result.isFailure(parsed)) {
       refuse(parsed.failure, line)
+      fenceRefused = true
       return []
     }
-    return [{ fence: { ...parsed.success, line } }]
+    const { block, group } = parsed.success
+    return [{ fence: { group, block: name === null ? block : { ...block, name }, line } }]
   }
 
   const table = (node: Table): ReadonlyArray<Sibling> => {
@@ -264,9 +318,42 @@ export const compileMarkdown = (text: string, context: MarkdownContext): Compile
       return entry.block
     })
 
-  const doc = blocks(tree.children, Number.POSITIVE_INFINITY)
+  /** Where the top-level `## <heading>` is, or -1. Anything that only looks like it is refused. */
+  const cutHeading = (wanted: string): number => {
+    const exact = `## ${wanted}`
+    const wordsOf = (node: RootContent) =>
+      sourceOf(node)
+        .replace(/[^\p{L}\p{N}\s]/gu, "")
+        .trim()
+        .toLowerCase()
+    const check = (node: RootContent, top: boolean) => {
+      if ("children" in node) for (const inner of node.children) check(inner, false)
+      if (node.type !== "heading" || wordsOf(node) !== wanted.toLowerCase()) return
+      if (top && sourceOf(node).trimEnd() === exact) return
+      refuse(`write this heading as "${exact}", outside lists and directives, or use other words`, lineOf(node))
+    }
+    for (const node of tree.children) check(node, true)
+
+    const isCut = (node: RootContent) => node.type === "heading" && sourceOf(node).trimEnd() === exact
+    const [at = -1, ...more] = tree.children.flatMap((node, index) => (isCut(node) ? [index] : []))
+    for (const index of more) {
+      const node = tree.children[index]
+      if (node !== undefined) refuse(`"${exact}" is already above: keep one`, lineOf(node))
+    }
+    const node = tree.children[at]
+    if (node !== undefined && at === tree.children.length - 1) {
+      refuse(`there is nothing under "${exact}": write it, or remove the heading`, lineOf(node))
+    }
+    return at
+  }
+
+  const at = heading === undefined ? -1 : cutHeading(heading)
+  const before = blocks(tree.children.slice(0, Math.max(at, 0)), Number.POSITIVE_INFINITY)
+  const doc = [...before, ...blocks(tree.children.slice(at + 1), Number.POSITIVE_INFINITY)]
+  // A refused fence is missing from the Doc, and links to it are no second mistake.
+  if (!fenceRefused) resolveCodeLinks(doc, openLinks, refuse)
   for (const [name, { used, line }] of definitions) {
     if (!used) refuse(`the link definition [${name}] is never used: remove it`, line)
   }
-  return { doc, code, problems }
+  return { doc, cut: before.length, code, problems }
 }

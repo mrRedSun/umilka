@@ -30,10 +30,12 @@ const rows: Readonly<Record<string, Readonly<Record<string, string | number | nu
   one_time_links: { token_hash: hash, purpose: "reset", user_id: "u", created_by: "u", created_at: 1, expires_at: 2 },
   step_progress: { ...key, kind: "explainer", state_json: "{}", first_completed_at: 1, updated_at: 1 },
   drafts: { ...key, files_json: "{}", updated_at: 1 },
+  enrolments: { user_id: "u", course_id: "c", joined_at: 1, left_at: 2 },
   learner_settings: { user_id: "u", vim_mode: 1, updated_at: 1 },
   check_tickets: { id: "t", ...key, fingerprint: "f", issued_at: 1 },
   check_attempts: { id: 1, ...key, ticket_id: "t", passed: 1, total: 2, created_at: 1 },
   compile_jobs: { id: 1, at: 1, user_id: "u", cache_key: "k", purpose: "run", outcome: "compiled", cached: 0, ms: 1 },
+  feedback: { id: 1, ...key, lesson_id: "l", sent_at: 1, text: "Wrong", context_json: "{}", done_at: 2, note: "n" },
   audit_events: { id: 1, at: 1, action: "a", network: "192.0.2.0/24", detail_json: "{}" },
 }
 

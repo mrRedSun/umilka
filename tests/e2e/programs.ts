@@ -35,6 +35,6 @@ export const right = {
 
 /** The right options of each quiz, question by question. */
 export const answers = {
-  "values-quiz": [["i64"], ["No"], ["i32", "char", "usize"]],
-  "fibonacci-overflow": [["48"], ["No"], ["255"]],
+  "values-quiz": [["let temperature: f64 = 20.0;"], ["No"], ["u64"]],
+  "fibonacci-overflow": [["Return a u32, and take n as a u32 too"], ["No"], ["6000000000"]],
 } as const

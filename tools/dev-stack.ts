@@ -56,17 +56,19 @@ export interface App {
 
 const composeArgs = (project: string) => ["compose", "-f", composeFile, "-p", project]
 
-/** Courses, web app and compiler image. Nothing is kept from an earlier build of the first two. */
-export const build = async (catalogDir: string): Promise<void> => {
+/** Courses and web app. Nothing is kept from an earlier build. */
+export const buildApp = async (catalogDir: string): Promise<void> => {
   rmSync(catalogDir, { recursive: true, force: true })
   await Promise.all([
     run("node", ["apps/web/scripts/content.ts", "build", "--out", catalogDir], { cwd: root }),
     // Vite builds React's development half when the caller, a test runner say, set another mode.
     run("pnpm", ["build"], { cwd: root, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, NODE_ENV: "production" } }),
-    run("docker", [...composeArgs("umilka-dev"), "build", "--quiet"], {
-      env: { ...process.env, COMPILER_TOKEN: "unused while building" },
-    }),
   ])
+}
+
+export const buildCompiler = async (): Promise<void> => {
+  const env = { ...process.env, COMPILER_TOKEN: "unused while building" }
+  await run("docker", [...composeArgs("umilka-dev"), "build", "--quiet"], { env })
 }
 
 const exited = (child: ChildProcess): Promise<number | null> =>
@@ -84,12 +86,18 @@ const secretKeyIn = (dataDir: string): string => {
 /**
  * `project` is the compose project, so a test's sandbox and a developer's never meet. Starting and
  * stopping one adds and removes a Docker network, and Chromium drops the requests it has under way
- * whenever that happens on its machine. So start it before a browser and stop it after.
+ * whenever that happens on its machine. So start it before a browser and stop it after. Only a sandbox
+ * that several apps use needs a `queue`: each of them counts its own jobs alone.
  */
-export const startSandbox = async (project: string, slots = 2): Promise<Sandbox> => {
+export const startSandbox = async (
+  project: string,
+  { slots = 2, queue = 0, image }: { readonly slots?: number; readonly queue?: number; readonly image?: string } = {},
+): Promise<Sandbox> => {
   const token = randomBytes(32).toString("hex")
   // Port 0: Docker picks a free one, on 127.0.0.1 only.
-  const env = { ...process.env, COMPILER_TOKEN: token, COMPILER_PORT: "0", COMPILER_SLOTS: String(slots) }
+  const limits = { COMPILER_SLOTS: String(slots), COMPILER_QUEUE: String(queue) }
+  const named = image === undefined ? {} : { COMPILER_IMAGE: image }
+  const env = { ...process.env, COMPILER_TOKEN: token, COMPILER_PORT: "0", ...limits, ...named }
   const compose = async (...args: ReadonlyArray<string>) =>
     (await run("docker", [...composeArgs(project), ...args], { env })).stdout.trim()
   const stop = async () => {
@@ -196,6 +204,8 @@ export const originFor = (host: string, port: number, given: string | undefined)
 
 /** Where `pnpm dev:stack` keeps its database. */
 export const devDataDir = join(root, "data", "dev")
+/** Its courses, as it built them last. */
+export const devCatalogDir = join(root, "data", "catalog")
 
 const passedOn = [
   ...["OIDC_ISSUER", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET", "OIDC_LABEL", "NODE_EXTRA_CA_CERTS"],
@@ -226,8 +236,7 @@ if (import.meta.main) {
       )
     }
     say("Building the courses, the app and the compile sandbox. The first time takes a few minutes.")
-    const catalogDir = join(root, "data", "catalog")
-    await build(catalogDir)
+    await Promise.all([buildApp(devCatalogDir), buildCompiler()])
     const sandbox = await startSandbox("umilka-dev")
     let setup: string | null = null
     const app = await startApp({
@@ -235,7 +244,7 @@ if (import.meta.main) {
         host,
         port,
         publicOrigin,
-        catalogDir,
+        catalogDir: devCatalogDir,
         compiler: sandbox,
         dataDir: devDataDir,
         authMode: AUTH_MODE,

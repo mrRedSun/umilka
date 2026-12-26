@@ -1,5 +1,6 @@
 /** `pnpm check:sandbox`: needs Docker. Every file starts a sandbox of its own, and they run side by side. */
 import { configDefaults, defineConfig } from "vitest/config"
+import { inParts } from "../support/parts.ts"
 
 /** They race one limit against another, so they run before the others and not beside them. */
 const bombs = "escape-bombs.test.ts"
@@ -13,6 +14,8 @@ export default defineConfig({
     testTimeout: 40_000,
     hookTimeout: 60_000,
     maxWorkers: 4,
+    // The longest first, or nsjail.test.ts begins when others have ended.
+    sequence: { sequencer: inParts("sandbox") },
     // broken-jail.test.ts starts this many jails at once.
     maxConcurrency: 3,
     projects: [

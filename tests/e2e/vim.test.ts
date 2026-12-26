@@ -1,22 +1,24 @@
 /** Vim mode in the whole app: the setting, the download, the help, and an exercise by keyboard alone. */
 import type { Page } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { press } from "../support/vim-keys.ts"
-import { exercise, setVim, step, useApp } from "./app.ts"
+import { exercise, failures, fromAccountMenu, setVim, step, takeComplaints, useApp } from "./app.ts"
 
 const app = useApp()
 
 const vimSwitch = (page: Page) => page.getByRole("switch", { name: "Vim mode" })
 const mode = (page: Page) => page.locator(".cm-vimMode-name").first()
-const chunk = /\/assets\/vim-[^/]*\.js$/
+/** Not the setting, which every lesson and the settings page read. */
+const chunk = /\/assets\/vim-(?!setting-)[^/]*\.js$/
 const turnOn = async (page: Page) => {
   await setVim(page, true)
   await mode(page).waitFor()
 }
 /** The next stops of the Tab key, until one that fits. */
-const tabTo = async (page: Page, fits: string) => {
+const tabTo = async (page: Page, fits: string, key: "Tab" | "Shift+Tab" = "Tab") => {
   for (let stops = 0; stops < 60; stops++) {
-    await page.keyboard.press("Tab")
+    await page.keyboard.press(key)
     if (await page.evaluate((selector) => document.activeElement?.matches(selector) ?? false, fits)) return
   }
   throw new Error(`Tab never reached ${fits}`)
@@ -29,14 +31,20 @@ describe("an exercise with the keyboard alone", () => {
     const { page } = await app.visit(step("values", "two-lines"))
     const { editor, status, next } = exercise(page)
     await editor.waitFor()
-    await tabTo(page, "a[href='/settings']")
+    // The page begins in the code, and Escape lets the Tab key out of it.
+    await expect.poll(() => focusedIn(page, ".cm-content")).toBe(true)
+    await page.keyboard.press("Escape")
+    // With no toolbar to go round through, Firefox tabs on from where the caret was, not from the top
+    // of the page: there the way to the header is back.
+    await tabTo(page, "header > [aria-haspopup=menu]", engine === "firefox" ? "Shift+Tab" : "Tab")
+    await page.keyboard.press("Enter")
+    await page.getByRole("menuitem", { name: "Settings" }).waitFor()
     await page.keyboard.press("Enter")
     await vimSwitch(page).waitFor()
     await tabTo(page, "[role=switch]")
     await page.keyboard.press("Space")
     await page.goBack()
     await mode(page).waitFor()
-    await tabTo(page, ".cm-content")
 
     await press(page, `gg/world<CR>ciwRust<Esc>yyp:s/Hello.*!/I am learning./<CR>`)
     await press(page, "<C-CR>")
@@ -55,7 +63,6 @@ describe("an exercise with the keyboard alone", () => {
     await expect.poll(() => editor.innerText()).toContain("// done")
 
     // Out of the editor again, to the button that goes on.
-    await editor.focus()
     await press(page, "i<Esc><Esc><Tab>")
     expect(await focusedIn(page, ".cm-content")).toBe(false)
   })
@@ -112,7 +119,7 @@ describe("the setting", () => {
     const words = page.getByText("This was not saved.")
     await words.waitFor()
     await mode(lesson).waitFor()
-    expect(visit.complaints.splice(0).length).toBeGreaterThan(0)
+    await takeComplaints(visit.complaints, failures.lost())
     await page.unroute("**/_serverFn/**")
     await page.getByRole("button", { name: "Save it again" }).click()
     await words.waitFor({ state: "detached" })
@@ -227,7 +234,7 @@ describe("the keys", () => {
     await editor.click()
     const described = await editor.getAttribute("aria-describedby")
     expect(await page.locator(`[id="${described}"]`).innerText()).toBe(
-      "Vim keys. To leave the editor from insert mode, press Escape twice, then Tab.",
+      "Print two lines. Vim keys. To leave the editor from insert mode, press Escape twice, then Tab.",
     )
     const dialog = page.getByRole("dialog", { name: "Keys in Vim mode" })
     for (const command of [":h", ":help"]) {
@@ -279,7 +286,8 @@ describe("the keys", () => {
     const seen = await watched.evaluate((ran) => ({
       ...{ in: [...ran.in], out: [...ran.out], places: ran.places.size, shifts: [...ran.shifts] },
     }))
-    expect(seen.out.sort()).toEqual(moved)
+    // Firefox and WebKit take a closing dialog off at once: only its coming is animated there.
+    expect(seen.out.sort()).toEqual(engine === "chromium" ? moved : [])
     expect(seen.in).toContain("opacity")
     expect(seen.in.includes("translate")).toBe(reducedMotion === "no-preference")
     expect(seen.places).toBe(1)
@@ -290,7 +298,7 @@ describe("the keys", () => {
     const { page } = await app.visit(step("values", "two-lines"))
     await exercise(page).editor.waitFor()
     expect(await page.getByRole("switch").count()).toBe(0)
-    await page.getByRole("link", { name: "Settings" }).click()
+    await fromAccountMenu(page, "Settings")
     await page.getByRole("heading", { name: "Keys in the editor" }).waitFor()
     await page.getByText("Leave the editor", { exact: true }).waitFor()
     await vimSwitch(page).click()

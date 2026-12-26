@@ -1,11 +1,19 @@
-/** Prose with code to run. Complete when the learner continues past it. */
-import { useState } from "react"
+/**
+ * A text and the programs it is about, side by side like an exercise. A text without a program is an article.
+ * Complete when the learner continues past it.
+ */
+import type { Doc } from "@workspace/domain"
+import { type ReactNode, useState } from "react"
 import { DocView } from "../components/doc.tsx"
-import { Button } from "../components/ui/button.tsx"
-import { StepBar } from "../lesson/step-bar.tsx"
-import type { StepRenderer } from "./types.ts"
+import { Desk } from "../lesson/desk.tsx"
+import { examplesIn, useExamplesOf } from "../lesson/examples.tsx"
+import { LessonSide } from "../lesson/lesson-side.tsx"
+import { OnwardButton, StepBar } from "../lesson/step-bar.tsx"
+import { Yarn } from "../lesson/thread.tsx"
+import { usePageActions } from "../palette/page-actions.ts"
+import { isDone, type StepRenderer } from "./types.ts"
 
-export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status, send, next }) => {
+export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, credits, place, status, send, next }) => {
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -16,17 +24,59 @@ export const ExplainerStep: StepRenderer<"explainer"> = ({ view, heading, status
     setBusy(false)
     if (!sent.ok) setProblem(sent.message)
   }
+  const label = next.label === "Next step" ? "Continue" : next.label
+  usePageActions(busy ? [] : [{ title: label, shortcut: "next", run: () => void proceed() }])
+  const Text = examplesIn(view.body).length > 0 ? WithExamples : WithoutExamples
   return (
     <>
-      <div className="lesson-content mx-auto max-w-2xl px-4 pb-16">
-        {heading}
-        <DocView doc={view.body} />
-      </div>
-      <StepBar message={<p role="alert">{problem}</p>}>
-        <Button variant="primary" inactive={busy} onClick={proceed}>
-          {next.label === "Next step" ? "Continue" : next.label}
-        </Button>
+      <Text body={view.body} heading={heading} credits={credits} />
+      <StepBar place={place} problem={problem} done={isDone(status)}>
+        <OnwardButton variant="primary" inactive={busy} aria-busy={busy || undefined} onClick={proceed}>
+          {label}
+        </OnwardButton>
       </StepBar>
     </>
   )
 }
+
+interface TextProps {
+  readonly body: Doc
+  readonly heading: ReactNode
+  readonly credits: ReactNode
+}
+
+const WithExamples = ({ body, heading, credits }: TextProps) => {
+  const { reading, several, found, moved, said, provide, tabs } = useExamplesOf(body)
+  return provide(
+    <Desk
+      label="Text"
+      className={several ? "for-explainer has-tabs" : "for-explainer"}
+      readingSide={reading}
+      reading={
+        <>
+          <div className="about">
+            {heading}
+            <DocView doc={body} />
+          </div>
+          <div className="credits">{credits}</div>
+        </>
+      }
+    >
+      {tabs}
+      {found !== null && found.line !== null && <Yarn from={found.thread.from} box={found.box} moved={moved} />}
+      <p role="status" className="sr-only">
+        {said}
+      </p>
+    </Desk>,
+  )
+}
+
+const WithoutExamples = ({ body, heading, credits }: TextProps) => (
+  <div className="article lesson-content">
+    <article>
+      {heading}
+      <DocView doc={body} />
+    </article>
+    <LessonSide credits={credits} />
+  </div>
+)

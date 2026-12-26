@@ -41,6 +41,8 @@ export interface StepHostProps {
   readonly recall: ReadonlyArray<unknown>
   readonly status: StepSlot["status"]
   readonly heading: ReactNode
+  readonly credits: ReactNode
+  readonly place: ReactNode
   readonly next: Pick<StepRendererProps<StepKindTag>["next"], "label" | "go">
   /** Sends encoded evidence; answers with encoded feedback, or a message for the learner. */
   readonly record: (
@@ -53,7 +55,7 @@ export interface StepHostProps {
 
 type Bound<K extends StepKindTag> = StepHostProps & { readonly view: ViewOf<K> & { readonly _tag: K } }
 
-const Bound = <K extends StepKindTag>({ courseId, slot, view, recall, status, heading, next, record }: Bound<K>) => {
+const Bound = <K extends StepKindTag>({ slot, view, recall, next, record, ...shared }: Bound<K>) => {
   const Renderer: StepRenderer<K> = renderers[view._tag]
   const { evidence, feedback } = wires[view._tag]
   const { history } = useRouter()
@@ -61,10 +63,8 @@ const Bound = <K extends StepKindTag>({ courseId, slot, view, recall, status, he
   const [given] = useState(() => recall.map((each) => Schema.decodeUnknownSync(feedback)(each)))
   return (
     <Renderer
-      courseId={courseId}
+      {...shared}
       view={view}
-      heading={heading}
-      status={status}
       recall={given}
       draft={slot.draft}
       next={{ ...next, goAfter: (sent) => goAfter(history, sent, next.go) }}

@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it } from "vitest"
 import type { EditorApi } from "../../apps/web/test/editor-page.ts"
+import { engine } from "../support/engine.ts"
 import { useEditor } from "../support/vim-editor.ts"
 import { press } from "../support/vim-keys.ts"
 
@@ -37,6 +38,7 @@ const { page, open, keys, looks, shown } = useEditor()
 /** On a busy machine keys wait for their turn, and motion rightly gives way. This way every key says it is new. */
 const keysAreNew = () =>
   page().evaluate(() => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: every browser has it
     window.keyTime ??= Object.getOwnPropertyDescriptor(Event.prototype, "timeStamp") as PropertyDescriptor
     Object.defineProperty(Event.prototype, "timeStamp", { configurable: true, get: () => performance.now() })
   })
@@ -60,54 +62,79 @@ const pollFor = <A>(read: () => Promise<A>) => expect.poll(read, { timeout: 2_00
 
 /** Notes every frame of one editor from now on. */
 const watch = (id = "main.rs") =>
-  page().evaluate((id) => {
-    const view = api.view(id)
-    const root = view.scrollDOM
-    window.seen = []
-    window.watching = true
-    const boxOf = (element: Element): Box => {
-      const { left, top, right, bottom } = element.getBoundingClientRect()
-      return [left, top, right, bottom]
-    }
-    const shapeOf = (element: Element, clipPath = getComputedStyle(element).clipPath): Box => {
-      const { left, top } = element.getBoundingClientRect()
-      const numbers = clipPath.match(/-?[\d.]+(?:e-?\d+)?(?=px)/g)?.map(Number) ?? []
-      const xs = numbers.filter((_, i) => i % 2 === 0).map((x) => x + left)
-      const ys = numbers.filter((_, i) => i % 2 === 1).map((y) => y + top)
-      return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-    }
-    // Measured where the browser asks for sizes: after the work of a frame, before it is painted.
-    const probe = document.body.appendChild(document.createElement("div"))
-    probe.style.position = "fixed"
-    const frame = () => {
-      probe.style.width = probe.style.width === "1px" ? "2px" : "1px"
-      if (window.watching) requestAnimationFrame(frame)
-      else probe.remove()
-    }
-    new ResizeObserver(() => {
-      const drawn = [...root.querySelectorAll(".cm-motionCursor")].filter(
-        (element) => getComputedStyle(element).visibility === "visible",
-      )
-      const real = [...root.querySelectorAll(".cm-cursorLayer > *")].filter(
-        (element) => element.getBoundingClientRect().height > 0,
-      )
-      const [first] = root.querySelectorAll(".cm-motionCursor")
-      const last = (first?.getAnimations()[0]?.effect as KeyframeEffect | undefined)?.getKeyframes().at(-1)
-      const slide = Number(getComputedStyle(view.contentDOM).translate.split(" ")[1]?.replace("px", "") ?? 0)
-      const line = root.querySelector(".cm-lineNumbers .cm-activeLineGutter")
-      window.seen.push({
-        ms: Number(document.timeline.currentTime),
-        drawn: drawn.map((element) => shapeOf(element)),
-        goal: first && last ? shapeOf(first, String(last.clipPath)) : null,
-        real: real.filter((element) => getComputedStyle(element).opacity !== "0").map(boxOf),
-        home: real.map(boxOf).map(([left, top, right, bottom]) => [left, top - slide, right, bottom - slide]),
-        slide,
-        scrollTop: root.scrollTop,
-        line: line?.getBoundingClientRect().top ?? Number.NaN,
-      })
-    }).observe(probe)
-    requestAnimationFrame(frame)
-  }, id)
+  page().evaluate(
+    ([id, webkit]) => {
+      const view = api.view(id)
+      const root = view.scrollDOM
+      window.seen = []
+      window.watching = true
+      const boxOf = (element: Element): Box => {
+        const { left, top, right, bottom } = element.getBoundingClientRect()
+        return [left, top, right, bottom]
+      }
+      const shapeOf = (element: Element, clipPath = getComputedStyle(element).clipPath): Box => {
+        const { left, top } = element.getBoundingClientRect()
+        const numbers = clipPath.match(/-?[\d.]+(?:e-?\d+)?(?=px)/g)?.map(Number) ?? []
+        const xs = numbers.filter((_, i) => i % 2 === 0).map((x) => x + left)
+        const ys = numbers.filter((_, i) => i % 2 === 1).map((y) => y + top)
+        return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
+      }
+      // Measured where the browser asks for sizes: after the work of a frame, before it is painted.
+      const probe = document.body.appendChild(document.createElement("div"))
+      probe.style.position = "fixed"
+      const frame = () => {
+        probe.style.width = probe.style.width === "1px" ? "2px" : "1px"
+        if (window.watching) requestAnimationFrame(frame)
+        else probe.remove()
+      }
+      // WebKit answers each question about a running animation for the moment it is asked, so a frame noted
+      // there holds the clock while it is read. The others have one time for the whole frame.
+      const hold = () => {
+        const at = Number(document.timeline.currentTime)
+        const held = document
+          .getAnimations()
+          .filter((animation) => !(animation instanceof CSSAnimation))
+          .map((animation) => ({ animation, start: Number(animation.startTime) }))
+        for (const { animation, start } of held) {
+          animation.pause()
+          animation.currentTime = at - start
+        }
+        return () => {
+          for (const { animation, start } of held) {
+            animation.play()
+            animation.startTime = start
+          }
+        }
+      }
+      new ResizeObserver(() => {
+        const release = webkit ? hold() : null
+        const drawn = [...root.querySelectorAll(".cm-motionCursor")].filter(
+          (element) => getComputedStyle(element).visibility === "visible",
+        )
+        const real = [...root.querySelectorAll(".cm-cursorLayer > *")].filter(
+          (element) => element.getBoundingClientRect().height > 0,
+        )
+        const [first] = root.querySelectorAll(".cm-motionCursor")
+        const effect = first?.getAnimations()[0]?.effect
+        const last = effect instanceof KeyframeEffect ? effect.getKeyframes().at(-1) : undefined
+        const slide = Number(getComputedStyle(view.contentDOM).translate.split(" ")[1]?.replace("px", "") ?? 0)
+        const line = root.querySelector(".cm-lineNumbers .cm-activeLineGutter")
+        window.seen.push({
+          ms: Number(document.timeline.currentTime),
+          drawn: drawn.map((element) => shapeOf(element)),
+          goal: first && last ? shapeOf(first, String(last.clipPath)) : null,
+          real: real.filter((element) => getComputedStyle(element).opacity !== "0").map(boxOf),
+          home: real.map(boxOf).map(([left, top, right, bottom]) => [left, top - slide, right, bottom - slide]),
+          slide,
+          scrollTop: root.scrollTop,
+          line: line?.getBoundingClientRect().top ?? Number.NaN,
+        })
+        release?.()
+      }).observe(probe)
+      requestAnimationFrame(frame)
+    },
+    [id, engine === "webkit"] as const,
+  )
 const watched = () =>
   page().evaluate(() => {
     window.watching = false
@@ -235,6 +262,8 @@ describe("the cursor", () => {
     await open("¦one two three four", { height: 200 })
     await pause(300)
     await keys("$")
+    // It is drawn with the next frame, which WebKit does not always get to before it answers.
+    await frames(2)
     expect(await page().evaluate(() => document.querySelector(".cm-motionCursor")?.textContent)).toBe(
       "one two three four",
     )
@@ -314,6 +343,28 @@ describe("the cursor", () => {
   })
 })
 
+describe("a panel that is moved", () => {
+  it("takes the editor along in every frame, without a cursor that lags behind", async () => {
+    await open(`${lines(20)}¦\n${lines(200)}`, { height: 300 })
+    await pause(300)
+    const seen = await during(() =>
+      page().evaluate(async () => {
+        const { dom, scrollDOM } = api.view("main.rs")
+        const parent = dom.parentElement
+        if (parent === null) return
+        for (let size = 0; size < 20; size++) {
+          parent.style.width = `${900 - size * 15}px`
+          parent.style.height = `${300 + size * 8}px`
+          await new Promise((resolve) => requestAnimationFrame(resolve))
+          if (Math.abs(scrollDOM.clientWidth - parent.clientWidth) > 1) throw new Error("the editor kept its size")
+        }
+      }),
+    )
+    expect(seen.filter(isMoving)).toEqual([])
+    expect(await atRest()).toEqual(onTheRealOne)
+  })
+})
+
 describe("scrolling", () => {
   const steps = [
     "<C-d>",
@@ -366,12 +417,35 @@ describe("scrolling", () => {
     expect(slides).toEqual([...slides].sort((a, b) => b - a))
   })
 
+  it.each(["zz", "zt", "zb"])("puts the cursor's line in place on 40G%s pressed at once", async (key) => {
+    await open(`¦${lines(200)}`, { height: 400 })
+    await pause(200)
+    // Every key in one go, so no frame comes between them.
+    await page().evaluate((typed) => {
+      const view = api.view("main.rs")
+      for (const key of typed) {
+        const shiftKey = key !== key.toLowerCase()
+        view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }))
+      }
+    }, `40G${key}`)
+    await pause(400)
+    const { line, screen } = await page().evaluate(() => {
+      const view = api.view("main.rs")
+      const { top, bottom } = view.lineBlockAt(view.state.doc.line(40).from)
+      const box = view.scrollDOM.getBoundingClientRect()
+      const offset = view.documentTop - box.top
+      return { line: { top: top + offset, bottom: bottom + offset }, screen: view.scrollDOM.clientHeight }
+    })
+    const height = line.bottom - line.top
+    const goal = key === "zt" ? 0 : key === "zb" ? screen - height : (screen - height) / 2
+    expect(Math.abs(line.top - goal)).toBeLessThan(height / 2)
+    // `40G` goes to the line's first word, after its four spaces.
+    expect((await looks()).cursor).toBe(lines(39).length + 1 + 4)
+  })
+
   it("moves the cursor with the text: still on Ctrl-D, on its line on zt", async () => {
     await open(`¦${lines(200)}`, { height: 400 })
-    await keys("40G")
-    // Within one frame the engine may lose one of the two scrolls, with and without motion.
-    await frames(2)
-    await keys("zz")
+    await keys("40Gzz")
     await pause(400)
     const half = (await during(() => keys("<C-d>"))).filter(({ slide }) => slide !== 0)
     const tops = half.flatMap(({ drawn, real }) => [...drawn, ...real].map(([, top]) => top))
@@ -452,23 +526,32 @@ describe("highlights", () => {
   const lit = () =>
     page().evaluate(() => {
       const view = api.view("main.rs")
-      return [...document.querySelectorAll(".cm-motionFlash")].flatMap((element) => {
+      const { doc } = view.state
+      // A place can cover several lines, and the places of one range can overlap by a pixel or two.
+      const found = new Map<number, string>()
+      for (const element of document.querySelectorAll(".cm-motionFlash")) {
         const { left, right, top, bottom, width } = element.getBoundingClientRect()
-        if (width === 0) return []
-        const found: Array<string> = []
-        for (let y = top + 6; y < bottom; y += 24) {
-          const from = view.posAtCoords({ x: left + 1, y }) ?? 0
-          const to = view.posAtCoords({ x: right - 1, y }) ?? 0
-          found.push(view.state.sliceDoc(from, to))
+        if (width === 0) continue
+        const from = view.posAtCoords({ x: left + 1, y: top + 4 }) ?? 0
+        const to = view.posAtCoords({ x: right - 1, y: bottom - 4 }) ?? 0
+        for (let number = doc.lineAt(from).number; number <= doc.lineAt(to).number; number++) {
+          const line = doc.line(number)
+          const text = doc.sliceString(Math.max(from, line.from), Math.min(to, line.to))
+          if (text.length > (found.get(number) ?? "").length) found.set(number, text)
         }
-        return found
-      })
+      }
+      return [...found.entries()].sort(([a], [b]) => a - b).map(([, text]) => text)
     })
 
   it.each([
     ["yanked", "one ¦two three\nfour", "yiw", ["two"]],
     ["lines yanked", "¦one\ntwo\nthree", "yj", ["one", "two"]],
     ["yanked in visual mode", "¦one two", "vey", ["one"]],
+    ["yanked by :y", "one\n¦two\nthree", ":y<CR>", ["two"]],
+    ["yanked by :2,5y", "¦one\ntwo\nthree\nfour\nfive\nsix", ":2,5y<CR>", ["two", "three", "four", "five"]],
+    ["yanked by :'<,'>y", "one\n¦two\nthree\nfour", "Vj:y<CR>", ["two", "three"]],
+    ["yanked by :y on the last line", "one\n¦two", ":y<CR>", ["two"]],
+    ["yanked by :2y 2", "¦one\ntwo\nthree\nfour", ":2y 2<CR>", ["two", "three"]],
     ["pasted", "¦one\ntwo", "yy", null],
   ] as const)("light up what was %s, then nothing", async (_name, text, command, expected) => {
     await open(text, { height: 200 })
@@ -482,6 +565,20 @@ describe("highlights", () => {
     } else await pollFor(lit).toEqual(expected)
     await pollFor(async () => (await lit()).length).toBe(0)
     await pollFor(running).toBe(0)
+  })
+
+  it("yank with :y what yy yanks", async () => {
+    await open("one\n¦two\nthree", { height: 200 })
+    await keys(":1,2y<CR>")
+    await keys("Gp")
+    expect(await shown()).toBe("one\ntwo\nthree\n¦one\ntwo")
+  })
+
+  it("yank with :y a count of lines into a register, as Vim does", async () => {
+    await open("¦one\ntwo\nthree\nfour", { height: 200 })
+    await keys(":2y a 2<CR>")
+    await keys('G"ap')
+    expect(await shown()).toBe("one\ntwo\nthree\nfour\n¦two\nthree")
   })
 
   it("light up what undo and redo brought", async () => {
@@ -501,7 +598,9 @@ describe("highlights", () => {
     await page().evaluate(() => {
       const { scrollDOM } = api.view("main.rs")
       window.seen = []
+      // biome-ignore lint/nursery/noUnsafeTypeAssertion: only the number of them counts
       new MutationObserver(() => window.seen.push({} as Frame)).observe(
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: `observe` throws when it is not there
         scrollDOM.querySelector(".cm-motionFlashes") as Node,
         { childList: true },
       )
@@ -638,6 +737,7 @@ describe("folds, selection and panels", () => {
         for (const node of records.flatMap(({ addedNodes }) => [...addedNodes])) {
           if (node instanceof HTMLElement && node.classList.contains("cm-motionPopup")) {
             const named = node.querySelectorAll("[id], [role], [aria-label]").length
+            // biome-ignore lint/nursery/noUnsafeTypeAssertion: a list of its own, read below by these names
             window.seen.push({ ms: named, hidden: node.ariaHidden, inert: node.inert } as unknown as Frame)
           }
         }
@@ -701,7 +801,9 @@ describe("restraint", () => {
         }
       Object.assign(window, {
         requestAnimationFrame: count("frame", real.requestAnimationFrame.bind(window)),
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: one of its signatures is enough to pass every argument on
         setTimeout: count("timeout", real.setTimeout.bind(window) as (...args: Array<unknown>) => unknown),
+        // biome-ignore lint/nursery/noUnsafeTypeAssertion: as above
         setInterval: count("interval", real.setInterval.bind(window) as (...args: Array<unknown>) => unknown),
       })
       await new Promise((resolve) => real.setTimeout.call(window, resolve, 1_000))
@@ -735,6 +837,7 @@ describe("restraint", () => {
       const colours = () =>
         page().evaluate(() => {
           const { backgroundColor, color, boxShadow } = getComputedStyle(
+            // biome-ignore lint/nursery/noUnsafeTypeAssertion: `getComputedStyle` throws when it is not there
             document.querySelector(".cm-fat-cursor") as Element,
           )
           const page = getComputedStyle(document.body).backgroundColor
@@ -756,7 +859,7 @@ describe("restraint", () => {
       api.setVim("main.rs", true)
       api.remount("main.rs")
       // Other code in the same editor: everything in it is made anew.
-      api.replace("main.rs", api.view("main.rs").state.sliceDoc())
+      api.replace("main.rs", `${api.view("main.rs").state.sliceDoc()}\n`)
     })
     expect(await page().evaluate(() => document.querySelectorAll(".cm-motionCursors, .cm-motionFlashes").length)).toBe(
       2,

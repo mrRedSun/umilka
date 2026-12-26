@@ -2,15 +2,18 @@
 import { readFileSync } from "node:fs"
 import type { Page, Route } from "playwright"
 import { describe, expect, it } from "vitest"
+import { engine } from "../support/engine.ts"
 import { seed, sessionCookie, withDatabase } from "./accounts.ts"
-import { exercise, lessons, step, useApp } from "./app.ts"
+import { exercise, failures, lessons, openStep, step, useApp } from "./app.ts"
 import { raw } from "./raw.ts"
 
 const spin = readFileSync(new URL("../sandbox/probes/const_eval_spin.rs", import.meta.url), "utf8")
 const serverCalls = "**/_serverFn/**"
+/** What each engine calls a request the page gave up. */
+const givenUp = engine === "firefox" ? "NS_BINDING_ABORTED" : "net::ERR_ABORTED"
 
 describe("as the development learner", () => {
-  const app = useApp({ settings: { COMPILE_CONCURRENCY: "1" } })
+  const app = useApp({ compiler: "smallCompiler" })
 
   /** Holds every call whose body has `word` until it is let go or lost. */
   const hold = async (page: Page, word: string) => {
@@ -61,7 +64,7 @@ describe("as the development learner", () => {
     await page.getByText("5 left").waitFor()
     // The server's answer is enough: nothing asks for the lesson again.
     expect(served("GetLesson").length).toBe(0)
-    expect(visit.complaints.splice(0)).toEqual([expect.stringContaining("ERR_FAILED")])
+    expect(visit.complaints.splice(0)).toEqual(failures.lost())
   })
 
   it("takes back only the step whose call has ended when two are on their way", async () => {
@@ -70,10 +73,7 @@ describe("as the development learner", () => {
     const held = await hold(page, "evidence")
     await go.click()
     await page.getByText("5 left").waitFor()
-    await page
-      .getByRole("link", { name: /^Variables/ })
-      .last()
-      .click()
+    await openStep(page, "Variables")
     await page.getByRole("heading", { level: 1, name: "Variables" }).waitFor()
     await go.click()
     await page.getByText("4 left").waitFor()
@@ -92,10 +92,7 @@ describe("as the development learner", () => {
     const held = await hold(page, "evidence")
     await page.getByRole("button", { name: "Continue" }).click()
     await expect.poll(() => held.length).toBe(1)
-    await page
-      .getByRole("link", { name: /^Variables/ })
-      .last()
-      .click()
+    await openStep(page, "Variables")
     const variables = page.getByRole("heading", { level: 1, name: "Variables" })
     await variables.waitFor()
     const chosen = page.url()
@@ -134,7 +131,8 @@ describe("as the development learner", () => {
   })
 
   // That the server stops working on a call that was ended is in bridge.test.ts, and below for a compile.
-  it.each([
+  // WebKit does not always tell a test that a request it held back was given up.
+  it.skipIf(engine === "webkit").each([
     ["a lesson", "/courses/rust-fundamentals", 'a[href^="/learn/rust-fundamentals/"]', 'a[href="/"]'],
     ["a course", "/", 'a[href="/courses/rust-fundamentals"]', 'a[href="/credits"]'],
   ])("ends the call for %s that the learner did not wait for", async (_what, from, to, elsewhere) => {
@@ -155,18 +153,21 @@ describe("as the development learner", () => {
     await page.waitForTimeout(300)
     expect(ended).toEqual([])
     await page.locator(elsewhere).first().click()
-    await expect.poll(() => ended).toContain("net::ERR_ABORTED")
+    await expect.poll(() => ended).toContain(givenUp)
   })
 
   it("does not wait out the pause between two tries when the learner goes on typing", async () => {
     const visit = await app.visit(step("values", "two-lines"))
     const { page } = visit
     const { write } = exercise(page)
+    let lost = 0
+    page.on("requestfailed", () => lost++)
     await page.route(serverCalls, (route) => route.abort())
     await write("// one\n")
     await page.getByText("Not saved yet. Trying again.").waitFor()
     // Two tries lost: the next one is 5 s away.
-    await expect.poll(() => visit.complaints.length, { timeout: 8_000 }).toBe(2)
+    await expect.poll(() => lost, { timeout: 8_000 }).toBe(2)
+    await expect.poll(() => visit.complaints.length).toBe(failures.lost(2).length)
     await page.unroute(serverCalls)
     const started = performance.now()
     await write("// two\n")
@@ -178,10 +179,7 @@ describe("as the development learner", () => {
   it("saves a draft that was typed just before the learner went to another step", async () => {
     const { page } = await app.visit(step("values", "two-lines"))
     await exercise(page).write("// on the way out\n")
-    await page
-      .getByRole("link", { name: /^Values/ })
-      .last()
-      .click()
+    await openStep(page, "Values")
     await page.getByRole("heading", { level: 1, name: "Values" }).waitFor()
     await expect
       .poll(() => withDatabase(app, (db) => JSON.stringify(db.prepare("SELECT * FROM drafts").all())))
@@ -191,7 +189,7 @@ describe("as the development learner", () => {
   it.each(["Stop", "leaving the page"])("ends the compile on the server too: %s", async (how) => {
     const { page } = await app.visit(step("values", "two-lines"))
     const { write, run, stop, status, output } = exercise(page)
-    // Compiles until its limit of 10 s, and this server compiles one thing at a time.
+    // Compiles until its limit of 10 s, and this compile worker takes one job at a time.
     await write(spin)
     await page.getByText("Saved", { exact: true }).waitFor()
     await run.click()
@@ -204,10 +202,7 @@ describe("as the development learner", () => {
         .getByRole("link", { name: "Continue", exact: true })
         .or(page.getByRole("link", { name: "Start", exact: true }))
         .click()
-      await page
-        .getByRole("link", { name: /^Print two lines/ })
-        .last()
-        .click()
+      await openStep(page, "Print two lines")
     }
     await write(`fn main() { println!("after ${how}"); }`)
     const started = performance.now()

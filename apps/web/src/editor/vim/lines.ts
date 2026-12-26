@@ -5,13 +5,14 @@
  */
 import type { Text } from "@codemirror/state"
 import type { CodeMirrorV } from "@replit/codemirror-vim"
+import { viewOf } from "./view.ts"
 
 /** The number of lines, without the empty one after a final newline. */
 export const lineCount = (doc: Text): number =>
   doc.lines > 1 && doc.line(doc.lines).length === 0 ? doc.lines - 1 : doc.lines
 
 export const countLinesAsVim = (cm: CodeMirrorV): void => {
-  const doc = (): Text => cm.cm6.state.doc
+  const doc = () => viewOf(cm).state.doc
   cm.lastLine = () => lineCount(doc()) - 1
 
   // Deleting whole lines at the end takes the newline before them, or an empty line is left. When

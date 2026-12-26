@@ -292,7 +292,7 @@ const cases: ReadonlyArray<readonly [string, Files, ReadonlyArray<string>]> = [
     "a bad fence flag",
     { [step("01-intro.md")]: explainer("Text.\n\n```rust,edittable\nfn main() {}\n```\n") },
     [
-      `${intro}:9: error: unknown flag "edittable": use editable, compile_fail[=E0000], should_panic, warnunused, ignore, noplayground, group= or file=`,
+      `${intro}:9: error: unknown flag "edittable": use editable, compile_fail[=E0000], should_panic, warnunused, ignore, noplayground, group=, file= or name=`,
     ],
   ],
   [
@@ -363,6 +363,35 @@ const cases: ReadonlyArray<readonly [string, Files, ReadonlyArray<string>]> = [
     "a lesson of 35 minutes",
     edit(`${lessonDir}/lesson.yaml`, "minutes: 15", "minutes: 35"),
     [`${lesson}/lesson.yaml:3: warning: a lesson of 35 minutes is outside 10 to 30: split or merge it`],
+  ],
+
+  // Minutes of a step, the task, and links to code
+  [
+    "minutes of a step that are not 1 to 45",
+    edit(`${lessonDir}/02-first/step.yaml`, "kind: exercise", "kind: exercise\nminutes: 60"),
+    [`${lesson}/02-first/step.yaml:3: error: minutes: expected a value between 1 and 45`],
+  ],
+  [
+    "minutes of an explainer that are not a number",
+    { [step("01-intro.md")]: explainer(adaptedBlock).replace("title: Intro", "title: Intro\nminutes: long") },
+    [`${intro}:5: error: minutes: Expected number`],
+  ],
+  [
+    "two tasks",
+    { [step("02-first/instructions.md")]: "## Task\n\nPrint.\n\n## Task\n\nRun.\n" },
+    [`${lesson}/02-first/instructions.md:5: error: "## Task" is already above: keep one`],
+  ],
+  [
+    "a link to code that is not in the code block",
+    { [step("01-intro.md")]: explainer(`${adaptedBlock}\n- [\`print!\`](code:) prints.\n`) },
+    [
+      `${intro}:17: error: "print!" is not in code block 1 of this text: write it as it stands in one visible line of the code, in whole words`,
+    ],
+  ],
+  [
+    "a heading for code that a question does not have",
+    edit(`${lessonDir}/04-check-up.yaml`, "    type: single-choice", "    type: single-choice\n    codeTitle: None"),
+    [`${lesson}/04-check-up.yaml:7: error: unknown key "questions[0].codeTitle": remove it or check its spelling`],
   ],
 
   // Licences

@@ -9,7 +9,7 @@ export const VimTrouble = () => {
   useEffect(() => claimVoice(id), [claimVoice, id])
   if (voice !== id) return null
   return (
-    <div className="flex flex-wrap items-center justify-end gap-x-4 text-sm">
+    <div className="flex flex-wrap items-center justify-end gap-x-4">
       {/* Always there, or a screen reader would not say what appears in it. */}
       <span role="status" className="text-muted-foreground">
         {failed && "Vim did not load, so these are the standard keys."}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "@effect/vitest"
-import { CompilerBusy, type CompilerOutput, CompilerUnavailable, compileBudget, Execution } from "@workspace/app"
+import { type CompilerOutput, CompilerUnavailable, compileBudget, Execution, WorkerLost } from "@workspace/app"
+import { SandboxBusy } from "@workspace/compiler-protocol"
 import {
   ArtifactId,
   type BuildUnit,
@@ -9,7 +10,7 @@ import {
   StepId,
   TechnologyId,
 } from "@workspace/domain"
-import { Deferred, Effect, Fiber, Option } from "effect"
+import { Deferred, Effect, Exit, Fiber, Layer, Option } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
 import {
@@ -17,7 +18,9 @@ import {
   catalogOf,
   compiled,
   courseSource,
+  fakeWorker,
   learner,
+  mainOf,
   makeApp,
   someoneElse,
   sourceFiles,
@@ -162,11 +165,15 @@ describe("admission", () => {
   })
 
   it.effect.each([
-    { failure: new CompilerBusy(), reason: "busy" },
+    { failure: new SandboxBusy(), reason: "busy" },
     { failure: new CompilerUnavailable({ detail: "internal address 10.0.0.1" }), reason: "sandbox-unavailable" },
   ])("says $reason without the details", ({ failure, reason }) =>
     Effect.gen(function* () {
-      const refused = yield* Effect.flip(run("a"))
+      const fiber = yield* Effect.forkChild(Effect.flip(run("a")))
+      yield* repeat(20, () => Effect.yieldNow)
+      // A worker that is busy is asked again for a moment.
+      yield* TestClock.adjust(3_000)
+      const refused = yield* Fiber.join(fiber)
       expect(refused.reason).toBe(reason)
       expect(refused.detail).not.toContain("10.0.0.1")
     }).pipe(Effect.provide(makeApp({ compile: () => Effect.fail(failure) }))),
@@ -199,6 +206,150 @@ describe("admission", () => {
       expect(yield* Effect.flip(unknown)).toMatchObject({ reason: "unsupported" })
       expect(units).toEqual([])
     }).pipe(Effect.provide(makeApp({ compile })))
+  })
+})
+
+describe("compile workers", () => {
+  const settle = repeat(60, () => Effect.yieldNow)
+  const runAs = (a: Effect.Success<ReturnType<typeof learner<"compile">>>, main: string) =>
+    Execution.use((x) =>
+      x.compileRun(a, { technology: technology.id, mode: "program", files: sourceFiles({ "main.rs": main }) }),
+    )
+  /** Compiles until the test lets go. */
+  const held = () => {
+    const gate = Deferred.makeUnsafe<void>()
+    return {
+      letGo: Deferred.succeed(gate, undefined),
+      compile: ((unit) => Effect.andThen(Deferred.await(gate), compiled(unit))) satisfies Compile,
+    }
+  }
+
+  it.effect(
+    "two of one slot each do two jobs at once, a third waits, and the queue refuses the one after its limit",
+    () => {
+      const { letGo, compile } = held()
+      const [one, two] = [fakeWorker({ compile }), fakeWorker({ compile })]
+      return Effect.gen(function* () {
+        yield* settle
+        const jobs = yield* repeat(3, (i) => Effect.tap(Effect.forkChild(run(`${i}`)), () => settle))
+        expect([one.state.jobs, two.state.jobs]).toEqual([["0"], ["1"]])
+        expect(yield* Effect.flip(run("one too many"))).toMatchObject({ reason: "busy", retryAfterMs: 2_000 })
+        yield* letGo
+        expect((yield* Effect.forEach(jobs, Fiber.join)).map(({ _tag }) => _tag)).toEqual([
+          "Compiled",
+          "Compiled",
+          "Compiled",
+        ])
+        expect([one.state.most, two.state.most]).toEqual([1, 1])
+      }).pipe(Effect.provide(makeApp({ workers: [one.worker, two.worker], execution: { queue: 1 } })))
+    },
+  )
+
+  it.effect("do a learner's one job before the last of somebody else's five", () => {
+    const { letGo, compile } = held()
+    const only = fakeWorker({ compile })
+    return Effect.gen(function* () {
+      const [many, single] = [yield* learner("compile"), yield* someoneElse("compile")]
+      const start = (a: typeof many, main: string) => Effect.tap(Effect.forkChild(runAs(a, main)), () => settle)
+      const jobs = yield* repeat(6, (i) => start(many, `${i}`))
+      jobs.push(yield* start(single, "theirs"))
+      yield* letGo
+      yield* Effect.forEach(jobs, Fiber.join)
+      expect(only.state.jobs).toEqual(["0", "1", "theirs", "2", "3", "4", "5"])
+    }).pipe(Effect.provide(makeApp({ workers: [only.worker], execution: { queue: 16 } })))
+  })
+
+  it.effect("go on with the job of one that is lost, and the learner notices nothing", () => {
+    const [one, two] = [fakeWorker({ compile: () => Effect.never }), fakeWorker()]
+    return Effect.gen(function* () {
+      yield* settle
+      const job = yield* Effect.forkChild(run("a"))
+      yield* settle
+      yield* one.stop
+      expect((yield* Fiber.join(job))._tag).toBe("Compiled")
+      expect([one.state.jobs, two.state.jobs]).toEqual([["a"], ["a"]])
+      yield* run("b")
+      expect(two.state.jobs).toEqual(["a", "b"])
+    }).pipe(Effect.provide(makeApp({ workers: [one.worker, two.worker] })))
+  })
+
+  it.effect("include the lost one itself when it is back in time", () => {
+    let isFirst = true
+    const compile: Compile = (unit) => {
+      const answer = isFirst ? Effect.never : compiled(unit)
+      isFirst = false
+      return answer
+    }
+    const only = fakeWorker({ compile })
+    return Effect.gen(function* () {
+      const job = yield* Effect.forkChild(run("a"))
+      yield* settle
+      yield* only.stop
+      yield* TestClock.adjust(6_000)
+      yield* only.start
+      yield* TestClock.adjust(1_000)
+      expect((yield* Fiber.join(job))._tag).toBe("Compiled")
+      expect(only.state.jobs).toEqual(["a", "a"])
+    }).pipe(Effect.provide(makeApp({ workers: [only.worker] })))
+  })
+
+  it.effect.each<{ what: string; answer: Compile; jobs: number }>([
+    { what: "a limit", answer: () => Effect.succeed({ _tag: "LimitExceeded", limit: "memory" }), jobs: 1 },
+    { what: "a compile error", answer: () => Effect.succeed({ _tag: "CompileFailed", diagnostics: [] }), jobs: 1 },
+    { what: "a fault of the worker", answer: () => Effect.fail(new CompilerUnavailable({ detail: "" })), jobs: 1 },
+    { what: "a second loss", answer: () => Effect.fail(new WorkerLost({ detail: "" })), jobs: 2 },
+  ])("do not repeat a job after $what", ({ answer, jobs }) => {
+    const workers = Array.from({ length: 3 }, () => fakeWorker({ compile: answer }))
+    return Effect.gen(function* () {
+      yield* settle
+      yield* Effect.exit(run("a"))
+      expect(workers.flatMap(({ state }) => state.jobs)).toHaveLength(jobs)
+    }).pipe(Effect.provide(makeApp({ workers: workers.map(({ worker }) => worker) })))
+  })
+
+  it.effect("say soon that none of them is there, and take jobs again when one is", () => {
+    const only = fakeWorker()
+    return Effect.gen(function* () {
+      yield* only.stop
+      const job = yield* Effect.forkChild(Effect.flip(run("a")))
+      yield* settle
+      yield* TestClock.adjust(20_000)
+      expect(yield* Fiber.join(job)).toMatchObject({ reason: "sandbox-unavailable", detail: /does not answer/ })
+      yield* only.start
+      expect((yield* run("a"))._tag).toBe("Compiled")
+    }).pipe(Effect.provide(makeApp({ workers: [only.worker] })))
+  })
+
+  it.effect("have a free slot, and the queue a free place, once a learner has left", () => {
+    const only = fakeWorker({ compile: (unit) => (mainOf(unit) === "long" ? Effect.never : compiled(unit)) })
+    return Effect.gen(function* () {
+      const long = yield* Effect.tap(Effect.forkChild(run("long")), () => settle)
+      const waits = yield* Effect.tap(Effect.forkChild(run("waits")), () => settle)
+      yield* Fiber.interrupt(waits)
+      const instead = yield* Effect.tap(Effect.forkChild(run("instead")), () => settle)
+      yield* Fiber.interrupt(long)
+      expect((yield* Fiber.join(instead))._tag).toBe("Compiled")
+      expect(only.state.jobs).toEqual(["long", "instead"])
+      expect(only.state.running).toBe(0)
+    }).pipe(Effect.provide(makeApp({ workers: [only.worker], execution: { queue: 1 } })))
+  })
+
+  it.live("are left without a job when the app stops", () => {
+    const only = fakeWorker({ compile: () => Effect.never })
+    return Effect.gen(function* () {
+      const exit = yield* Effect.scoped(
+        Effect.gen(function* () {
+          const app = yield* Layer.build(makeApp({ workers: [only.worker] }))
+          const jobs = yield* repeat(2, (i) => Effect.forkDetach(Effect.exit(Effect.provideContext(run(`${i}`), app))))
+          yield* Effect.sleep(50)
+          expect(only.state.running).toBe(1)
+          return jobs
+        }),
+      )
+      const ends = yield* Effect.forEach(exit, Fiber.join)
+      expect(ends.every(Exit.isFailure)).toBe(true)
+      expect(only.state).toMatchObject({ running: 0, jobs: ["0"] })
+    })
   })
 })
 

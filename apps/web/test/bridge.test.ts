@@ -125,6 +125,7 @@ describe("handle", () => {
 
   it.each([
     ["a defect", () => Effect.die(new Error("SECRET path /data/app.sqlite"))],
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: a value that breaks the contract is the point
     ["a value its schema refuses", () => Effect.succeed({ at: "SECRET" as never })],
   ])("turns %s into a bare 500", async (_name, run) => {
     const response = await thrown(() => handlePublic(nobody, Public, run, { n: 1 }, request()))
@@ -195,6 +196,7 @@ describe("call", () => {
     ["an error the contract does not know", { ok: false, error: { _tag: "New" } }],
     ["no envelope at all", null],
   ])("ends for %s", async (_name, answer) => {
+    // biome-ignore lint/nursery/noUnsafeTypeAssertion: an answer that breaks the contract is the point
     const result = await call(() => Promise.resolve(answer as never), Learn, { n: 1 })
     expect(result).toMatchObject({ ok: false, error: { _tag: "CallFailed", late: false } })
   })

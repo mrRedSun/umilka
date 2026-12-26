@@ -1,6 +1,5 @@
 /**
- * The HTTP side: checks the token, the job and the queue, and asks the jail. Holds the token and
- * never runs a compiler itself.
+ * The HTTP side: checks the token, the job and the queue, and asks the jail. Never runs a compiler itself.
  */
 import { createHash, timingSafeEqual } from "node:crypto"
 import {
@@ -25,12 +24,15 @@ export const tokenMatches = (given: string, expected: Redacted.Redacted<string>)
   return timingSafeEqual(digest(given), digest(Redacted.value(expected)))
 }
 
-export const AuthLive = (token: Redacted.Redacted<string>): Layer.Layer<SandboxAuth> =>
+/** Without a token everybody gets in who reaches the service, which only a Unix socket allows (config.ts). */
+export const AuthLive = (token: Redacted.Redacted<string> | undefined): Layer.Layer<SandboxAuth> =>
   Layer.succeed(
     SandboxAuth,
     SandboxAuth.of({
       bearer: (handler, { credential }) =>
-        tokenMatches(Redacted.value(credential), token) ? handler : Effect.fail(new SandboxDenied()),
+        token === undefined || tokenMatches(Redacted.value(credential), token)
+          ? handler
+          : Effect.fail(new SandboxDenied()),
     }),
   )
 
@@ -52,6 +54,8 @@ interface JobLog {
   readonly outcome: CompileReply["_tag"] | "Refused" | "Interrupted"
   readonly reason?: string
   readonly ms: number
+  /** The most the job used. docs/COMPILE-MACHINE.md compares it with the limit. */
+  readonly memoryMiB?: number
 }
 
 const outcomeOf = (exit: Exit.Exit<CompileReply, { readonly _tag: string; readonly detail?: string }>) => {
@@ -71,10 +75,11 @@ export const JobsLive = (options: { readonly slots: number; readonly queue: numb
       const jail = yield* Jail
       const admit = yield* makeAdmission(options)
 
-      const compile = Effect.fnUntraced(function* (job: CompileJob) {
+      const compile = Effect.fnUntraced(function* (job: CompileJob, used: (bytes: number) => void) {
         const problem = jobProblem(job)
         if (problem !== null) return yield* new InvalidJob({ detail: problem })
         const exit = yield* admit(jail.run(job))
+        if (exit.memoryPeak !== undefined) used(exit.memoryPeak)
         return yield* Effect.fromResult(interpret(exit))
       })
 
@@ -82,7 +87,11 @@ export const JobsLive = (options: { readonly slots: number; readonly queue: numb
         .handle("compile", ({ payload: job }) =>
           Effect.suspend(() => {
             const started = performance.now()
-            return Effect.onExit(compile(job), (exit) =>
+            let memory: Pick<JobLog, "memoryMiB"> = {}
+            const run = compile(job, (bytes) => {
+              memory = { memoryMiB: Math.ceil(bytes / 1024 / 1024) }
+            })
+            return Effect.onExit(run, (exit) =>
               Effect.annotateLogs(Effect.logInfo("compile"), {
                 profile: job.profile,
                 output: job.output,
@@ -90,10 +99,13 @@ export const JobsLive = (options: { readonly slots: number; readonly queue: numb
                 bytes: sourceBytes(job.files),
                 ...outcomeOf(exit),
                 ms: Math.round(performance.now() - started),
+                ...memory,
               } satisfies JobLog),
             )
           }),
         )
-        .handle("health", () => Effect.as(jail.ready, { profiles: [...profiles.keys()], jail: jail.kind }))
+        .handle("health", () =>
+          Effect.as(jail.ready, { profiles: [...profiles.keys()], jail: jail.kind, slots: options.slots }),
+        )
     }),
   )

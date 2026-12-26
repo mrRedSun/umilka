@@ -5,12 +5,15 @@
  */
 import { afterAll, describe, expect, it } from "vitest"
 import { getRouter } from "../../apps/web/src/router.tsx"
-import * as contracts from "../../apps/web/src/server/contracts.ts"
+import * as changesContract from "../../apps/web/src/server/changes-contract.ts"
+import * as mostContracts from "../../apps/web/src/server/contracts.ts"
+import * as feedbackContract from "../../apps/web/src/server/feedback-contract.ts"
 import { client, startIssuer } from "../../packages/infra/test/issuer.ts"
 import { password, seed, sessionCookie, withDatabase } from "./accounts.ts"
-import { useApp } from "./app.ts"
+import { type TestApp, useApp } from "./app.ts"
 import { bodyOf, own, raw, serverFunctions } from "./raw.ts"
 
+const contracts = { ...mostContracts, ...feedbackContract, ...changesContract }
 type ContractName = {
   [K in keyof typeof contracts]: (typeof contracts)[K] extends { readonly capability: string } ? K : never
 }[keyof typeof contracts]
@@ -18,11 +21,20 @@ type ContractName = {
 const course = { courseId: "rust-fundamentals" }
 const exercise = { ...course, stepId: "two-lines" }
 const files = { "main.rs": "fn main() {}\n" }
+const feedback = {
+  ...{ ...course, stepId: "hello-world", text: "It is not clear.", screen: null },
+  browser: { userAgent: "A browser", width: 1440, height: 900, theme: "light", vimMode: false },
+}
 /** One input for each that its contract takes. A new contract does not compile without one. */
 const inputs: Readonly<Record<ContractName, unknown>> = {
+  GetHome: {},
+  GetContents: {},
   GetCourses: {},
   GetCourse: course,
+  JoinCourse: course,
+  LeaveCourse: course,
   GetCredits: {},
+  GetChanges: {},
   GetLesson: { ...course, lessonId: "types-and-values" },
   RecordEvidence: { ...course, stepId: "hello-world", evidence: { _tag: "Continue" } },
   SaveDraft: { ...exercise, files },
@@ -30,6 +42,7 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   SaveEditorSettings: { vimMode: true },
   CompileRun: { technology: "rust", files, mode: "program" },
   PrepareCheck: { ...exercise, files },
+  SendFeedback: feedback,
   GetVisitor: {},
   SignIn: { username: "nobody", password, totp: null },
   SignOut: {},
@@ -46,14 +59,18 @@ const inputs: Readonly<Record<ContractName, unknown>> = {
   BeginAccount: { token: "t".repeat(43), purpose: "invite", username: "eve", displayName: "Eve" },
   BeginLink: {},
   Unlink: { provider: "https://sso.example.org/", subject: "nobody" },
-  GetUsers: { after: null },
+  GetUsers: { after: null, search: "a" },
+  GetLearner: { userId: "0".repeat(26) },
+  GetCourseReports: {},
+  GetCourseLearners: { ...course, after: null },
   GetInvites: {},
-  GetAuditLog: { before: null },
+  GetAuditLog: { before: null, user: "admin", action: "sign-in" },
   CreateInvite: { role: "user" },
   RevokeInvite: { id: "0".repeat(64) },
   CreateReset: { userId: "0".repeat(26) },
   RemoveTotp: { userId: "0".repeat(26) },
   SetDisabled: { userId: "0".repeat(26), disabled: true },
+  SetRole: { userId: "0".repeat(26), role: "admin" },
 }
 const isContract = (name: string): name is ContractName => name in inputs
 const all = Object.values(contracts).flatMap((contract) =>
@@ -71,7 +88,9 @@ const pages: Readonly<
   >
 > = {
   "/": ["/", 307, 200],
+  "/changes": ["/changes", 200, 200],
   "/credits": ["/credits", 200, 200],
+  "/courses": ["/courses", 200, 200],
   "/courses/$courseId": ["/courses/rust-fundamentals", 200, 200],
   "/learn/$courseId/$lessonId": ["/learn/rust-fundamentals/types-and-values", 307, 200],
   "/sign-in": ["/sign-in", 200, 307],
@@ -81,13 +100,20 @@ const pages: Readonly<
   "/settings": ["/settings", 307, 200],
   "/api/artifacts/$artifactId": [`/api/artifacts/${"0".repeat(64)}`, 404, 404],
   "/api/diagrams/$asset": ["/api/diagrams/none.svg", 404, 404],
-  "/licenses/$name": ["/licenses/OFL-1.1.txt", 200, 200],
+  "/licenses/$name": ["/licenses/OFL-1.1-Mona-Sans.txt", 200, 200],
   "/api/oidc/callback": ["/api/oidc/callback?code=made-up&state=made-up", 303, 303],
   "/admin": ["/admin", 307, 404, 200, 307],
   "/admin/users": ["/admin/users", 307, 404, 307, 200],
+  "/admin/users/$userId": ["/admin/users/{learner}", 307, 404, 307, 200],
+  "/admin/courses": ["/admin/courses", 307, 404, 307, 200],
+  "/admin/courses/$courseId": ["/admin/courses/rust-fundamentals", 307, 404, 307, 200],
   "/admin/invites": ["/admin/invites", 307, 404, 307, 200],
   "/admin/audit": ["/admin/audit", 307, 404, 307, 200],
 }
+
+/** A page about one account gets one that is there. */
+const idOf = (app: TestApp, username: string): string =>
+  String(withDatabase(app, (db) => db.prepare("SELECT id FROM users WHERE username = ?").get(username))?.id)
 
 const functions = serverFunctions()
 const nameOf = (contract: string) => `${contract.charAt(0).toLowerCase()}${contract.slice(1)}`
@@ -146,6 +172,7 @@ describe("with accounts", () => {
       return capability === "admin" && who !== "admin with single sign-on" ? "forbidden" : "answered"
     }
     const wrong: Array<string> = []
+    const learner = idOf(app, "user")
     for (const [who, token] of Object.entries(visitors)) {
       const isIn = /^(user|admin)/.test(who)
       for (const { name, capability } of all) {
@@ -155,7 +182,7 @@ describe("with accounts", () => {
         if (answer !== expected(who, name, capability)) wrong.push(`${who}, ${name}: ${answer}`)
       }
       for (const [pattern, [path, signedOut, signedIn, password = signedIn, sso = signedIn]] of Object.entries(pages)) {
-        const { status } = await raw(app, path, { headers: cookie(token) })
+        const { status } = await raw(app, path.replace("{learner}", learner), { headers: cookie(token) })
         const admin = who === "admin with a password" ? password : who === "admin with single sign-on" ? sso : null
         if (status !== (admin ?? (isIn ? signedIn : signedOut))) wrong.push(`${who}, ${pattern}: ${status}`)
       }
@@ -202,6 +229,7 @@ describe("with accounts", () => {
     }
     const signIn = { username: "ada", password, totp: null }
     const account = { token: "t".repeat(43), purpose: "invite", username: "eve", displayName: "Eve", password }
+    const typed = { _tag: "exercise", files: [{ path: "main.rs", text: "", leftOut: 0 }], open: "main.rs", last: null }
     const bad: ReadonlyArray<readonly [ContractName, unknown]> = [
       ["SignIn", { ...signIn, password: "x".repeat(257) }],
       ["SignIn", { ...signIn, username: "x".repeat(257) }],
@@ -222,14 +250,35 @@ describe("with accounts", () => {
       ["CreateInvite", { role: "owner" }],
       ["RevokeInvite", { id: "0".repeat(63) }],
       ["SetDisabled", { userId: "ada", disabled: true }],
-      ["GetUsers", { after: "x".repeat(65) }],
-      ["GetAuditLog", { before: 1.5 }],
+      ["SetRole", { userId: "0".repeat(26), role: "owner" }],
+      ["SendFeedback", { ...feedback, text: "" }],
+      ["SendFeedback", { ...feedback, text: " \n" }],
+      ["SendFeedback", { ...feedback, text: "x".repeat(4_001) }],
+      ["SendFeedback", { ...feedback, from: "bob" }],
+      ["SendFeedback", { ...feedback, browser: { ...feedback.browser, userAgent: "x".repeat(401) } }],
+      ["SendFeedback", { ...feedback, screen: { ...typed, files: [{ ...typed.files[0], text: "x".repeat(65_537) }] } }],
+      ["SendFeedback", { ...feedback, screen: { ...typed, open: "../../etc/passwd" } }],
+      ["GetUsers", { after: "x".repeat(65), search: null }],
+      ["GetUsers", { after: null, search: "x".repeat(65) }],
+      ["GetAuditLog", { before: 1.5, user: null, action: null }],
+      ["GetAuditLog", { before: null, user: "x".repeat(65), action: null }],
+      ["GetAuditLog", { before: null, user: null, action: "made-up" }],
     ]
     for (const [name, input] of bad) expect(await post(name, bodyOf(input))).toEqual([400, "Bad request"])
     for (const body of ["", "{", "null", "[]", '{"data":{}}']) {
       expect(await post("SignIn", body)).toEqual([400, "Bad request"])
     }
     expect((await post("SignIn", "x".repeat(1024 * 1024 + 1)))[0]).toBe(413)
+
+    // It is well-formed and the course has no such step, or it is of another kind there.
+    for (const input of [
+      { ...feedback, stepId: "nowhere" },
+      { ...feedback, courseId: "nowhere" },
+      { ...feedback, screen: typed },
+    ]) {
+      expect(await post("SendFeedback", bodyOf(input))).toEqual([200, expect.stringContaining('"NotFound"')])
+    }
+    expect(withDatabase(app, (db) => db.prepare("SELECT count(*) AS n FROM feedback").get())).toEqual({ n: 0 })
   })
 })
 
@@ -249,7 +298,9 @@ describe("where an admin needs no single sign-on", () => {
         })
         if (body.includes('"Forbidden"') !== (who === "user")) wrong.push(`${who}, ${name}: ${body}`)
       }
-      for (const path of ["/admin/users", "/admin/invites", "/admin/audit"]) {
+      const adminPages = Object.entries(pages).filter(([pattern]) => pattern.startsWith("/admin/"))
+      for (const [, [to]] of adminPages) {
+        const path = to.replace("{learner}", idOf(app, "user"))
         const { status } = await raw(app, path, { headers })
         if (status !== (who === "user" ? 404 : 200)) wrong.push(`${who}, ${path}: ${status}`)
       }
@@ -277,7 +328,8 @@ describe("with the development learner", () => {
       expect(body.includes('"Unauthenticated"'), name).toBe(false)
       if (about !== null) expect(body, name).toContain(`"${about}"`)
     }
-    for (const path of ["/sign-in", "/setup", "/invite", "/reset", "/api/oidc/callback", "/admin", "/admin/users"]) {
+    const gone = ["/sign-in", "/setup", "/invite", "/reset", "/api/oidc/callback", "/admin", "/admin/users"]
+    for (const path of [...gone, "/admin/courses", "/admin/courses/rust-fundamentals"]) {
       expect((await raw(app, path)).status, path).toBe(404)
     }
     expect((await raw(app, "/")).body).not.toContain("/sign-in")

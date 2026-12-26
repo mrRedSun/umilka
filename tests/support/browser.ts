@@ -1,13 +1,14 @@
-/** A page with the real executor, served with the headers docs/DESIGN.md gives the app, in Chromium. */
+/** A page with the real executor, served with the headers docs/DESIGN.md gives the app, in the suite's engine. */
 
 import { randomBytes } from "node:crypto"
-import { createServer } from "node:http"
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
 import { fileURLToPath } from "node:url"
 import { build } from "esbuild"
-import { chromium, type Page } from "playwright"
+import type { Page } from "playwright"
+import { engine, launch } from "./engine.ts"
 import { committedProbes } from "./fixtures.ts"
 
-const pageCsp = (nonce: string) =>
+export const pageCsp = (nonce: string) =>
   [
     ...["default-src 'self'", `script-src 'self' 'nonce-${nonce}'`, `style-src 'self' 'nonce-${nonce}'`],
     ...["img-src 'self'", "connect-src 'self'", "worker-src 'self'", "object-src 'none'", "base-uri 'none'"],
@@ -28,7 +29,7 @@ export type Routes = (path: string, body: string) => Promise<string | Uint8Array
 
 export interface TestPage {
   readonly page: Page
-  /** Every CSP violation Chromium reported, from the page and its workers. */
+  /** Every CSP violation the browser reported, from the page and its workers. */
   readonly violations: ReadonlyArray<string>
   readonly close: () => Promise<void>
 }
@@ -37,6 +38,8 @@ export const openPage = async (
   routes: Routes = async () => null,
   /** What runs in the page, and hands the tests its `api`. */
   script = "../browser/page.ts",
+  /** What `navigator.platform` says. CodeMirror takes its keys from it as it loads. */
+  platform?: string,
 ): Promise<TestPage> => {
   const scripts: Record<string, Uint8Array> = {
     "/page.js": await bundle(script),
@@ -47,7 +50,7 @@ export const openPage = async (
   }
   const probes = await committedProbes()
   const violations: Array<string> = []
-  const server = createServer(async (request, response) => {
+  const answer = async (request: IncomingMessage, response: ServerResponse) => {
     const path = request.url ?? "/"
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin")
     response.setHeader("X-Content-Type-Options", "nosniff")
@@ -66,6 +69,8 @@ export const openPage = async (
       if (path.endsWith("worker.js")) response.setHeader("Content-Security-Policy", workerCsp)
       return send("text/javascript", script)
     }
+    // Chromium asks for it some time after the page, and a 404 would be a complaint in whichever test runs then.
+    if (path === "/favicon.ico") return response.writeHead(204).end()
     if (path === "/probes.wasm") return send("application/wasm", probes)
     let body = ""
     for await (const chunk of request) body += chunk
@@ -75,14 +80,22 @@ export const openPage = async (
     }
     const extra = await routes(path, body).catch((error) => JSON.stringify({ error: String(error) }))
     return extra === null ? response.writeHead(404).end() : send("application/octet-stream", extra)
+  }
+  const server = createServer((request, response) => {
+    answer(request, response).catch(() => response.destroy())
   })
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
   const address = server.address()
   const port = typeof address === "object" && address !== null ? address.port : 0
 
-  // The full browser, not the headless shell: the same engine learners have.
-  const browser = await chromium.launch({ channel: "chromium" })
+  // The full Chromium, not the headless shell: the same one learners have.
+  const browser = await launch(engine === "chromium" ? { channel: "chromium" } : {})
   const page = await browser.newPage()
+  if (platform !== undefined) {
+    await page.addInitScript((platform) => {
+      Object.defineProperty(Navigator.prototype, "platform", { get: () => platform })
+    }, platform)
+  }
   await page.goto(`http://127.0.0.1:${port}/`)
   await page.waitForFunction(() => "api" in globalThis)
   return {

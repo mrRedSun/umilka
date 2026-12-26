@@ -7,8 +7,8 @@
  */
 import type { Extension, Transaction } from "@codemirror/state"
 import { EditorView, type PluginValue, ViewPlugin, type ViewUpdate } from "@codemirror/view"
+import { isCalm } from "../../lib/calm.ts"
 import { clock } from "./animations.ts"
-import { isCalm } from "./calm.ts"
 import { type Cause, Cursors } from "./cursors.ts"
 import { Flash, type Range } from "./flash.ts"
 import { Folds } from "./folds.ts"
@@ -49,18 +49,30 @@ class Motion implements PluginValue {
     this.#ring.className = "cm-motionRing"
     this.#cursors.dom.append(this.#ring)
     view.scrollDOM.append(this.flash.dom, this.#cursors.dom)
-    this.#endMeasuring = aroundMeasuring(view, {
-      lift: () => {
-        this.#scrolling.lift()
-        this.#folds.moves.lift()
-      },
-      look: () => this.#look(),
-      drop: () => {
-        this.#scrolling.drop()
-        this.#folds.moves.drop()
-      },
-    })
+    this.#endMeasuring = aroundMeasuring(view, { lift: this.#lift, look: () => this.#look(), drop: this.#drop })
     view.requestMeasure()
+  }
+
+  readonly #lift = (): void => {
+    this.#scrolling.lift()
+    this.#folds.moves.lift()
+  }
+
+  readonly #drop = (): void => {
+    this.#scrolling.drop()
+    this.#folds.moves.drop()
+  }
+
+  /** `read` sees the editor as it is: what is drawn elsewhere steps aside for as long. */
+  still<A>(read: () => A): A {
+    // A round of measuring that is due comes first: in the middle of the reading it would play the slide again.
+    this.#view.coordsAtPos(0)
+    this.#lift()
+    try {
+      return read()
+    } finally {
+      this.#drop()
+    }
   }
 
   update(update: ViewUpdate): void {
@@ -183,12 +195,20 @@ export const motion: Extension = [
   }),
 ]
 
+/** For whoever asks where text is and compares the answers, which a slide must not be in. */
+export const readAsItIs = <A>(view: EditorView, read: () => A): A => {
+  const found = view.plugin(plugin)
+  return found ? found.still(read) : read()
+}
+
 /** Call it before scrolling for a key other than through CodeMirror. */
 export const beforeScroll = (view: EditorView): void => view.plugin(plugin)?.expectScroll()
 
 /** Lights up what is selected now, for a yank. */
-export const lightSelection = (view: EditorView): void => {
-  const { ranges } = view.state.selection
+export const lightSelection = (view: EditorView): void => lightRanges(view, view.state.selection.ranges)
+
+/** Lights up text that was yanked without being selected, for `:y`. */
+export const lightRanges = (view: EditorView, ranges: ReadonlyArray<Range>): void => {
   view.plugin(plugin)?.flash.add(ranges)
   view.requestMeasure()
 }
