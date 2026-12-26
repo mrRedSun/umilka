@@ -1,4 +1,8 @@
-/** Where the keyboard and a screen reader begin on a page the learner has just gone to: at its heading. */
+/**
+ * Where the keyboard and a screen reader begin on a page the learner has just gone to: at its heading, or in
+ * the code of an exercise. The code often arrives later than the page, so the page begins at its heading and
+ * the editor takes over from there (`startInCode`), never the other way round.
+ */
 import { useRouter } from "@tanstack/react-router"
 import { useEffect } from "react"
 
@@ -8,13 +12,29 @@ export const isBehindDialog = (): boolean =>
     'dialog[open], :is([role="dialog"], [role="alertdialog"]):not([aria-modal="false"], [inert])',
   ) !== null
 
+/** From this width the code is beside the instructions (lesson.css). A finger would bring up a keyboard over them. */
+const codeIsInView = () => window.matchMedia("(min-width: 68.75rem) and (pointer: fine)").matches
+
+/** The code of an exercise, where it is in view and can be changed. */
+const codeIn = (main: HTMLElement): HTMLElement | null =>
+  codeIsInView() ? main.querySelector<HTMLElement>("[data-start] .cm-content[contenteditable=true]") : null
+
 /** Unless something in the page has the focus already, such as a field that takes it by itself. */
 export const startOfPage = (): void => {
   const main = document.getElementById("main")
   if (main === null || main.contains(document.activeElement) || isBehindDialog()) return
-  const start = main.querySelector<HTMLElement>("h1") ?? main
-  start.tabIndex = -1
+  const heading = main.querySelector<HTMLElement>("h1") ?? main
+  heading.tabIndex = -1
+  const start = codeIn(main) ?? heading
   start.focus({ preventScroll: true })
+}
+
+/** The editor has arrived. It takes the focus only from where the page put it: nowhere, or on the heading. */
+export const startInCode = (): void => {
+  const main = document.getElementById("main")
+  const { activeElement } = document
+  const isAtStart = activeElement === document.body || activeElement === main?.querySelector("h1")
+  if (main !== null && isAtStart && !isBehindDialog()) codeIn(main)?.focus({ preventScroll: true })
 }
 
 export const usePageStart = (): void => {

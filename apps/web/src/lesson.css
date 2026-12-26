@@ -1,8 +1,8 @@
 /*
- * The lesson page. Every step stands between the header and the bottom bar, on a desk: what there is to read
- * on the left, the work on the right. From 1100 px the desk fills the window, and each of its panels scrolls by
- * itself; from 1600 px the output is a column of its own. Below 1100 px the same parts are one page, in the
- * order of the work.
+ * The lesson page. Every step stands between the header and the bottom bar. One with work in it is on a desk:
+ * what there is to read on the left, the work on the right. From 1100 px the desk fills the window, and each of
+ * its panels scrolls by itself; from 1600 px the output is a column of its own. Below 1100 px the same parts are
+ * one page, in the order of the work. A step that is only text is an article.
  */
 :root {
   --edge: 1.125rem;
@@ -60,7 +60,6 @@ body:has(> .lesson) {
 
 /* What is on the desk, at every width. */
 .reading,
-.sheet,
 .answers {
   scrollbar-width: thin;
   scrollbar-color: var(--input) transparent;
@@ -125,31 +124,24 @@ body:has(> .lesson) {
   .results,
   .question,
   .answers,
-  .sheet,
-  .credits {
+  .desk .credits {
     padding: 1.5rem var(--edge);
   }
-  .answers,
-  .sheet {
+  .answers {
     order: 1;
   }
-  .credits {
+  .desk .credits {
     order: 5;
     border-top: 1px solid var(--border);
   }
-  .answers .credits {
+  .desk .answers .credits {
     margin-top: 2rem;
     padding: 1.5rem 0 0;
   }
   .for-exercise .about,
   .for-quiz .about,
-  .for-text .about,
-  .question,
-  .sheet {
+  .question {
     padding-bottom: 0;
-  }
-  .sheet {
-    padding-bottom: 1.5rem;
   }
   .for-exercise .code-pane {
     order: 1;
@@ -266,7 +258,6 @@ body:has(> .lesson) {
     margin-bottom: var(--bar);
   }
   .reading,
-  .sheet,
   .answers {
     overflow-y: auto;
     padding: 1.75rem var(--edge) 2rem;
@@ -370,39 +361,141 @@ body:has(> .lesson) {
   }
 }
 
-/* A text without a program: as many columns as there is room for. What is wide goes across all of them. */
-.sheet .prose > :is(p, ul, ol, aside) {
-  max-width: 42rem;
+/*
+ * A text without a program is an article: one column, read from top to bottom, and the page itself scrolls.
+ * Nobody looks from it to code beside it, so its type is larger, and it grows with the window. From 1100 px
+ * what is in the lesson stands beside it, on a ground of its own that fills the rest of the window.
+ */
+.article {
+  --text: max(1.1875rem, 0.5rem + 0.82vw);
+  /* 65 to 80 characters. */
+  --measure: calc(var(--text) * 36);
+  flex: 1;
+  padding: clamp(1.5rem, 6dvh, 4rem) var(--edge) 4rem;
 }
-.sheet .prose,
+.article > article,
+.article .prose {
+  max-width: var(--measure);
+}
+.article h1 {
+  font-size: clamp(2.2rem, 1.35rem + 2vw, 4.25rem);
+}
+.article .prose {
+  font-size: var(--text);
+  line-height: 1.65;
+}
+.article > article > .prose > :not(:first-child) {
+  margin-top: 1.05em;
+}
+.article .prose li + li {
+  margin-top: 0.6em;
+}
+.article > article > .prose > p:first-child {
+  font-size: 1.1em;
+  line-height: 1.6;
+}
+.article > article > .prose > :is(h2, h3, h4, details, section):not(:first-child) {
+  margin-top: 2em;
+}
+.lesson-side .credits {
+  margin-top: 3.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+@media (max-width: 68.6875rem) {
+  .lesson-steps {
+    display: none;
+  }
+}
+/* On a phone the larger type would break the code in the cells. */
+@media (max-width: 47.4375rem) {
+  .article table {
+    font-size: 1rem;
+  }
+}
+@media (min-width: 68.75rem) {
+  .article {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 0;
+  }
+  .article > article {
+    box-sizing: content-box;
+    width: var(--measure);
+    padding: clamp(2rem, 6dvh, 4rem) calc(var(--edge) + 1.5vw) 4rem var(--edge);
+  }
+  /* They are beside the text. */
+  .article > article .objectives {
+    display: none;
+  }
+  .lesson-side {
+    border-left: 1px solid var(--border);
+    background: var(--muted);
+  }
+  .lesson-side-content {
+    position: sticky;
+    top: var(--header);
+    max-height: calc(100dvh - var(--header) - var(--bar));
+    padding: clamp(2rem, 6dvh, 4rem) calc(var(--edge) + 0.5vw) 2rem;
+    overflow-y: auto;
+    font-size: max(1rem, var(--text) * 0.82);
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+  .lesson-side h2 {
+    font-size: 1.3em;
+  }
+  .lesson-side .credits {
+    margin-top: 2.5em;
+    padding-top: 0;
+    border-top: 0;
+  }
+}
+.lesson-steps ol {
+  container-type: inline-size;
+}
+.lesson-steps li a {
+  display: grid;
+  grid-template-columns: 1.25em minmax(0, 1fr);
+  gap: 0.125em 0.625em;
+  align-items: baseline;
+  padding: 0.75em 0.875em;
+  border-top: 1px solid var(--border);
+  line-height: 1.35;
+}
+.lesson-steps li:last-child a {
+  border-bottom: 1px solid var(--border);
+}
+.lesson-steps .step-title {
+  font-weight: 650;
+}
+.lesson-steps .step-state {
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5em;
+}
+/* Where there is room, the kind and the state are beside the title. */
+@container (min-width: 30rem) {
+  .lesson-steps li a {
+    grid-template-columns: 1.25em minmax(0, 1fr) 17em;
+  }
+  .lesson-steps .step-state {
+    grid-column: auto;
+    grid-template-columns: 5em minmax(0, 1fr);
+  }
+}
+.lesson-steps a[aria-current] {
+  background: var(--background);
+  box-shadow: inset 4px 0 var(--current-mark);
+}
+@media (hover: hover) {
+  .lesson-steps a:hover {
+    background: var(--background);
+  }
+}
 .for-explainer .prose {
   max-width: none;
-}
-.sheet .in-columns {
-  columns: 25rem;
-  column-gap: 3.5rem;
-}
-.in-columns > :is(h2, h3, h4, section, details) {
-  column-span: all;
-}
-.in-columns > :is(p, ul, ol, aside, pre) {
-  break-inside: avoid;
-}
-.in-columns > p:has(+ :is(ul, ol)) {
-  break-after: avoid;
-}
-/* In a column of its own the space above the first of its lines is lost, so it is below the others. */
-.in-columns > * + * {
-  margin-top: 0;
-}
-.in-columns > :not(:last-child) {
-  margin-bottom: 1rem;
-}
-.in-columns > section:not(:last-child) {
-  margin-bottom: 1.75rem;
-}
-.in-columns > details {
-  margin-top: 0.75rem;
 }
 .for-explainer .prose > :not(.example, .parts, .example-place) {
   max-width: 42rem;

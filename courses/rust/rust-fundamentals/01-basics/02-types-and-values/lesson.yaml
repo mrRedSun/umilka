@@ -10,17 +10,19 @@ adaptedFrom:
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
     steps: [hello-world]
-    changes: Instructor notes condensed into learner prose.
+    changes: Instructor notes condensed into learner prose; terms put in plain words.
   - path: src/types-and-values/variables.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [variables, make-it-mutable]
     changes: >-
-      Instructor notes shortened; the suggestion to add `mut` became an exercise with its own
-      small program.
+      Instructor notes shortened; terms put in plain words; added what `{x}` and `//` mean and how
+      `mut` is written; the suggestion to add `mut` became an exercise with its own small program.
   - path: src/types-and-values/values.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [values]
-    changes: Added the pointer width on wasm32.
+    changes: >-
+      Added how to tell the literals apart, what a pointer is, rounding, and the pointer width on
+      wasm32.
 # Original to this course: two-lines and values-quiz.

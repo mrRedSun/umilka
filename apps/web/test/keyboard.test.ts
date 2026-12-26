@@ -89,6 +89,8 @@ describe("a shortcut", () => {
   it.each<readonly [Shortcut, pc: ReadonlyArray<string>, mac: ReadonlyArray<string>, spoken: string]>([
     ["run", ["Ctrl+Enter"], ["⌘ Enter"], "Command Enter"],
     ["check", ["Ctrl+Shift+Enter"], ["⇧ ⌘ Enter"], "Shift Command Enter"],
+    ["next", ["Alt+Enter"], ["⌥ Enter"], "Option Enter"],
+    ["back", ["Alt+Shift+Enter"], ["⌥ ⇧ Enter"], "Option Shift Enter"],
     ["search", ["Ctrl+F"], ["⌘ F"], "Command F"],
     ["suggest", ["Ctrl+Space"], ["⌃ Space"], "Control Space"],
     ["paste", ["Ctrl+Shift+V"], ["⌘ V"], "Command V"],
@@ -130,6 +132,20 @@ describe("a pressed shortcut", () => {
   ])("%s", (_name, keys, pc, mac) => {
     expect(isPressed(press(keys), "palette", "pc")).toBe(pc)
     expect(isPressed(press(keys), "palette", "mac")).toBe(mac)
+  })
+
+  it.each([
+    ["Alt+Enter", { altKey: true }, "next"],
+    ["Alt+Shift+Enter", { altKey: true, shiftKey: true }, "back"],
+    ["Enter with AltGr", { altKey: true, ctrlKey: true }, null],
+    ["Enter alone", {}, null],
+  ])("%s goes to another step on every keyboard", (_name, keys, goes) => {
+    for (const keyboard of ["pc", "mac"] as const) {
+      const pressed = (["next", "back"] as const).filter((shortcut) =>
+        isPressed(press({ key: "Enter", code: "Enter", ...keys }), shortcut, keyboard),
+      )
+      expect(pressed).toEqual(goes === null ? [] : [goes])
+    }
   })
 
   it("is written for screen readers by its own names", () => {

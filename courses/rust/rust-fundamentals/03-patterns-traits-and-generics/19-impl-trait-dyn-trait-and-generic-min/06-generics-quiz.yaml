@@ -1,0 +1,80 @@
+id: generics-quiz
+kind: quiz
+title: Generics
+questions:
+  - id: body-without-bounds
+    type: single-choice
+    prompt: |
+      `fn choose<T>(a: T, b: T) -> T` has no bounds, and the program calls it only with whole numbers. With
+      which body does it compile?
+    options:
+      - id: a
+        text: "`{ if a > b { a } else { b } }`"
+        feedback: What if somebody calls it with a type whose values have no order?
+      - id: b
+        text: "`{ a.clone() }`"
+        feedback: "`clone` belongs to the trait `Clone`. Does every type have that trait?"
+      - id: c
+        text: "`{ let pair = (b, a); pair.0 }`"
+    answer: c
+    explanation: |
+      The compiler checks the body for every `T`, whatever the calls are. Any value can be put into a tuple,
+      taken out and returned. To compare two values or to clone one, the function needs a bound that says
+      so: `T: PartialOrd` or `T: Clone`.
+  - id: dog-and-cat-together
+    type: single-choice
+    prompt: >-
+      `Dog` and `Cat` both implement `Pet`. The call `greet_both(&dog, &cat)`, with a `Dog` and a `Cat`,
+      should compile. Which signature allows it?
+    options:
+      - id: a
+        text: "`fn greet_both<T: Pet>(a: &T, b: &T)`"
+        feedback: "`T` is one type in each call. Which one would it be here?"
+      - id: b
+        text: "`fn greet_both(a: &dyn Pet, b: &dyn Pet)`"
+      - id: c
+        text: "`fn greet_both(a: dyn Pet, b: dyn Pet)`"
+        feedback: A parameter needs a size that the compiler knows. How large is a `dyn Pet`?
+    answer: b
+    explanation: |
+      Each `&dyn Pet` can refer to a pet of any type, so the two may differ. With a type parameter, both
+      arguments have to be the same type. It would take two of them: `<T: Pet, U: Pet>(a: &T, b: &U)`.
+  - id: either-pet
+    type: does-it-compile
+    prompt: "`choose` returns a `Dog` or a `Cat`, and both implement `Pet`. Does this program compile?"
+    code: |
+      # // Copyright 2024 Google LLC
+      # // SPDX-License-Identifier: Apache-2.0
+      # // Modified from Comprehensive Rust (src/generics/dyn-trait.md): the pets have no fields, and a
+      # // function returns one or the other.
+      trait Pet {
+          fn talk(&self) -> String;
+      }
+
+      struct Dog;
+      struct Cat;
+
+      impl Pet for Dog {
+          fn talk(&self) -> String {
+              String::from("Woof!")
+          }
+      }
+
+      impl Pet for Cat {
+          fn talk(&self) -> String {
+              String::from("Miau!")
+          }
+      }
+
+      fn choose(dog: bool) -> impl Pet {
+          if dog { Dog } else { Cat }
+      }
+
+      fn main() {
+          println!("{}", choose(true).talk());
+      }
+    answer: false
+    explanation: |
+      `impl Pet` as a return type is one type, which the function chooses once for all its calls. Here it
+      would have to be two. A function that decides while it runs can return a `Box<dyn Pet>`, with
+      `Box::new(Dog)` in one block and `Box::new(Cat)` in the other.

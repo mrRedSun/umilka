@@ -1,0 +1,6 @@
+---
+title: main prints a digit and an error
+visibility: visible
+---
+result: Ok(15)
+result: Err("not a hex digit")

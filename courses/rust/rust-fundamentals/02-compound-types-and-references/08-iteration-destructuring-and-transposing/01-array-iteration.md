@@ -23,11 +23,11 @@ fn main() {
 
 The program prints nothing: it only checks that no number in `primes` divides by a smaller one.
 `assert_ne!` panics when its two values are equal. Its relatives are `assert_eq!`, which panics
-when they differ, and `assert!`, which panics when a condition is false. All three are checked in
-every build. Change one of the primes to 9 and press **Run** to see one fail.
+when they differ, and `assert!`, which panics when a condition is false. "Not equal" by itself is `!=`,
+as in `a != b`. Change one of the primes to 9 and press **Run** to see one fail.
 
 :::details{summary="More to explore"}
 `for` works on arrays through the `IntoIterator` trait, which a later module explains.
-`debug_assert!` and its relatives are checked only in debug builds, and compile to nothing in a
-release build.
+`debug_assert!` and its relatives are checked only while you develop a program, and not in one that was
+built to be fast.
 :::

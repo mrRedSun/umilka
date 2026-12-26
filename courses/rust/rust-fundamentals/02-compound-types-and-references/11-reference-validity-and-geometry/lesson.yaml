@@ -9,19 +9,20 @@ adaptedFrom:
   - path: src/references/dangling.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
-    steps: [reference-validity, outlived, validity-quiz]
+    steps: [reference-validity, outlived]
     changes: >-
-      The example became an exercise to fix and a quiz question; the note on `Option` became a
+      The example became an exercise to fix; the note on `Option` became a
       sentence.
   - path: src/references/exercise.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [geometry]
-    changes: Added checks that compare with a tolerance, and hints.
+    changes: >-
+      Added checks that compare with a tolerance, hints, and an example of a loop over an exclusive
+      reference; the task refers to `main` for the parameters.
   - path: src/references/solution.md
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
-    steps: [geometry, validity-quiz]
-    changes: >-
-      The instructor notes became the notes shown with the solution; changing elements through
-      `&mut` in a `for` loop became a quiz question.
+    steps: [geometry]
+    changes: The instructor notes became the notes shown with the solution.
+# Original to this course: validity-quiz.

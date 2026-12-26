@@ -4,8 +4,9 @@ kind: explainer
 title: Blocks and scopes
 ---
 
-A block contains a sequence of expressions, enclosed in braces `{}`. The final expression of a
-block determines the value and type of the whole block:
+An _expression_ is a piece of code that has a value, such as `7`, `a + b` or a call of a function. A
+block, which is the code between two braces `{}`, can have a value too. It is the value of the
+expression at its end:
 
 ```rust,editable
 # // Copyright 2023 Google LLC
@@ -31,11 +32,12 @@ output (stderr)**.
 If the last expression ends with `;`, the value of the block is `()`, the unit type, which means
 "no value". Add `;` after `z - y` and run it again.
 
-A variable's scope ends with the block it was declared in. Uncomment the last line to see that
-`y` no longer exists after its block.
+A variable exists from its `let` to the end of the block that the `let` is in, which is called its
+_scope_. Remove the `//` from the last line to see that `y` no longer exists after its block.
 
-A `let` inside a block can reuse a name from outside. The new variable _shadows_ the old one
-until the block ends, and the old one is unchanged:
+Code in a block can use the variables around it, as this block uses `z`, and it can assign to one that
+is `mut`. Only `let` makes a new variable. When that `let` reuses a name from outside, the new variable
+_shadows_ the old one until the block ends, and the old one is unchanged:
 
 ```rust,editable
 # // Original to this course.

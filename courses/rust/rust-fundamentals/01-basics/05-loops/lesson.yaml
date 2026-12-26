@@ -10,14 +10,15 @@ adaptedFrom:
     copyright: Copyright 2023 Google LLC
     license: CC-BY-4.0
     steps: [while-and-for]
-    changes: Merged with the `for` page into one step.
+    changes: >-
+      Merged with the `for` page into one step; added what happens to the remainder of a division.
   - path: src/control-flow-basics/loops/for.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
-    steps: [while-and-for, loops-quiz]
+    steps: [while-and-for]
     changes: >-
-      Instructor notes on inclusive ranges and iterators became prose; the range that stops
-      before its end became a quiz question.
+      Instructor notes on inclusive ranges and iterators became prose; added arrays in a sentence,
+      and empty ranges.
   - path: src/control-flow-basics/loops/loop.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
@@ -28,8 +29,8 @@ adaptedFrom:
     license: CC-BY-4.0
     steps: [loop-break-continue, loops-quiz]
     changes: >-
-      Added an example of a `loop` with a value; the note that only `loop` has one became two
-      quiz questions.
+      Added `%` and an example of a `loop` with a value; the note that only `loop` has one became a
+      quiz question.
   - path: src/control-flow-basics/break-continue/labels.md
     copyright: Copyright 2024 Google LLC
     license: CC-BY-4.0
@@ -37,4 +38,4 @@ adaptedFrom:
     changes: >-
       The labelled block from the instructor notes became prose; the search became an exercise
       whose `break` has lost its label.
-# Original to this course: sum-to-n and power-at-least.
+# Original to this course: sum-to-n, power-at-least, and the first and third questions of loops-quiz.

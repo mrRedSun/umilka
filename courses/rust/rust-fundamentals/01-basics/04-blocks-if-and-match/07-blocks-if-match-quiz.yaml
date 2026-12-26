@@ -28,41 +28,39 @@ questions:
     explanation: |
       The block's last expression, `x * 10`, uses the inner `x`, so `y` is 20. After the block
       the outer `x`, still 1, is the only `x` left.
-  - id: semicolon-in-if
+  - id: semicolon-after-if
     type: does-it-compile
     prompt: Does this program compile?
+    codeTitle: The price of a ticket
     code: |
-      # // Copyright 2024 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/control-flow-basics/if.md): a `;` after `"small"`, as
-      # // the instructor notes suggest.
+      # // Original to this course.
+      fn price(age: u32) -> u32 {
+          if age < 12 { 5 } else { 9 };
+      }
+
       fn main() {
-          let x = 10;
-          let size = if x < 20 { "small"; } else { "large" };
-          println!("number size: {}", size);
+          println!("{}", price(30));
       }
     answer: false
     explanation: |
-      With the `;`, the first block's value is `()`, while the second block's value is a string.
-      Both blocks of an `if` expression must have the same type, so the compiler reports
-      mismatched types.
-  - id: missing-arm
+      The `if` has the value 9 here, but the `;` after it throws that value away. So the body of `price`
+      has the value `()`, and the function promised a `u32`. The `;` belongs there after a `let`, and not
+      after the last expression of a function.
+  - id: only-the-right-arm
     type: does-it-compile
-    prompt: Does this program compile?
+    prompt: "`day` is 3, and there is an arm for 3. Does this program compile?"
     code: |
-      # // Copyright 2024 Google LLC
-      # // SPDX-License-Identifier: Apache-2.0
-      # // Modified from Comprehensive Rust (src/control-flow-basics/match.md): the arms cover two
-      # // numbers and nothing else.
+      # // Original to this course.
       fn main() {
-          let val = 3;
-          let word = match val {
-              1 => "one",
-              2 => "two",
+          let day = 3;
+          let word = match day {
+              1 => "first",
+              2 => "second",
+              3 => "third",
           };
           println!("{word}");
       }
     answer: false
     explanation: |
-      A `match` must cover every possible value. `val` is an `i32`, and the arms cover only 1
-      and 2, so the compiler refuses it. An arm `_ => "many"` at the end would fix it.
+      The compiler looks at the type of `day`, not at its value. An `i32` can be any whole number, and
+      nothing here says what `word` is for 4. An arm such as `_ => "later"` at the end would fix it.

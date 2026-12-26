@@ -5,7 +5,7 @@
 import { highlightCode, tagHighlighter, tags } from "@lezer/highlight"
 import { type CodePicture, CodePictures, type CodeToDraw, type CodeTokenKind } from "@workspace/app"
 import { Layer } from "effect"
-import { plainRows } from "../editor/hidden-lines.ts"
+import { withoutHiddenLines } from "../editor/hidden-lines.ts"
 import { parserOf } from "../technologies.server.ts"
 
 /** More than the tallest card shows. */
@@ -28,9 +28,9 @@ const kinds = tagHighlighter(
 
 const isKind = (name: string): name is CodeTokenKind => name !== ""
 
-/** The lines an editor shows at first: without a licence header, and without empty lines around the rest. */
+/** Without a licence header or `# ` lines, and without empty lines around the rest. */
 const shownLines = (code: CodeToDraw): ReadonlyArray<string> => {
-  const lines = plainRows(code).flatMap((row) => (row._tag === "Line" ? [row.text] : []))
+  const lines = withoutHiddenLines(code)
   const isFull = (line: string) => line.trim() !== ""
   return lines.slice(lines.findIndex(isFull), lines.findLastIndex(isFull) + 1)
 }
