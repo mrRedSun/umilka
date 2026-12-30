@@ -705,6 +705,15 @@ them, and the ones that move or change something are off while Vim's keys are co
   - Others would not do. `Ctrl+N`, `Ctrl+Tab` and `Ctrl+PageDown` never reach a page, `Alt+Left` and `Alt+Right`
     are Back and Forward, `Ctrl+Alt` with an arrow changes the workspace on some Linux desktops, and Option with
     a letter types a character on a Mac.
+- **Next and previous file.** In an exercise with several files, `F4` opens the next file and `Shift+F4` (`⇧ F4`
+  on a Mac) the one before, around the ends, with the focus in the code and the cursor where it was in that file.
+  In Vim mode it ends in normal mode.
+  - The page takes both keys before the editor sees them (`lesson/file-keys.ts`), so they work in every Vim mode
+    and on the `:` and `/` lines without changing a file. Behind a dialog, and while held down, nothing happens.
+  - With one file neither key is bound and the palette lists no file-switching action.
+  - Others would not do. `Ctrl+Tab` and `Ctrl+PageDown` never reach a page, `Alt` with a digit changes the tab in
+    browsers on Linux, and Option with a digit types a character on a Mac. `Alt+F4` is ignored because it carries
+    the `Alt` modifier.
 - **What is beside the code.** `Alt+PageDown` and `Alt+PageUp` scroll the instructions, with `Shift` too the
   output, `⌥` and `⌥ ⇧` on a Mac. `PageDown` scrolls the code, and with `Alt` what is beside it. The focus stays
   where it is, so there is no way back to take (`lesson/scroll-keys.ts`).
@@ -789,6 +798,7 @@ them, and the ones that move or change something are off while Vim's keys are co
   | --- | --- | --- |
   | Run, Check | `Ctrl+Enter`, `Ctrl+Shift+Enter` | `⌘ Enter`, `⇧ ⌘ Enter`; `Ctrl` works as well |
   | Next step or question, step before | `Alt+Enter`, `Alt+Shift+Enter` | `⌥ Enter`, `⌥ ⇧ Enter` |
+  | Next and previous file, in an exercise with several | `F4`, `Shift+F4` | `F4`, `⇧ F4` |
   | Scroll the text beside the code | `Alt+PageDown`, `Alt+PageUp` | `⌥ PageDown`, `⌥ PageUp`; `fn ↓` is PageDown on a laptop |
   | Scroll the output | `Alt+Shift+PageDown`, `Alt+Shift+PageUp` | `⌥ ⇧ PageDown`, `⌥ ⇧ PageUp` |
   | Search lessons and actions | `Ctrl+K` | `⌘ K` |

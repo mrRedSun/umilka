@@ -42,6 +42,9 @@ export const EditorKeys = ({ vim }: { readonly vim: boolean }) => {
       <Row press="check">Check, in an exercise</Row>
       <Row press="next">Next step, or the next question of a quiz{vim && ", in every mode"}</Row>
       <Row press="back">The step before{vim && ", in every mode"}</Row>
+      <Row press="nextFile" and="previousFile">
+        Next and previous file, in an exercise with several{vim && ", in every mode"}
+      </Row>
       <Row press="textDown" and="textUp">
         Scroll the text beside the code{vim && ", in every mode"}
         {mac && ". PageDown is fn ↓ on a laptop."}

@@ -40,6 +40,9 @@ const shortcuts = {
   textUp: { pc: ["Alt-PageUp"], mac: ["Alt-PageUp"] },
   outputDown: { pc: ["Alt-Shift-PageDown"], mac: ["Alt-Shift-PageDown"] },
   outputUp: { pc: ["Alt-Shift-PageUp"], mac: ["Alt-Shift-PageUp"] },
+  /** Go to the next or previous file of an exercise, around the ends. */
+  nextFile: { pc: ["F4"], mac: ["F4"] },
+  previousFile: { pc: ["Shift-F4"], mac: ["Shift-F4"] },
   /** Search for a lesson, a step or an action. On a Mac Ctrl-K belongs to every field of text. */
   palette: { pc: ["Ctrl-K"], mac: ["Cmd-K"] },
   search: { pc: ["Ctrl-F"], mac: ["Cmd-F"] },
@@ -107,7 +110,7 @@ export const ariaKeys = (shortcut: Shortcut, keyboard: Keyboard): string =>
     )
     .join(" ")
 
-type Press = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">
+export type Press = Pick<KeyboardEvent, "key" | "code" | "ctrlKey" | "altKey" | "shiftKey" | "metaKey">
 
 /** Letters by their place on the keyboard where it types no Latin ones, as browsers do for their own. */
 const isKey = ({ key, code }: Press, wanted: string): boolean =>

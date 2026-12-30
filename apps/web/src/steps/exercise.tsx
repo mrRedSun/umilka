@@ -3,7 +3,7 @@
  * other. Check sends the results as evidence; whether the step is complete is the server's answer, never
  * worked out here. lesson.css puts the parts in their places.
  */
-import type { FilePath, SourceFiles, ViewOf } from "@workspace/domain"
+import type { FilePath, SourceFiles } from "@workspace/domain"
 import { Effect } from "effect"
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { DocView } from "../components/doc.tsx"
@@ -18,6 +18,8 @@ import { useOnScreen } from "../feedback/on-screen.ts"
 import { Checks, type Graded } from "../lesson/checks.tsx"
 import { CompileError, errorIn, goToWords } from "../lesson/compile-error.tsx"
 import { Bench, Desk } from "../lesson/desk.tsx"
+import { cycleFile, type FileDirection, orderFiles } from "../lesson/file-cycle.ts"
+import { useFileKeys } from "../lesson/file-keys.ts"
 import { FileTabs } from "../lesson/file-tabs.tsx"
 import { diagnosticsOf } from "../lesson/outcome.ts"
 import { KeyHint, RunButton } from "../lesson/run-button.tsx"
@@ -34,17 +36,6 @@ import { usePageActions } from "../palette/page-actions.ts"
 import { Help } from "./exercise-help.tsx"
 import { isDone, type StepRenderer } from "./types.ts"
 
-type View = ViewOf<"exercise">
-
-/** The starter's order, with the file to work on first: the first one that is not locked. */
-const orderedPaths = (view: View): readonly [FilePath, ...Array<FilePath>] => {
-  const paths = Object.keys(view.starter).filter((path): path is FilePath => path in view.starter)
-  const locked = (path: FilePath) => view.readonly.includes(path)
-  const [first, ...rest] = [...paths.filter((path) => !locked(path)), ...paths.filter(locked)]
-  if (first === undefined) throw new Error("an exercise has at least one file")
-  return [first, ...rest]
-}
-
 export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   const { courseId, view, status, draft, send, next, heading, credits, place } = props
   const kit = useTechnology()
@@ -59,7 +50,7 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
   /** What the last Run or Check began with. */
   const ran = useRef<SourceFiles | null>(null)
 
-  const paths = useMemo(() => orderedPaths(view), [view])
+  const paths = useMemo(() => orderFiles(view.starter, view.readonly), [view])
   const [active, setActive] = useState<FilePath>(paths[0])
   const editor = useRef<CodeEditorHandle>(null)
   const [jump, setJump] = useState<{ readonly line: number } | null>(null)
@@ -140,6 +131,11 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
     if (desk !== null) desk.session.takesFocus = true
     setActive(path)
   }
+  const stepFile = (direction: FileDirection) => {
+    const target = cycleFile(paths, active, direction)
+    if (target !== null) open(target)
+  }
+  useFileKeys(paths.length > 1, stepFile)
   const restore = () => {
     desk?.workspace.restore()
     dismissToast()
@@ -185,6 +181,12 @@ export const ExerciseStep: StepRenderer<"exercise"> = (props) => {
         : []),
     ...(errorAt === null ? [] : [{ title: goToWords(errorAt), run: () => goTo(errorAt.file, errorAt.line) }]),
     { title: onward, shortcut: "next", run: next.go },
+    ...(paths.length > 1
+      ? [
+          { title: "Next file", shortcut: "nextFile", run: () => stepFile("next") } as const,
+          { title: "Previous file", shortcut: "previousFile", run: () => stepFile("previous") } as const,
+        ]
+      : []),
     ...paths.filter((path) => path !== active).map((path) => ({ title: `Open ${path}`, run: () => open(path) })),
     ...(changed ? [{ title: "Start over", run: startOver }] : []),
     ...(snapshot.backup === null ? [] : [{ title: "Restore my code", run: restore }]),
