@@ -3,9 +3,10 @@ import { rmSync } from "node:fs"
 import type { Page } from "playwright"
 import { afterAll, describe, expect, it } from "vitest"
 import { confirm } from "./accounts.ts"
-import { catalogDir, useApp } from "./app.ts"
+import { catalogDir, live, useApp } from "./app.ts"
 import { accessibilityProblems, animationsOver } from "./axe.ts"
 import { finishSteps, longCourse, makeCatalog } from "./courses.ts"
+import { holdStart } from "./late-start.ts"
 import { expectFinished, expectToFit } from "./layout.ts"
 
 const path = "/courses/rust-fundamentals"
@@ -143,6 +144,30 @@ describe("a long course", () => {
     return visit
   }
   const shownLessons = (page: Page) => page.locator("li.row a:visible").count()
+  /**
+   * The server's page, in a browser that has never had the app and does not get it until `comeAlive`: what is
+   * done before that is done to the page as the server sent it.
+   */
+  const early = async (hash = "") => {
+    let start = () => {}
+    const { page } = await app.visit(`/courses/${longCourse.id}${hash}`, {
+      waitUntil: "commit",
+      arrange: async (page) => {
+        start = await holdStart(page)
+      },
+    })
+    /** The button for all modules does not listen yet (components/ui/button.tsx). */
+    const deaf = page.locator("button.arriving", { hasText: "all modules" })
+    await deaf.waitFor()
+    const comeAlive = async () => {
+      // Everything before this was early.
+      expect(await deaf.count()).toBe(1)
+      start()
+      await live(page)
+    }
+    const fold = (module: string) => page.locator("summary", { hasText: module }).click()
+    return { page, fold, comeAlive }
+  }
 
   it("has the module to go on with open, and opens the others one by one or all at once", async () => {
     const { page } = await long()
@@ -156,6 +181,45 @@ describe("a long course", () => {
     const module = page.locator("summary", { hasText: "Error handling" })
     await module.focus()
     await page.keyboard.press("Enter")
+    await page.getByRole("link", { name: "Panics" }).waitFor()
+  })
+
+  it("opens all modules, also one that was folded before the page was alive", async () => {
+    const { page, fold, comeAlive } = await early()
+    await fold("Basics")
+    await expect.poll(() => shownLessons(page)).toBe(0)
+    await comeAlive()
+    expect(await shownLessons(page)).toBe(0)
+    await page.getByRole("button", { name: "Open all modules" }).click()
+    await expect.poll(() => shownLessons(page)).toBe(45)
+  })
+
+  it("closes all modules when each of them was opened before the page was alive", async () => {
+    const { page, fold, comeAlive } = await early()
+    const folded = Object.keys(longCourse.modules).slice(1)
+    for (const module of folded) await fold(module)
+    await expect.poll(() => shownLessons(page)).toBe(45)
+    await comeAlive()
+    expect(await shownLessons(page)).toBe(45)
+    await page.getByRole("button", { name: "Close all modules" }).click()
+    await expect.poll(() => shownLessons(page)).toBe(0)
+  })
+
+  it("keeps a module folded before the page was alive, also the one that its address leads to", async () => {
+    const { page, fold, comeAlive } = await early("#module-basics")
+    await fold("Basics")
+    await expect.poll(() => shownLessons(page)).toBe(0)
+    await comeAlive()
+    await animationsOver(page)
+    expect(await shownLessons(page)).toBe(0)
+    // The page knows that it is folded: the module's link in the list opens it.
+    await page.getByRole("navigation", { name: "Modules" }).getByRole("link", { name: "Basics" }).click()
+    await page.getByRole("link", { name: "Hello, Rust" }).waitFor()
+  })
+
+  it("opens the module that its address leads to, when the page comes alive", async () => {
+    const { page, comeAlive } = await early("#module-error-handling")
+    await comeAlive()
     await page.getByRole("link", { name: "Panics" }).waitFor()
   })
 

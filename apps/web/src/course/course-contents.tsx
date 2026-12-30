@@ -39,6 +39,15 @@ export const CourseContents = ({
   useEffect(() => {
     if (linked !== undefined) setOpen((before) => new Set([...before, linked]))
   }, [linked])
+  // Before the page is live the browser folds and opens alone, unheard. What differs from the server's page is
+  // taken over once, after the link above, so that a module folded by then stays folded.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, when React takes the folds over
+  useEffect(() => {
+    for (const { id } of modules) {
+      const shown = document.getElementById(moduleAnchor(id))?.querySelector("details")?.open
+      if (shown !== undefined && shown !== open.has(id)) toggle(id, shown)
+    }
+  }, [])
   const areAllOpen = modules.every(({ id }) => open.has(id))
   let lessonsBefore = 0
   return (
