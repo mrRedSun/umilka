@@ -1138,7 +1138,9 @@ refusal the focus is on the first field with a problem. We tried TanStack Form 1
 **What is filled in before the page is live counts.** While React takes a page over it leaves `checked` and `value`
 as the browser has them, so a field that holds its own state loses nothing: those of the forms and of the admin
 lists. State in React has to be told. For the answers of a quiz `useTickedEarly` (`lib/hydration.tsx`) does that,
-and a stored right answer wins. An input whose state React holds needs the same when the server sends it.
+and a stored right answer wins. An input whose state React holds needs the same when the server sends it, and so
+does a fold: the course page takes over the modules folded or opened by then (`course/course-contents.tsx`), and
+one folded by then stays folded also where the address leads to it.
 
 ### The palette
 
