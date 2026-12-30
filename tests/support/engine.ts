@@ -40,4 +40,22 @@ const advice: Record<Engine, ReadonlyArray<string>> = {
 }
 export const isAdvice = (complaint: string) => advice[engine].some((sentence) => complaint.includes(sentence))
 
+/**
+ * What each browser says about a page change that lost only its fade. The next page came before the last one
+ * had faded in, or the browser's own drawing got no processor for 4 s: the update itself waits for nothing
+ * (slow-page-change.test.ts).
+ */
+const lostFades: Record<Engine, ReadonlyArray<string>> = {
+  chromium: [
+    "Transition was skipped. New ViewTransition started",
+    "Transition was aborted because of timeout in DOM update. DOM update timed out",
+  ],
+  firefox: ["Skipped ViewTransition due to another transition starting"],
+  webkit: [
+    "AbortError: Old view transition aborted by new view transition.",
+    "TimeoutError: View transition update callback timed out.",
+  ],
+}
+export const isLostFade = (message: string, browser: Engine = engine): boolean => lostFades[browser].includes(message)
+
 export const launch = (options?: LaunchOptions) => engines[engine].launch(options)

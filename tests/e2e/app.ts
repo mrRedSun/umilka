@@ -9,7 +9,7 @@ import { join } from "node:path"
 import type { Browser, BrowserContextOptions, Page } from "playwright"
 import { afterAll, afterEach, beforeAll, beforeEach, expect, inject } from "vitest"
 import { type App, startApp } from "../../tools/dev-stack.ts"
-import { engine, isAdvice, launch } from "../support/engine.ts"
+import { engine, isAdvice, isLostFade, launch } from "../support/engine.ts"
 import { httpsInFront } from "./https.ts"
 import { startLate } from "./late-start.ts"
 
@@ -26,16 +26,6 @@ export const freePort = () =>
       )
     })
   })
-
-/**
- * What the browser says about a page change that lost only its fade. The next page came before the last one
- * had faded in, or the browser's own drawing got no processor for 4 s: the update itself waits for nothing
- * (slow-page-change.test.ts).
- */
-const lostFades = [
-  "Transition was skipped. New ViewTransition started",
-  "Transition was aborted because of timeout in DOM update. DOM update timed out",
-]
 
 /** What a line is compared with, as `expect.stringContaining` makes it. */
 interface Line {
@@ -229,7 +219,7 @@ export const useApp = ({
         if (["error", "warning"].includes(message.type()) && !isAdvice(message.text())) complaints.push(message.text())
       })
       page.on("pageerror", ({ message }) => {
-        if (!lostFades.includes(message)) complaints.push(`uncaught: ${message}`)
+        if (!isLostFade(message)) complaints.push(`uncaught: ${message}`)
       })
       page.on("response", (response) => {
         const url = new URL(response.url())
