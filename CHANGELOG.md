@@ -3,6 +3,7 @@
 ## Next
 
 - "Open all modules" on a course page also opens a module you folded while the page was still loading.
+- F4 goes to the next file of an exercise and Shift+F4 to the one before, straight into its code.
 
 ## 0.6.0 (2026-12-27)
 

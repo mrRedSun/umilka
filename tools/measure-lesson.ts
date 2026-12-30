@@ -79,8 +79,12 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib"
  *
  * "total" and "lesson" raised for an answer ticked before the page is alive (issue #187): the quiz takes over what is
  * ticked, 0.2 kB, of it 0.12 kB in a lesson, where 41 bytes and 33 bytes were left.
+ *
+ * "total" and "lesson" raised for cycling exercise files with F4 and Shift+F4 (issue #140): pure file cycling,
+ * capture key listener, palette actions and the key list entry, 0.25 kB in a lesson and 0.38 kB in total above
+ * the previous budgets (after issue #192 took the remaining room in total).
  */
-const budgets = { total: 597_900, lesson: 300_320, styles: 16_700, fonts: 88_000 }
+const budgets = { total: 598_280, lesson: 300_600, styles: 16_700, fonts: 88_000 }
 
 const isCheck = process.argv.includes("--check")
 const checkout = resolve(process.argv.slice(2).find((each) => !each.startsWith("--")) ?? ".")
