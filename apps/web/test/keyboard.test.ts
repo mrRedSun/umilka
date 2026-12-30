@@ -95,6 +95,8 @@ describe("a shortcut", () => {
     ["textUp", ["Alt+PageUp"], ["⌥ PageUp"], "Option PageUp"],
     ["outputDown", ["Alt+Shift+PageDown"], ["⌥ ⇧ PageDown"], "Option Shift PageDown"],
     ["outputUp", ["Alt+Shift+PageUp"], ["⌥ ⇧ PageUp"], "Option Shift PageUp"],
+    ["nextFile", ["F4"], ["F4"], "F4"],
+    ["previousFile", ["Shift+F4"], ["⇧ F4"], "Shift F4"],
     ["search", ["Ctrl+F"], ["⌘ F"], "Command F"],
     ["suggest", ["Ctrl+Space"], ["⌃ Space"], "Control Space"],
     ["paste", ["Ctrl+Shift+V"], ["⌘ V"], "Command V"],
@@ -155,5 +157,24 @@ describe("a pressed shortcut", () => {
   it("is written for screen readers by its own names", () => {
     expect(ariaKeys("palette", "pc")).toBe("Control+K")
     expect(ariaKeys("check", "mac")).toBe("Shift+Meta+Enter")
+    expect(ariaKeys("nextFile", "pc")).toBe("F4")
+    expect(ariaKeys("previousFile", "mac")).toBe("Shift+F4")
+  })
+
+  it.each([
+    ["F4", {}, "nextFile"],
+    ["Shift+F4", { shiftKey: true }, "previousFile"],
+    ["Alt+F4", { altKey: true }, null],
+    ["Ctrl+F4", { ctrlKey: true }, null],
+    ["Command+F4", { metaKey: true }, null],
+    ["Ctrl+Shift+F4", { ctrlKey: true, shiftKey: true }, null],
+    ["Alt+Shift+F4", { altKey: true, shiftKey: true }, null],
+  ])("%s cycles files only without extra modifiers", (_name, keys, expected) => {
+    for (const keyboard of ["pc", "mac"] as const) {
+      const pressed = (["nextFile", "previousFile"] as const).filter((shortcut) =>
+        isPressed(press({ key: "F4", code: "F4", ...keys }), shortcut, keyboard),
+      )
+      expect(pressed).toEqual(expected === null ? [] : [expected])
+    }
   })
 })
