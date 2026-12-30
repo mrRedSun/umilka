@@ -20,6 +20,7 @@ const pc = {
     ["Ctrl+Shift+Enter", "Check, in an exercise"],
     ["Alt+Enter", "Next step, or the next question of a quiz, in every mode"],
     ["Alt+Shift+Enter", "The step before, in every mode"],
+    ["F4, Shift+F4", "Next and previous file, in an exercise with several, in every mode"],
     ["Alt+PageDown, Alt+PageUp", "Scroll the text beside the code, in every mode"],
     ["Alt+Shift+PageDown, Alt+Shift+PageUp", "Scroll the output, in every mode"],
     ["Ctrl+K", "Search lessons and actions, in normal mode"],
@@ -37,6 +38,7 @@ const pc = {
     ["Ctrl+Shift+Enter", "Check, in an exercise"],
     ["Alt+Enter", "Next step, or the next question of a quiz"],
     ["Alt+Shift+Enter", "The step before"],
+    ["F4, Shift+F4", "Next and previous file, in an exercise with several"],
     ["Alt+PageDown, Alt+PageUp", "Scroll the text beside the code"],
     ["Alt+Shift+PageDown, Alt+Shift+PageUp", "Scroll the output"],
     ["Ctrl+K", "Search lessons and actions"],
@@ -52,6 +54,7 @@ const mac: typeof pc = {
     ["⇧ ⌘ Enter", "Check, in an exercise"],
     ["⌥ Enter", "Next step, or the next question of a quiz, in every mode"],
     ["⌥ ⇧ Enter", "The step before, in every mode"],
+    ["F4, ⇧ F4", "Next and previous file, in an exercise with several, in every mode"],
     ["⌥ PageDown, ⌥ PageUp", "Scroll the text beside the code, in every mode. PageDown is fn ↓ on a laptop."],
     ["⌥ ⇧ PageDown, ⌥ ⇧ PageUp", "Scroll the output, in every mode"],
     ["⌘ K", "Search lessons and actions"],
@@ -69,6 +72,7 @@ const mac: typeof pc = {
     ["⇧ ⌘ Enter", "Check, in an exercise"],
     ["⌥ Enter", "Next step, or the next question of a quiz"],
     ["⌥ ⇧ Enter", "The step before"],
+    ["F4, ⇧ F4", "Next and previous file, in an exercise with several"],
     ["⌥ PageDown, ⌥ PageUp", "Scroll the text beside the code. PageDown is fn ↓ on a laptop."],
     ["⌥ ⇧ PageDown, ⌥ ⇧ PageUp", "Scroll the output"],
     ["⌘ K", "Search lessons and actions"],
@@ -165,7 +169,7 @@ describe.each(["mac", "windows", "linux"] as const)("on %s", (computer) => {
 it("on a Mac they are spoken by name, and Command runs the program", async () => {
   const { page } = await app.visit("/settings", computers.mac)
   const list = await page.locator("dl:has(kbd)").ariaSnapshot()
-  for (const spoken of ["Command Enter", "Shift Command Enter", "Command F", "Control Space"]) {
+  for (const spoken of ["Command Enter", "Shift Command Enter", "Shift F4", "Command F", "Control Space"]) {
     expect(list).toContain(spoken)
   }
   expect(list).not.toMatch(/[⌃⌥⇧⌘⌫]/)
