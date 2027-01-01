@@ -17,6 +17,8 @@ export type Suite = "e2e" | "browser" | "deploy" | "sandbox"
  */
 const measured: Readonly<Record<Suite, Readonly<Record<string, number>>>> = {
   e2e: {
+    // Chromium walks every step of the course, about 6.5 seconds each.
+    "whole-lessons": 700,
     layout: 85,
     accessibility: 83,
     quiz: 80,
@@ -55,7 +57,6 @@ const measured: Readonly<Record<Suite, Readonly<Record<string, number>>>> = {
     keys: 21,
     panels: 19,
     "admin-search": 17,
-    "whole-lessons": 16,
     enrolment: 15,
     "home-courses": 14,
     "more-content": 14,

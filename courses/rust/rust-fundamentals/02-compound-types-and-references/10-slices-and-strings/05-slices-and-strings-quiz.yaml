@@ -1,0 +1,63 @@
+id: slices-and-strings-quiz
+kind: quiz
+title: Slices and strings
+questions:
+  - id: index-in-a-slice
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let degrees = [12, 15, 19, 17, 14];
+          let later = &degrees[2..];
+          println!("{}", later[1]);
+      }
+    options:
+      - id: a
+        text: "15"
+        feedback: That is `degrees[1]`. Which elements does `later` have?
+      - id: b
+        text: "19"
+        feedback: This is the first element of `later`. Which index does it have there?
+      - id: c
+        text: "17"
+    answer: c
+    explanation: |
+      `later` is `[19, 17, 14]`. A slice has indexes of its own, which start at 0 again, so `later[1]` is
+      its second element, 17.
+  - id: string-is-not-str
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Original to this course.
+      fn shout(text: &str) {
+          println!("{text}!");
+      }
+
+      fn main() {
+          let greeting = String::from("hello");
+          shout(&greeting);
+          shout("bye");
+      }
+    answer: true
+    explanation: |
+      `&greeting` borrows the `String` as a `&str`, and `"bye"` is a `&str` already. A function
+      that takes `&str` works with both.
+  - id: byte-range
+    type: single-choice
+    prompt: >-
+      `let word = "héllo";` In UTF-8, `h` takes one byte and `é` takes two. What does
+      `&word[0..2]` do?
+    options:
+      - id: a
+        text: It gives "hé"
+        feedback: The range counts bytes, not characters, so 0..2 ends in the middle of "é".
+      - id: b
+        text: It panics
+      - id: c
+        text: It gives "h"
+        feedback: Rust does not round the range to whole characters; it refuses a range that splits one.
+    answer: b
+    explanation: |
+      "h" is one byte and "é" is two, so byte 2 is in the middle of "é". Slicing there panics,
+      because a `&str` must always be valid UTF-8.

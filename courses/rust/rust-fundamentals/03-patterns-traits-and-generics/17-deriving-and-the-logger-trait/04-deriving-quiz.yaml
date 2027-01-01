@@ -1,0 +1,90 @@
+id: deriving-quiz
+kind: quiz
+title: Deriving
+questions:
+  - id: default-inside-default
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      #[derive(Debug, Default)]
+      struct Position {
+          x: i32,
+          y: i32,
+      }
+
+      #[derive(Debug, Default)]
+      struct Robot {
+          at: Position,
+          steps: u32,
+      }
+
+      fn main() {
+          let mut robot = Robot::default();
+          robot.at.x += 3;
+          println!("{:?} {}", robot.at, robot.steps);
+      }
+    options:
+      - id: a
+        text: "It does not compile: nothing says where the robot begins"
+        feedback: "`Robot::default()` needs a value for `at`. Which trait does `Position` derive?"
+      - id: b
+        text: "Position { x: 3, y: 0 } 0"
+      - id: c
+        text: "Position { x: 3 } 0"
+        feedback: The derived `Debug` prints every field, changed or not.
+    answer: b
+    explanation: |
+      `Robot::default()` asks each field for its own default. `Position` derives `Default` too, so `at`
+      begins as `x: 0, y: 0`, and then `x` becomes 3. The derived `Debug` writes the struct's name and all
+      its fields.
+  - id: field-without-trait
+    type: does-it-compile
+    prompt: Does this program compile?
+    code: |
+      # // Original to this course.
+      struct Color(u8, u8, u8);
+
+      #[derive(Debug)]
+      struct Pixel {
+          x: u32,
+          y: u32,
+          color: Color,
+      }
+
+      fn main() {
+          let p = Pixel { x: 0, y: 0, color: Color(255, 0, 0) };
+          println!("{p:?}");
+      }
+    answer: false
+    explanation: |
+      A derived `Debug` prints every field with `Debug`, and `Color` does not implement it. Add
+      `#[derive(Debug)]` to `Color` too.
+  - id: equal-copies
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      #[derive(Clone, PartialEq)]
+      struct Score(u32);
+
+      fn main() {
+          let a = Score(10);
+          let mut b = a.clone();
+          let same_before = a == b;
+          b.0 += 1;
+          println!("{same_before} {}", a == b);
+      }
+    options:
+      - id: a
+        text: "true true"
+        feedback: "`clone` makes a separate copy, so changing `b` leaves `a` as it was."
+      - id: b
+        text: "false false"
+        feedback: A clone starts out equal to the original.
+      - id: c
+        text: "true false"
+    answer: c
+    explanation: |
+      The clone is equal to the original until it changes. `b.0 += 1` changes only the copy, so
+      the second comparison is false.

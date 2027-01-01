@@ -1,0 +1,5 @@
+---
+title: main prints the middle four
+visibility: visible
+---
+middle: [20, 30, 40, 50]

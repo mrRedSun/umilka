@@ -1,0 +1,6 @@
+---
+title: main prints 15 inside and after the block
+visibility: visible
+---
+inside: 15
+after: 15

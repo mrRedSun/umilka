@@ -1,5 +1,5 @@
 /** `content verify` as an author runs it: the real course, the real compiler, the Node executor. */
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { cp, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
@@ -38,10 +38,34 @@ const verify = async (cwd: string) => {
   return { code, output: lines.join("\n") }
 }
 
+/**
+ * Leaves only the lessons that a case edits, so that a case costs the same however large the
+ * course grows. These run beside the other sandbox suites, whose time limits feel the load.
+ */
+const keepOnly = async (root: string, paths: ReadonlyArray<string>) => {
+  const lessons = new Set(paths.map((path) => path.split("/").slice(0, 4).join("/")))
+  const modules = new Set([...lessons].map((lesson) => lesson.split("/").slice(0, 3).join("/")))
+  const courses = new Set([...modules].map((module) => module.split("/").slice(0, 2).join("/")))
+  const numbered = async (dir: string) =>
+    (await readdir(join(root, "courses", dir), { withFileTypes: true }))
+      .filter((entry) => entry.isDirectory() && /^\d+-/.test(entry.name))
+      .map((entry) => `${dir}/${entry.name}`)
+  for (const course of courses) {
+    for (const module of await numbered(course)) {
+      if (!modules.has(module)) await rm(join(root, "courses", module), { recursive: true })
+      else
+        for (const lesson of await numbered(module)) {
+          if (!lessons.has(lesson)) await rm(join(root, "courses", lesson), { recursive: true })
+        }
+    }
+  }
+}
+
 /** The course with some files edited, one directory per case. */
 const verifyEdited = async (name: string, edits: Readonly<Record<string, (text: string) => string>>) => {
   const root = join(copy, name)
   await cp(join(repository, "courses"), join(root, "courses"), { recursive: true })
+  await keepOnly(root, Object.keys(edits))
   for (const [path, edit] of Object.entries(edits)) {
     const file = join(root, "courses", path)
     const before = await readFile(file, "utf8")
@@ -53,12 +77,14 @@ const verifyEdited = async (name: string, edits: Readonly<Record<string, (text: 
 }
 
 describe("content verify", () => {
+  // This compiles and runs every program in the committed courses, so it takes longer as they grow:
+  // about 38 seconds in CI for 71 steps, and more than 40 for 106.
   it("accepts the committed courses", async () => {
     expect(await verify(repository)).toEqual({
       code: 0,
       output: expect.stringMatching(/^ok: all author code behaves as the content says/),
     })
-  })
+  }, 180_000)
 
   it("accepts the iterative Fibonacci that notes.md tells the learner to try", async () => {
     const iterative = (text: string) =>

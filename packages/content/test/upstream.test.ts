@@ -24,10 +24,12 @@ import {
 const base = `https://raw.githubusercontent.com/google/comprehensive-rust/${commit}`
 const fixtures = fileURLToPath(new URL("fixtures/upstream", import.meta.url))
 const pages: Readonly<Record<string, string>> = Object.fromEntries(
-  readdirSync(join(fixtures, "src/types-and-values")).map((name) => [
-    `${base}/src/types-and-values/${name}`,
-    readFileSync(join(fixtures, "src/types-and-values", name), "utf8"),
-  ]),
+  readdirSync(join(fixtures, "src"), { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => {
+      const path = join(entry.parentPath, entry.name)
+      return [`${base}/${path.slice(fixtures.length + 1)}`, readFileSync(path, "utf8")]
+    }),
 )
 
 const lesson = `courses/${lessonDir}`
@@ -100,6 +102,12 @@ const against = (server: (url: string, asked: number) => Fetched, root = reposit
       Effect.provide(Layer.succeed(UpstreamFetch, UpstreamFetch.of({ get }))),
       Effect.forkChild,
     )
+    // Reading the course is real work, and the test clock runs only the waits that already stand.
+    // A larger course takes longer to read, so the clock moves once the first page is asked for.
+    const readFor = Date.now() + 4_000
+    while (requests.length === 0 && run.pollUnsafe() === undefined && Date.now() < readFor) {
+      yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 5)))
+    }
     yield* TestClock.adjust("10 minutes")
     const code = yield* Fiber.join(run)
     return { code, stderr: errors.join("\n"), requests, ms: ended }
@@ -113,7 +121,7 @@ describe("upstream", () => {
       const result = yield* cli(fileURLToPath(new URL("../../..", import.meta.url)), ["upstream"], pages)
       expect(result.stderr).toBe("")
       expect(result.code).toBe(0)
-      expect(result.stdout).toContain("ok: 8 upstream files read, 13 pieces of code with a notice checked")
+      expect(result.stdout).toContain("ok: 77 upstream files read, 121 pieces of code with a notice checked")
       expect(result.stdout).toContain("- fn interproduct(a: i32, b: i32, c: i32) -> i32 {\n+ fn interproduct(a: i16")
     }),
   )

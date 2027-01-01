@@ -1,0 +1,13 @@
+---
+title: main prints the matrix, then its transpose
+visibility: visible
+---
+Original:
+[101, 102, 103]
+[201, 202, 203]
+[301, 302, 303]
+
+Transposed:
+[101, 201, 301]
+[102, 202, 302]
+[103, 203, 303]

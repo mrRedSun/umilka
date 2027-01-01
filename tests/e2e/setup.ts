@@ -5,10 +5,14 @@
  */
 import { execFile } from "node:child_process"
 import { randomBytes } from "node:crypto"
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { promisify } from "node:util"
+import { CourseBundle } from "@workspace/domain"
+import { Schema } from "effect"
 import type { TestProject } from "vitest/node"
 import { buildApp, buildCompiler, type CompilerAddress, type Sandbox, startSandbox } from "../../tools/dev-stack.ts"
-import { catalogDir } from "./app.ts"
+import { catalogDir, fullCatalogDir, sampleLessons } from "./app.ts"
 
 const inspect = promisify(execFile)
 
@@ -36,6 +40,25 @@ const isThere = async (image: string): Promise<void> => {
   throw new Error(`Docker has no image ${image}`)
 }
 
+const Bundle = Schema.fromJsonString(CourseBundle)
+
+/** A copy of the built catalog whose course has the sample lessons alone. Its digest stays the whole course's. */
+const writeSamples = (from: string, to: string) => {
+  rmSync(to, { recursive: true, force: true })
+  cpSync(from, to, { recursive: true })
+  const file = join(to, "rust-fundamentals.json")
+  const bundle = Schema.decodeUnknownSync(Bundle)(readFileSync(file, "utf8"))
+  const kept: ReadonlyArray<string> = sampleLessons
+  const modules = bundle.course.modules.flatMap((module) => {
+    const [first, ...rest] = module.lessons.filter(({ id }) => kept.includes(id))
+    return first === undefined ? [] : [{ ...module, lessons: [first, ...rest] as const }]
+  })
+  const [first, ...rest] = modules
+  if (first === undefined) throw new Error(`the built course has none of ${kept.join(", ")}`)
+  const course = { ...bundle.course, modules: [first, ...rest] as const }
+  writeFileSync(file, Schema.encodeSync(Bundle)({ ...bundle, course }))
+}
+
 export default async ({ provide }: TestProject) => {
   const project = `umilka-dev-test-${randomBytes(4).toString("hex")}`
   const sandboxes: Array<Sandbox> = []
@@ -53,7 +76,11 @@ export default async ({ provide }: TestProject) => {
     provide("compiler", await start(project, { slots: 4, queue: 16 }))
     provide("smallCompiler", await start(`${project}-small`, { slots: 1 }))
   }
-  const ended = await Promise.allSettled([buildApp(catalogDir), startBoth()])
+  const build = async () => {
+    await buildApp(fullCatalogDir)
+    writeSamples(fullCatalogDir, catalogDir)
+  }
+  const ended = await Promise.allSettled([build(), startBoth()])
   const failed = ended.find((each) => each.status === "rejected")
   if (failed !== undefined) {
     await stop()

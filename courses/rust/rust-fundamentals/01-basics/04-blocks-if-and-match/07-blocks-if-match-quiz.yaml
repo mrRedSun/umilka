@@ -1,0 +1,66 @@
+id: blocks-if-match-quiz
+kind: quiz
+title: Values of blocks, if and match
+questions:
+  - id: shadowed-in-block
+    type: predict-output
+    prompt: What does this program print?
+    code: |
+      # // Original to this course.
+      fn main() {
+          let x = 1;
+          let y = {
+              let x = 2;
+              x * 10
+          };
+          println!("{x} {y}");
+      }
+    options:
+      - id: a
+        text: "2 20"
+        feedback: The inner `x` is gone when its block ends. The outer `x` was never changed.
+      - id: b
+        text: "1 10"
+        feedback: Inside the block, the inner `x`, which is 2, shadows the outer one.
+      - id: c
+        text: "1 20"
+    answer: c
+    explanation: |
+      The block's last expression, `x * 10`, uses the inner `x`, so `y` is 20. After the block
+      the outer `x`, still 1, is the only `x` left.
+  - id: semicolon-after-if
+    type: does-it-compile
+    prompt: Does this program compile?
+    codeTitle: The price of a ticket
+    code: |
+      # // Original to this course.
+      fn price(age: u32) -> u32 {
+          if age < 12 { 5 } else { 9 };
+      }
+
+      fn main() {
+          println!("{}", price(30));
+      }
+    answer: false
+    explanation: |
+      The `if` has the value 9 here, but the `;` after it throws that value away. So the body of `price`
+      has the value `()`, and the function promised a `u32`. The `;` belongs there after a `let`, and not
+      after the last expression of a function.
+  - id: only-the-right-arm
+    type: does-it-compile
+    prompt: "`day` is 3, and there is an arm for 3. Does this program compile?"
+    code: |
+      # // Original to this course.
+      fn main() {
+          let day = 3;
+          let word = match day {
+              1 => "first",
+              2 => "second",
+              3 => "third",
+          };
+          println!("{word}");
+      }
+    answer: false
+    explanation: |
+      The compiler looks at the type of `day`, not at its value. An `i32` can be any whole number, and
+      nothing here says what `word` is for 4. An arm such as `_ => "later"` at the end would fix it.

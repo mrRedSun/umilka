@@ -9,7 +9,16 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest"
 import { loadChangelog } from "../../apps/web/scripts/changelog-file.ts"
 import { heading } from "../e2e/accounts.ts"
 import { docker } from "../support/sandbox.ts"
-import { begin, feedbackCommand, goOn, inviteLearner, progress, sendFeedback, setUpAdmin } from "./learner.ts"
+import {
+  begin,
+  feedbackCommand,
+  goOn,
+  inviteLearner,
+  progress,
+  sendFeedback,
+  setUpAdmin,
+  stepsDone,
+} from "./learner.ts"
 import { makeStack } from "./stack.ts"
 
 const run = promisify(execFile)
@@ -90,7 +99,7 @@ describe("the app in production", () => {
     const learner = await inviteLearner(stack)
     await begin(learner)
     const finished = await progress(learner)
-    expect(finished).toMatch(/^6 of 12 steps done\./)
+    expect(finished).toBe(await stepsDone(stack, "first lesson"))
 
     // The proxy's word for the visitor's address reached the app, so the proxy is trusted.
     await admin.goto("/admin/audit")
@@ -106,7 +115,8 @@ describe("the app in production", () => {
 
     expect(await stack.compose("run", "--rm", "backup")).toMatch(/^app-.*: \d+ bytes, checked/m)
     await goOn(learner, 1)
-    expect(await progress(learner)).toMatch(/^7 of 12/)
+    const oneMore = await stepsDone(stack, Number.parseInt(finished, 10) + 1)
+    expect(await progress(learner)).toBe(oneMore)
 
     // The app's lock counts in the backup's container too.
     const underTheApp = stack.compose("run", "--rm", "backup", "restore", "latest", "--replace")
@@ -120,7 +130,7 @@ describe("the app in production", () => {
     expect(await feedbackCommand(stack, "list")).toBe(listed)
     // It is a database to go on with, not only to look at.
     await goOn(learner, 1)
-    expect(await progress(learner)).toMatch(/^7 of 12/)
+    expect(await progress(learner)).toBe(oneMore)
     await admin.goto("/admin/users")
     await heading(admin, "Users")
     await admin.getByRole("button", { name: "Disable bob" }).waitFor()

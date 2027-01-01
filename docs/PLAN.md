@@ -144,16 +144,16 @@ Before a lesson is written, check the licence header of every upstream page it u
 | 2 | Types and values (sample) | `types-and-values/{hello-world,variables,values}` | E X E X E Q | 18 | Built, see `courses/`. X: print two lines; fix an assignment to an immutable variable (A). |
 | 3 | Arithmetic, inference and Fibonacci (sample) | `types-and-values/{arithmetic,inference,exercise,solution}` | E X E X G Q | 30 | Built. X: widen a type that overflows; give one variable one type (A). G: Fibonacci. Q: choose the fix for a `fib` that overflows. |
 | 4 | Blocks, if and match | `control-flow-basics/{blocks-and-scopes,if,match}` | E X E X E X Q | 22 | X: predict and fix shadowing in a block; complete `abs` using `if` as an expression; turn the number-to-word `match` into a function (A). |
-| 5 | Loops | `control-flow-basics/{loops,loops/for,loops/loop,break-continue,break-continue/labels}` | E X E X E X Q | 22 | X: sum `1..=n` with `for`; `loop` returning a value with `break`; labelled `break` out of a nested search (A). The infinite `loop` example shows the 5 s limit on purpose. |
+| 5 | Loops | `control-flow-basics/{loops,loops/for,loops/loop,break-continue,break-continue/labels}` | E X E X E X Q | 22 | X: sum `1..=n` with `for`; `loop` returning a value with `break`; labelled `break` out of a nested search (A). A tip has the learner run `loop {}` to see the 5 s limit on purpose: an example that never ends could not pass `content verify`. |
 | 6 | Functions and the Collatz sequence | `control-flow-basics/{functions,macros,exercise,solution}` | E X E X G | 28 | X: write `square` from scratch; replace the `todo!()` in `fizzbuzz` and inspect with `dbg!` (stderr tab) (A, `macros`). G: Collatz. |
 
 ### Module 2: Compound types and references (Day 1 afternoon)
 
 | # | Lesson | Upstream (`src/`) | Steps | Min | Practice |
 | --- | --- | --- | --- | --- | --- |
-| 7 | Arrays and tuples | `tuples-and-arrays/{arrays,tuples}` | E X E X Q | 16 | X: fix an out-of-bounds index (panic message check) (A); return two values in a tuple. |
+| 7 | Arrays and tuples | `tuples-and-arrays/{arrays,tuples}` | E X E X Q | 16 | X: fix an out-of-bounds index by reading the panic message (A); return two values in a tuple. |
 | 8 | Iteration, destructuring and transposing | `tuples-and-arrays/{iteration,destructuring,exercise,solution}` | E X E X G | 28 | X: sum an array with `for`; destructure a tuple in `let`. G: nested arrays (transpose), with a hidden non-symmetric input. |
-| 9 | Shared and exclusive references | `references/{shared,exclusive}` | E X E X Q | 16 | X: fix a borrow error (A, `exclusive`); write `increment(&mut i32)`. |
+| 9 | Shared and exclusive references | `references/{shared,exclusive}` | E X E X Q | 16 | X: fix an assignment through a shared reference (A, `shared`), the error the first explainer can explain; write `increment(&mut i32)`. Using a value while an exclusive borrow is alive is a quiz question. |
 | 10 | Slices and strings | `references/{slices,strings}` | E X E X Q | 16 | X: slice the middle of an array (A); write `first_word(&str) -> &str` (A, `testing/unit-tests`). |
 | 11 | Reference validity and geometry | `references/{dangling,exercise,solution}` | E X G Q | 30 | X: fix a dangling reference (A). G: geometry; checks compare `f64` with a tolerance. |
 | 12 | Structs and enums | `user-defined-types/{named-structs,tuple-structs,enums}` | E X E X E X | 20 | X: add a field and print it (A); a newtype `Meters` (A, `methods-and-traits/traits/associated-types`); match on an enum. |
@@ -167,7 +167,7 @@ Before a lesson is written, check the licence header of every upstream page it u
 | 15 | Let control flow and expression evaluation | `pattern-matching/{let-control-flow,let-control-flow/if-let,let-control-flow/while-let,let-control-flow/let-else,exercise,solution}` | E X E X G | 28 | X: rewrite a `match` as `if let`; rewrite `hex_or_die_trying` with `let else` (A). G: expression evaluation; upstream `#[test]`s become checks; division by zero returns `Err`. |
 | 16 | Methods and traits | `methods-and-traits/{methods,traits,traits/implementing,traits/supertraits,traits/associated-types}` | E X E X E X Q | 22 | X: add a method; implement a trait; use an associated type. |
 | 17 | Deriving and the logger trait | `methods-and-traits/{deriving,exercise,solution}` | E X G Q | 24 | X: derive `Debug` and `PartialEq` so a check compiles. G: logger trait, captured through a `Vec<String>` logger. |
-| 18 | Generic functions and data | `generics/{generic-functions,trait-bounds,generic-data,generic-traits}` | E X E X E X | 20 | X: make `pick` generic (A); add the missing bound (A); a generic `Pair<T>`. |
+| 18 | Generic functions and data | `generics/{generic-functions,trait-bounds,generic-data,generic-traits}` | E X E X E X | 20 | X: make one generic function of two; add the missing bound (A); a generic range, `Bounds<T>`. |
 | 19 | impl Trait, dyn Trait and generic min | `generics/{impl-trait,dyn-trait,exercise,solution}` | E X E X G Q | 26 | X: return `impl Iterator`; a `Vec<Box<dyn Shape>>`. G: generic `min`. `dyn` sizes use wasm32 numbers. |
 
 ### Module 4: Closures and the standard library (Day 2 afternoon)
